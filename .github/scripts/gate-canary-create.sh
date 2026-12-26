@@ -73,9 +73,10 @@ resource "aws_s3_bucket_public_access_block" "canary" {
   restrict_public_buckets = false
 }
 TF
-    # すべてのライブラリの照合の値の、先頭の1文字を変える
+    # backend のテストだけが使うライブラリの照合の値の、先頭の1文字を変える。アプリが使うライブラリの値も
+    # 変えると、e2e-test が backend を組み立てられず、画面の間違いを見つける手順まで進まない
     # shellcheck disable=SC2016 # $1 は perl の変数である
-    rewrite backend/go.sum 's{^(\S+ [^\s/]+ h1:)(.)}{$1 . ($2 eq "A" ? "B" : "A")}gme'
+    rewrite backend/go.sum 's{^(github\.com/testcontainers/\S+ [^\s/]+ h1:)(.)}{$1 . ($2 eq "A" ? "B" : "A")}gme'
 }
 
 # 公開から間もない npm の部品を「名前 版 照合の値」で出す。候補は、毎日のように版が出る部品である。

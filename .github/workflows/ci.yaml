@@ -34,6 +34,7 @@ jobs:
       frontend_changed: ${{ steps.filter.outputs.frontend }}
       backend_changed: ${{ steps.filter.outputs.backend }}
       backend_go: ${{ steps.backend.outputs.backend_go }}
+      e2e_suites: ${{ steps.e2e.outputs.suites }}
       dockerfile_changed: ${{ steps.filter.outputs.dockerfile }}
       dockerfile_files: ${{ steps.filter.outputs.dockerfile_files }}
     steps:
@@ -109,6 +110,47 @@ jobs:
           fi
           echo "backend_go=${GO_FILES}" >> "$GITHUB_OUTPUT"
           echo "backend の見分け: backend_go=${GO_FILES}"
+
+      # 上の見分けの名前は claude-auto-fix-verify.sh が品質チェックの領域として使うので、領域ではない
+      # ブラウザのテストの見分けは、別の手順に分ける
+      - name: Run paths-filter for browser tests
+        id: e2e_filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            e2e_screen:
+              - 'frontend/**/!(*.md)'
+            # 総合テストが起動するので、データベースと Redis のイメージを含める
+            e2e_system:
+              - 'frontend/**/!(*.md)'
+              - 'backend/**/!(*.md)'
+              - 'docker/db/Dockerfile'
+              - 'docker/redis/Dockerfile'
+
+      # e2e-test が実行するテストの種類を、空白で区切って出す。種類の意味は frontend/playwright.config.ts に書いた。
+      # 空のときは e2e-test を動かさない。main への push では、変えたファイルを問わずにすべての種類を動かす。
+      # 総合テストが落ちたコミットのあとに文書だけを変えたコミットが入ると、そのコミットが
+      # 総合テストを通らないまま本番に出せる状態になるためである。
+      - name: Decide browser tests
+        id: e2e
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCREEN: ${{ steps.e2e_filter.outputs.e2e_screen }}
+          SYSTEM: ${{ steps.e2e_filter.outputs.e2e_system }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME:$SCREEN:$SYSTEM" in
+          push:*) suites="screen system-every-pr system-after-merge" ;;
+          pull_request:true:true) suites="screen system-every-pr" ;;
+          pull_request:false:true) suites="system-every-pr" ;;
+          pull_request:false:false) suites="" ;;
+          *)
+            echo "::error::paths-filter のブラウザのテストの見分けの値(${SCREEN} と ${SYSTEM})を読めませんでした。"
+            exit 1
+            ;;
+          esac
+          echo "suites=${suites}" >> "$GITHUB_OUTPUT"
+          echo "ブラウザのテストの種類: ${suites:-なし}"
 
       # 週次監査(audit-weekly.yaml)自体が止まったことを次のPRで検知する(死活確認)。
       # 監査を監視する専用の仕組みは「それを誰が監視するか」の入れ子になるため作らず、
@@ -257,11 +299,12 @@ jobs:
           # 公開リポジトリの上限の90日残す(ci.yaml の push は main だけで起動する)。PR は7日のまま。
           retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
 
-  e2e-smoke:
+  # 画面のテストは、テストに書いた固定の応答を使い、総合テストは、実際の backend とデータベースにつなぐ
+  e2e-test:
     needs: detect-changes
-    if: needs.detect-changes.outputs.frontend_changed == 'true'
+    if: needs.detect-changes.outputs.e2e_suites != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -275,20 +318,71 @@ jobs:
       - name: Setup frontend
         uses: $/.github/actions/frontend-setup
 
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+      # キャッシュの名前は、go-version-file と cache-dependency-path の内容で決まる。go.mod も渡して、
+      # backend-go と別の名前にする。同じ名前にすると、先に終わるこのジョブが、テストの組み立ての入っていない
+      # キャッシュを保存し、backend-go が毎回すべてを組み立て直すことになる
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: |
+            backend/go.mod
+            backend/go.sum
 
-      - name: Build for production
-        run: pnpm run build
+      # poppler-utils は、総合テストが PDF の文字を読む pdftotext のために入れる
+      - name: Install Playwright browsers and pdftotext
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils poppler-data
 
-      - name: Run E2E smoke tests
-        run: pnpm exec playwright test
+      - name: Build backend
+        working-directory: backend
+        run: go build -o "$RUNNER_TEMP/keirekipro" ./cmd/keirekipro
 
-      - name: Upload E2E report
+      # 総合テストの画面は、backend の宛先が違うので別にビルドする。Google Analytics へは送らない
+      - name: Build screens
+        run: |
+          pnpm run build
+          VITE_API_URL=http://localhost:8080/api/ VITE_GA_MEASUREMENT_ID='' pnpm exec vite build --outDir dist-system
+
+      # Redis とテストも、データベースのコンテナのネットワークで動かす。テストの間に、画面と backend が
+      # 外部のサービスに接続できないようにするためである
+      - name: Start database and Redis
+        run: |
+          set -euo pipefail
+          db_image=$(docker build --quiet - <../docker/db/Dockerfile)
+          redis_image=$(docker build --quiet - <../docker/redis/Dockerfile)
+          docker run -d --name e2e-db --network none --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=keireki_pro "$db_image"
+          docker run -d --name e2e-redis --network container:e2e-db "$redis_image"
+          # 初期化の間は TCP で待ち受けないので、127.0.0.1 につながれば初期化は終わっている
+          timeout 60 bash -c 'until docker exec e2e-db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.5; done'
+
+      # nsenter は管理者の権限が要るので sudo で動かし、中で元のユーザーに戻す。
+      # sudo は環境変数を引き継がないので、テストが読むものを env で渡し直す
+      - name: Run browser tests
+        env:
+          E2E_SUITES: ${{ needs.detect-changes.outputs.e2e_suites }}
+          E2E_BACKEND: ${{ runner.temp }}/keirekipro
+        run: |
+          set -euo pipefail
+          pid=$(docker inspect --format '{{.State.Pid}}' e2e-db)
+          isolated=(sudo nsenter --target "$pid" --net
+            setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+            env "PATH=$PATH" "HOME=$HOME" LANG=C.UTF-8 CI=true "E2E_SUITES=$E2E_SUITES" "E2E_BACKEND=$E2E_BACKEND")
+          # /proc/net/dev の見出しの2行のあとに、ネットワークの接続口が1行ずつ並ぶ。lo は自分自身への接続である
+          devices=$("${isolated[@]}" cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d " ")
+          if [ "$devices" != "lo" ]; then
+            echo "::error::外部につながるネットワークが残っています: ${devices}"
+            exit 1
+          fi
+          "${isolated[@]}" pnpm exec playwright test
+
+      - name: Upload browser test report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: e2e-smoke-report
+          name: e2e-test-report
           path: frontend/playwright-report/
           retention-days: 7
 
@@ -412,7 +506,7 @@ jobs:
           MUTATION_RESULT: ${{ needs.backend-mutation-diff.result }}
         run: bash .github/scripts/backend-test-verdict.sh
 
-  # Dockerfileの変更だけでは frontend-test / backend-test / e2e-smoke がどれも動かない。
+  # Dockerfileの変更だけでは frontend-test / backend-test / e2e-test がどれも動かない。
   # ベースイメージの更新はDependabotによって自動マージされるため、このジョブが無いと
   # 本番イメージのベース更新が一度もビルドされないままmainに入る。
   #

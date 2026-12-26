@@ -48,7 +48,7 @@
 #
 # check の形:
 #   起点のコミットから最後の差分の木までに変わったパスから、apply と同じ見分け方で領域を決め直し、
-#   領域ごとに次の品質チェックを、GH_TOKEN と GITHUB_TOKEN を外して流す。e2e-smoke は流さない。
+#   領域ごとに次の品質チェックを、GH_TOKEN と GITHUB_TOKEN を外して流す。e2e-test は流さない。
 #     frontend        作業のフォルダで frontend-vuln-fix.sh frontend_test
 #     backend_go      backend で make check と make mutation-diff BASE=origin/main
 #     dockerfile      変わって残っている Dockerfile ごとに、ci.yaml の docker-smoke と同じ文脈で docker build。

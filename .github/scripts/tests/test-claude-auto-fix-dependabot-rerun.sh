@@ -531,13 +531,13 @@ fi
 if want two_jobs; then
     echo "== two_jobs"
     reset
-    stuck 1 "$SHA1" frontend-test e2e-smoke
+    stuck 1 "$SHA1" frontend-test e2e-test
     checkrun "$SHA1" frontend-test completed timed_out 2026-12-01T00:00:00Z 1 100 1001
-    checkrun "$SHA1" e2e-smoke completed failure 2026-12-01T00:00:00Z 2 100 1002
+    checkrun "$SHA1" e2e-test completed failure 2026-12-01T00:00:00Z 2 100 1002
     pull 1 "$SHA1"
     run 100 "$SHA1" completed 1
     job 100 1001 frontend-test timed_out
-    job 100 1002 e2e-smoke failure
+    job 100 1002 e2e-test failure
     run_rerun
     expect_eq "1回目の呼び出しは A を ID で動かし直す" "$(writes)" "actions/jobs/1001/rerun"
     # A がまた赤で終わった
@@ -546,21 +546,21 @@ if want two_jobs; then
     run 100 "$SHA1" completed 2
     clear_jobs 100
     job 100 1011 frontend-test failure
-    job 100 1002 e2e-smoke failure
+    job 100 1002 e2e-test failure
     run_rerun
     expect_eq "2回目の呼び出しは rerun を返す" "$(field 1 .action)" rerun
     expect_eq "2回目の呼び出しは rerun-failed-jobs を呼ばずに B だけを ID で動かし直す" "$(writes)" "actions/jobs/1002/rerun"
     check_lines
     # 所有者が、failure で終わった A だけを先に動かし直し、A がまた赤で終わった
     reset
-    stuck 2 "$SHA2" frontend-test e2e-smoke
+    stuck 2 "$SHA2" frontend-test e2e-test
     checkrun "$SHA2" frontend-test completed failure 2026-12-01T00:00:00Z 4 200 2001
-    checkrun "$SHA2" e2e-smoke completed failure 2026-12-01T00:00:00Z 5 200 2002
+    checkrun "$SHA2" e2e-test completed failure 2026-12-01T00:00:00Z 5 200 2002
     checkrun "$SHA2" frontend-test completed failure 2026-12-01T02:00:00Z 6 200 2011
     pull 2 "$SHA2"
     run 200 "$SHA2" completed 2
     job 200 2011 frontend-test failure
-    job 200 2002 e2e-smoke failure
+    job 200 2002 e2e-test failure
     run_rerun
     expect_eq "所有者が A を先に動かし直したときは rerun を返す" "$(field 2 .action)" rerun
     expect_eq "所有者が A を先に動かし直したときも B だけを ID で動かし直す" "$(writes)" "actions/jobs/2002/rerun"

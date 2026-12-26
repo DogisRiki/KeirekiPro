@@ -43,7 +43,7 @@ cat >"$REQ" <<'EOF'
 {"checks": [
   {"context": "frontend-test", "state": "active", "approval_gated": false},
   {"context": "backend-test", "state": "active", "approval_gated": false},
-  {"context": "e2e-smoke", "state": "active", "approval_gated": false},
+  {"context": "e2e-test", "state": "active", "approval_gated": false},
   {"context": "paused-check", "state": "paused", "approval_gated": false},
   {"context": "escape-hatch", "state": "active", "approval_gated": true},
   {"context": "dependency-cooldown", "state": "active", "approval_gated": true},
@@ -445,8 +445,8 @@ if want three_strikes; then
     set_commits 540 "[$(commit 1111111111111111111111111111111111111111 $'fix: 直す\n\nClaude-Auto-Fix-Key: npm lodash@4.17.21\n'),
         $(commit "$SHA_A" $'fix: 赤を直す\n\nClaude-Auto-Fix-Key: npm lodash@4.17.21\nClaude-Auto-Fix-Check: frontend-test\n'),
         $(commit "$SHA_B" $'Merge branch main\n\nClaude-Auto-Fix-Check: backend-test\n' 2),
-        $(commit "$SHA_C" $'fix: 赤を直す\n\nClaude-Auto-Fix-Key: npm lodash@4.17.21\nClaude-Auto-Fix-Check: e2e-smoke\nClaude-Auto-Fix-Check: frontend-test\n')]"
-    checks "$SHA_C" frontend-test:completed:failure e2e-smoke:completed:success
+        $(commit "$SHA_C" $'fix: 赤を直す\n\nClaude-Auto-Fix-Key: npm lodash@4.17.21\nClaude-Auto-Fix-Check: e2e-test\nClaude-Auto-Fix-Check: frontend-test\n')]"
+    checks "$SHA_C" frontend-test:completed:failure e2e-test:completed:success
     # PR 541: 最後の2つのコミットが持つ行の検査と、今の赤の検査が違う
     add_pr 541 fix/claude-auto-fix-codeql-50 "$SHA_E" "$(pr_body codeql 50)"
     put '.codeql["50"] = "open"'

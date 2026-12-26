@@ -1,7 +1,7 @@
 {
   "checks": [
     { "context": "frontend-test", "pr": "broken-app", "step": "Run tests with coverage" },
-    { "context": "e2e-smoke", "pr": "broken-app", "step": "Run E2E smoke tests" },
+    { "context": "e2e-test", "pr": "broken-app", "step": "Run browser tests" },
     { "context": "claude-md-size", "pr": "broken-app", "step": "Check claude md size" },
     { "context": "gitleaks", "pr": "broken-app", "step": "Run gitleaks (secret scan)" },
     { "context": "dependency-gate", "pr": "broken-app", "step": "Run dependency addition check" },

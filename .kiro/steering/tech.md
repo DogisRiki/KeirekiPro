@@ -65,7 +65,8 @@ steeringには転記しない(更新のたびに乖離するため)。
 | backend結合 | testcontainers-go(Postgres / Redis)+ dind | `<対象>_integration_test.go` で実物のPostgres/Redisに対して検証 |
 | backendアーキテクチャ | golangci-lint の depguard | パッケージの依存の向きを `make check` で強制 |
 | frontend単体 | Vitest + Testing Library + happy-dom | `__tests__/` にコロケーション |
-| E2E | Playwright | ビルド成果物を `vite preview` で配信。バックエンド無しで検証できる範囲に限定 |
+| 画面のテスト | Playwright | `frontend/e2e/` に置く。ビルドした画面を `vite preview` で配信し、backend の代わりに、テストに書いた固定の応答を返す。必須の検査 `e2e-test` が、frontend を変更した PR と main で実行する |
+| 総合テスト | Playwright | `frontend/e2e/system/` に置く。ビルドした画面を、実際の backend と Postgres と Redis に接続する。AWS の代わりには `awsStub.ts` が応答する。`e2e-test` が、frontend か backend を変更した PR と main で実行する |
 | ミューテーション | Gremlins(backend)/ Stryker(frontend) | 週次レポート。backend は、PR で変えた箇所のミューテーションテストも CI で実行する。frontend は、週次の測定の結果から Claude が週に1回、多くても20か所を選んでテストを足す(ワークフロー `weekly-mutation-tests.yaml`) |
 | CI の速さ | GitHub Actions の実行時間 | 週に1回、PR か main への push で動く検査の時間を読み、遅い検査があれば Claude が原因を1つ直す PR を作る(ワークフロー `weekly-ci-speedup.yaml`)。時間と、直せなかった理由は、Issue「週1回の、遅い検査の直しの記録」に残す |
 

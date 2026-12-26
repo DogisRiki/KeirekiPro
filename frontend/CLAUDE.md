@@ -45,6 +45,15 @@ backend とやり取りするデータの型と、リクエストを送る関数
 - 新規テストは対象コードを一時的に壊して失敗することを確認してから元に戻す
 - テストを飛ばす書き方(`skip` `only` `skipIf` `runIf` `todo` `fails` `fixme` と、`{ skip: true }` のような設定の値)と、`@ts-ignore` と、lint の検査を除外する注釈(`oxlint-disable` と `eslint-disable`)の追加は禁止。書式の検査を除外する注釈(`oxfmt-ignore` と `prettier-ignore`)の追加は、所有者の承認が必要である。どちらも escape-hatch のチェックが検出する
 
+### 総合テスト
+
+総合テストは、画面を実際の backend とデータベースに接続して操作するテストである。`e2e/system/` に置く。`e2e/` のほかのテストは、backend を起動せず、テストに書いた固定の応答を画面に返す。
+
+- `e2e/system/every-pr/` には、PR でも実行する主要な5つの操作のテストだけを置く。5つの操作は、新規登録とログイン、職務経歴書の作成と編集と保存、PDF の出力、Markdown の出力、バックアップからの復元である
+- 主要な5つ以外の操作の総合テストは、`e2e/system/after-merge/` に置く。`e2e-test` は、このフォルダのテストをマージ後に main でだけ実行する。PR の検査の時間を4分以内に保つためである
+- エラーの表示や、ログインの期限が切れたときの画面のように、正常に動作する backend では再現しにくい状態は、総合テストではなく、固定の応答を返すテストで確認する
+- テストは同時に実行されるので、テストごとに `registerAndLogin` で新しいアカウントを作る
+
 ### テストを書くときの落とし穴(実測で確認したもの)
 
 - `@/features/resume` の中のコンポーネントが使うフックを差し替えるときは、index 全体を `vi.mock` しない。
@@ -75,7 +84,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 カバレッジ閾値は `vite.config.ts`(CODEOWNERS保護・編集禁止)に定義。
 UI変更時は `/verify-ui` で実画面のスクリーンショット確認まで行う。
-E2Eスモーク(`e2e/smoke.spec.ts`)はCIで実行される。
+ブラウザのテスト(`e2e/`)は、必須の検査 `e2e-test` が CI で実行する。
 
 ## 品質チェックの設定のファイル
 
