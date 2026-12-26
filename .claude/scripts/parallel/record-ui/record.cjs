@@ -37,7 +37,7 @@ const DEVICES = {
     },
 };
 
-// 押した位置に丸を表示する。ページを移動しても表示するため、ページを開くたびに実行する
+// ページを移動しても表示するため、ページを開くたびに実行する
 const showPointer = () => {
     const mount = () => {
         if (document.getElementById("record-ui-pointer")) return;
@@ -141,7 +141,6 @@ const convert = async (scene, device, bar) => {
     const filter = `scale=${width}:${height},pad=iw:ih+${bar}:0:${bar}:color=0x111111,ass=${scene.ass},fps=25`;
     const codec = ["-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"];
     await ffmpeg("-i", scene.webm, "-vf", filter, ...codec, scene.mp4);
-    // 説明文ごとに、次の説明文に切り替わる直前の画面を1枚ずつ書き出す
     await Promise.all(
         scene.captions.map((c, i) => {
             const at = Math.max(c.at, (scene.captions[i + 1]?.at ?? end) - 0.25);

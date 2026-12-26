@@ -4,7 +4,7 @@
 #
 # 実行: bash .claude/scripts/parallel/tests/test-record-ui.sh
 # 一時的な git のリポジトリの中で record-ui.sh を呼ぶ。docker はダミー(PATH の先頭に置く)に
-# 差し替えるので、録画と MP4 への変換は確認しない。ダミーの docker は、引数を1行に1つずつ書き出す。
+# 差し替えるので、録画と MP4 への変換は確認しない。次の環境変数で動作を変更する。
 #   FAKE_BUILD_RC  docker build の終了コード(既定0)
 #   FAKE_PSQL_RC   docker compose exec の終了コード(既定0)
 #   FAKE_RUN_RC    docker run の終了コード(既定0)
@@ -41,7 +41,7 @@ KEY=$(printf '%s' "$TOP" | git hash-object --stdin | cut -c1-12)
 
 pass=0
 fail=0
-ok() { # <名前> <確認するコマンド>...
+ok() {
     local name=$1
     shift
     if "$@"; then

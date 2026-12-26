@@ -58,7 +58,7 @@ fail() {
 }
 
 # docker に渡せる絶対のパス(Windows ではドライブ文字の形)
-host_path() { # <フォルダ>
+host_path() {
     (cd "$1" && { pwd -W 2>/dev/null || pwd; })
 }
 
