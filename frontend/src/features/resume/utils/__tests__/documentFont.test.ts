@@ -1,5 +1,7 @@
 import { vi } from "vitest";
 
+import templateHtml from "../../../../../../backend/internal/resume/testdata/export/html/full.standard.html?raw";
+
 const fontCss = vi.hoisted(() => ({ load: vi.fn<() => string>() }));
 
 vi.mock("@/features/resume/styles/noto-sans-jp.css?inline", () => ({
@@ -12,6 +14,20 @@ vi.mock("@/features/resume/styles/noto-serif-jp.css?inline", () => ({
 }));
 
 const registeredCss = () => Array.from(document.head.querySelectorAll("style"), (style) => style.textContent);
+
+/** PDF のひな形が、フォントごとに指定した文字の上下の高さ。太さによらず同じ値になる */
+const readTemplateMetrics = (name: string): string[] => [
+    ...new Set(
+        [...templateHtml.matchAll(/@font-face \{([^}]*)\}/g)]
+            .map(([, body]) => body!)
+            .filter((body) => body.includes(`font-family: "${name}"`))
+            .map((body) =>
+                [...body.matchAll(/(ascent|descent)-override: ([\d.]+%)/g)]
+                    .map(([, k, v]) => `${k}-override:${v}`)
+                    .join(";"),
+            ),
+    ),
+];
 
 /** 登録したかどうかはモジュールが覚えているので、テストごとに読み込み直す */
 const importModule = async () => {
@@ -27,18 +43,20 @@ describe("registerDocumentFont", () => {
     });
 
     it.each([
-        { fontFamily: "NotoSansJP", url: "/sans.woff2" },
-        { fontFamily: "NotoSerifJP", url: "/serif.woff2" },
+        { fontFamily: "NotoSansJP", templateName: "Noto Sans JP", url: "/sans.woff2" },
+        { fontFamily: "NotoSerifJP", templateName: "Noto Serif JP", url: "/serif.woff2" },
     ] as const)(
-        "$fontFamily を、画面のフォントと違う、書類の CSS が使う名前で登録すること",
-        async ({ fontFamily, url }) => {
+        "$fontFamily を、画面のフォントと違う、書類の CSS が使う名前と、PDF と同じ文字の高さで登録すること",
+        async ({ fontFamily, templateName, url }) => {
             const { getDocumentFontFamily, registerDocumentFont } = await importModule();
 
             await registerDocumentFont(fontFamily);
 
             const [name] = getDocumentFontFamily(fontFamily).split(",");
             expect(name).toContain("KeirekiPro");
-            expect(registeredCss()).toEqual([`@font-face{font-family:${name};src:url(${url})}`]);
+            const metrics = readTemplateMetrics(templateName);
+            expect(metrics).toEqual([expect.stringMatching(/^ascent-.+;descent-/)]);
+            expect(registeredCss()).toEqual([`@font-face{font-family:${name};${metrics[0]};src:url(${url})}`]);
         },
     );
 

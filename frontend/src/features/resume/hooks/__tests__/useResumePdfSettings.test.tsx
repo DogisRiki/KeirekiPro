@@ -91,6 +91,19 @@ describe("useResumePdfSettings", () => {
         ]);
     });
 
+    it("読み込みと保存に失敗しても、編集画面をエラーの画面に切り替えない指定で送ること", async () => {
+        const { result } = await renderLoaded();
+        act(() => result.current.updateSettings(withTitleSize(20)));
+        await advance(500);
+
+        expect(
+            vi.mocked(protectedFetch).mock.calls.map(([, options]) => [options?.method, options?.skipErrorPage]),
+        ).toEqual([
+            ["GET", true],
+            ["PUT", true],
+        ]);
+    });
+
     it("同じ設定に変更したときは、保存しないこと", async () => {
         const { result } = await renderLoaded();
 
@@ -146,6 +159,27 @@ describe("useResumePdfSettings", () => {
         expect(readRequests(protectedFetch, "PUT")).toMatchObject([
             { url: "/api/resumes/resume-1/pdf-settings", body: withTitleSize(20) },
         ]);
+    });
+
+    it("保存が終わる前に画面を開き直したときは、保存が終わってから設定を読み込むこと", async () => {
+        let finishSave!: () => void;
+        put = () =>
+            new Promise((resolve) => {
+                finishSave = () => resolve(createApiResponse(undefined, 204));
+            });
+        const { result, unmount } = await renderLoaded();
+        act(() => result.current.updateSettings(withTitleSize(20)));
+        unmount();
+        await advance(0);
+        vi.mocked(protectedFetch).mockClear();
+
+        renderHook(() => useResumePdfSettings("resume-1"), { wrapper: createQueryWrapper() });
+        await advance(0);
+        expect(protectedFetch).not.toHaveBeenCalled();
+
+        finishSave();
+        await advance(0);
+        expect(readRequests(protectedFetch, "GET")).toHaveLength(1);
     });
 
     it("画面を離れたあとに一覧からエクスポートするときは、設定の保存が終わってから、保存した設定を読み込むこと", async () => {

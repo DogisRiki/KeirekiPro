@@ -14,6 +14,15 @@ const LOCAL_NAMES: Record<PdfSettingsFontFamily, string> = {
     NotoSerifJP: "Noto Serif JP",
 };
 
+/**
+ * 文字の上下の高さ。PDF のひな形(backend/internal/resume/templates/resume.html.tmpl)の @font-face と同じ値にする。
+ * フォントのファイルの値のままだと、文字の上下の位置が PDF とずれる
+ */
+const METRICS: Record<PdfSettingsFontFamily, string> = {
+    NotoSansJP: "ascent-override:112.1%;descent-override:32.7%",
+    NotoSerifJP: "ascent-override:111.2%;descent-override:32.5%",
+};
+
 /** フォントのパッケージの CSS を直接 import すると、最初に読み込むファイル(vite.config.ts の vendor)に入るので、styles の CSS から読み込む */
 const importCss: Record<PdfSettingsFontFamily, () => Promise<{ default: string }>> = {
     NotoSansJP: () => import("@/features/resume/styles/noto-sans-jp.css?inline"),
@@ -37,7 +46,7 @@ export const registerDocumentFont = async (fontFamily: PdfSettingsFontFamily): P
         const style = document.createElement("style");
         style.textContent = css.replace(
             /font-family:\s*["']?Noto (?:Sans|Serif) JP["']?/g,
-            `font-family:"${REGISTERED_NAMES[fontFamily]}"`,
+            `font-family:"${REGISTERED_NAMES[fontFamily]}";${METRICS[fontFamily]}`,
         );
         document.head.append(style);
     } catch {
