@@ -20,7 +20,7 @@
     },
     "env": {
         "MSYS2_ARG_CONV_EXCL": "*",
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "250000"
+        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "500000"
     },
     "permissions": {
         "allow": [
