@@ -7,13 +7,12 @@ import (
 	"slices"
 )
 
-// exportSkillGroup は、スキルの一覧の1つの分類である。
 type exportSkillGroup struct {
 	Label  string
 	Skills []exportSkill
 }
 
-// exportSkill は、技術の名前と経験年数である。Experience は「2年9か月」の形で、経験が1か月に満たないときは空の文字列にする。
+// Experience は「2年9か月」の形で、経験が1か月に満たないときは空の文字列にする。
 type exportSkill struct {
 	Name       string
 	Experience string
@@ -28,7 +27,6 @@ func monthNumber(ym YearMonth) int {
 	return ym.Year*12 + int(ym.Month) - 1
 }
 
-// exportSkillCategories は、分類の名前と、その分類に集める技術スタックの小分類である。
 var exportSkillCategories = []struct {
 	label string
 	lists func(t TechStack) [][]*string

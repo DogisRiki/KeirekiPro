@@ -54,10 +54,6 @@ const pdfResponse = (): ApiResponse<Blob> => ({
     headers: new Headers({ "Content-Disposition": 'attachment; filename="resume.pdf"' }),
 });
 
-/**
- * 既定の答え: 職務経歴書と一覧と技術スタックを返し、基本情報と職務要約の更新は送った値で職務経歴書を返す。
- * 書き出しは、PDF(POST)と Markdown(GET)のファイルを返す
- */
 const defaultFetch = (url: string, options: ApiRequestInit) => {
     if (url === "/api/resumes/resume-1/export") {
         return Promise.resolve(options.method === "POST" ? pdfResponse() : createApiResponse(new Blob(["exported"])));

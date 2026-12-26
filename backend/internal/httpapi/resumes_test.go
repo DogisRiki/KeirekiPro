@@ -999,7 +999,6 @@ func (rt resumeRoute) accept() []string {
 	return nil
 }
 
-// resumeRoutes は、経歴書の33の操作の要求を、resumeOps と同じ名前で返す。
 func resumeRoutes() []resumeRoute {
 	user := handlerUserID.String()
 	base := "/api/resumes/" + testResumeID

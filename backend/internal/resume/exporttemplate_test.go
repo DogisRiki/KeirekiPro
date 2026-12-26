@@ -294,7 +294,6 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 	}
 }
 
-// layoutModel は、2社の職務内容と、すべての欄を持つプロジェクトを1件ずつ持つ。
 func layoutModel() exportModel {
 	project := func(name string) exportProject {
 		return exportProject{
@@ -353,7 +352,6 @@ func TestRenderPDFHTML_Layouts(t *testing.T) {
 					t.Errorf("%s が %d 個。期待は %d 個", mark, got, want)
 				}
 			}
-			// どのレイアウトでも、プロジェクトの同じ項目を出す。
 			for _, text := range []string{
 				"案件1", "案件2", "概要の文", "5名", "役割の文", "成果1", "成果2", "基本設計、詳細設計", "Go", "OAuth 2.0", "AWS",
 				"2024年4月", "チーム構成", "役割", "主な成果", "作業工程",

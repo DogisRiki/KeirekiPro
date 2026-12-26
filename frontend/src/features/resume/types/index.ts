@@ -97,7 +97,7 @@ export interface Resume {
     date: string; // yyyy-MM-dd
     lastName: string | null;
     firstName: string | null;
-    summary: string; // 職務要約。未入力は空文字
+    summary: string; // 未入力は空文字
     createdAt: string;
     updatedAt: string;
     careers: Career[];

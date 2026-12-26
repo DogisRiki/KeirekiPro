@@ -212,7 +212,6 @@ func (b *restoreBuilder) personName(s *string) *string {
 	return &name
 }
 
-// summary は、職務要約を確かめる。無いか空白だけなら、職務要約の無い経歴書にする。
 // 職務要約の欄ができる前に書き出したファイルには、職務要約が無い。
 func (b *restoreBuilder) summary(s *string) *string {
 	if s == nil || !notBlank(*s) {

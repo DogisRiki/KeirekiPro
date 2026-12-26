@@ -64,7 +64,6 @@ type PDFColor struct {
 	Hex string `json:"hex"`
 }
 
-// newPDFSettings は、直したあとの設定 s から、保存する設定を作る。fontFamily は、本文のフォントの値である。
 func newPDFSettings(fontFamily string, s pdfSettings) PDFSettings {
 	return PDFSettings{
 		Layout:           s.Layout,

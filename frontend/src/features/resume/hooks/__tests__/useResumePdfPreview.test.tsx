@@ -57,7 +57,6 @@ type Fetch = (...args: Parameters<typeof protectedFetch>) => Promise<unknown>;
 
 /** 設定の読み込みと保存を除く、PDF を作る要求 */
 const post = vi.fn<Fetch>();
-/** 設定の読み込みと保存の要求 */
 const settingsFetch = vi.fn<Fetch>();
 
 const sentSettings = () =>

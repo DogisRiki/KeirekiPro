@@ -29,9 +29,6 @@ type ErrorsByEntryId = {
  */
 export const BASIC_INFO_ENTRY_ID = "__basicInfo__";
 
-/**
- * 職務要約セクション用の特別なエントリーID
- */
 export const SUMMARY_ENTRY_ID = "__summary__";
 
 /**
@@ -63,7 +60,7 @@ interface ResumeStoreState {
     // 未保存の変更があるかどうか(dirtyEntryIdsが空でないとき真)
     isDirty: boolean;
 
-    // 編集されたエントリーIDのSet(基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID)
+    // 基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID
     dirtyEntryIds: Set<string>;
 
     errorsByEntryId: ErrorsByEntryId;

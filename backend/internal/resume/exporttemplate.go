@@ -19,11 +19,10 @@ var markdownTemplateText string
 var exportTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 
 var exportTemplateFuncs = template.FuncMap{
-	"esc":      exportTextEscaper.Replace,
-	"join":     func(v []string) string { return exportTextEscaper.Replace(strings.Join(v, ", ")) },
-	"notBlank": func(s *string) bool { return s != nil && notBlank(*s) },
-	"deref":    func(s *string) string { return *s },
-	// notBlankText は、notBlank の、値が必ずある文字列の版である。
+	"esc":          exportTextEscaper.Replace,
+	"join":         func(v []string) string { return exportTextEscaper.Replace(strings.Join(v, ", ")) },
+	"notBlank":     func(s *string) bool { return s != nil && notBlank(*s) },
+	"deref":        func(s *string) string { return *s },
 	"notBlankText": notBlank,
 }
 

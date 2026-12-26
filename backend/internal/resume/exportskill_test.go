@@ -70,7 +70,7 @@ func TestBuildExportSkills_Order(t *testing.T) {
 	}
 }
 
-// 技術スタックの35の小分類が、どれか1つの分類に必ず入ることを確かめる。
+// 技術スタックの小分類を足したときに、exportSkillCategories への足し忘れを見つける。
 func TestBuildExportSkills_AllLists(t *testing.T) {
 	var ts TechStack
 	total := 0

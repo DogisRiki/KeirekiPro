@@ -52,8 +52,6 @@ func exportRuleTargetOf(r *Resume) exportRuleTarget {
 	}
 }
 
-// missing は、足りないものの文言を、経歴書の名前、日付、氏名、姓、名、職務要約、職歴、プロジェクト、自己PR の順に返す。
-// 氏名が無いときは、姓と名を確かめない。
 func (t exportRuleTarget) missing() []string {
 	var m []string
 	if !notBlank(t.name) {

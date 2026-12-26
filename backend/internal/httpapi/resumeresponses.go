@@ -97,7 +97,6 @@ func newResumeListBody(list []resume.ListedResume) resumeListBody {
 	return resumeListBody{Resumes: items}
 }
 
-// 値の無い姓と名と職務要約の鍵と、項目の無い欄の鍵は書かない。
 type resumeBody struct {
 	ID             string              `json:"id"`
 	ResumeName     string              `json:"resumeName"`
