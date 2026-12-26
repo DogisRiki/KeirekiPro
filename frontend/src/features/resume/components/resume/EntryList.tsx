@@ -1,12 +1,13 @@
 import AddIcon from "@mui/icons-material/Add";
 import { Box, Divider, List, Typography } from "@mui/material";
 import { useMemo, useRef } from "react";
+import { flushSync } from "react-dom";
 import { useParams } from "react-router";
 
-import { NoData } from "@/components/errors";
 import { Button } from "@/components/ui";
 import {
     addNewEntry,
+    EmptyEntryGuide,
     EntryListItem,
     getResumeKey,
     isTempId,
@@ -26,9 +27,10 @@ const MAX_SCROLL_HEIGHT = 400;
 
 interface EntryListProps {
     onResumeNotFound?: () => void;
+    onEntryOpened?: () => void;
 }
 
-export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
+export const EntryList = ({ onResumeNotFound, onEntryOpened }: EntryListProps) => {
     const { id: resumeId } = useParams<{ id: string }>();
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -63,8 +65,15 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
     };
 
     const handleNewClick = () => {
-        addNewEntry();
+        // 一覧が1件増えた後の画面を描画し終えないと、入力画面までスクロールする位置がずれる
+        flushSync(addNewEntry);
         scrollToTop();
+        onEntryOpened?.();
+    };
+
+    const handleDuplicate = () => {
+        scrollToTop();
+        onEntryOpened?.();
     };
 
     /**
@@ -144,15 +153,14 @@ export const EntryList = ({ onResumeNotFound }: EntryListProps) => {
                                     key={entry.id}
                                     entry={entry}
                                     onDeleteEntry={handleDeleteEntry}
-                                    onDuplicate={scrollToTop}
+                                    onSelect={onEntryOpened}
+                                    onDuplicate={handleDuplicate}
                                 />
                             ))}
                         </List>
                     </Box>
                 ) : (
-                    <Box sx={{ my: 20 }}>
-                        <NoData variant="body1" message={"表示するデータがありません。"} />
-                    </Box>
+                    activeSection !== "basicInfo" && <EmptyEntryGuide section={activeSection} onAdd={handleNewClick} />
                 )}
             </Box>
         </Box>

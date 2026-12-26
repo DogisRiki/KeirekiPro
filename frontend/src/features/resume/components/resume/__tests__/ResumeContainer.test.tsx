@@ -515,6 +515,76 @@ describe("ResumeContainer", () => {
         );
     });
 
+    describe("一覧の操作で入力画面までスクロールする", () => {
+        let shownNames: string[];
+
+        const setup = async (narrow: boolean, overrides: Partial<Resume> = {}) => {
+            setNarrow(narrow);
+            shownNames = [];
+            vi.spyOn(Element.prototype, "scrollTo").mockImplementation(() => {});
+            vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
+                shownNames.push(
+                    this.querySelector<HTMLInputElement>("input[type=text], input:not([type])")?.value ?? "",
+                );
+            });
+            respondTo("GET", (url) =>
+                url === "/api/resumes/resume-1"
+                    ? Promise.resolve(createApiResponse({ ...fullResume(), ...overrides }))
+                    : defaultResponse(url, "GET"),
+            );
+            renderContainer();
+            await waitFor(() => expect(store().resume).not.toBeNull());
+            shownNames = [];
+        };
+
+        const operations = [
+            { name: "一覧の項目を選択する", section: "career", button: /^Company A(?!を)/, shown: "Company A" },
+            { name: "新規追加を押す", section: "career", button: "新規追加", shown: "新しい職歴" },
+            { name: "プロジェクトを複製する", section: "project", button: "Project Aを複製", shown: "Company A" },
+        ] as const;
+
+        it.each(operations)(
+            "縦に並ぶ幅で $name と、入力画面を描画してからスクロールすること",
+            async ({ section, button, shown }) => {
+                await setup(true);
+                act(() => store().setActiveSection(section));
+
+                fireEvent.click(screen.getByRole("button", { name: button }));
+
+                expect(shownNames).toEqual([shown]);
+            },
+        );
+
+        it.each(operations)("横に並ぶ幅で $name ときは、スクロールしないこと", async ({ section, button }) => {
+            await setup(false);
+            act(() => store().setActiveSection(section));
+
+            fireEvent.click(screen.getByRole("button", { name: button }));
+
+            expect(store().activeEntryId).not.toBeNull();
+            expect(shownNames).toEqual([]);
+        });
+
+        it("選択中の項目を再度押したときも、スクロールすること", async () => {
+            await setup(true);
+            selectEntry("career", "career-1");
+
+            fireEvent.click(screen.getByRole("button", { name: /^Company A(?!を)/ }));
+
+            expect(shownNames).toEqual(["Company A"]);
+        });
+
+        it("0件のときの追加のボタンを押したときも、スクロールすること", async () => {
+            await setup(true, { careers: [] });
+            act(() => store().setActiveSection("career"));
+            expect(screen.getByText("「職歴を追加」を押すと、ここに入力項目が表示されます。")).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole("button", { name: "職歴を追加" }));
+
+            expect(shownNames).toEqual(["新しい職歴"]);
+        });
+    });
+
     it("入力画面に、「保存」と「削除」のボタンを表示しないこと", async () => {
         await renderLoaded();
         const buttonNames = () => screen.getAllByRole("button").map((button) => button.textContent);

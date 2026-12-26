@@ -55,7 +55,7 @@ describe("CertificationSection", () => {
     });
 
     it("資格が選ばれていないときは、選択を促す文言だけを表示すること", () => {
-        useResumeStore.getState().setResume(cloneResume());
+        useResumeStore.getState().setResume(cloneResume({ certifications: [otherCertification] }));
         useResumeStore.getState().setActiveSection("certification");
 
         renderWithProviders(<CertificationSection />);

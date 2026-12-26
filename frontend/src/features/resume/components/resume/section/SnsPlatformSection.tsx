@@ -1,10 +1,8 @@
-import { Box } from "@mui/material";
 import { useState } from "react";
 
 import { Autocomplete, TextField } from "@/components/ui";
 import { env } from "@/config/env";
-import { useResumeStore, useSnsPlatformList } from "@/features/resume";
-import { stringListToBulletList } from "@/utils";
+import { InputGuide, NoEntrySelected, useResumeStore, useSnsPlatformList } from "@/features/resume";
 
 const DEFAULT_NAME = "新しいSNSプラットフォーム";
 
@@ -23,7 +21,7 @@ export const SnsPlatformSection = () => {
     const currentSnsPlatform = resume?.snsPlatforms?.find((s) => s.id === activeEntryId) ?? null;
 
     if (!currentSnsPlatform) {
-        return <Box sx={{ p: 2, color: "text.secondary" }}>一覧からSNSを選択してください。</Box>;
+        return <NoEntrySelected section="snsPlatform" message="一覧からSNSを選択してください。" />;
     }
 
     const errors = getEntryErrors(currentSnsPlatform.id);
@@ -62,9 +60,8 @@ export const SnsPlatformSection = () => {
                         {...params}
                         label="プラットフォーム名"
                         required
-                        placeholder="（例）GitHub"
                         error={!!errors.name?.length}
-                        helperText={stringListToBulletList(errors.name)}
+                        helperText={<InputGuide errors={errors.name} example="GitHub" />}
                         onFocus={handleNameFocus}
                         slotProps={{
                             ...params.slotProps,
@@ -80,11 +77,10 @@ export const SnsPlatformSection = () => {
                 label="リンク"
                 fullWidth
                 required
-                placeholder={`（例）${env.APP_URL}`}
                 value={currentSnsPlatform.link}
                 onChange={(e) => updateEntry("snsPlatforms", currentSnsPlatform.id, { link: e.target.value })}
                 error={!!errors.link?.length}
-                helperText={stringListToBulletList(errors.link)}
+                helperText={<InputGuide errors={errors.link} example={env.APP_URL} />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
             />
         </>

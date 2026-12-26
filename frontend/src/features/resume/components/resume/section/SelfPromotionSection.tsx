@@ -1,8 +1,5 @@
-import { Box } from "@mui/material";
-
 import { TextField } from "@/components/ui";
-import { useResumeStore } from "@/features/resume";
-import { stringListToBulletList } from "@/utils";
+import { InputGuide, LONG_TEXT_MAX_LENGTH, NoEntrySelected, useResumeStore } from "@/features/resume";
 
 const DEFAULT_NAME = "新しい自己PR";
 
@@ -15,7 +12,7 @@ export const SelfPromotionSection = () => {
     const currentSelfPromotion = resume?.selfPromotions?.find((s) => s.id === activeEntryId) ?? null;
 
     if (!currentSelfPromotion) {
-        return <Box sx={{ p: 2, color: "text.secondary" }}>一覧から自己PRを選択してください。</Box>;
+        return <NoEntrySelected section="selfPromotion" message="一覧から自己PRを選択してください。" />;
     }
 
     const errors = getEntryErrors(currentSelfPromotion.id);
@@ -32,12 +29,11 @@ export const SelfPromotionSection = () => {
                 label="タイトル"
                 fullWidth
                 required
-                placeholder="（例）技術的な課題解決能力"
                 value={currentSelfPromotion.title}
                 onChange={(e) => updateEntry("selfPromotions", currentSelfPromotion.id, { title: e.target.value })}
                 onFocus={handleTitleFocus}
                 error={!!errors.title?.length}
-                helperText={stringListToBulletList(errors.title)}
+                helperText={<InputGuide errors={errors.title} example="技術的な課題解決能力" />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
@@ -47,11 +43,16 @@ export const SelfPromotionSection = () => {
                 required
                 multiline
                 minRows={10}
-                placeholder="（例）常に技術トレンドをキャッチアップし、適切な技術選定と実装を行うことができます。 特に、パフォーマンス最適化とスケーラブルなアーキテクチャ設計に強みがあり、 前職では機能改善により平均レスポンスタイムを60%削減した実績があります。"
                 value={currentSelfPromotion.content}
                 onChange={(e) => updateEntry("selfPromotions", currentSelfPromotion.id, { content: e.target.value })}
                 error={!!errors.content?.length}
-                helperText={stringListToBulletList(errors.content)}
+                helperText={
+                    <InputGuide
+                        errors={errors.content}
+                        example="常に技術トレンドをキャッチアップし、適切な技術選定と実装を行うことができます。特に、パフォーマンス最適化とスケーラブルなアーキテクチャ設計に強みがあり、前職では機能改善により平均レスポンスタイムを60%削減した実績があります。"
+                        count={{ value: currentSelfPromotion.content, max: LONG_TEXT_MAX_LENGTH }}
+                    />
+                }
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
             />
         </>
