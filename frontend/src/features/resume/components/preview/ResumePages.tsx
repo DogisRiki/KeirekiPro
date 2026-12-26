@@ -20,7 +20,7 @@ const PAGE_HEIGHT = 297 * PX_PER_MM;
  * 用紙の余白は、PDF のひな形の @page と同じにする。2ページ目からは、上の余白が 5.9pt 広い。
  * .paper は CSS の段組みで、1段が1ページの本文になる。段は横に並ぶので、ページごとに横にずらして1段だけを見せる
  */
-const PAGE_CSS = `
+const buildPageCss = (fontFamily: string): string => `
 .page {
     position: relative;
     width: 210mm;
@@ -45,6 +45,7 @@ const PAGE_CSS = `
     bottom: 4.5mm;
     left: 0;
     color: #000;
+    font-family: ${fontFamily};
     font-size: 9px;
     line-height: 1.4;
     text-align: center;
@@ -67,6 +68,11 @@ const PAGE_CSS = `
 .paper.continued > .section:first-child {
     margin-top: 0;
 }
+
+/* PDF では、表が次のページに続くと見出しの行を繰り返す。段組みでは、この指定が無いと繰り返さない */
+.sub-table thead {
+    break-inside: avoid;
+}
 `;
 
 /**
@@ -85,8 +91,23 @@ const splitDocument = ({ companies }: ResumeDocument, companyPageBreak: boolean)
     }));
 };
 
-// 最後の段の右には段の間の余白が無いので、割り切れない
-const countPages = (paper: HTMLElement): number => Math.max(1, Math.round(paper.scrollWidth / PAGE_WIDTH));
+// 段の間の余白を含む1ページの幅は 210mm になる。最後の段の右には段の間の余白が無いので、割り切れない
+const countPages = ({ scrollWidth, clientWidth }: HTMLElement): number =>
+    // 画面に表示されていない間は、幅が0になる
+    clientWidth === 0 ? 1 : Math.max(1, Math.round(scrollWidth / (clientWidth * (210 / 188))));
+
+const useDevicePixelRatio = (): number => {
+    const [ratio, setRatio] = useState(window.devicePixelRatio);
+
+    useEffect(() => {
+        const query = window.matchMedia(`(resolution: ${ratio}dppx)`);
+        const update = () => setRatio(window.devicePixelRatio);
+        query.addEventListener("change", update);
+        return () => query.removeEventListener("change", update);
+    }, [ratio]);
+
+    return ratio;
+};
 
 interface ResumePagesProps {
     resumeDocument: ResumeDocument;
@@ -115,11 +136,13 @@ export const ResumePages = ({ resumeDocument, settings }: ResumePagesProps) => {
         void registerDocumentFont(fontFamily);
     }, [fontFamily]);
 
-    const css = buildResumeDocumentCss({
-        fontFamily: getDocumentFontFamily(fontFamily),
+    const documentFontFamily = getDocumentFontFamily(fontFamily);
+    const documentCss = buildResumeDocumentCss({
+        fontFamily: documentFontFamily,
         fontSizes,
         tableHeaderColor: `#${tableHeaderColor.hex}`,
     });
+    const css = documentCss + buildPageCss(documentFontFamily);
 
     const parts = useMemo(() => splitDocument(resumeDocument, companyPageBreak), [resumeDocument, companyPageBreak]);
 
@@ -137,6 +160,10 @@ export const ResumePages = ({ resumeDocument, settings }: ResumePagesProps) => {
     }, [measure]);
 
     const scale = width / PAGE_WIDTH;
+    // ブラウザは、罫線の太さを画面の点の数に切り捨ててから配置を決めるので、画面の表示倍率によってページの切れ目が変わる。
+    // 倍率を打ち消して、PDF と同じ倍率1で配置を決め、見た目の大きさだけを transform で変える
+    const pixelRatio = useDevicePixelRatio();
+    const zoom = 1 / pixelRatio;
     const pages = parts.flatMap((part, partIndex) =>
         Array.from({ length: pageCounts[partIndex] ?? 1 }, (_, pageIndex) => ({ part, partIndex, pageIndex })),
     );
@@ -146,7 +173,7 @@ export const ResumePages = ({ resumeDocument, settings }: ResumePagesProps) => {
             {shadowRoot &&
                 createPortal(
                     <>
-                        <style>{css + PAGE_CSS}</style>
+                        <style>{css}</style>
                         {pages.map(({ part, partIndex, pageIndex }, index) => (
                             <div
                                 key={`${partIndex}-${pageIndex}`}
@@ -157,7 +184,7 @@ export const ResumePages = ({ resumeDocument, settings }: ResumePagesProps) => {
                                     marginBottom: index < pages.length - 1 ? 16 : 0,
                                 }}
                             >
-                                <div className="page" style={{ transform: `scale(${scale})` }}>
+                                <div className="page" style={{ zoom, transform: `scale(${scale * pixelRatio})` }}>
                                     <div className="page-content">
                                         <div
                                             ref={

@@ -16,6 +16,7 @@ import { renderWithProviders, resetStoresAndMocks } from "@/test";
 import { cloneResume } from "../../__tests__/resumeTestData";
 
 const PAGE_WIDTH_PX = (210 / 25.4) * 96;
+const COLUMN_WIDTH_PX = (188 / 25.4) * 96;
 
 let fonts: EventTarget;
 let paperScrollWidth: number;
@@ -85,7 +86,12 @@ describe("ResumePreview", () => {
         // happy-dom には、フォントの読み込みの状態も、段組みの計算も無い
         Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
         paperScrollWidth = 0;
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(COLUMN_WIDTH_PX);
         vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => paperScrollWidth);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
     });
 
     describe("書類", () => {
@@ -99,12 +105,20 @@ describe("ResumePreview", () => {
         });
 
         it("段組みの幅からページの数を計算し、ページ番号を付けること", () => {
-            // 3段の幅。最後の段の右には、段の間の余白が無い
-            paperScrollWidth = PAGE_WIDTH_PX * 3 - (22 / 25.4) * 96;
+            // 10段の幅。最後の段の右には、段の間の余白が無い
+            paperScrollWidth = PAGE_WIDTH_PX * 10 - (22 / 25.4) * 96;
 
             renderPreview();
 
-            expect(pageNumbers()).toEqual(["1 / 3", "2 / 3", "3 / 3"]);
+            expect(pageNumbers()).toEqual(Array.from({ length: 10 }, (_, index) => `${index + 1} / 10`));
+        });
+
+        it("書類が画面に表示されていなくて幅が0の間は、1ページとして扱うこと", () => {
+            vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+
+            renderPreview();
+
+            expect(pageNumbers()).toEqual(["1 / 1"]);
         });
 
         it("フォントを読み込んで文字の幅が変わったら、ページの数を計算し直すこと", () => {
@@ -115,6 +129,25 @@ describe("ResumePreview", () => {
             act(() => fonts.dispatchEvent(new Event("loadingdone")));
 
             expect(pageNumbers()).toEqual(["1 / 2", "2 / 2"]);
+        });
+
+        it("画面の表示倍率が変わっても、書類の配置は倍率1で決めること", () => {
+            vi.stubGlobal("devicePixelRatio", 1.5);
+            const queries = new Map<string, EventTarget>();
+            vi.spyOn(window, "matchMedia").mockImplementation((media) => {
+                const query = Object.assign(new EventTarget(), { matches: false, media });
+                queries.set(media, query);
+                return query as unknown as MediaQueryList;
+            });
+            const zooms = () =>
+                pages().map((page) => Number(page.style.getPropertyValue("zoom")) * window.devicePixelRatio);
+            renderPreview({ resume: twoCompanies() });
+            expect(zooms()).toEqual([1, 1]);
+
+            vi.stubGlobal("devicePixelRatio", 1.25);
+            act(() => queries.get("(resolution: 1.5dppx)")!.dispatchEvent(new Event("change")));
+
+            expect(zooms()).toEqual([1, 1]);
         });
 
         it("会社ごとに改ページするときだけ、2社目を次のページに表示すること", async () => {

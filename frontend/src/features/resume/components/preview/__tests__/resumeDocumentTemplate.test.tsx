@@ -114,26 +114,27 @@ describe("プレビューの書類と PDF のひな形", () => {
         expect([...paper.classList]).toEqual(["paper", ...template.body.classList]);
     });
 
-    it("用紙の余白とページ番号が、ひな形の @page と同じになること", () => {
-        const templateCss = normalizeCss(readFile("full.standard.html"));
+    it.each(cases)("$file の @page と、用紙の余白とページ番号が同じになること", ({ file, resumeName, settings }) => {
+        const templateCss = normalizeCss(readFile(file));
         const page =
-            /@page \{ size: A4; margin: calc\((\d+)mm \+ ([\d.]+)pt\) (\d+)mm (\d+)mm (\d+)mm; @bottom-center \{ content: counter\(page\) " \/ " counter\(pages\); font-family: [^;]+; font-size: (\d+px); color: (#\d+); \} \} @page :first \{ margin-top: (\d+)mm; \}/.exec(
+            /@page \{ size: A4; margin: calc\((\d+)mm \+ ([\d.]+)pt\) (\d+)mm (\d+)mm (\d+)mm; @bottom-center \{ content: counter\(page\) " \/ " counter\(pages\); font-family: ([^;]+); font-size: (\d+px); color: (#\d+); \} \} @page :first \{ margin-top: (\d+)mm; \}/.exec(
                 templateCss,
             );
         expect(page).not.toBeNull();
-        const [top, nextTop, right, bottom, left, , , firstTop] = page!.slice(1).map(Number);
-        const [numberSize, numberColor] = page!.slice(6);
+        const [top, nextTop, right, bottom, left, , , , firstTop] = page!.slice(1).map(Number);
+        const [numberFont, numberSize, numberColor] = page!.slice(6);
         expect(top).toBe(firstTop);
+        // プレビューのフォントは別の名前で登録するので、ページ番号と本文のフォントが同じことを、ひな形とプレビューのそれぞれで確認する
+        expect(templateCss).toContain(` body { font-family: ${numberFont};`);
 
-        const { css } = renderPages("full", settingsByName.standard!);
+        const { css } = renderPages(resumeName, settings);
 
         const readRule = (selector: string) =>
             Object.fromEntries(
                 css
                     .split(`} ${selector} {`)
-                    .slice(-1)[0]!
-                    .split("}")[0]!
-                    .split(";")
+                    .slice(1)
+                    .flatMap((rule) => rule.split("}")[0]!.split(";"))
                     .map((line) => line.split(/: (.*)/).map((text) => text.trim())),
             ) as Record<string, string>;
         const width = 210 - left! - right!;
@@ -153,7 +154,14 @@ describe("プレビューの書類と PDF のひな形", () => {
             "column-gap": `${left! + right!}mm`,
         });
         expect(readRule(".paper > .header")).toMatchObject({ "margin-top": `-${nextTop}pt` });
-        expect(readRule(".page-number")).toMatchObject({ "font-size": numberSize, color: numberColor });
+        expect(readRule(".page-number")).toMatchObject({
+            "font-family": readRule(".paper")["font-family"],
+            "font-size": numberSize,
+            color: numberColor,
+        });
+        // 見出しの行を繰り返すのは、ひな形が display を変更していない表だけになる
+        expect(templateCss).toContain(".work-table thead { display: table-row-group; }");
+        expect(readRule(".sub-table thead")).toMatchObject({ "break-inside": "avoid" });
     });
 
     it.each(cases)("$file の CSS と同じ内容になること", ({ file, settings }) => {
@@ -171,7 +179,7 @@ describe("プレビューの書類と PDF のひな形", () => {
         const expected = normalizeCss(templateCss)
             .replace(/@font-face \{[^}]*\} ?/g, "")
             .replace(/@page[^{]*\{(?:[^{}]|\{[^}]*\})*\} ?/g, "")
-            .replace(/html, body \{[^}]*\} ?/, "")
+            .replace("html, body { margin: 0; padding: 0; } ", "")
             .replace(/(^|\} )body \{/, "$1.paper {")
             .replace("body>", ".paper>");
         expect(normalizeCss(css)).toBe(expected);
