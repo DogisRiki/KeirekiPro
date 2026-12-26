@@ -31,7 +31,7 @@ AIは、JSON の項目ごとに、次の表で所有者に提示する質問と�
 - `end` か `takeover` を呼んだら、AIは結果を提示してから `check-start` を呼び直し、残りの項目に同じ表のとおりに対応する。`takeover` が終了コード0で終了したときは、標準出力の、コピーしたファイル(現在の worktree のまま引き継いだときと、gate-work 用の worktree を引き継いだときは、作りかけ)の一覧と、現在のブランチを所有者に提示する。gate-work 用の worktree を引き継いだときは、現在のブランチの代わりに、gate-work 用の worktree の場所とブランチを提示する。標準エラーに注意の文が表示されていれば、それも提示する
 - このセッションの Step 1.5 で `takeover` が終了コード0で終了したあとに呼び直した `check-start` に、`is_self` が真の要素(引き継いだ現在の worktree)か、`gate_work_origin` が現在の worktree の要素(引き継いだ gate-work 用の worktree)が含まれていても、AIは質問し直さず、引き継いだものとして扱う。セッションのIDが無いと(`--session` を付けずに呼び、現在の worktree のセッションの記録も無いとき)、`check-start` は自分の作りかけを除外できず、引き継いだ作りかけを `is_self` の要素として出力し続けるためである
 - `end` か `takeover` が0でない終了コードで終了したら、AIは先へ進まず、どのコマンドが失敗したかと、標準エラーに表示された文を、チャットに書いて停止する。AIは、終了コードの番号を所有者への文に書かない。`takeover` は、引き継げなかったときに終了コード1で終了し、引き継げなかった理由と、あれば次に行う操作を `[parallel] 引き継げない:` で始まる文で標準エラーに出力する
-- `check-start` の `folder_conflict` `leftovers` `branch_only` がすべて空のとき(呼び直したときも含む。上の箇条で引き継いだものとして扱う要素は、無いものとみなす)は、AIは、`.claude/skills/start/SKILL.md` の Step 1.5 の4と5のとおりに、`capacity` への対応とタイトルの変更を行ってから Step 4 へ進む
+- `check-start` の `folder_conflict` `leftovers` `branch_only` がすべて空のとき(呼び直したときも含む。上の箇条で引き継いだものとして扱う要素は、無いものとみなす)は、AIは、`.claude/skills/start/SKILL.md` の Step 1.5 の4と5のとおりに、`capacity` への対応とタイトルの変更を行ってから Step 1.6 へ進む
 
 ## 引き継いだあとのブランチ
 
