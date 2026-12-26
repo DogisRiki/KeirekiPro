@@ -181,7 +181,6 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 	return created, nil
 }
 
-// copyEntries は、コピー元の経歴書の姓と名と6つの欄の項目を r に写す。項目には新しい ID を付け、新しい ID で項目を並べ直す。
 func copyEntries(r *Resume, src Resume) {
 	r.LastName, r.FirstName = src.LastName, src.FirstName
 	r.Careers = withNewIDs(src.Careers, func(e *Career) *uuid.UUID { return &e.ID })

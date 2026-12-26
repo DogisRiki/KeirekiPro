@@ -35,7 +35,7 @@ func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(s store) error) error
 	})
 }
 
-// listResumes は、利用者の経歴書を作成の日時の順に読む。6つの欄の項目は読まず、出力の前提に使う数だけを数える。
+// listResumes は、利用者の経歴書を作成の日時の順に読む。
 func (s store) listResumes(ctx context.Context, userID uuid.UUID) ([]ListedResume, error) {
 	rows, err := s.q.ListResumesByUserID(ctx, toUUID(userID))
 	if err != nil {

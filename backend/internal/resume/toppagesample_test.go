@@ -10,10 +10,9 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/platform/pdf"
 )
 
-// topPageSampleOut は、トップページに表示するサンプルの PDF を書くファイルのパスである。scripts/make-top-page-sample.sh が渡す。
+// scripts/make-top-page-sample.sh が渡す。
 var topPageSampleOut = flag.String("top-page-sample-out", "", "トップページのサンプルの PDF を書くファイルのパス")
 
-// names は、技術スタックの名前の並びを作る。
 func names(v ...string) []*string {
 	out := make([]*string, 0, len(v))
 	for _, s := range v {
@@ -22,7 +21,7 @@ func names(v ...string) []*string {
 	return out
 }
 
-// topPageSample は、トップページのサンプルの経歴書である。氏名、会社名、経歴はすべて架空である。
+// 氏名、会社名、経歴はすべて架空である。
 func topPageSample() Resume {
 	ym := func(y, m int) YearMonth { return YearMonth{Year: y, Month: time.Month(m)} }
 	pe := func(y, m int) *YearMonth { v := ym(y, m); return &v }

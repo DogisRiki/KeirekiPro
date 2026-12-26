@@ -8,7 +8,6 @@ export const RESUME_SORT_LABELS = {
 
 export type ResumeSortType = keyof typeof RESUME_SORT_LABELS;
 
-/** 日付の並び順は、新しいものを先にする */
 export const compareResumes = (sortType: ResumeSortType) => (a: ResumeSummary, b: ResumeSummary) =>
     sortType === "name"
         ? a.resumeName.normalize("NFKC").localeCompare(b.resumeName.normalize("NFKC"))

@@ -10,7 +10,6 @@ import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
 interface UseCreateResumeOptions {
     onCopySourceNotFound?: () => void;
-    /** 作成したあとの編集画面から「戻る」で、作成を始めた画面に戻さないなら true。既定は true */
     replacesHistory?: boolean;
 }
 
