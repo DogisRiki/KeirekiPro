@@ -333,10 +333,10 @@ _kp_cl_docker() {
 }
 
 _kp_cl_main() {
-    local state stamp lock last now live
+    local state stamp last now live
     state=$(kp_state_dir) || exit $?
     stamp="$state/cleanup-last-run"
-    lock="$state/cleanup.lock"
+    KP_CL_LOCK="$state/cleanup.lock"
     mkdir -p "$state" 2>/dev/null || _kp_die69 "[cleanup] $state を作成できない"
 
     now=$(date +%s)
@@ -348,16 +348,15 @@ _kp_cl_main() {
         return 0
     fi
 
-    if ! _kp_mkdir_once "$lock"; then
-        if [ $((now - $(_kp_mtime "$lock"))) -le "$KP_CL_LOCK_STALE_SECONDS" ] || ! rmdir "$lock" 2>/dev/null \
-            || ! _kp_mkdir_once "$lock"; then
+    if ! _kp_mkdir_once "$KP_CL_LOCK"; then
+        if [ $((now - $(_kp_mtime "$KP_CL_LOCK"))) -le "$KP_CL_LOCK_STALE_SECONDS" ] || ! rmdir "$KP_CL_LOCK" 2>/dev/null \
+            || ! _kp_mkdir_once "$KP_CL_LOCK"; then
             _kp_cl_say "ほかのセッションが削除を実行しているので、何も削除しない"
             _kp_cl_say "案内: 送らない"
             return 0
         fi
     fi
-    # shellcheck disable=SC2064 # ロックの場所は、ここで決まった値を使う
-    trap "rmdir '$lock' 2>/dev/null" EXIT
+    trap 'rmdir "$KP_CL_LOCK" 2>/dev/null' EXIT
 
     if live=$(kp_live_folders 2>/dev/null); then
         _kp_cl_temp "$live"
