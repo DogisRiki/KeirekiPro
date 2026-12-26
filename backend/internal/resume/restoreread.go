@@ -62,6 +62,8 @@ type rsResume struct {
 	Date           jsonDate                `json:"date"`
 	LastName       *string                 `json:"lastName"`
 	FirstName      *string                 `json:"firstName"`
+	Summary        *string                 `json:"summary"`
+	PDFSettings    *exportPDFSettingsInput `json:"pdfSettings"`
 	Careers        rsList[rsCareer]        `json:"careers"`
 	Projects       rsList[rsProject]       `json:"projects"`
 	Certifications rsList[rsCertification] `json:"certifications"`

@@ -87,6 +87,8 @@ func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 		b.ok = false
 	}
 	r.LastName, r.FirstName = b.fullName(rr.LastName, rr.FirstName)
+	r.Summary = b.summary(rr.Summary)
+	r.PDFSettings = b.pdfSettings(rr.PDFSettings)
 	for _, c := range rr.Careers {
 		if c == nil {
 			return Resume{}, false
@@ -208,6 +210,32 @@ func (b *restoreBuilder) personName(s *string) *string {
 		b.ok = false
 	}
 	return &name
+}
+
+// summary は、職務要約を確かめる。無いか空白だけなら、職務要約の無い経歴書にする。
+// 職務要約の欄ができる前に書き出したファイルには、職務要約が無い。
+func (b *restoreBuilder) summary(s *string) *string {
+	if s == nil || !notBlank(*s) {
+		return nil
+	}
+	summary := b.text(s, summaryMaxLength)
+	return &summary
+}
+
+func (b *restoreBuilder) pdfSettings(in *exportPDFSettingsInput) *PDFSettings {
+	if in == nil {
+		return nil
+	}
+	if validatePDFSettings(*in) != nil {
+		b.ok = false
+		return nil
+	}
+	settings, err := toPDFSettings(*in)
+	if err != nil {
+		b.ok = false
+		return nil
+	}
+	return &settings
 }
 
 // period は、期間を確かめる。始まりの年月があること、続いていなければ終わりの年月があって始まりの年月より前でないこと、

@@ -583,12 +583,14 @@ func TestService_ListResumesMissingExportItems(t *testing.T) {
 		return r
 	}
 	noCareers, noProjects, noSelfPromotions, blankName := complete("職歴なし"), complete("プロジェクトなし"), complete("自己PRなし"), complete("空白の姓")
+	noSummary := complete("職務要約なし")
+	noSummary.Summary = nil
 	noCareers.Careers = nil
 	noProjects.Projects = nil
 	noSelfPromotions.SelfPromotions = nil
 	blankName.LastName = ptr("　")
-	want := map[string]int{"すべて入力済み": 0, "職歴なし": 1, "プロジェクトなし": 1, "自己PRなし": 1, "空白の姓": 1, "空": 5}
-	for _, r := range []Resume{complete("すべて入力済み"), noCareers, noProjects, noSelfPromotions, blankName, emptyResume(userID, "空")} {
+	want := map[string]int{"すべて入力済み": 0, "職歴なし": 1, "プロジェクトなし": 1, "自己PRなし": 1, "空白の姓": 1, "職務要約なし": 1, "空": 6}
+	for _, r := range []Resume{complete("すべて入力済み"), noCareers, noProjects, noSelfPromotions, blankName, noSummary, emptyResume(userID, "空")} {
 		saveResume(t, r)
 	}
 
@@ -851,6 +853,107 @@ func TestService_UpdateResumeBasicReturnsUnroundedUpdatedAt(t *testing.T) {
 	if created != "2026-11-01 09:00:00.654321" || updated != "2026-11-14 10:23:45.123457" {
 		t.Errorf("表の日時: 作成=%s 更新=%s", created, updated)
 	}
+}
+
+// 職務要約の更新は、基本の情報の必須の欄が空の経歴書でもできる。
+func TestService_UpdateSummary(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	now := japanTime(2026, time.December, 2, 9, 0, 0, 0)
+	svc := New(Deps{Pool: testPool, Now: fixedNow(now)})
+	id := r.ID.String()
+	ok := []byte(`{"summary":"要約"}`)
+
+	for _, c := range []struct {
+		name     string
+		userID   uuid.UUID
+		resumeID string
+		body     []byte
+		want     *auth.Error
+	}{
+		{"読めない本文と読めない ID", userID, "abc", []byte(`{`), errUnreadableInput()},
+		{"職務要約の無い本文と無い経歴書", userID, uuid.NewString(), []byte(`{}`), fieldError("summary", MessageSummaryRequired)},
+		{"401文字", userID, id, jsonBody(t, map[string]any{"summary": strings.Repeat("あ", 401)}), fieldError("summary", MessageSummaryTooLong)},
+		{"読めない ID", userID, "abc", ok, errResumeNotFound()},
+		{"無い経歴書", userID, uuid.NewString(), ok, errResumeNotFound()},
+		{"ほかの利用者", insertTestUser(t), id, ok, errResumeNotFound()},
+	} {
+		_, err := svc.UpdateSummary(t.Context(), c.userID, c.resumeID, c.body)
+		assertError(t, c.name, err, c.want)
+	}
+	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
+
+	summary := strings.Repeat("あ", 200) + "\n" + strings.Repeat("い", 199)
+	got, err := svc.UpdateSummary(t.Context(), userID, id, jsonBody(t, map[string]any{"summary": summary}))
+	if err != nil {
+		t.Fatalf("職務要約を更新できません: %v", err)
+	}
+	want := sorted(r)
+	want.Summary, want.UpdatedAt = &summary, now
+	assertResume(t, got, want)
+	assertResume(t, mustFind(t, userID, r.ID), want)
+}
+
+func TestService_PDFSettings(t *testing.T) {
+	userID, other := insertTestUser(t), insertTestUser(t)
+	r, untouched := emptyResume(userID, "経歴書"), emptyResume(userID, "別の経歴書")
+	saveResume(t, r)
+	saveResume(t, untouched)
+	svc := New(Deps{Pool: testPool, Now: fixedNow(japanTime(2026, time.December, 2, 9, 0, 0, 0))})
+	id := r.ID.String()
+	defaults := PDFSettings{
+		Layout: "standard", CompanyPageBreak: true, FontFamily: "NotoSansJP",
+		FontSizes:        PDFFontSizes{Title: 16, Date: 10, FullName: 10, SectionHeading: 11.5},
+		TableHeaderColor: PDFColor{Hex: "d9d9d9"},
+	}
+	assertSettings := func(resumeID string, want PDFSettings) {
+		t.Helper()
+		got, err := svc.GetPDFSettings(t.Context(), userID, resumeID)
+		if err != nil || got != want {
+			t.Errorf("PDF の設定 = %+v、誤り = %v。want %+v", got, err, want)
+		}
+	}
+	assertSettings(id, defaults)
+
+	const body = `{"layout":"compact","companyPageBreak":false,"fontFamily":"NotoSerifJP",` +
+		`"fontSizes":{"title":20.4,"date":9,"fullName":13,"sectionHeading":14.5},"tableHeaderColor":{"hex":"B4C7E7"}}`
+	for _, c := range []struct {
+		name     string
+		userID   uuid.UUID
+		resumeID string
+		body     string
+		want     *auth.Error
+	}{
+		{"読めない本文と読めない ID", userID, "abc", `{`, errUnreadableInput()},
+		{"知らないレイアウト", userID, id, strings.Replace(body, "compact", "wide", 1), fieldError("pdfSettings.layout", MessageExportLayoutInvalid)},
+		{"読めない ID", userID, "abc", body, errResumeNotFound()},
+		{"無い経歴書", userID, uuid.NewString(), body, errResumeNotFound()},
+		{"ほかの利用者", other, id, body, errResumeNotFound()},
+	} {
+		assertError(t, c.name, svc.UpdatePDFSettings(t.Context(), c.userID, c.resumeID, []byte(c.body)), c.want)
+	}
+	for _, resumeID := range []string{"abc", uuid.NewString()} {
+		_, err := svc.GetPDFSettings(t.Context(), userID, resumeID)
+		assertResumeNotFound(t, err)
+	}
+	_, err := svc.GetPDFSettings(t.Context(), other, id)
+	assertResumeNotFound(t, err)
+	assertSettings(id, defaults)
+
+	if err := svc.UpdatePDFSettings(t.Context(), userID, id, []byte(body)); err != nil {
+		t.Fatalf("PDF の設定を保存できません: %v", err)
+	}
+	saved := PDFSettings{
+		Layout: "compact", CompanyPageBreak: false, FontFamily: "NotoSerifJP",
+		FontSizes:        PDFFontSizes{Title: 20.5, Date: 9, FullName: 13, SectionHeading: 14.5},
+		TableHeaderColor: PDFColor{Hex: "b4c7e7"},
+	}
+	assertSettings(id, saved)
+	assertSettings(untouched.ID.String(), defaults)
+	want := sorted(r)
+	want.PDFSettings = &saved
+	assertResume(t, mustFind(t, userID, r.ID), want)
 }
 
 // コピー元の ID の順のままだと、8つの項目が新しい ID の順に並ぶことはほぼ無い。

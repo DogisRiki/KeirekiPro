@@ -35,6 +35,23 @@ func TestExportModel_Formats(t *testing.T) {
 		}
 	})
 
+	t.Run("職務要約", func(t *testing.T) {
+		if m := buildExportModel(Resume{Summary: ptr("要約")}); m.Summary != "要約" {
+			t.Errorf("職務要約 %q。期待は 要約", m.Summary)
+		}
+	})
+
+	t.Run("スキルは、継続中のプロジェクトを経歴書の日付の月まで数える", func(t *testing.T) {
+		m := buildExportModel(Resume{
+			Date:     Date{Year: 2026, Month: time.February, Day: 1},
+			Projects: []Project{{Period: active(2025, time.February), TechStack: TechStack{Backend: BackendStacks[*string]{Languages: []*string{ptr("Go")}}}}},
+		})
+		want := []exportSkillGroup{{Label: "言語", Skills: []exportSkill{{Name: "Go", Experience: "1年1か月"}}}}
+		if !reflect.DeepEqual(m.Skills, want) {
+			t.Errorf("スキル %#v。期待は %#v", m.Skills, want)
+		}
+	})
+
 	t.Run("職歴の期間", func(t *testing.T) {
 		m := buildExportModel(Resume{Careers: []Career{
 			{CompanyName: "A", Period: active(2020, time.April)},

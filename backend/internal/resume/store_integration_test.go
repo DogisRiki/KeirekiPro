@@ -47,6 +47,12 @@ func fullResume(userID uuid.UUID) Resume {
 		Date:      Date{Year: 2026, Month: time.November, Day: 14},
 		LastName:  ptr("山田"),
 		FirstName: nil,
+		Summary:   ptr("要約\n2行目"),
+		PDFSettings: &PDFSettings{
+			Layout: "simple", CompanyPageBreak: false, FontFamily: "NotoSerifJP",
+			FontSizes:        PDFFontSizes{Title: 20.5, Date: 9, FullName: 13, SectionHeading: 14.5},
+			TableHeaderColor: PDFColor{Hex: "1234ab"},
+		},
 		CreatedAt: japanTime(2026, time.November, 14, 10, 23, 45, 123456000),
 		UpdatedAt: japanTime(2026, time.November, 15, 11, 0, 0, 0),
 		Careers: []Career{

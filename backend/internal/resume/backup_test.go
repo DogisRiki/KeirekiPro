@@ -22,7 +22,12 @@ func TestBackup_OmittedFields(t *testing.T) {
 		{
 			name: "すべての欄を持つ経歴書",
 			resume: Resume{
-				Name: "経歴書", Date: Date{2026, 2, 4}, LastName: ptr("鈴木"), FirstName: ptr("一郎"),
+				Name: "経歴書", Date: Date{2026, 2, 4}, LastName: ptr("鈴木"), FirstName: ptr("一郎"), Summary: ptr("要約"),
+				PDFSettings: &PDFSettings{
+					Layout: "compact", FontFamily: "NotoSerifJP",
+					FontSizes:        PDFFontSizes{Title: 16, Date: 10, FullName: 9, SectionHeading: 11.5},
+					TableHeaderColor: PDFColor{Hex: "0a0b0c"},
+				},
 				Careers: []Career{{CompanyName: "株式会社ひかく", Period: Period{
 					StartDate: YearMonth{2012, 4}, EndDate: &YearMonth{2018, 3},
 				}}},
@@ -45,7 +50,9 @@ func TestBackup_OmittedFields(t *testing.T) {
 				SelfPromotions: []SelfPromotion{{Title: "A 題", Content: "中身"}},
 			},
 			want: `{"version":"1.0","exportedAt":"2026-11-24T01:02:03.456Z","resume":{"resumeName":"経歴書","date":"2026-02-04",` +
-				`"lastName":"鈴木","firstName":"一郎",` +
+				`"lastName":"鈴木","firstName":"一郎","summary":"要約",` +
+				`"pdfSettings":{"layout":"compact","companyPageBreak":false,"fontFamily":"NotoSerifJP",` +
+				`"fontSizes":{"title":16,"date":10,"fullName":9,"sectionHeading":11.5},"tableHeaderColor":{"hex":"0a0b0c"}},` +
 				`"careers":[{"companyName":"株式会社ひかく","startDate":"2012-04","endDate":"2018-03","active":false}],` +
 				`"projects":[{"companyName":"株式会社ひかく","startDate":"2016-04","active":true,"name":"案件","overview":"概要",` +
 				`"teamComp":"5名","role":"開発","achievement":"成果",` +

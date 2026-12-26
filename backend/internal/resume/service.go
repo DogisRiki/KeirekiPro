@@ -111,7 +111,7 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 	})
 }
 
-// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と6つの欄の項目を写す。
+// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と職務要約と PDF の設定と6つの欄の項目を写す。
 // 日付は、写して作るときも作った日にする。応募の日付が古いまま残ることを防ぐためである。
 // 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書があること、コピー元の経歴書が上限の内であること、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
@@ -183,6 +183,7 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 
 func copyEntries(r *Resume, src Resume) {
 	r.LastName, r.FirstName = src.LastName, src.FirstName
+	r.Summary, r.PDFSettings = src.Summary, src.PDFSettings
 	r.Careers = withNewIDs(src.Careers, func(e *Career) *uuid.UUID { return &e.ID })
 	r.Projects = withNewIDs(src.Projects, func(e *Project) *uuid.UUID { return &e.ID })
 	r.Certifications = withNewIDs(src.Certifications, func(e *Certification) *uuid.UUID { return &e.ID })
@@ -259,7 +260,59 @@ func (s *Service) UpdateResumeBasic(ctx context.Context, userID uuid.UUID, resum
 	return updated, nil
 }
 
-// editResume は、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
+// UpdateSummary は、利用者の経歴書の職務要約を書き換え、6つの欄の項目を持つ経歴書を返す。
+func (s *Service) UpdateSummary(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (Resume, error) {
+	req, e := decodeEntry(body, validateUpdateSummary)
+	if e != nil {
+		return Resume{}, e
+	}
+	return s.editResume(ctx, userID, resumeID, func(st store, r Resume) error {
+		return st.updateSummary(ctx, r.ID, *req.Summary)
+	})
+}
+
+// GetPDFSettings は、利用者の経歴書に保存した PDF の設定を返す。保存した設定が無ければ、既定の設定を返す。
+func (s *Service) GetPDFSettings(ctx context.Context, userID uuid.UUID, resumeID string) (PDFSettings, error) {
+	id, ok := parseID(resumeID)
+	if !ok {
+		return PDFSettings{}, errResumeNotFound()
+	}
+	settings, found, err := poolStore(s.deps.Pool).pdfSettings(ctx, userID, id)
+	if err != nil {
+		return PDFSettings{}, err
+	}
+	if !found {
+		return PDFSettings{}, errResumeNotFound()
+	}
+	if settings == nil {
+		return newPDFSettings("NotoSansJP", defaultPDFSettings()), nil
+	}
+	return *settings, nil
+}
+
+// UpdatePDFSettings は、利用者の経歴書に PDF の設定を保存する。経歴書の内容は変わらないので、更新の日時は変えない。
+func (s *Service) UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) error {
+	in, e := decodeEntry(body, validatePDFSettings)
+	if e != nil {
+		return e
+	}
+	settings, err := toPDFSettings(in)
+	if err != nil {
+		return err
+	}
+	id, ok := parseID(resumeID)
+	if !ok {
+		return errResumeNotFound()
+	}
+	if found, err := poolStore(s.deps.Pool).updatePDFSettings(ctx, userID, id, settings); err != nil {
+		return err
+	} else if !found {
+		return errResumeNotFound()
+	}
+	return nil
+}
+
+// editResume は、職務要約の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
 // 読んで固定し、欄ごとの関数 fn を呼び、fn が誤りを返さなければ経歴書の更新の日時を新しくする。確定したあとで経歴書を読み直して返す。
 // 答えの更新の日時は丸める前の今の時刻であり、作成の日時はデータベースの値である。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、無い経歴書の誤りを返す。

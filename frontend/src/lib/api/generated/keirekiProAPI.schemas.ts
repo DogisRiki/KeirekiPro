@@ -486,6 +486,11 @@ export interface UpdateResumeBasicRequest {
   firstName: string;
 }
 
+export interface UpdateResumeSummaryRequest {
+  /** 400字まで(UTF-16 の単位で数える)。 */
+  summary: string;
+}
+
 /**
  * 職歴の追加と更新の本文。追加と更新で項目は同じ。
  */
@@ -615,6 +620,18 @@ export const ExportResumeRequestDisposition = {
   attachment: 'attachment',
 } as const;
 
+/**
+ * 標準(表形式)、シンプル(見出し形式)、コンパクト(省スペース)
+ */
+export type PdfSettingsLayout = typeof PdfSettingsLayout[keyof typeof PdfSettingsLayout];
+
+
+export const PdfSettingsLayout = {
+  standard: 'standard',
+  simple: 'simple',
+  compact: 'compact',
+} as const;
+
 export type PdfSettingsFontFamily = typeof PdfSettingsFontFamily[keyof typeof PdfSettingsFontFamily];
 
 
@@ -669,9 +686,15 @@ export interface TableHeaderColor {
 }
 
 /**
- * PDF の見た目の設定。`format` が `pdf` のときに要る。
+ * PDF の見た目の設定。エクスポートの要求では、`format` が `pdf` のときに要る。
+ * この2つの項目を知らないバージョンの画面の要求には `layout` と `companyPageBreak` が無いので、
+ * 無いときは `standard` と `true` として扱う。
  */
 export interface PdfSettings {
+  /** 標準(表形式)、シンプル(見出し形式)、コンパクト(省スペース) */
+  layout: PdfSettingsLayout;
+  /** 2社目からの職務内容を、会社ごとに新しいページから始めるか */
+  companyPageBreak: boolean;
   fontFamily: PdfSettingsFontFamily;
   fontSizes: FontSizes;
   tableHeaderColor: TableHeaderColor;
@@ -685,6 +708,8 @@ export interface ExportResumeRequest {
   disposition: ExportResumeRequestDisposition;
   pdfSettings?: PdfSettings | null;
 }
+
+export type UpdateResumePdfSettingsRequest = PdfSettings;
 
 export interface ResumeSummary {
   id: string;
@@ -827,7 +852,7 @@ export interface SelfPromotionResponse {
 }
 
 /**
- * 職務経歴書の全体。`lastName`・`firstName` は null なら項目ごと書かない。
+ * 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
  * `careers` などの一覧は空なら項目ごと書かない。
  */
 export interface ResumeInfoResponse {
@@ -836,6 +861,8 @@ export interface ResumeInfoResponse {
   date: string;
   lastName?: string;
   firstName?: string;
+  /** 職務要約 */
+  summary?: string;
   createdAt: LocalDateTime;
   updatedAt: LocalDateTime;
   careers?: CareerResponse[];
@@ -906,14 +933,17 @@ export interface BackupSelfPromotion {
 }
 
 /**
- * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName` は null なら、
- * 一覧は空なら項目ごと書かない。
+ * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+ * null なら、一覧は空なら項目ごと書かない。
  */
 export interface BackupResume {
   resumeName?: string;
   date?: string;
   lastName?: string;
   firstName?: string;
+  /** 職務要約 */
+  summary?: string;
+  pdfSettings?: PdfSettings;
   careers?: BackupCareer[];
   projects?: BackupProject[];
   certifications?: BackupCertification[];

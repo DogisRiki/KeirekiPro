@@ -3,6 +3,8 @@ import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 export const PDF_FONT_SIZE_OPTIONS = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 48, 64, 72];
 
 export const DEFAULT_RESUME_PDF_SETTINGS: PdfSettings = {
+    layout: "standard",
+    companyPageBreak: true,
     fontFamily: "NotoSansJP",
     fontSizes: {
         title: 16,
@@ -60,6 +62,8 @@ const getTableHeaderHex = (settings: PdfSettings): string =>
     ).toLowerCase();
 
 export const isSameResumePdfSettings = (left: PdfSettings, right: PdfSettings): boolean =>
+    left.layout === right.layout &&
+    left.companyPageBreak === right.companyPageBreak &&
     left.fontFamily === right.fontFamily &&
     left.fontSizes.title === right.fontSizes.title &&
     left.fontSizes.date === right.fontSizes.date &&

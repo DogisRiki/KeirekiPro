@@ -272,6 +272,27 @@ func (e PdfSettingsFontFamily) Valid() bool {
 	}
 }
 
+// Defines values for PdfSettingsLayout.
+const (
+	Compact  PdfSettingsLayout = "compact"
+	Simple   PdfSettingsLayout = "simple"
+	Standard PdfSettingsLayout = "standard"
+)
+
+// Valid indicates whether the value is a known member of the PdfSettingsLayout enum.
+func (e PdfSettingsLayout) Valid() bool {
+	switch e {
+	case Compact:
+		return true
+	case Simple:
+		return true
+	case Standard:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StartOidcReauthenticationRequestPurpose.
 const (
 	Email   StartOidcReauthenticationRequestPurpose = "email"
@@ -842,19 +863,27 @@ type BackupProject struct {
 	TechStack *TechStack `json:"techStack,omitempty"`
 }
 
-// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName` は null なら、
-// 一覧は空なら項目ごと書かない。
+// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+// null なら、一覧は空なら項目ごと書かない。
 type BackupResume struct {
 	Careers        *[]BackupCareer        `json:"careers,omitempty"`
 	Certifications *[]BackupCertification `json:"certifications,omitempty"`
 	Date           *openapi_types.Date    `json:"date,omitempty"`
 	FirstName      *string                `json:"firstName,omitempty"`
 	LastName       *string                `json:"lastName,omitempty"`
+
+	// PdfSettings PDF の見た目の設定。エクスポートの要求では、`format` が `pdf` のときに要る。
+	// この2つの項目を知らないバージョンの画面の要求には `layout` と `companyPageBreak` が無いので、
+	// 無いときは `standard` と `true` として扱う。
+	PdfSettings    *PdfSettings           `json:"pdfSettings,omitempty"`
 	Portfolios     *[]BackupPortfolio     `json:"portfolios,omitempty"`
 	Projects       *[]BackupProject       `json:"projects,omitempty"`
 	ResumeName     *string                `json:"resumeName,omitempty"`
 	SelfPromotions *[]BackupSelfPromotion `json:"selfPromotions,omitempty"`
 	SnsPlatforms   *[]BackupSnsPlatform   `json:"snsPlatforms,omitempty"`
+
+	// Summary 職務要約
+	Summary *string `json:"summary,omitempty"`
 }
 
 // BackupSelfPromotion defines model for BackupSelfPromotion.
@@ -1105,12 +1134,19 @@ type PasskeyResponse struct {
 	Name string `json:"name"`
 }
 
-// PdfSettings PDF の見た目の設定。`format` が `pdf` のときに要る。
+// PdfSettings PDF の見た目の設定。エクスポートの要求では、`format` が `pdf` のときに要る。
+// この2つの項目を知らないバージョンの画面の要求には `layout` と `companyPageBreak` が無いので、
+// 無いときは `standard` と `true` として扱う。
 type PdfSettings struct {
-	FontFamily PdfSettingsFontFamily `json:"fontFamily"`
+	// CompanyPageBreak 2社目からの職務内容を、会社ごとに新しいページから始めるか
+	CompanyPageBreak bool                  `json:"companyPageBreak"`
+	FontFamily       PdfSettingsFontFamily `json:"fontFamily"`
 
 	// FontSizes 文字の大きさ(pt)。どれも 6 以上 72 以下の小数。
 	FontSizes FontSizes `json:"fontSizes"`
+
+	// Layout 標準(表形式)、シンプル(見出し形式)、コンパクト(省スペース)
+	Layout PdfSettingsLayout `json:"layout"`
 
 	// TableHeaderColor 表の見出しの色。`hex` と `rgb` のちょうど一方を指定する(両方か、どちらも無いときは 400、
 	// `errors` の項目名は `pdfSettings.tableHeaderColor.specifiedOnce`)。
@@ -1119,6 +1155,9 @@ type PdfSettings struct {
 
 // PdfSettingsFontFamily defines model for PdfSettings.FontFamily.
 type PdfSettingsFontFamily string
+
+// PdfSettingsLayout 標準(表形式)、シンプル(見出し形式)、コンパクト(省スペース)
+type PdfSettingsLayout string
 
 // PortfolioRequest ポートフォリオの追加と更新の本文。追加と更新で項目は同じ。`link` は https の URL。
 type PortfolioRequest = json.RawMessage
@@ -1223,8 +1262,8 @@ type ResumeBackup struct {
 	// ExportedAt バックアップした日時(UTC、`Z` 付き。例 `2026-11-07T13:55:54.072661Z`)。復元では使わない。
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 
-	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName` は null なら、
-	// 一覧は空なら項目ごと書かない。
+	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+	// null なら、一覧は空なら項目ごと書かない。
 	Resume *BackupResume `json:"resume,omitempty"`
 
 	// Version バックアップの形式の版。今は `1.0`。
@@ -1233,7 +1272,7 @@ type ResumeBackup struct {
 	Version *string `json:"version,omitempty"`
 }
 
-// ResumeInfoResponse 職務経歴書の全体。`lastName`・`firstName` は null なら項目ごと書かない。
+// ResumeInfoResponse 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoResponse struct {
 	Careers        *[]CareerResponse        `json:"careers,omitempty"`
@@ -1255,6 +1294,9 @@ type ResumeInfoResponse struct {
 	ResumeName     string                   `json:"resumeName"`
 	SelfPromotions *[]SelfPromotionResponse `json:"selfPromotions,omitempty"`
 	SnsPlatforms   *[]SnsPlatformResponse   `json:"snsPlatforms,omitempty"`
+
+	// Summary 職務要約
+	Summary *string `json:"summary,omitempty"`
 
 	// UpdatedAt 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
 	// 秒は 0 でも書く。秒の小数部は末尾の 0 を落として書き、0 なら書かないので、桁数は値によって変わる
@@ -1400,6 +1442,12 @@ type TwoFactorAuthRequest struct {
 
 // UpdateResumeBasicRequest defines model for UpdateResumeBasicRequest.
 type UpdateResumeBasicRequest = json.RawMessage
+
+// UpdateResumePdfSettingsRequest defines model for UpdateResumePdfSettingsRequest.
+type UpdateResumePdfSettingsRequest = json.RawMessage
+
+// UpdateResumeSummaryRequest defines model for UpdateResumeSummaryRequest.
+type UpdateResumeSummaryRequest = json.RawMessage
 
 // UpdateUserInfoRequest multipart/form-data の部品。どれも省略できる。
 type UpdateUserInfoRequest struct {
@@ -1554,11 +1602,11 @@ type NotAcceptable = ErrorResponse
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type NotFound = ErrorResponse
 
-// ResumeInfoCreated 職務経歴書の全体。`lastName`・`firstName` は null なら項目ごと書かない。
+// ResumeInfoCreated 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoCreated = ResumeInfoResponse
 
-// ResumeInfoOk 職務経歴書の全体。`lastName`・`firstName` は null なら項目ごと書かない。
+// ResumeInfoOk 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoOk = ResumeInfoResponse
 
@@ -1992,6 +2040,18 @@ type ExportResumeWithSettingsParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
+// UpdateResumePdfSettingsParams defines parameters for UpdateResumePdfSettings.
+type UpdateResumePdfSettingsParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
 // CreatePortfolioParams defines parameters for CreatePortfolio.
 type CreatePortfolioParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
@@ -2126,6 +2186,18 @@ type DeleteSnsPlatformParams struct {
 
 // UpdateSnsPlatformParams defines parameters for UpdateSnsPlatform.
 type UpdateSnsPlatformParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// UpdateResumeSummaryParams defines parameters for UpdateResumeSummary.
+type UpdateResumeSummaryParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
 	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
 	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
@@ -2428,6 +2500,9 @@ type UpdateCertificationJSONRequestBody = CertificationRequest
 // ExportResumeWithSettingsJSONRequestBody defines body for ExportResumeWithSettings for application/json ContentType.
 type ExportResumeWithSettingsJSONRequestBody = ExportResumeRequest
 
+// UpdateResumePdfSettingsJSONRequestBody defines body for UpdateResumePdfSettings for application/json ContentType.
+type UpdateResumePdfSettingsJSONRequestBody = UpdateResumePdfSettingsRequest
+
 // CreatePortfolioJSONRequestBody defines body for CreatePortfolio for application/json ContentType.
 type CreatePortfolioJSONRequestBody = PortfolioRequest
 
@@ -2451,6 +2526,9 @@ type CreateSnsPlatformJSONRequestBody = SnsPlatformRequest
 
 // UpdateSnsPlatformJSONRequestBody defines body for UpdateSnsPlatform for application/json ContentType.
 type UpdateSnsPlatformJSONRequestBody = SnsPlatformRequest
+
+// UpdateResumeSummaryJSONRequestBody defines body for UpdateResumeSummary for application/json ContentType.
+type UpdateResumeSummaryJSONRequestBody = UpdateResumeSummaryRequest
 
 // UpdateUserInfoMultipartRequestBody defines body for UpdateUserInfo for multipart/form-data ContentType.
 type UpdateUserInfoMultipartRequestBody = UpdateUserInfoRequest
@@ -2676,6 +2754,12 @@ type ServerInterface interface {
 	// ExportResumeWithSettings 職務経歴書のエクスポート(設定を指定する)
 	// (POST /api/resumes/{resumeId}/export)
 	ExportResumeWithSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params ExportResumeWithSettingsParams)
+	// GetResumePdfSettings 職務経歴書に保存した PDF の設定の取得
+	// (GET /api/resumes/{resumeId}/pdf-settings)
+	GetResumePdfSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId)
+	// UpdateResumePdfSettings 職務経歴書の PDF の設定の保存
+	// (PUT /api/resumes/{resumeId}/pdf-settings)
+	UpdateResumePdfSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumePdfSettingsParams)
 	// CreatePortfolio ポートフォリオの追加
 	// (POST /api/resumes/{resumeId}/portfolios)
 	CreatePortfolio(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params CreatePortfolioParams)
@@ -2712,6 +2796,9 @@ type ServerInterface interface {
 	// UpdateSnsPlatform SNS の更新
 	// (PUT /api/resumes/{resumeId}/sns-platforms/{snsPlatformId})
 	UpdateSnsPlatform(w http.ResponseWriter, r *http.Request, resumeId ResumeId, snsPlatformId SnsPlatformId, params UpdateSnsPlatformParams)
+	// UpdateResumeSummary 職務要約の更新
+	// (PUT /api/resumes/{resumeId}/summary)
+	UpdateResumeSummary(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeSummaryParams)
 	// ListSnsPlatformNames SNS の名前の一覧
 	// (GET /api/sns-platforms)
 	ListSnsPlatformNames(w http.ResponseWriter, r *http.Request)
@@ -5492,6 +5579,97 @@ func (siw *ServerInterfaceWrapper) ExportResumeWithSettings(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetResumePdfSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetResumePdfSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "resumeId" -------------
+	var resumeId ResumeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resumeId", r.PathValue("resumeId"), &resumeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resumeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetResumePdfSettings(w, r, resumeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateResumePdfSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateResumePdfSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "resumeId" -------------
+	var resumeId ResumeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resumeId", r.PathValue("resumeId"), &resumeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resumeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateResumePdfSettingsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateResumePdfSettings(w, r, resumeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreatePortfolio operation middleware
 func (siw *ServerInterfaceWrapper) CreatePortfolio(w http.ResponseWriter, r *http.Request) {
 
@@ -6335,6 +6513,71 @@ func (siw *ServerInterfaceWrapper) UpdateSnsPlatform(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateSnsPlatform(w, r, resumeId, snsPlatformId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateResumeSummary operation middleware
+func (siw *ServerInterfaceWrapper) UpdateResumeSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "resumeId" -------------
+	var resumeId ResumeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resumeId", r.PathValue("resumeId"), &resumeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resumeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateResumeSummaryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateResumeSummary(w, r, resumeId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7455,6 +7698,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/resumes/{resumeId}", wrapper.DeleteResume)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}", wrapper.GetResume)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/basic", wrapper.UpdateResumeBasic)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/summary", wrapper.UpdateResumeSummary)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.GetResumePdfSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.UpdateResumePdfSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/backup", wrapper.BackupResume)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/export", wrapper.ExportResume)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/resumes/{resumeId}/export", wrapper.ExportResumeWithSettings)
@@ -13333,6 +13579,189 @@ func (response ExportResumeWithSettings500JSONResponse) VisitExportResumeWithSet
 	return err
 }
 
+type GetResumePdfSettingsRequestObject struct {
+	ResumeId ResumeId `json:"resumeId"`
+}
+
+type GetResumePdfSettingsResponseObject interface {
+	VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetResumePdfSettings200JSONResponse PdfSettings
+
+func (response GetResumePdfSettings200JSONResponse) VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResumePdfSettings401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetResumePdfSettings401JSONResponse) VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResumePdfSettings404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetResumePdfSettings404JSONResponse) VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetResumePdfSettings500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response GetResumePdfSettings500JSONResponse) VisitGetResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumePdfSettingsRequestObject struct {
+	ResumeId ResumeId `json:"resumeId"`
+	Params   UpdateResumePdfSettingsParams
+	Body     *UpdateResumePdfSettingsJSONRequestBody
+}
+
+type UpdateResumePdfSettingsResponseObject interface {
+	VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateResumePdfSettings204Response struct {
+}
+
+func (response UpdateResumePdfSettings204Response) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateResumePdfSettings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateResumePdfSettings400JSONResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumePdfSettings401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateResumePdfSettings401JSONResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumePdfSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateResumePdfSettings403JSONResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumePdfSettings404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateResumePdfSettings404JSONResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumePdfSettings500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response UpdateResumePdfSettings500JSONResponse) VisitUpdateResumePdfSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreatePortfolioRequestObject struct {
 	ResumeId ResumeId `json:"resumeId"`
 	Params   CreatePortfolioParams
@@ -14614,6 +15043,120 @@ type UpdateSnsPlatform500JSONResponse struct {
 }
 
 func (response UpdateSnsPlatform500JSONResponse) VisitUpdateSnsPlatformResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummaryRequestObject struct {
+	ResumeId ResumeId `json:"resumeId"`
+	Params   UpdateResumeSummaryParams
+	Body     *UpdateResumeSummaryJSONRequestBody
+}
+
+type UpdateResumeSummaryResponseObject interface {
+	VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error
+}
+
+type UpdateResumeSummary200JSONResponse struct{ ResumeInfoOkJSONResponse }
+
+func (response UpdateResumeSummary200JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ResumeInfoOkJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummary400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateResumeSummary400JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummary401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateResumeSummary401JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummary403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateResumeSummary403JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummary404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateResumeSummary404JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeSummary500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response UpdateResumeSummary500JSONResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
@@ -16473,6 +17016,12 @@ type StrictServerInterface interface {
 	// ExportResumeWithSettings 職務経歴書のエクスポート(設定を指定する)
 	// (POST /api/resumes/{resumeId}/export)
 	ExportResumeWithSettings(ctx context.Context, request ExportResumeWithSettingsRequestObject) (ExportResumeWithSettingsResponseObject, error)
+	// GetResumePdfSettings 職務経歴書に保存した PDF の設定の取得
+	// (GET /api/resumes/{resumeId}/pdf-settings)
+	GetResumePdfSettings(ctx context.Context, request GetResumePdfSettingsRequestObject) (GetResumePdfSettingsResponseObject, error)
+	// UpdateResumePdfSettings 職務経歴書の PDF の設定の保存
+	// (PUT /api/resumes/{resumeId}/pdf-settings)
+	UpdateResumePdfSettings(ctx context.Context, request UpdateResumePdfSettingsRequestObject) (UpdateResumePdfSettingsResponseObject, error)
 	// CreatePortfolio ポートフォリオの追加
 	// (POST /api/resumes/{resumeId}/portfolios)
 	CreatePortfolio(ctx context.Context, request CreatePortfolioRequestObject) (CreatePortfolioResponseObject, error)
@@ -16509,6 +17058,9 @@ type StrictServerInterface interface {
 	// UpdateSnsPlatform SNS の更新
 	// (PUT /api/resumes/{resumeId}/sns-platforms/{snsPlatformId})
 	UpdateSnsPlatform(ctx context.Context, request UpdateSnsPlatformRequestObject) (UpdateSnsPlatformResponseObject, error)
+	// UpdateResumeSummary 職務要約の更新
+	// (PUT /api/resumes/{resumeId}/summary)
+	UpdateResumeSummary(ctx context.Context, request UpdateResumeSummaryRequestObject) (UpdateResumeSummaryResponseObject, error)
 	// ListSnsPlatformNames SNS の名前の一覧
 	// (GET /api/sns-platforms)
 	ListSnsPlatformNames(ctx context.Context, request ListSnsPlatformNamesRequestObject) (ListSnsPlatformNamesResponseObject, error)
@@ -18536,6 +19088,66 @@ func (sh *strictHandler) ExportResumeWithSettings(w http.ResponseWriter, r *http
 	}
 }
 
+// GetResumePdfSettings operation middleware
+func (sh *strictHandler) GetResumePdfSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId) {
+	var request GetResumePdfSettingsRequestObject
+
+	request.ResumeId = resumeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetResumePdfSettings(ctx, request.(GetResumePdfSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetResumePdfSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetResumePdfSettingsResponseObject); ok {
+		if err := validResponse.VisitGetResumePdfSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateResumePdfSettings operation middleware
+func (sh *strictHandler) UpdateResumePdfSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumePdfSettingsParams) {
+	var request UpdateResumePdfSettingsRequestObject
+
+	request.ResumeId = resumeId
+	request.Params = params
+
+	var body UpdateResumePdfSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateResumePdfSettings(ctx, request.(UpdateResumePdfSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateResumePdfSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateResumePdfSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateResumePdfSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreatePortfolio operation middleware
 func (sh *strictHandler) CreatePortfolio(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params CreatePortfolioParams) {
 	var request CreatePortfolioRequestObject
@@ -18917,6 +19529,40 @@ func (sh *strictHandler) UpdateSnsPlatform(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSnsPlatformResponseObject); ok {
 		if err := validResponse.VisitUpdateSnsPlatformResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateResumeSummary operation middleware
+func (sh *strictHandler) UpdateResumeSummary(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeSummaryParams) {
+	var request UpdateResumeSummaryRequestObject
+
+	request.ResumeId = resumeId
+	request.Params = params
+
+	var body UpdateResumeSummaryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateResumeSummary(ctx, request.(UpdateResumeSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateResumeSummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateResumeSummaryResponseObject); ok {
+		if err := validResponse.VisitUpdateResumeSummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

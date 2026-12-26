@@ -333,6 +333,10 @@ type Resume struct {
 	CreatedAt pgtype.Timestamp
 	// 更新日時
 	UpdatedAt pgtype.Timestamp
+	// 職務要約
+	Summary pgtype.Text
+	// PDFの設定。NULL のときは初期値を使う
+	PdfSettings []byte
 }
 
 // ロール

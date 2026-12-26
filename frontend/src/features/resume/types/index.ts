@@ -4,6 +4,7 @@ import type { TechStack } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 export type SectionName =
     | "basicInfo"
+    | "summary"
     | "career"
     | "project"
     | "certification"
@@ -11,7 +12,7 @@ export type SectionName =
     | "snsPlatform"
     | "selfPromotion";
 
-export type ListSectionName = Exclude<SectionName, "basicInfo">;
+export type ListSectionName = Exclude<SectionName, "basicInfo" | "summary">;
 
 export interface SectionInfo {
     key: SectionName;
@@ -96,6 +97,7 @@ export interface Resume {
     date: string; // yyyy-MM-dd
     lastName: string | null;
     firstName: string | null;
+    summary: string; // 職務要約。未入力は空文字
     createdAt: string;
     updatedAt: string;
     careers: Career[];

@@ -7,6 +7,7 @@ import {
     AUTO_SAVE_INTERVAL_MS,
     BASIC_INFO_ENTRY_ID,
     DELETE_ENTRY_MUTATION_KEY,
+    SUMMARY_ENTRY_ID,
     TEMP_ID_PREFIX,
     useAutoSave,
     useResumeStore,
@@ -67,7 +68,7 @@ const editCareer = (companyName: string) => act(() => store().updateEntry("caree
 
 const editProject = (name: string) => act(() => store().updateEntry("projects", "project-1", { name }));
 
-const open = (section: "basicInfo" | "career" | "project", entryId: string | null = null) =>
+const open = (section: "basicInfo" | "summary" | "career" | "project", entryId: string | null = null) =>
     act(() => {
         store().setActiveSection(section);
         if (entryId) store().setActiveEntryId(entryId);
@@ -126,6 +127,24 @@ describe("useAutoSave", () => {
             await flushPromises();
 
             expect(calls).toEqual([BASIC_INFO_ENTRY_ID]);
+        });
+
+        it("職務要約から別のタブへ移ったら、移った時点で職務要約を保存し、未入力なら保存しないこと", async () => {
+            const { calls, saveEntry, complete } = createSaver();
+            renderAutoSave(saveEntry);
+            open("summary");
+            act(() => store().updateSummary("変更後"));
+
+            open("basicInfo");
+            await flushPromises();
+            expect(calls).toEqual([SUMMARY_ENTRY_ID]);
+            await complete();
+
+            open("summary");
+            act(() => store().updateSummary(""));
+            open("career");
+            await advance(20_000);
+            expect(calls).toHaveLength(1);
         });
 
         it("5秒以内に同じタブの別のエントリーへ移ったら、移った時点で移動前のエントリーを保存すること", async () => {

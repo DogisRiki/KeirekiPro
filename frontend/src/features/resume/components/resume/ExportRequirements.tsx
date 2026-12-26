@@ -11,6 +11,7 @@ import {
     getExportRequirements,
     getResumeKey,
     isTempId,
+    SUMMARY_FIELD_ID,
     useResumeStore,
 } from "@/features/resume";
 
@@ -34,6 +35,12 @@ export const ExportRequirements = ({ onEntryOpened }: ExportRequirementsProps) =
             // 別のタブを表示しているときは、基本のタブを描画し終えないと、カーソルを移す入力欄が無い
             flushSync(() => setActiveSection("basicInfo"));
             document.getElementById(BASIC_INFO_FIELD_IDS[key])?.focus();
+            return;
+        }
+
+        if (key === "summary") {
+            flushSync(() => setActiveSection("summary"));
+            document.getElementById(SUMMARY_FIELD_ID)?.focus();
             return;
         }
 
@@ -88,8 +95,8 @@ export const ExportRequirements = ({ onEntryOpened }: ExportRequirementsProps) =
                 component="ul"
                 sx={{
                     display: "grid",
-                    gridTemplateColumns: { xs: "repeat(3, 1fr)", md: "repeat(6, 1fr)" },
-                    gap: { xs: "12px 8px", md: "8px" },
+                    gridTemplateColumns: { xs: "repeat(3, 1fr)", md: "repeat(4, 1fr)", lg: "repeat(7, 1fr)" },
+                    gap: "12px 8px",
                     listStyle: "none",
                     m: 0,
                     p: 0,

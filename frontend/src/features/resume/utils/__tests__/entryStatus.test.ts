@@ -5,6 +5,7 @@ import {
     getExportRequirements,
     getSaveStatus,
     isEntryComplete,
+    SUMMARY_ENTRY_ID,
     TEMP_ID_PREFIX,
 } from "@/features/resume";
 
@@ -46,12 +47,18 @@ describe("formatDateSafe", () => {
 });
 
 describe("isEntryComplete", () => {
-    it.each([BASIC_INFO_ENTRY_ID, "career-1", "project-1", "certification-1", "portfolio-1", "sns-1", "self-1"])(
-        "%s の必須項目がすべて入力済みのときは、そろっていると判定すること",
-        (entryId) => {
-            expect(isEntryComplete(fullResume(), entryId)).toBe(true);
-        },
-    );
+    it.each([
+        BASIC_INFO_ENTRY_ID,
+        SUMMARY_ENTRY_ID,
+        "career-1",
+        "project-1",
+        "certification-1",
+        "portfolio-1",
+        "sns-1",
+        "self-1",
+    ])("%s の必須項目がすべて入力済みのときは、そろっていると判定すること", (entryId) => {
+        expect(isEntryComplete(fullResume(), entryId)).toBe(true);
+    });
 
     it.each(["resumeName", "date", "lastName", "firstName"])(
         "基本情報の %s が空のときは、そろっていないと判定すること",
@@ -59,6 +66,10 @@ describe("isEntryComplete", () => {
             expect(isEntryComplete({ ...fullResume(), [field]: "" }, BASIC_INFO_ENTRY_ID)).toBe(false);
         },
     );
+
+    it.each(["", " \n　"])("職務要約が %j のときは、そろっていないと判定すること", (summary) => {
+        expect(isEntryComplete({ ...fullResume(), summary }, SUMMARY_ENTRY_ID)).toBe(false);
+    });
 
     it.each([
         ["career-1", ["companyName", "startDate"]],
@@ -138,6 +149,7 @@ describe("getSaveStatus", () => {
 
     it.each([
         [BASIC_INFO_ENTRY_ID, "基本情報"],
+        [SUMMARY_ENTRY_ID, "職務要約"],
         ["career-1", "職歴"],
         ["project-1", "プロジェクト"],
         ["certification-1", "保有資格"],
@@ -146,8 +158,7 @@ describe("getSaveStatus", () => {
         ["self-1", "自己PR"],
     ])("未保存の %s だけが必須項目の未入力のときは、incomplete と「%s」にすること", (entryId, target) => {
         const blank = { companyName: "", name: "", title: "" };
-        const resume =
-            entryId === BASIC_INFO_ENTRY_ID ? { ...fullResume(), lastName: "" } : withEntryPatch(entryId, blank);
+        const resume = { ...withEntryPatch(entryId, blank), lastName: "", summary: "" };
 
         expect(status([entryId], { resume })).toEqual({ kind: "incomplete", target });
     });
@@ -173,11 +184,12 @@ describe("getExportRequirements", () => {
             .filter(({ isFilled }) => !isFilled)
             .map(({ label }) => label);
 
-    it("必要な6項目を、決まった順で返すこと", () => {
+    it("必要な7項目を、決まった順で返すこと", () => {
         expect(getExportRequirements(fullResume()).map(({ label }) => label)).toEqual([
             "日付",
             "姓",
             "名",
+            "職務要約",
             "職歴",
             "プロジェクト",
             "自己PR",
@@ -192,6 +204,7 @@ describe("getExportRequirements", () => {
         ["日付", { date: "invalid-date" }],
         ["姓", { lastName: " " }],
         ["名", { firstName: "" }],
+        ["職務要約", { summary: " " }],
         ["職歴", { careers: [] }],
         ["プロジェクト", { projects: [] }],
         ["自己PR", { selfPromotions: [] }],

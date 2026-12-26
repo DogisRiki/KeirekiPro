@@ -26,6 +26,9 @@ type ResumeService interface {
 	DeleteResume(ctx context.Context, userID uuid.UUID, resumeID string) error
 	CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (resume.Resume, error)
 	UpdateResumeBasic(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
+	UpdateSummary(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
+	GetPDFSettings(ctx context.Context, userID uuid.UUID, resumeID string) (resume.PDFSettings, error)
+	UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) error
 	ExportResume(ctx context.Context, userID uuid.UUID, resumeID string, format resume.ExportFormat) (resume.Export, error)
 	ExportResumeWithSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Export, error)
 	BackupResume(ctx context.Context, userID uuid.UUID, resumeID string) (resume.Export, error)
@@ -182,6 +185,39 @@ func (h *resumeHandlers) UpdateResumeBasic(
 ) (gen.UpdateResumeBasicResponseObject, error) {
 	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
 		return h.svc.UpdateResumeBasic(ctx, userID, req.ResumeId, rawBody(req.Body))
+	})
+}
+
+// UpdateResumeSummary は、経歴書の職務要約を変え、200 で答える。
+func (h *resumeHandlers) UpdateResumeSummary(
+	ctx context.Context, req gen.UpdateResumeSummaryRequestObject,
+) (gen.UpdateResumeSummaryResponseObject, error) {
+	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
+		return h.svc.UpdateSummary(ctx, userID, req.ResumeId, rawBody(req.Body))
+	})
+}
+
+// GetResumePdfSettings は、経歴書の PDF の設定を答える。
+func (h *resumeHandlers) GetResumePdfSettings(
+	ctx context.Context, req gen.GetResumePdfSettingsRequestObject,
+) (gen.GetResumePdfSettingsResponseObject, error) {
+	id, ok := authctx.UserID(ctx)
+	if !ok {
+		return authResponse{}, errNoLoginUser
+	}
+	s, err := h.svc.GetPDFSettings(ctx, id, req.ResumeId)
+	if err != nil {
+		return h.fail(err)
+	}
+	return authJSON(http.StatusOK, s), nil
+}
+
+// UpdateResumePdfSettings は、経歴書の PDF の設定を保存し、204 で答える。
+func (h *resumeHandlers) UpdateResumePdfSettings(
+	ctx context.Context, req gen.UpdateResumePdfSettingsRequestObject,
+) (gen.UpdateResumePdfSettingsResponseObject, error) {
+	return h.withNoContent(ctx, func(userID uuid.UUID) error {
+		return h.svc.UpdatePDFSettings(ctx, userID, req.ResumeId, rawBody(req.Body))
 	})
 }
 

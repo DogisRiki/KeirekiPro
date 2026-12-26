@@ -49,3 +49,6 @@ SELECT ('00000000-0000-4000-8000-' || lpad((203000 + n)::text, 12, '0'))::uuid,
        '情報処理の資格 その' || n,
        DATE '2001-04-01' + make_interval(months => (n - 1) * 30)
 FROM generate_series(1, 8) AS n;
+
+-- 職務要約は、出力の前提の1つである。
+UPDATE resumes SET summary = '24件の案件で、設計から運用までを受け持ってきました。' WHERE id = '00000000-0000-4000-8000-000000000201';

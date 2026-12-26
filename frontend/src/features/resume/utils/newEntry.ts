@@ -132,6 +132,7 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
             return entry;
         }
         case "basicInfo":
+        case "summary":
         default:
             return null;
     }

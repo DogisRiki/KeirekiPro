@@ -1,0 +1,36 @@
+import { TextField } from "@/components/ui";
+import { InputGuide, SUMMARY_ENTRY_ID, SUMMARY_FIELD_ID, SUMMARY_MAX_LENGTH, useResumeStore } from "@/features/resume";
+
+export const SummarySection = () => {
+    const summary = useResumeStore((state) => state.resume?.summary);
+    const updateSummary = useResumeStore((state) => state.updateSummary);
+    const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+
+    if (summary === undefined) {
+        return null;
+    }
+
+    const errors = getEntryErrors(SUMMARY_ENTRY_ID);
+
+    return (
+        <TextField
+            id={SUMMARY_FIELD_ID}
+            label="職務要約"
+            fullWidth
+            required
+            multiline
+            minRows={8}
+            value={summary}
+            onChange={(e) => updateSummary(e.target.value)}
+            error={!!errors.summary?.length}
+            helperText={
+                <InputGuide
+                    errors={errors.summary}
+                    example="Webアプリケーションの開発に約7年間従事しています。直近の3年間は、ECサイトのマイクロサービス化プロジェクトで、テックリードとして設計、実装、レビューを担当しました。"
+                    count={{ value: summary, max: SUMMARY_MAX_LENGTH }}
+                />
+            }
+            slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
+        />
+    );
+};

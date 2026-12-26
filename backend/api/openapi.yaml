@@ -1327,6 +1327,85 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/resumes/{resumeId}/summary:
+    parameters:
+      - $ref: '#/components/parameters/ResumeId'
+    put:
+      tags: [resumes]
+      operationId: updateResumeSummary
+      summary: 職務要約の更新
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResumeSummaryRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ResumeInfoOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/resumes/{resumeId}/pdf-settings:
+    parameters:
+      - $ref: '#/components/parameters/ResumeId'
+    get:
+      tags: [resumes]
+      operationId: getResumePdfSettings
+      summary: 職務経歴書に保存した PDF の設定の取得
+      description: 保存した設定が無いときは、初期値を返す。色は常に `hex` で返す。
+      responses:
+        '200':
+          description: PDF の設定
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [resumes]
+      operationId: updateResumePdfSettings
+      summary: 職務経歴書の PDF の設定の保存
+      description: |
+        職務経歴書の `updatedAt` は変えない。
+        400 の `errors` の項目名は、エクスポートの要求と同じく `pdfSettings.` で始まる。
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResumePdfSettingsRequest'
+      responses:
+        '204':
+          description: 保存した
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/resumes/{resumeId}/backup:
     parameters:
       - $ref: '#/components/parameters/ResumeId'
@@ -3596,6 +3675,14 @@ components:
           type: string
         firstName:
           type: string
+    UpdateResumeSummaryRequest:
+      type: object
+      x-go-type: json.RawMessage
+      required: [summary]
+      properties:
+        summary:
+          type: string
+          description: 400字まで(UTF-16 の単位で数える)。
     CareerRequest:
       type: object
       x-go-type: json.RawMessage
@@ -3809,11 +3896,25 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PdfSettings'
             - type: 'null'
+    UpdateResumePdfSettingsRequest:
+      x-go-type: json.RawMessage
+      allOf:
+        - $ref: '#/components/schemas/PdfSettings'
     PdfSettings:
       type: object
-      description: PDF の見た目の設定。`format` が `pdf` のときに要る。
-      required: [fontFamily, fontSizes, tableHeaderColor]
+      description: |
+        PDF の見た目の設定。エクスポートの要求では、`format` が `pdf` のときに要る。
+        この2つの項目を知らないバージョンの画面の要求には `layout` と `companyPageBreak` が無いので、
+        無いときは `standard` と `true` として扱う。
+      required: [layout, companyPageBreak, fontFamily, fontSizes, tableHeaderColor]
       properties:
+        layout:
+          type: string
+          description: 標準(表形式)、シンプル(見出し形式)、コンパクト(省スペース)
+          enum: [standard, simple, compact]
+        companyPageBreak:
+          type: boolean
+          description: 2社目からの職務内容を、会社ごとに新しいページから始めるか
         fontFamily:
           type: string
           enum: [NotoSansJP, NotoSerifJP]
@@ -3893,7 +3994,7 @@ components:
     ResumeInfoResponse:
       type: object
       description: |
-        職務経歴書の全体。`lastName`・`firstName` は null なら項目ごと書かない。
+        職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
         `careers` などの一覧は空なら項目ごと書かない。
       required: [id, resumeName, date, createdAt, updatedAt]
       properties:
@@ -3909,6 +4010,9 @@ components:
           type: string
         firstName:
           type: string
+        summary:
+          type: string
+          description: 職務要約
         createdAt:
           $ref: '#/components/schemas/LocalDateTime'
         updatedAt:
@@ -4197,8 +4301,8 @@ components:
     BackupResume:
       type: object
       description: |
-        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName` は null なら、
-        一覧は空なら項目ごと書かない。
+        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+        null なら、一覧は空なら項目ごと書かない。
       properties:
         resumeName:
           type: string
@@ -4209,6 +4313,11 @@ components:
           type: string
         firstName:
           type: string
+        summary:
+          type: string
+          description: 職務要約
+        pdfSettings:
+          $ref: '#/components/schemas/PdfSettings'
         careers:
           type: array
           items:

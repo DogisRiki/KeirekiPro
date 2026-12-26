@@ -18,6 +18,7 @@ sql:
       - db/migrations/V9__create_user_passkeys.sql
       - db/migrations/V10__create_admin_role_changes.sql
       - db/migrations/V11__add_notice_display_until_time.sql
+      - db/migrations/V12__add_resume_summary_and_pdf_settings.sql
     queries: db/queries
     gen:
       go:

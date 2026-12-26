@@ -592,6 +592,18 @@
                 }
             },
             {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
                 "method": "POST",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
@@ -605,6 +617,8 @@
                         "format": "pdf",
                         "disposition": "inline",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,
@@ -633,6 +647,8 @@
                         "format": "pdf",
                         "disposition": "inline",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,
@@ -715,6 +731,18 @@
                 }
             },
             {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
                 "method": "POST",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
@@ -728,6 +756,8 @@
                         "format": "pdf",
                         "disposition": "inline",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,
@@ -756,6 +786,8 @@
                         "format": "pdf",
                         "disposition": "attachment",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,
@@ -838,6 +870,18 @@
                 }
             },
             {
+                "method": "GET",
+                "path": "/api/resumes/22222222-2222-2222-2222-222222222222/pdf-settings",
+                "query": "",
+                "contentType": null,
+                "cookie": "XSRF-TOKEN=regression-xsrf-token",
+                "xsrfToken": "regression-xsrf-token",
+                "accept": "application/json, text/plain, */*",
+                "body": {
+                    "kind": "none"
+                }
+            },
+            {
                 "method": "POST",
                 "path": "/api/resumes/22222222-2222-2222-2222-222222222222/export",
                 "query": "",
@@ -851,6 +895,8 @@
                         "format": "pdf",
                         "disposition": "inline",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,
@@ -879,6 +925,8 @@
                         "format": "pdf",
                         "disposition": "attachment",
                         "pdfSettings": {
+                            "layout": "standard",
+                            "companyPageBreak": true,
                             "fontFamily": "NotoSansJP",
                             "fontSizes": {
                                 "title": 16,

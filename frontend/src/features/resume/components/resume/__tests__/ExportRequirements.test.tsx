@@ -9,7 +9,8 @@ import { cloneResume } from "../../__tests__/resumeTestData";
 
 const store = () => useResumeStore.getState();
 
-const emptyResume = (): Resume => cloneResume({ date: "", lastName: "", firstName: "", careers: [], projects: [] });
+const emptyResume = (): Resume =>
+    cloneResume({ date: "", lastName: "", firstName: "", summary: "", careers: [], projects: [] });
 
 const renderRequirements = (resume: Resume) => {
     store().initializeResume(resume);
@@ -37,11 +38,12 @@ describe("ExportRequirements", () => {
             expect.stringContaining("日付(入力済み)"),
             "姓を入力",
             expect.stringContaining("名(入力済み)"),
+            expect.stringContaining("職務要約(入力済み)"),
             expect.stringContaining("職歴(入力済み)"),
             expect.stringContaining("プロジェクト(入力済み)"),
             "自己PRを入力",
         ]);
-        expect(within(region()).getAllByTitle("入力済み")).toHaveLength(4);
+        expect(within(region()).getAllByTitle("入力済み")).toHaveLength(5);
         expect(within(region()).getByText("あと2項目")).toBeInTheDocument();
     });
 
@@ -81,6 +83,16 @@ describe("ExportRequirements", () => {
             expect(store().activeEntryId).toBe(activeEntryId);
         },
     );
+
+    it("職務要約のボタンを押すと、職務要約の入力画面を表示すること", async () => {
+        const { user, onEntryOpened } = renderRequirements(emptyResume());
+
+        await user.click(screen.getByRole("button", { name: "職務要約を入力" }));
+
+        expect(store().activeSection).toBe("summary");
+        expect(store().dirtyEntryIds.size).toBe(0);
+        expect(onEntryOpened).not.toHaveBeenCalled();
+    });
 
     it("まだ保存していない職歴があるときは、その職歴の入力画面を表示すること", async () => {
         const tempId = `${TEMP_ID_PREFIX}1`;

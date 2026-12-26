@@ -7,6 +7,7 @@ import {
     findListEntry,
     formatDateSafe,
     isTempId,
+    SUMMARY_ENTRY_ID,
     useCreateCareer,
     useCreateCertification,
     useCreatePortfolio,
@@ -19,6 +20,7 @@ import {
     useUpdatePortfolio,
     useUpdateProject,
     useUpdateResumeBasic,
+    useUpdateResumeSummary,
     useUpdateSelfPromotion,
     useUpdateSnsPlatform,
 } from "@/features/resume";
@@ -29,15 +31,16 @@ export type SaveEntry = (entryId: string) => Promise<void>;
 
 const isServerFailure = (error: unknown) => isConnectionError(error) || (isApiError(error) && error.status >= 500);
 
-const serializeBasicInfo = ({ resumeName, date, lastName, firstName }: Resume) =>
-    JSON.stringify([resumeName, date, lastName, firstName]);
+const serializeSingleEntry = (entryId: string, { resumeName, date, lastName, firstName, summary }: Resume) =>
+    JSON.stringify(entryId === SUMMARY_ENTRY_ID ? [summary] : [resumeName, date, lastName, firstName]);
 
 /**
- * エントリー(基本情報は BASIC_INFO_ENTRY_ID)を1つ保存する関数を返す。
+ * エントリー(基本情報は BASIC_INFO_ENTRY_ID、職務要約は SUMMARY_ENTRY_ID)を1つ保存する関数を返す。
  * 失敗したときは例外を投げず、resumeStore の saveFailures に理由を書く。ほかの保存が進行中のときは何もしない
  */
 export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }): SaveEntry => {
     const updateBasic = useUpdateResumeBasic(resumeId, options);
+    const updateSummary = useUpdateResumeSummary(resumeId, options);
     const createCareer = useCreateCareer(resumeId, options);
     const updateCareer = useUpdateCareer(resumeId, options);
     const createProject = useCreateProject(resumeId, options);
@@ -58,6 +61,9 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
             lastName: resume.lastName ?? "",
             firstName: resume.firstName ?? "",
         });
+
+    const sendSingleEntry = (entryId: string, resume: Resume): Promise<unknown> =>
+        entryId === SUMMARY_ENTRY_ID ? updateSummary.mutateAsync({ summary: resume.summary }) : sendBasicInfo(resume);
 
     const sendListEntry = ({ section, entry }: NonNullable<ReturnType<typeof findListEntry>>): Promise<unknown> => {
         const { id } = entry;
@@ -96,7 +102,7 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
         if (resume?.id !== resumeId || savingEntryId !== null) return;
 
         const location = findListEntry(resume, entryId);
-        if (!location && entryId !== BASIC_INFO_ENTRY_ID) return;
+        if (!location && entryId !== BASIC_INFO_ENTRY_ID && entryId !== SUMMARY_ENTRY_ID) return;
 
         // オフラインの間は、送った要求が通信の復帰まで終わらず、保存できないことが画面に出ない
         if (!onlineManager.isOnline()) {
@@ -106,13 +112,13 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
 
         startSaving(entryId);
         try {
-            await (location ? sendListEntry(location) : sendBasicInfo(resume));
+            await (location ? sendListEntry(location) : sendSingleEntry(entryId, resume));
         } catch (error) {
             const current = useResumeStore.getState();
             if (!isAbortError(error) && current.resume?.id === resumeId && current.dirtyEntryIds.has(entryId)) {
                 const editedDuringSave = location
                     ? findListEntry(current.resume, entryId)?.entry !== location.entry
-                    : serializeBasicInfo(current.resume) !== serializeBasicInfo(resume);
+                    : serializeSingleEntry(entryId, current.resume) !== serializeSingleEntry(entryId, resume);
                 const failure = isServerFailure(error) ? "connection" : "rejected";
                 // 受け付けられなかった内容を保存中に編集したときは、編集後の内容を自動保存で送る
                 if (failure === "connection" || !editedDuringSave) setSaveFailure(entryId, failure);

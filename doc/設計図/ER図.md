@@ -104,6 +104,8 @@ erDiagram
         varchar(255) first_name "名(NULL可)"
         timestamp(6) created_at "作成日時"
         timestamp(6) updated_at "更新日時"
+        text summary "職務要約(NULL可)"
+        jsonb pdf_settings "PDFの設定(NULL可)"
     }
     careers["careers 職歴"] {
         uuid id PK "識別子"

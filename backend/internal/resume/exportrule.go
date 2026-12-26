@@ -6,7 +6,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/auth"
 )
 
-// 次の8つは、出力の前提を満たさないときの、足りないものごとの文言である。
+// 次の9つは、出力の前提を満たさないときの、足りないものごとの文言である。
 // 次の2つは、その誤りの文言の始まりの文である。画面は、この文言をそのまま利用者に見せるので、文言は1文字も変えない。
 const (
 	MessageExportNameRequired           = "職務経歴書名を入力してください。"
@@ -14,6 +14,7 @@ const (
 	MessageExportFullNameRequired       = "氏名（姓・名）を入力してください。"
 	MessageExportLastNameRequired       = "姓を入力してください。"
 	MessageExportFirstNameRequired      = "名を入力してください。"
+	MessageExportSummaryRequired        = "職務要約を入力してください。"
 	MessageExportCareersRequired        = "職歴を1件以上登録してください。"
 	MessageExportProjectsRequired       = "プロジェクトを1件以上登録してください。"
 	MessageExportSelfPromotionsRequired = "自己PRを1件以上登録してください。"
@@ -27,6 +28,7 @@ type exportRuleTarget struct {
 	hasDate bool
 	// 氏名が無いとき nil にする。
 	fullName       *exportRuleFullName
+	summary        *string
 	careers        int
 	projects       int
 	selfPromotions int
@@ -43,13 +45,14 @@ func exportRuleTargetOf(r *Resume) exportRuleTarget {
 		name:           r.Name,
 		hasDate:        r.Date != Date{},
 		fullName:       &exportRuleFullName{lastName: r.LastName, firstName: r.FirstName},
+		summary:        r.Summary,
 		careers:        len(r.Careers),
 		projects:       len(r.Projects),
 		selfPromotions: len(r.SelfPromotions),
 	}
 }
 
-// missing は、足りないものの文言を、経歴書の名前、日付、氏名、姓、名、職歴、プロジェクト、自己PR の順に返す。
+// missing は、足りないものの文言を、経歴書の名前、日付、氏名、姓、名、職務要約、職歴、プロジェクト、自己PR の順に返す。
 // 氏名が無いときは、姓と名を確かめない。
 func (t exportRuleTarget) missing() []string {
 	var m []string
@@ -68,6 +71,9 @@ func (t exportRuleTarget) missing() []string {
 		if t.fullName.firstName == nil || !notBlank(*t.fullName.firstName) {
 			m = append(m, MessageExportFirstNameRequired)
 		}
+	}
+	if t.summary == nil || !notBlank(*t.summary) {
+		m = append(m, MessageExportSummaryRequired)
 	}
 	if t.careers == 0 {
 		m = append(m, MessageExportCareersRequired)
