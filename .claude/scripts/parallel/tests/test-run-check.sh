@@ -548,6 +548,34 @@ t_image_real_files() {
     done
 }
 
+# compose.yaml の frontend がつなぐ、リポジトリの中のフォルダを1行に1つずつ出す
+frontend_mounts() { # <compose.yaml>
+    perl -ne '
+        $on = $1 eq "frontend" if /^  ([\w-]+):/;
+        next if !$on || /^\s*#/;
+        print "$1\n" while m{(?:^|[\s"\x27,\[\{])(\./[^\s:"\x27,\]\}]+)}g;
+    ' "$1"
+}
+
+deep_frontend_mounts() { # <compose.yaml>
+    frontend_mounts "$1" | grep -E '^\./[^/]+/[^/]+/[^/]'
+}
+
+# Windows の Docker Desktop では、つなぐフォルダがドライブから数えて17階層以上深いと、root でないユーザーが読めない。
+# gate-work 用の worktree はセッションの worktree の中にあって深いので、リポジトリの最上位から2階層までに限る
+t_frontend_mounts_shallow() {
+    local deep line
+    frontend_mounts "$REPO/compose.yaml" | grep -qxF ./frontend || die "compose.yaml の frontend がつなぐフォルダを読み取れない"
+    if deep=$(deep_frontend_mounts "$REPO/compose.yaml"); then
+        die "compose.yaml の frontend が、2階層より深いフォルダをつないでいる: $deep"
+    fi
+    for line in 'source: ./a/b/c' 'source: "./a/b/c"' "- source: './a/b/c'" '- ./a/b/c:/c:ro' '- "./a/b/c:/c"' \
+        '- {type: bind, source: ./a/b/c, target: /c}'; do
+        printf 'services:\n  frontend:\n    volumes:\n      %s\n  other:\n    tty: true\n' "$line" >"$WORK/mounts.yaml"
+        [ "$(deep_frontend_mounts "$WORK/mounts.yaml")" = ./a/b/c ] || die "深いフォルダをつなぐ書き方を見落とした: $line"
+    done
+}
+
 t_nm_volume_per_folder() {
     local km kw
     km=$(fkey "$MAIN_DIR")
@@ -924,6 +952,9 @@ run_test "実物の Dockerfile を読み取れ、実物の compose.yaml が渡�
 
 echo "--- 結果を上書きしない(要件2.6)"
 run_test "作業フォルダごとの node_modules のボリューム名が鍵で分かれる" t_nm_volume_per_folder
+
+echo "--- 深い場所の worktree でも、つないだフォルダを読める"
+run_test "実物の compose.yaml の frontend は、深いフォルダをつながない" t_frontend_mounts_shallow
 
 echo "--- 待つ、待ちを示す(要件3.2・3.3)"
 run_test "枠が埋まっていて --wait が無ければ終了コード10と持ち主の一覧を出し、docker を呼ばない" t_full_no_wait
