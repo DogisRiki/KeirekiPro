@@ -3,6 +3,7 @@ package announcement
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
@@ -43,12 +44,30 @@ func dispatcherAt(t *testing.T, at time.Time) (*Dispatcher, *fakeMailer) {
 	return newDispatcher(t, Deps{Mailer: mailer, Now: fixedNow(at)}), mailer
 }
 
+// Dispatcher が接続を閉じてロックを放すと、PostgreSQL は接続が閉じたことに少し遅れて気づいてロックを放す。
+// 待たずに次の Dispatcher を動かすと、ロックを取れず、誤りも返さずに何もしないで終わる。
+func waitUnlocked(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); lockHolders(t) != 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("10秒のあいだに、送る処理のロックが放されません")
+		}
+	}
+}
+
 func runDispatcher(t *testing.T, d *Dispatcher) {
 	t.Helper()
+	if d.conn == nil {
+		waitUnlocked(t)
+	}
 	err := d.runOnce(t.Context())
+	locked := d.conn != nil
 	d.release()
 	if err != nil {
 		t.Fatalf("送る処理: %v", err)
+	}
+	if !locked {
+		t.Fatal("送る処理のロックを取れません")
 	}
 }
 
@@ -56,8 +75,11 @@ func runDispatcher(t *testing.T, d *Dispatcher) {
 func startDueOnly(ctx context.Context, d *Dispatcher) error {
 	if d.conn == nil {
 		got, err := d.acquire(ctx)
-		if err != nil || !got {
+		if err != nil {
 			return err
+		}
+		if !got {
+			return errors.New("送る処理のロックを取れません")
 		}
 	}
 	return d.startDue(ctx)
@@ -66,6 +88,7 @@ func startDueOnly(ctx context.Context, d *Dispatcher) error {
 // startDispatcher は、d で予約の日時を過ぎた送信を送り始めるだけで、メールを送らずにロックを返す。誤りがあればテストを止める。
 func startDispatcher(t *testing.T, d *Dispatcher) {
 	t.Helper()
+	waitUnlocked(t)
 	err := startDueOnly(t.Context(), d)
 	d.release()
 	if err != nil {
@@ -463,7 +486,9 @@ func TestDispatcher_Lock(t *testing.T) {
 		}
 
 		d, _ := dispatcherAt(t, scheduledAt)
-		runDispatcher(t, d)
+		if err := d.runOnce(t.Context()); err != nil {
+			t.Fatalf("送る処理: %v", err)
+		}
 		if s := mailStatus(t, rowID); s != string(MailSending) {
 			t.Errorf("ロックを取れないときの宛先の行 = %s, want sending のまま", s)
 		}
@@ -488,6 +513,7 @@ func TestDispatcher_Lock(t *testing.T) {
 func TestDispatcher_Run(t *testing.T) {
 	startRun := func(t *testing.T, svc *Service) func() {
 		t.Helper()
+		waitUnlocked(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
 		go func() {
@@ -654,7 +680,11 @@ func TestDispatcher_Send(t *testing.T) {
 		gone := makeUser(t, userSpec{Username: "送る前に退会する利用者"})
 		stay := makeUser(t, userSpec{Username: "退会しない利用者"})
 		_, rowIDs := prepareSend(t, selectedInput(ChannelMail, gone, stay))
-		goneRow := rowIDs[slices.IndexFunc(rowIDs, func(r uuid.UUID) bool { return userRow(t, r) == gone.ID })]
+		goneIndex := slices.IndexFunc(rowIDs, func(r uuid.UUID) bool { return userRow(t, r) == gone.ID })
+		if goneIndex < 0 {
+			t.Fatalf("宛先の行 %d 件に、送る前に退会する利用者の行がありません", len(rowIDs))
+		}
+		goneRow := rowIDs[goneIndex]
 		if _, err := testPool.Exec(t.Context(), "DELETE FROM user_roles WHERE user_id = $1", gone.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -985,12 +1015,6 @@ WHERE locktype = 'advisory' AND granted AND classid = ($1::bigint >> 32)::oid AN
 		}
 		if a.conn != nil {
 			t.Error("接続を切られた Dispatcher が接続を持ち続けています")
-		}
-		// PostgreSQL は、接続を切ったことを知らせたあとに、少し遅れてロックを放す。
-		for deadline := time.Now().Add(10 * time.Second); lockHolders(t) != 0; time.Sleep(10 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatal("接続を切ってから10秒のあいだに、ロックが放されません")
-			}
 		}
 
 		second := &fakeMailer{}
