@@ -548,6 +548,17 @@ t_image_real_files() {
     done
 }
 
+# Windows の Docker Desktop では、つなぐフォルダがドライブから数えて17階層以上深いと、root でないユーザーが読めない。
+# gate-work 用の worktree はセッションの worktree の中にあって深いので、リポジトリの最上位から2階層までに限る
+t_frontend_mounts_shallow() {
+    local sources src
+    sources=$(awk '/^  [a-z]/ { on = ($0 ~ /^  frontend:/) } on && $1 == "source:" && $2 ~ /^\.\// { sub(/\r$/, "", $2); print $2 }' "$REPO/compose.yaml")
+    grep -qxF ./frontend <<<"$sources" || die "compose.yaml の frontend がつなぐフォルダを読み取れない: $sources"
+    while IFS= read -r src; do
+        case "${src#./}" in */*/*) die "compose.yaml の frontend が、2階層より深い $src をつないでいる" ;; esac
+    done <<<"$sources"
+}
+
 t_nm_volume_per_folder() {
     local km kw
     km=$(fkey "$MAIN_DIR")
@@ -924,6 +935,9 @@ run_test "実物の Dockerfile を読み取れ、実物の compose.yaml が渡�
 
 echo "--- 結果を上書きしない(要件2.6)"
 run_test "作業フォルダごとの node_modules のボリューム名が鍵で分かれる" t_nm_volume_per_folder
+
+echo "--- 深い場所の worktree でも、つないだフォルダを読める"
+run_test "実物の compose.yaml の frontend は、深いフォルダをつながない" t_frontend_mounts_shallow
 
 echo "--- 待つ、待ちを示す(要件3.2・3.3)"
 run_test "枠が埋まっていて --wait が無ければ終了コード10と持ち主の一覧を出し、docker を呼ばない" t_full_no_wait
