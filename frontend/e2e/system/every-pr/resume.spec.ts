@@ -92,7 +92,6 @@ const openSection = async (page: Page, name: string): Promise<void> => {
     await page.getByRole("tab", { name, exact: true }).click();
 };
 
-/** 編集画面のそれぞれのタブに、入力した内容が表示されていることを確認する */
 const expectResumeShown = async (page: Page): Promise<void> => {
     await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
     await expect(field(page, "姓")).toHaveValue(resume.lastName);
@@ -137,7 +136,7 @@ const exportAs = (page: Page, item: "PDFでエクスポート" | "Markdownでエ
     });
 
 /** PDF では、行の折り返しで文の途中に改行が入り、一部の漢字が見た目の同じ別の文字で読み取られる */
-const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").replaceAll("〜", "~");
+const normalize = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").replace(/〜/g, "~");
 
 const expectResumeText = (text: string): void => {
     const normalized = normalize(text);

@@ -118,11 +118,9 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
-            # ブラウザのテスト e2e-test のうち、画面のテストを動かすかの見分け。文書の .md は含めない
             e2e_screen:
               - 'frontend/**/!(*.md)'
-            # 総合テストを動かすかの見分け。画面と backend のほかに、総合テストが起動する
-            # データベースと Redis のイメージを含める
+            # 総合テストが起動するので、データベースと Redis のイメージを含める
             e2e_system:
               - 'frontend/**/!(*.md)'
               - 'backend/**/!(*.md)'
@@ -301,8 +299,7 @@ jobs:
           # 公開リポジトリの上限の90日残す(ci.yaml の push は main だけで起動する)。PR は7日のまま。
           retention-days: ${{ github.event_name == 'push' && 90 || 7 }}
 
-  # ブラウザのテスト。固定の応答を使う画面のテストと、実際の backend とデータベースにつなぐ総合テストを、
-  # 同時に動かす。どの種類を動かすかは、detect-changes の「Decide browser tests」が決める。
+  # 画面のテストは、テストに書いた固定の応答を使い、総合テストは、実際の backend とデータベースにつなぐ
   e2e-test:
     needs: detect-changes
     if: needs.detect-changes.outputs.e2e_suites != ''
@@ -348,8 +345,8 @@ jobs:
           pnpm run build
           VITE_API_URL=http://localhost:8080/api/ VITE_GA_MEASUREMENT_ID='' pnpm exec vite build --outDir dist-system
 
-      # データベースのコンテナを、外につながらないネットワークで起動する。Redis とテストも同じネットワークで
-      # 動かすので、テストの間は、画面も backend も外部のサービスに接続できない
+      # Redis とテストも、データベースのコンテナのネットワークで動かす。テストの間に、画面と backend が
+      # 外部のサービスに接続できないようにするためである
       - name: Start database and Redis
         run: |
           set -euo pipefail

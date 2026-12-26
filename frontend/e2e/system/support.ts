@@ -9,12 +9,6 @@ export { expect };
 
 const AWS_STUB_URL = "http://localhost:4566";
 
-/**
- * 総合テストで使う test
- *
- * どのテストも、画面のコードで捕捉していないエラーが発生したときと、
- * 画面が localhost のほかへ接続しようとしたときに失敗させる。
- */
 export const test = base.extend<{ pageGuard: void }>({
     pageGuard: [
         async ({ page }, use) => {
@@ -56,7 +50,6 @@ const readRegistrationLink = async (email: string): Promise<string> => {
     return link as string;
 };
 
-/** 新しいメールアドレスで登録し、登録したパスキーでログインして、職務経歴書の一覧を開く */
 export const registerAndLogin = async (page: Page, username: string): Promise<void> => {
     const email = `${randomUUID()}@example.com`;
     await addAuthenticator(page);
