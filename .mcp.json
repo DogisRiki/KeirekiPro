@@ -3,7 +3,7 @@
         "playwright": {
             "type": "stdio",
             "command": "docker",
-            "args": ["run", "-i", "--rm", "--add-host=host.docker.internal:host-gateway", "mcr.microsoft.com/playwright/mcp"]
+            "args": ["run", "-i", "--rm", "-e", "LANG=C.UTF-8", "--add-host=host.docker.internal:host-gateway", "mcr.microsoft.com/playwright/mcp"]
         },
         "context7": {
             "type": "http",
