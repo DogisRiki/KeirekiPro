@@ -359,7 +359,7 @@ jobs:
           timeout 60 bash -c 'until docker exec e2e-db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.5; done'
 
       # nsenter は管理者の権限が要るので sudo で動かし、中で元のユーザーに戻す。
-      # sudo は PATH を引き継がないので、渡し直す
+      # sudo は環境変数を引き継がないので、テストが読むものを env で渡し直す
       - name: Run browser tests
         env:
           E2E_SUITES: ${{ needs.detect-changes.outputs.e2e_suites }}
@@ -367,8 +367,9 @@ jobs:
         run: |
           set -euo pipefail
           pid=$(docker inspect --format '{{.State.Pid}}' e2e-db)
-          isolated=(sudo -E nsenter --target "$pid" --net
-            setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env "PATH=$PATH" "HOME=$HOME")
+          isolated=(sudo nsenter --target "$pid" --net
+            setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups
+            env "PATH=$PATH" "HOME=$HOME" LANG=C.UTF-8 CI=true "E2E_SUITES=$E2E_SUITES" "E2E_BACKEND=$E2E_BACKEND")
           # /proc/net/dev の見出しの2行のあとに、ネットワークの接続口が1行ずつ並ぶ。lo は自分自身への接続である
           devices=$("${isolated[@]}" cut -d: -f1 /proc/net/dev | tail -n +3 | tr -d " ")
           if [ "$devices" != "lo" ]; then

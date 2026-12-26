@@ -3,7 +3,7 @@ import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
 /**
  * ブラウザのテストの設定
  *
- * 実行するテストの種類を、環境変数 E2E_SUITES に空白で区切って書く。書かないときは screen だけを実行する。
+ * 実行するテストの種類を、環境変数 E2E_SUITES に空白で区切って書く。書かないと、テストを始める前に失敗する。
  *   screen               画面のテスト。backend を起動せず、テストに書いた固定の応答を画面に返す
  *   system-every-pr      総合テストのうち、PR と main の両方で実行するもの
  *   system-after-merge   総合テストのうち、マージ後に main でだけ実行するもの
@@ -16,7 +16,7 @@ import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
  */
 const SUITES = ["screen", "system-every-pr", "system-after-merge"];
 
-const suites = (process.env.E2E_SUITES ?? "screen").split(/\s+/).filter((suite) => suite !== "");
+const suites = (process.env.E2E_SUITES ?? "").split(/\s+/).filter((suite) => suite !== "");
 const unknown = suites.filter((suite) => !SUITES.includes(suite));
 if (suites.length === 0 || unknown.length > 0) {
     throw new Error(`E2E_SUITES には ${SUITES.join("、")} のどれかを書いてください(書かれた値: ${suites.join(" ")})`);
