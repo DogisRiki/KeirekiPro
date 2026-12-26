@@ -36,7 +36,7 @@ export const getDocumentFontFamily = (fontFamily: PdfSettingsFontFamily): string
 const requested = new Set<PdfSettingsFontFamily>();
 
 /**
- * 書類のフォントを登録する。フォントのファイルは文字の範囲ごとに分かれていて、ブラウザは、表示する文字のファイルだけを読み込む
+ * フォントのファイルは文字の範囲ごとに分かれていて、ブラウザは、表示する文字のファイルだけを読み込む
  */
 export const registerDocumentFont = async (fontFamily: PdfSettingsFontFamily): Promise<void> => {
     if (requested.has(fontFamily)) return;

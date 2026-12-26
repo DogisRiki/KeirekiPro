@@ -3,11 +3,8 @@ import { Fragment, memo } from "react";
 import type { DocumentProject, ResumeDocument } from "@/features/resume";
 import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 
-/**
- * 書類を分けた1つ分。会社ごとに改ページするときは、会社ごとに分ける
- */
+/** 会社ごとに改ページするときは、会社ごとに分ける */
 export interface DocumentPart {
-    /** 勤務先の一覧のうち、表示する範囲 */
     companies: { from: number; to: number };
     isFirst: boolean;
     isLast: boolean;
@@ -348,7 +345,7 @@ const DocumentTail = ({ resumeDocument }: { resumeDocument: ResumeDocument }) =>
 );
 
 /**
- * 書類の本体。backend の PDF のひな形(backend/internal/resume/templates/resume.html.tmpl)の body と同じ HTML にする。
+ * backend の PDF のひな形(backend/internal/resume/templates/resume.html.tmpl)の body と同じ HTML にする。
  * ひな形だけか、このコンポーネントだけを変更すると、resumeDocumentTemplate.test.tsx が失敗する
  */
 export const ResumeDocumentBody = memo(({ resumeDocument, settings, part }: ResumeDocumentBodyProps) => {

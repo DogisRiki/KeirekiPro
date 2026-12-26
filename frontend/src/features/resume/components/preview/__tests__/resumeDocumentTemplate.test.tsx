@@ -68,7 +68,6 @@ const normalizeCss = (css: string): string =>
         .replace(/\s+/g, " ")
         .trim();
 
-/** ResumePages が表示した、先頭のページの書類の本体と、書類の CSS */
 const renderPages = (resumeName: string, settings: PdfSettings) => {
     const { container } = render(
         <ResumePages resumeDocument={buildResumeDocument(readResume(resumeName))} settings={settings} />,

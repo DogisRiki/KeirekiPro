@@ -175,7 +175,7 @@ describe("PdfSettingsForm", () => {
         const hexOf = (call: [PdfSettings]) => call[0].tableHeaderColor.hex;
 
         /**
-         * 四角とスライダーを、画面の左上から幅 200、高さ 100 の位置に置く。happy-dom はコンポーネントの大きさを測らないため、測った値を決める
+         * happy-dom はコンポーネントの大きさを測らないため、測った値を決める
          */
         const layOutPicker = () =>
             vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 100));
@@ -198,7 +198,7 @@ describe("PdfSettingsForm", () => {
         } as const;
 
         /**
-         * 欄で、キーを順に押して離す。user-event は矢印のキーに番号を付けないので、ブラウザと同じ番号を付けて送る。
+         * user-event は矢印のキーに番号を付けないので、ブラウザと同じ番号を付けて送る。
          * キーごとに、ブラウザがそのキーで普段する動き(画面を動かすことなど)を、欄が取り消さなかったかを返す
          */
         const pressKeys = (target: HTMLElement, ...keys: (keyof typeof keyCodes)[]) =>
@@ -239,7 +239,6 @@ describe("PdfSettingsForm", () => {
             expect(hueBar()).toHaveValue(180);
             expect(onChange.mock.calls.map(hexOf)).toEqual(["ff9900", "00ffff"]);
 
-            // 押したまま欄の外へ出ても追い、右の端で止める
             await user.pointer({ target: outside, coords: at(400) });
 
             expect(hueBar()).toHaveValue(360);
@@ -250,12 +249,10 @@ describe("PdfSettingsForm", () => {
             expect(hueBar()).toHaveValue(0);
             expect(onChange.mock.calls.map(hexOf)).toEqual(["ff9900", "00ffff", "ff0000"]);
 
-            // 離したあとは、動かしても追わない
             await user.pointer([{ keys: "[/MouseLeft]" }, { target: hueBar(), coords: at(100) }]);
 
             expect(hueBar()).toHaveValue(0);
 
-            // 四角も、押したまま欄の外へ出ると、右下の端で止める
             await user.pointer([
                 { keys: "[MouseLeft>]", target: square(), coords: at(100, 50) },
                 { target: outside, coords: at(500, 300) },
@@ -281,7 +278,6 @@ describe("PdfSettingsForm", () => {
 
             expect(hueBar()).toHaveValue(36);
 
-            // 触れたまま欄の外へ出ても追い、右の端で止める
             await user.pointer({ pointerName: "TouchA", target: outside, coords: at(400) });
             fireEvent.touchMove(outside, {
                 touches: touchPoint(outside, 400),
@@ -293,7 +289,7 @@ describe("PdfSettingsForm", () => {
             await user.pointer({ keys: "[/TouchA]", target: outside, coords: at(400) });
             fireEvent.touchEnd(outside, { touches: [], changedTouches: touchPoint(outside, 400) });
 
-            // ブラウザは、指を離したすぐあとに、古いページのためのマウスの出来事も送る。その出来事では値を動かさない
+            // ブラウザは、指を離したすぐあとに、古いページのためのマウスの出来事も送る
             fireEvent.mouseDown(hueBar(), { button: 0, buttons: 1, ...at(100) });
             fireEvent.mouseUp(hueBar(), { button: 0, buttons: 0, ...at(100) });
 
@@ -308,7 +304,6 @@ describe("PdfSettingsForm", () => {
             for (const target of [square(), hueBar()]) {
                 await user.pointer({ keys: "[MouseRight]", target, coords: at(150, 80) });
                 await user.pointer({ keys: "[MouseMiddle]", target, coords: at(150, 80) });
-                // ボタンを押さずに動かしても、値は動かない
                 await user.pointer({ target, coords: at(30, 10) });
             }
 
@@ -396,7 +391,6 @@ describe("PdfSettingsForm", () => {
             expect(onChange).toHaveBeenCalledTimes(1);
             expect(hexOf(onChange.mock.calls[0])).toBe("807c7a");
 
-            // カラーコードの欄から色を変えたときは、色を選ぶ欄は新しい色を表すが、知らせ直さない
             fireEvent.change(hexInput(), { target: { value: "123456" } });
 
             expect(onChange).toHaveBeenCalledTimes(2);

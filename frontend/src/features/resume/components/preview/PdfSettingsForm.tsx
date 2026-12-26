@@ -57,7 +57,6 @@ const fontSizeFields: { key: keyof FontSizes; label: string }[] = [
 const HeaderColorField = ({ hex, onChange }: { hex: string; onChange: (hex: string) => void }) => {
     const fieldRef = useRef<HTMLDivElement>(null);
     const [isOpen, setIsOpen] = useState(false);
-    // 6桁になるまでの入力は、設定に反映しない
     const [input, setInput] = useState({ committedHex: hex, value: hex });
     const rgb = hexToRgb(hex);
 

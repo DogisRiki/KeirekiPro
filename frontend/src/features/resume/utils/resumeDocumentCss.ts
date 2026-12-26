@@ -1,7 +1,6 @@
 import type { FontSizes } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface ResumeDocumentStyle {
-    /** CSS の font-family の値 */
     fontFamily: string;
     fontSizes: FontSizes;
     /** #rrggbb */

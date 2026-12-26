@@ -9,7 +9,6 @@ import { saveFile } from "@/lib/saveFile";
 import { useErrorMessageStore } from "@/stores";
 import { extractFileName } from "@/utils";
 
-/** pdfSettings が無いときは、職務経歴書に保存した設定で PDF を作る */
 type ExportResumeVariables =
     | { resumeId: string; format: "markdown" }
     | { resumeId: string; format: "pdf"; pdfSettings?: PdfSettings };

@@ -9,7 +9,6 @@ import { buildResumeDocument, PdfSettingsForm, ResumePages } from "@/features/re
 import type { PdfSettings } from "@/lib/api/generated/keirekiProAPI.schemas";
 
 interface ResumePreviewProps {
-    /** 「プレビュー」の見出しの ID */
     titleId: string;
     resume: Resume;
     /** 読み込みが終わるまでは null */
