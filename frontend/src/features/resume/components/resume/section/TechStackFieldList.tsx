@@ -1,10 +1,17 @@
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import type { SxProps, Theme } from "@mui/material";
 import { Accordion, AccordionDetails, AccordionSummary, Typography } from "@mui/material";
+import { useId } from "react";
 
-import type { TechStack } from "@/features/resume";
-import { TechStackField, techStackInfo, useResumeStore, useTechStackList } from "@/features/resume";
-import { getNestedValue, setNestedValue } from "@/utils";
+import type { TechStack, TechStackSearchOption } from "@/features/resume";
+import {
+    TechStackField,
+    techStackInfo,
+    TechStackSearchField,
+    useResumeStore,
+    useTechStackList,
+} from "@/features/resume";
+import { getNestedValue, normalizeForCaseInsensitiveCompare, setNestedValue } from "@/utils";
 
 const accordionStyles: SxProps<Theme> = {
     mb: 2,
@@ -22,6 +29,11 @@ const accordionStyles: SxProps<Theme> = {
     },
     "& .MuiAccordionSummary-content": {
         m: 0,
+        minWidth: 0,
+        flexDirection: { xs: "column", sm: "row" },
+        justifyContent: "space-between",
+        alignItems: { xs: "stretch", sm: "center" },
+        columnGap: 2,
         "&.Mui-expanded": {
             m: 0,
         },
@@ -36,7 +48,11 @@ export const TechStackFieldList = () => {
     const currentProject = resume?.projects.find((project) => project.id === activeEntryId) ?? null;
     const currentTechStack: TechStack | null = currentProject?.techStack ?? null;
 
-    const { data } = useTechStackList();
+    const { data, isLoading } = useTechStackList();
+    const summaryId = useId();
+
+    const getAddedNames = (path: readonly string[]): string[] =>
+        (currentTechStack && getNestedValue<TechStack, string[] | undefined>(currentTechStack, path)) ?? [];
 
     const handleTechStackChange = (path: readonly string[], newValue: string[]) => {
         if (!currentProject || !currentTechStack) {
@@ -57,19 +73,45 @@ export const TechStackFieldList = () => {
         });
     };
 
+    const isAdded = ({ name, path }: TechStackSearchOption) =>
+        getAddedNames(path).some(
+            (added) => normalizeForCaseInsensitiveCompare(added) === normalizeForCaseInsensitiveCompare(name),
+        );
+
     return (
         <>
-            {techStackInfo.map((section) => (
+            <TechStackSearchField
+                master={data}
+                isLoading={isLoading}
+                isAdded={isAdded}
+                onAdd={({ name, path }) => handleTechStackChange(path, [...getAddedNames(path), name])}
+            />
+            {techStackInfo.map((section, sectionIndex) => (
                 <Accordion key={section.title} sx={accordionStyles}>
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 2 }}>
+                    <AccordionSummary
+                        expandIcon={<ExpandMoreIcon />}
+                        aria-labelledby={`${summaryId}-title-${sectionIndex}`}
+                        aria-describedby={`${summaryId}-added-${sectionIndex}`}
+                        sx={{ px: 2 }}
+                    >
                         <Typography
                             component="span"
+                            id={`${summaryId}-title-${sectionIndex}`}
                             sx={{
+                                flexShrink: 0,
                                 fontSize: "0.875rem",
                                 fontWeight: 500,
                             }}
                         >
                             {section.title}
+                        </Typography>
+                        <Typography
+                            component="span"
+                            id={`${summaryId}-added-${sectionIndex}`}
+                            noWrap
+                            sx={{ minWidth: 0, fontSize: { xs: 12, sm: 13 }, color: "text.secondary" }}
+                        >
+                            {section.fields.flatMap(({ path }) => getAddedNames(path)).join("、")}
                         </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
@@ -77,11 +119,7 @@ export const TechStackFieldList = () => {
                             <TechStackField
                                 key={field.label}
                                 label={field.label}
-                                value={
-                                    currentTechStack
-                                        ? getNestedValue<TechStack, string[]>(currentTechStack, field.path)
-                                        : []
-                                }
+                                value={getAddedNames(field.path)}
                                 options={data ? getNestedValue<TechStack, string[]>(data, field.path) : []}
                                 onChange={(newValue) => handleTechStackChange(field.path, newValue)}
                                 isLast={index === section.fields.length - 1}

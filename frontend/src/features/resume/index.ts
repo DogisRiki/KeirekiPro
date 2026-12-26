@@ -10,6 +10,7 @@ export * from "@/features/resume/components/resume-list/SearchForm";
 export * from "@/features/resume/components/resume-new/CreateResumeContainer";
 export * from "@/features/resume/components/resume-new/CreateResumeForm";
 export * from "@/features/resume/components/resume/BottomMenu";
+export * from "@/features/resume/components/resume/EmptyEntryGuide";
 export * from "@/features/resume/components/resume/EntryList";
 export * from "@/features/resume/components/resume/EntryListItem";
 export * from "@/features/resume/components/resume/ExportRequirements";
@@ -18,12 +19,15 @@ export * from "@/features/resume/components/resume/SaveStatusLabel";
 export * from "@/features/resume/components/resume/section/BasicInfoSection";
 export * from "@/features/resume/components/resume/section/CareerSection";
 export * from "@/features/resume/components/resume/section/CertificationSection";
+export * from "@/features/resume/components/resume/section/InputGuide";
+export * from "@/features/resume/components/resume/section/NoEntrySelected";
 export * from "@/features/resume/components/resume/section/PortfolioSection";
 export * from "@/features/resume/components/resume/section/ProjectSection";
 export * from "@/features/resume/components/resume/section/SelfPromotionSection";
 export * from "@/features/resume/components/resume/section/SnsPlatformSection";
 export * from "@/features/resume/components/resume/section/TechStackField";
 export * from "@/features/resume/components/resume/section/TechStackFieldList";
+export * from "@/features/resume/components/resume/section/TechStackSearchField";
 export * from "@/features/resume/components/resume/SectionTabs";
 
 export * from "@/features/resume/types";
@@ -38,6 +42,7 @@ export * from "@/features/resume/utils/newEntry";
 export * from "@/features/resume/utils/notFoundError";
 export * from "@/features/resume/utils/resumeResponse";
 export * from "@/features/resume/utils/resumeSort";
+export * from "@/features/resume/utils/techStackSearch";
 
 export * from "@/features/resume/constants";
 

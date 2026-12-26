@@ -148,11 +148,50 @@ describe("EntryList", () => {
         },
     );
 
-    it("項目が無いときは、データが無いことを表示すること", () => {
-        renderList({ section: "certification", resume: cloneResume() });
+    it.each([
+        { section: "career", key: "careers", label: "職歴", examples: ["会社名", "入社年月", "退職年月"] },
+        {
+            section: "project",
+            key: "projects",
+            label: "プロジェクト",
+            examples: ["会社名", "プロジェクト名", "開始年月", "終了年月", "役割"],
+        },
+        { section: "certification", key: "certifications", label: "保有資格", examples: ["資格名", "取得年月"] },
+        {
+            section: "portfolio",
+            key: "portfolios",
+            label: "ポートフォリオ",
+            examples: ["ポートフォリオ名", "リンク", "技術スタック"],
+        },
+        { section: "snsPlatform", key: "snsPlatforms", label: "SNS", examples: ["プラットフォーム名", "リンク"] },
+        { section: "selfPromotion", key: "selfPromotions", label: "自己PR", examples: ["タイトル", "内容"] },
+    ] as const)(
+        "$section が0件のときは記入例と追加のボタンを表示し、押すと1件追加して選択すること",
+        async ({ section, key, label, examples }) => {
+            const { user } = renderList({ section, resume: { ...fullResume(), [key]: [] } });
 
-        expect(screen.getByText("表示するデータがありません。")).toBeInTheDocument();
-        expect(screen.queryByRole("list")).not.toBeInTheDocument();
+            expect(screen.getByText(`${label}はまだ登録されていません。`)).toBeInTheDocument();
+            expect(screen.getByText("記入例")).toBeInTheDocument();
+            expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(examples);
+            screen.getAllByRole("definition").forEach((definition) => expect(definition).toHaveTextContent(/./));
+            expect(screen.queryByRole("list")).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole("button", { name: `${label}を追加` }));
+
+            expect(listOf(key)).toHaveLength(1);
+            expect(useResumeStore.getState().activeEntryId).toBe(listOf(key)[0].id);
+            expect(screen.queryByText("記入例")).not.toBeInTheDocument();
+        },
+    );
+
+    it("最後の1件を削除すると、記入例と追加のボタンを表示すること", async () => {
+        const { user } = renderList({ section: "career", resume: { ...fullResume(), careers: [] } });
+        await user.click(screen.getByRole("button", { name: "新規追加" }));
+        expect(screen.queryByRole("button", { name: "職歴を追加" })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "新しい職歴を削除" }));
+
+        expect(screen.getByRole("button", { name: "職歴を追加" })).toBeInTheDocument();
     });
 
     it("項目の一覧に、見出しと同じ名前を付けること", () => {

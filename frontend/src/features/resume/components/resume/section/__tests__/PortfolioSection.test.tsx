@@ -57,7 +57,7 @@ describe("PortfolioSection", () => {
     });
 
     it("ポートフォリオが選ばれていないときは、選択を促す文言だけを表示すること", () => {
-        useResumeStore.getState().setResume(cloneResume());
+        useResumeStore.getState().setResume(cloneResume({ portfolios: [otherPortfolio] }));
         useResumeStore.getState().setActiveSection("portfolio");
 
         renderWithProviders(<PortfolioSection />);

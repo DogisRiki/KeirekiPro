@@ -3,7 +3,7 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 
 import { Checkbox, DatePicker, TextField } from "@/components/ui";
-import { useResumeStore } from "@/features/resume";
+import { InputGuide, NoEntrySelected, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 const DEFAULT_NAME = "新しい職歴";
@@ -17,7 +17,7 @@ export const CareerSection = () => {
     const currentCareer = resume?.careers?.find((career) => career.id === activeEntryId) ?? null;
 
     if (!currentCareer) {
-        return <Box sx={{ p: 2, color: "text.secondary" }}>一覧から職歴を選択してください。</Box>;
+        return <NoEntrySelected section="career" message="一覧から職歴を選択してください。" />;
     }
 
     const errors = getEntryErrors(currentCareer.id);
@@ -57,14 +57,13 @@ export const CareerSection = () => {
                 label="会社名"
                 fullWidth
                 required
-                placeholder="（例）株式会社ABC"
                 value={currentCareer.companyName}
                 onChange={(e) => {
                     updateEntry("careers", currentCareer.id, { companyName: e.target.value });
                 }}
                 onFocus={handleCompanyNameFocus}
                 error={!!errors.companyName?.length}
-                helperText={stringListToBulletList(errors.companyName)}
+                helperText={<InputGuide errors={errors.companyName} example="株式会社ABC" />}
                 slotProps={{
                     inputLabel: { shrink: true },
                     formHelperText: { sx: { whiteSpace: "pre-line" } },

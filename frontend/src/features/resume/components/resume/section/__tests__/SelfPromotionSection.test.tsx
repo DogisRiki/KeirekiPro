@@ -42,7 +42,7 @@ describe("SelfPromotionSection", () => {
     });
 
     it("自己PRが選ばれていないときは、選択を促す文言だけを表示すること", () => {
-        useResumeStore.getState().setResume(cloneResume());
+        useResumeStore.getState().setResume(cloneResume({ selfPromotions: [otherSelfPromotion] }));
         useResumeStore.getState().setActiveSection("selfPromotion");
 
         renderWithProviders(<SelfPromotionSection />);

@@ -340,8 +340,8 @@ settings_problems() { # <window|session_start|no_model>
                 print "env に CLAUDE_CODE_AUTO_COMPACT_WINDOW が無い\n"; exit 0;
             }
             my $enc = JSON::PP->new->allow_nonref->encode($env->{CLAUDE_CODE_AUTO_COMPACT_WINDOW});
-            print "env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が文字列の \"250000\" でない: $enc\n"
-                unless $enc eq q{"250000"};
+            print "env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が文字列の \"500000\" でない: $enc\n"
+                unless $enc eq q{"500000"};
         } elsif ($mode eq "session_start") {
             my $hooks = $s->{hooks};
             my $ss = ref $hooks eq "HASH" ? $hooks->{SessionStart} : undef;
@@ -481,7 +481,7 @@ run_test "git のリポジトリの外で何も出さない" t_outside_git_outpu
 run_test "Issue の記録の1つが壊れていても終了コード0で、ほかの記録の番号を出す" t_broken_issue_record
 
 echo "--- 全員に同じく効く設定"
-run_test "settings.json の env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が \"250000\"" t_settings_compact_window
+run_test "settings.json の env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が \"500000\"" t_settings_compact_window
 run_test "SessionStart に matcher compact で restore-after-compact.sh を呼ぶ項目があり、matcher の無い session-registry.sh の項目が残っている" t_settings_session_start
 run_test "settings.json に model と effortLevel のキーが無く、acceptance-reviewer.md の model が版を持たない opus" t_settings_no_model_keys
 

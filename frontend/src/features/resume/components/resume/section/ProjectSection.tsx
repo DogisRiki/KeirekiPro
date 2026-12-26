@@ -5,7 +5,14 @@ import dayjs from "dayjs";
 
 import { Autocomplete, Checkbox, DatePicker, Select, TextField } from "@/components/ui";
 import type { Process } from "@/features/resume";
-import { processList, TechStackFieldList, useResumeStore } from "@/features/resume";
+import {
+    InputGuide,
+    LONG_TEXT_MAX_LENGTH,
+    NoEntrySelected,
+    processList,
+    TechStackFieldList,
+    useResumeStore,
+} from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 const MenuProps = {
@@ -32,7 +39,7 @@ export const ProjectSection = () => {
     const currentProject = resume?.projects?.find((p) => p.id === activeEntryId) ?? null;
 
     if (!currentProject) {
-        return <Box sx={{ p: 2, color: "text.secondary" }}>一覧からプロジェクトを選択してください。</Box>;
+        return <NoEntrySelected section="project" message="一覧からプロジェクトを選択してください。" />;
     }
 
     const errors = getEntryErrors(currentProject.id);
@@ -120,9 +127,8 @@ export const ProjectSection = () => {
                         {...params}
                         label="会社名"
                         required
-                        placeholder="（例）株式会社ABC"
                         error={!!errors.companyName?.length}
-                        helperText={stringListToBulletList(errors.companyName)}
+                        helperText={<InputGuide errors={errors.companyName} example="株式会社ABC" />}
                         slotProps={{
                             ...params.slotProps,
                             inputLabel: { ...params.slotProps.inputLabel, shrink: true },
@@ -186,12 +192,11 @@ export const ProjectSection = () => {
                 label="プロジェクト名"
                 fullWidth
                 required
-                placeholder="ECサイトのマイクロサービス化プロジェクト"
                 value={currentProject.name}
                 onChange={(e) => updateEntry("projects", currentProject.id, { name: e.target.value })}
                 onFocus={handleNameFocus}
                 error={!!errors.name?.length}
-                helperText={stringListToBulletList(errors.name)}
+                helperText={<InputGuide errors={errors.name} example="ECサイトのマイクロサービス化プロジェクト" />}
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -201,11 +206,16 @@ export const ProjectSection = () => {
                 required
                 multiline
                 minRows={4}
-                placeholder="導入実績25万店舗の大規模ECプラットフォームのマイクロサービス化プロジェクト"
                 value={currentProject.overview}
                 onChange={(e) => updateEntry("projects", currentProject.id, { overview: e.target.value })}
                 error={!!errors.overview?.length}
-                helperText={stringListToBulletList(errors.overview)}
+                helperText={
+                    <InputGuide
+                        errors={errors.overview}
+                        example="導入実績25万店舗の大規模ECプラットフォームのマイクロサービス化プロジェクト"
+                        count={{ value: currentProject.overview, max: LONG_TEXT_MAX_LENGTH }}
+                    />
+                }
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -213,11 +223,15 @@ export const ProjectSection = () => {
                 label="チーム構成"
                 fullWidth
                 required
-                placeholder="8名（エンジニア6名、デザイナー1名、プロダクトマネージャー1名）"
                 value={currentProject.teamComp}
                 onChange={(e) => updateEntry("projects", currentProject.id, { teamComp: e.target.value })}
                 error={!!errors.teamComp?.length}
-                helperText={stringListToBulletList(errors.teamComp)}
+                helperText={
+                    <InputGuide
+                        errors={errors.teamComp}
+                        example="8名（エンジニア6名、デザイナー1名、プロダクトマネージャー1名）"
+                    />
+                }
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -225,11 +239,12 @@ export const ProjectSection = () => {
                 label="役割"
                 fullWidth
                 required
-                placeholder="テックリード（設計、実装、レビュー、技術選定を担当）"
                 value={currentProject.role}
                 onChange={(e) => updateEntry("projects", currentProject.id, { role: e.target.value })}
                 error={!!errors.role?.length}
-                helperText={stringListToBulletList(errors.role)}
+                helperText={
+                    <InputGuide errors={errors.role} example="テックリード（設計、実装、レビュー、技術選定を担当）" />
+                }
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -239,16 +254,21 @@ export const ProjectSection = () => {
                 required
                 multiline
                 minRows={10}
-                placeholder={[
-                    "・デプロイ頻度を週1回から1日3回に改善",
-                    "・本番環境での重大インシデントを月平均5件から1件未満に削減",
-                    "・新機能のリリースサイクルを2週間から3日に短縮",
-                    "・マイクロサービスのリファレンスアーキテクチャを確立し、新規サービス作成時間を70%短縮",
-                ].join("\n")}
                 value={currentProject.achievement}
                 onChange={(e) => updateEntry("projects", currentProject.id, { achievement: e.target.value })}
                 error={!!errors.achievement?.length}
-                helperText={stringListToBulletList(errors.achievement)}
+                helperText={
+                    <InputGuide
+                        errors={errors.achievement}
+                        example={[
+                            "・デプロイ頻度を週1回から1日3回に改善",
+                            "・本番環境での重大インシデントを月平均5件から1件未満に削減",
+                            "・新機能のリリースサイクルを2週間から3日に短縮",
+                            "・マイクロサービスのリファレンスアーキテクチャを確立し、新規サービス作成時間を70%短縮",
+                        ].join("\n")}
+                        count={{ value: currentProject.achievement, max: LONG_TEXT_MAX_LENGTH }}
+                    />
+                }
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />

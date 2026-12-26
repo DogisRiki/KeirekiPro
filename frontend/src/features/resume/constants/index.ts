@@ -1,4 +1,4 @@
-import type { ProcessMap, SectionInfo } from "@/features/resume";
+import type { ListSectionName, ProcessMap, SectionInfo } from "@/features/resume";
 import {
     BasicInfoSection,
     CareerSection,
@@ -86,6 +86,63 @@ export const techStackInfo = [
         ],
     },
 ] as const;
+
+/** backend の上限と同じ値。backend も UTF-16 の単位で数えるので、string.length と比べられる */
+export const LONG_TEXT_MAX_LENGTH = 1000;
+
+/** 登録が0件のときに表示する、項目の呼び方と記入例 */
+export const ENTRY_GUIDES: Record<ListSectionName, { label: string; examples: { name: string; value: string }[] }> = {
+    career: {
+        label: "職歴",
+        examples: [
+            { name: "会社名", value: "株式会社ABC" },
+            { name: "入社年月", value: "2020/04" },
+            { name: "退職年月", value: "在職中" },
+        ],
+    },
+    project: {
+        label: "プロジェクト",
+        examples: [
+            { name: "会社名", value: "株式会社ABC" },
+            { name: "プロジェクト名", value: "ECサイトのマイクロサービス化プロジェクト" },
+            { name: "開始年月", value: "2023/04" },
+            { name: "終了年月", value: "2024/03" },
+            { name: "役割", value: "テックリード（設計、実装、レビュー、技術選定を担当）" },
+        ],
+    },
+    certification: {
+        label: "保有資格",
+        examples: [
+            { name: "資格名", value: "基本情報技術者試験" },
+            { name: "取得年月", value: "2020/04" },
+        ],
+    },
+    portfolio: {
+        label: "ポートフォリオ",
+        examples: [
+            { name: "ポートフォリオ名", value: "TaskFlow - タスク管理アプリケーション" },
+            { name: "リンク", value: "https://example.com" },
+            { name: "技術スタック", value: "React, TypeScript, Firebase" },
+        ],
+    },
+    snsPlatform: {
+        label: "SNS",
+        examples: [
+            { name: "プラットフォーム名", value: "GitHub" },
+            { name: "リンク", value: "https://github.com/example" },
+        ],
+    },
+    selfPromotion: {
+        label: "自己PR",
+        examples: [
+            { name: "タイトル", value: "技術的な課題解決能力" },
+            {
+                name: "内容",
+                value: "パフォーマンス最適化とスケーラブルなアーキテクチャ設計に強みがあり、前職では機能改善により平均レスポンスタイムを60%削減した実績があります。",
+            },
+        ],
+    },
+};
 
 export const TEMP_ID_PREFIX = "temp_";
 
