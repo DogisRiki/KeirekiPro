@@ -668,7 +668,7 @@ if want check-areas; then
     expect_eq "check-areas: backend_go の品質チェック" "$(calls make)" \
         "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|' "$T/backend" "$T/backend")"
     expect_eq "check-areas: 変わっていない領域の品質チェックを流さない" "$(calls docker)" ""
-    expect_eq "check-areas: e2e-smoke も pnpm も呼ばない" "$(calls pnpm)" ""
+    expect_eq "check-areas: e2e-test も pnpm も呼ばない" "$(calls pnpm)" ""
     expect_eq "check-areas: 品質チェックに GitHub のトークンを渡さない" "$(calls token)" ""
     if grep -qF 'CHECK-OUTPUT frontend_test' "$CAP/err"; then
         ok "check-areas: 品質チェックの出力を標準エラーに出す"
@@ -702,7 +702,7 @@ all_areas_case() {
 }
 
 if want check-all; then
-    echo "[check-all] 3つの領域ごとに設計の品質チェックが呼ばれ、e2e-smoke は呼ばれない"
+    echo "[check-all] 3つの領域ごとに設計の品質チェックが呼ばれ、e2e-test は呼ばれない"
     all_areas_case check-all
     run_mode check dependabot 12 '{}'
     expect_mode "check-all: 通れば ok" ok
@@ -712,7 +712,7 @@ if want check-all; then
     expect_eq "check-all: dockerfile は残っている Dockerfile ごとに docker-smoke と同じ文脈で、トークンを渡さずに" \
         "$(calls docker)" "$(printf '%s|build --file docker/backend/Dockerfile.prod ./backend\n%s|build --file docker/frontend/Dockerfile .' \
             "$T" "$T")"
-    expect_eq "check-all: e2e-smoke も pnpm も呼ばない" "$(calls pnpm)" ""
+    expect_eq "check-all: e2e-test も pnpm も呼ばない" "$(calls pnpm)" ""
 fi
 
 if want check-fail; then

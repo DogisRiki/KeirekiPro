@@ -78,7 +78,8 @@
 | backend | 対象のコードと同じパッケージ | データベースと Redis を使うテストは、ほかのテストと別のファイルに置く |
 | backendのテストのデータ | パッケージの `testdata/` と `backend/testdata/fixtures/` | 使い回すテストのデータ |
 | frontend | 対象の隣の `__tests__/` | コロケーション。サブ構造もミラーする |
-| E2E | `frontend/e2e/` | Playwrightスモーク |
+| 画面のテスト | `frontend/e2e/` | 画面だけを起動し、固定の応答を返す |
+| 総合テスト | `frontend/e2e/system/` | PR ごとに実行するものは `every-pr/`、マージ後に main でだけ実行するものは `after-merge/` |
 
 テスト戦略の対応: backend は、データベースと Redis を使う処理をコンテナで動かす結合テストで、
 HTTP のエンドポイントをリクエストとレスポンスの取り決めのテストで確かめる。frontendの描画テストは `src/test/` の

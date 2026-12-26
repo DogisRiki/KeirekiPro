@@ -3,7 +3,7 @@
     {
       "context": "detect-changes",
       "workflow": "CI Workflow",
-      "steps": ["Run paths-filter", "Decide backend jobs"]
+      "steps": ["Run paths-filter", "Decide backend jobs", "Run paths-filter for browser tests", "Decide browser tests"]
     },
     {
       "context": "frontend-test",
@@ -19,10 +19,10 @@
       ]
     },
     {
-      "context": "e2e-smoke",
+      "context": "e2e-test",
       "workflow": "CI Workflow",
-      "paths": "^frontend/|^backend/api/openapi\\.yaml$",
-      "steps": ["Build for production", "Run E2E smoke tests"]
+      "paths": "^(frontend|backend)/(?!([^/]+/)*[^/]*\\.md$)|^docker/(db|redis)/Dockerfile$",
+      "steps": ["Build backend", "Build screens", "Run browser tests"]
     },
     {
       "context": "backend-go",

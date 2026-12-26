@@ -10,6 +10,7 @@ node_modules
 .pnpm-store
 dist
 dist-ssr
+dist-system
 *.local
 
 .vscode/*
