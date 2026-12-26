@@ -7,12 +7,14 @@ export const resumeSummaries: GetResumeListResponse["resumes"] = [
         resumeName: "Alpha Resume",
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-02T00:00:00.000Z",
+        missingExportItemCount: 2,
     },
     {
         id: "resume-2",
         resumeName: "Beta Resume",
         createdAt: "2024-02-01T00:00:00.000Z",
         updatedAt: "2024-02-02T00:00:00.000Z",
+        missingExportItemCount: 0,
     },
 ];
 

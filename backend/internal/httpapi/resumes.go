@@ -21,7 +21,7 @@ type ResumeService interface {
 	ListSnsPlatformNames(ctx context.Context) ([]string, error)
 	ListTechStacks(ctx context.Context) (resume.TechStackMaster, error)
 
-	ListResumes(ctx context.Context, userID uuid.UUID) ([]resume.Resume, error)
+	ListResumes(ctx context.Context, userID uuid.UUID) ([]resume.ListedResume, error)
 	GetResume(ctx context.Context, userID uuid.UUID, resumeID string) (resume.Resume, error)
 	DeleteResume(ctx context.Context, userID uuid.UUID, resumeID string) error
 	CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (resume.Resume, error)

@@ -11,9 +11,10 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
 
 import { CreateResumeContainer, ResumeListContainer } from "@/features/resume";
 import type { GetResumeListResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type { ErrorResponse } from "@/lib/api/generated/keirekiProAPI.schemas";
 import type { ApiRequestInit, ApiResponse } from "@/lib/apiClient";
 import { ApiError, DEFAULT_ACCEPT, protectedFetch } from "@/lib/apiClient";
-import { useNotificationStore } from "@/stores";
+import { useErrorMessageStore, useNotificationStore } from "@/stores";
 import { createApiResponse, readRequest, readRequests, renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume, resumeSummaries } from "./resumeTestData";
@@ -102,6 +103,44 @@ describe("resume list", () => {
         await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
         expect(screen.getByRole("button", { name: "名前順" })).toBeInTheDocument();
         expect(resumeNames()).toEqual(["Alpha Resume", "Beta Resume"]);
+    });
+
+    it("更新日順を選ぶと、更新日の新しい順に並べること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(
+            createApiResponse({
+                resumes: [
+                    { ...resumeSummaries[0], updatedAt: "2024-03-01T00:00:00.000Z" },
+                    resumeSummaries[1],
+                    { ...resumeSummaries[0], id: "resume-3", resumeName: "Gamma Resume" },
+                ],
+            }),
+        );
+        const { user } = renderListPage();
+        const resumeNames = () =>
+            screen.getAllByText(/^(Alpha|Beta|Gamma) Resume$/).map((element) => element.textContent);
+        await screen.findByText("Alpha Resume");
+        expect(resumeNames()).toEqual(["Beta Resume", "Alpha Resume", "Gamma Resume"]);
+
+        await user.click(screen.getByRole("button", { name: "作成日順" }));
+        expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+            "名前順",
+            "作成日順",
+            "更新日順",
+        ]);
+        await user.click(screen.getByRole("menuitem", { name: "更新日順" }));
+
+        expect(screen.getByRole("button", { name: "更新日順" })).toBeInTheDocument();
+        expect(resumeNames()).toEqual(["Alpha Resume", "Beta Resume", "Gamma Resume"]);
+    });
+
+    it("カードに、エクスポートできる状態かどうかを表示すること", async () => {
+        renderListPage();
+        await screen.findByText("Alpha Resume");
+
+        expect(screen.getAllByText(/^(エクスポート可能|あと\d+項目)$/).map((element) => element.textContent)).toEqual([
+            "エクスポート可能",
+            "あと2項目",
+        ]);
     });
 
     it("検索は入力が500ミリ秒止まってから送る", async () => {
@@ -198,6 +237,7 @@ describe("resume list", () => {
         expect(screen.queryByRole("button", { name: "職務経歴書メニューを開く" })).not.toBeInTheDocument();
         expect(actions.getAllByRole("button").map((button) => button.textContent)).toEqual([
             "編集",
+            "複製",
             "PDF",
             "Markdown",
             "削除",
@@ -224,7 +264,7 @@ describe("resume list", () => {
         expect(await screen.findByText("edit destination")).toBeInTheDocument();
     });
 
-    it("マウスを使えない端末では、「…」から4つの操作を1段のメニューで選べること", async () => {
+    it("マウスを使えない端末では、「…」から5つの操作を1段のメニューで選べること", async () => {
         const { user } = renderListPage();
         await screen.findByText("Alpha Resume");
         const openMenu = async () =>
@@ -235,12 +275,13 @@ describe("resume list", () => {
         const entries = Array.from(screen.getByRole("menu").children);
         expect(entries.map((entry) => entry.textContent)).toEqual([
             "編集",
+            "複製",
             "PDFでエクスポート",
             "Markdownでエクスポート",
             "",
             "削除",
         ]);
-        expect(entries[3]).toBe(within(screen.getByRole("menu")).getByRole("separator"));
+        expect(entries[4]).toBe(within(screen.getByRole("menu")).getByRole("separator"));
 
         await user.click(screen.getByRole("menuitem", { name: "削除" }));
         await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "はい" }));
@@ -252,6 +293,114 @@ describe("resume list", () => {
         await openMenu();
         await user.click(screen.getByRole("menuitem", { name: "編集" }));
         expect(await screen.findByText("edit destination")).toBeInTheDocument();
+    });
+
+    describe("複製", () => {
+        const openDuplicateDialog = async () => {
+            mockHover(true);
+            const view = renderListPage();
+            await screen.findByText("Alpha Resume");
+            const actions = within(screen.getByRole("group", { name: "「Alpha Resume」の操作" }));
+            act(() => actions.getByRole("button", { name: "複製" }).focus());
+            await view.user.keyboard("{Enter}");
+            return { ...view, dialog: await screen.findByRole("dialog", { name: "職務経歴書の複製" }) };
+        };
+
+        const nameInput = (dialog: HTMLElement) =>
+            within(dialog).getByRole<HTMLInputElement>("textbox", { name: /職務経歴書名/ });
+
+        it("元の名前に「（コピー）」を付けて全体を選択し、押すと複製して編集画面へ移ること", async () => {
+            const { user, dialog } = await openDuplicateDialog();
+
+            expect(dialog).toHaveTextContent(
+                "「Alpha Resume」の内容を引き継いだ職務経歴書を作成します。日付は本日の日付になります。",
+            );
+            const input = nameInput(dialog);
+            expect(input).toHaveValue("Alpha Resume（コピー）");
+            expect(input).toHaveFocus();
+            expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+
+            await user.click(within(dialog).getByRole("button", { name: "複製" }));
+
+            expect(await screen.findByText("edit destination")).toBeInTheDocument();
+            expect(readRequests(protectedFetch, "POST")).toEqual([
+                {
+                    url: "/api/resumes",
+                    method: "POST",
+                    body: { resumeName: "Alpha Resume（コピー）", resumeId: "resume-1" },
+                    accept: DEFAULT_ACCEPT,
+                },
+            ]);
+            expect(useNotificationStore.getState()).toMatchObject({
+                message: "職務経歴書を作成しました。",
+                type: "success",
+                isShow: true,
+            });
+        });
+
+        it("キャンセルを押すと、複製せずに一覧へ戻ること", async () => {
+            const { user, dialog } = await openDuplicateDialog();
+
+            await user.click(within(dialog).getByRole("button", { name: "キャンセル" }));
+
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            expect(screen.getByText("Alpha Resume")).toBeInTheDocument();
+            expect(readRequests(protectedFetch, "POST")).toEqual([]);
+        });
+
+        it.each<{ name: string; data: ErrorResponse; expected: string }>([
+            {
+                name: "同じ名前があるとき",
+                data: { message: "この職務経歴書名は既に登録されています。", errors: {} },
+                expected: "この職務経歴書名は既に登録されています。",
+            },
+            {
+                name: "名前の入力の誤りがあるとき",
+                data: { message: "入力エラーがあります。", errors: { resumeName: ["名前の誤り"] } },
+                expected: "名前の誤り",
+            },
+        ])("$name は、ダイアログを開いたまま、入力欄の下にだけ理由を表示すること", async ({ data, expected }) => {
+            const { user, dialog } = await openDuplicateDialog();
+            vi.mocked(protectedFetch).mockImplementation(() => {
+                // 実際の protectedFetch は、画面の上に表示するエラーを保存してから失敗する
+                useErrorMessageStore.getState().setErrors(data);
+                return Promise.reject(new ApiError(400, data, new Headers()));
+            });
+
+            await user.click(within(dialog).getByRole("button", { name: "複製" }));
+
+            await waitFor(() => expect(nameInput(dialog)).toHaveAccessibleDescription(expected));
+            expect(nameInput(dialog)).toBeInvalid();
+            expect(within(dialog).getByRole("button", { name: "複製" })).toBeEnabled();
+            expect(useErrorMessageStore.getState().message).toBeNull();
+        });
+
+        it("元の職務経歴書が無いときは、ダイアログを閉じて一覧を取り直すこと", async () => {
+            vi.mocked(protectedFetch).mockImplementation((_url: string, options: ApiRequestInit) =>
+                options.method === "POST"
+                    ? Promise.reject(new ApiError(404, resumeNotFound, new Headers()))
+                    : Promise.resolve(createApiResponse({ resumes: resumeSummaries })),
+            );
+            const { user, dialog } = await openDuplicateDialog();
+            expect(readRequests(protectedFetch, "GET")).toHaveLength(1);
+
+            await user.click(within(dialog).getByRole("button", { name: "複製" }));
+
+            await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+            await waitFor(() => expect(readRequests(protectedFetch, "GET")).toHaveLength(2));
+        });
+
+        it("複製が終わるまで、ボタンを押せず、ダイアログを閉じられないこと", async () => {
+            const { user, dialog } = await openDuplicateDialog();
+            vi.mocked(protectedFetch).mockImplementation(() => new Promise(() => {}));
+
+            await user.keyboard("{Enter}{Enter}{Escape}");
+
+            expect(within(dialog).getByRole("button", { name: "複製" })).toBeDisabled();
+            expect(within(dialog).getByRole("button", { name: "キャンセル" })).toBeDisabled();
+            expect(dialog).toBeVisible();
+            expect(readRequests(protectedFetch, "POST")).toHaveLength(1);
+        });
     });
 
     it("エクスポートが終わるまで、もう一度エクスポートを選べないこと", async () => {

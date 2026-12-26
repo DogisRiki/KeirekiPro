@@ -4,6 +4,7 @@ import CardMembershipIcon from "@mui/icons-material/CardMembership";
 import CloudDownloadIcon from "@mui/icons-material/CloudDownload";
 import CodeIcon from "@mui/icons-material/Code";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DescriptionIcon from "@mui/icons-material/Description";
 import FolderSpecialIcon from "@mui/icons-material/FolderSpecial";
 import LinkIcon from "@mui/icons-material/Link";
 import SearchIcon from "@mui/icons-material/Search";
@@ -14,6 +15,9 @@ import { alpha, Box, Button, Container, Paper, Typography, useTheme } from "@mui
 import Grid from "@mui/material/Grid";
 import { useNavigate } from "react-router";
 
+import resumeSamplePage1 from "@/assets/sample/resume-sample-1.png";
+import resumeSamplePage2 from "@/assets/sample/resume-sample-2.png";
+import resumeSamplePdf from "@/assets/sample/resume-sample.pdf";
 import { Link } from "@/components/ui";
 import { env } from "@/config/env";
 import { paths } from "@/config/paths";
@@ -31,7 +35,7 @@ export const LandingPage = () => {
             icon: <CodeIcon sx={{ fontSize: 40 }} />,
             title: "エンジニア特化",
             description:
-                "プロジェクトごとにフロントエンド、バックエンド、インフラ、開発ツールなど60種類以上の技術スタックを詳細に記録できます。",
+                "プロジェクトごとにフロントエンド、バックエンド、インフラ、開発ツールなど約400種類の技術スタックを詳細に記録できます。",
         },
         {
             icon: <CloudDownloadIcon sx={{ fontSize: 40 }} />,
@@ -339,12 +343,70 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            <Box
-                sx={{
-                    py: { xs: 6, md: 10 },
-                    bgcolor: alpha(theme.palette.grey[100], 0.5),
-                }}
-            >
+            <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "grey.100" }}>
+                <Container maxWidth="lg">
+                    <Typography
+                        variant="h3"
+                        sx={{
+                            fontSize: { xs: "1.8rem", md: "2.5rem" },
+                            fontWeight: 700,
+                            textAlign: "center",
+                            mb: 2,
+                            color: theme.palette.text.primary,
+                        }}
+                    >
+                        職務経歴書のサンプル
+                    </Typography>
+                    <Typography
+                        variant="body1"
+                        sx={{
+                            textAlign: "center",
+                            mb: 5,
+                            color: theme.palette.text.secondary,
+                            fontSize: "1.1rem",
+                        }}
+                    >
+                        入力した内容から作成したPDFの例です
+                    </Typography>
+                    <Box sx={{ display: "flex", justifyContent: "center", alignItems: "flex-start", gap: 4 }}>
+                        {[resumeSamplePage1, resumeSamplePage2].map((src, index) => (
+                            <Box
+                                key={src}
+                                component="img"
+                                src={src}
+                                alt={`職務経歴書のサンプルの${index + 1}ページ目`}
+                                loading="lazy"
+                                width={1240}
+                                height={1754}
+                                sx={{
+                                    display: { xs: index === 0 ? "block" : "none", md: "block" },
+                                    width: { xs: "100%", md: 440 },
+                                    maxWidth: 440,
+                                    minWidth: 0,
+                                    height: "auto",
+                                    bgcolor: "#fff",
+                                    border: "1px solid rgba(0, 0, 0, 0.12)",
+                                    boxShadow: "0 4px 16px rgba(0, 0, 0, 0.14)",
+                                }}
+                            />
+                        ))}
+                    </Box>
+                    <Box sx={{ textAlign: "center", mt: 4 }}>
+                        <Button
+                            variant="outlined"
+                            size="large"
+                            startIcon={<DescriptionIcon />}
+                            href={resumeSamplePdf}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            サンプルのPDFを開く
+                        </Button>
+                    </Box>
+                </Container>
+            </Box>
+
+            <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "#fff" }}>
                 <Container maxWidth="lg">
                     <Typography
                         variant="h3"
@@ -427,7 +489,7 @@ export const LandingPage = () => {
                 </Container>
             </Box>
 
-            <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "#fff" }}>
+            <Box sx={{ py: { xs: 6, md: 10 }, bgcolor: "grey.100" }}>
                 <Container maxWidth="lg">
                     <Typography
                         variant="h3"
@@ -452,7 +514,7 @@ export const LandingPage = () => {
                             mx: "auto",
                         }}
                     >
-                        プロジェクトごとに使用した技術を4カテゴリ・60項目以上から選択
+                        プロジェクトごとに使用した技術を約400種類から選択
                         <br />
                         あなたのスキルセットを正確に伝えることができます
                     </Typography>

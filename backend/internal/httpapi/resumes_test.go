@@ -157,33 +157,33 @@ const fullMasterJSON = `{"frontend":{"languages":["TypeScript","JavaScript"],"fr
 	`"apiDevelopmentTools":[],"designTools":[],"editors":[],"developmentEnvironments":[]}}`
 
 // 一覧の経歴書は6つの欄の項目を持たない。
-func listedResumes() []resume.Resume {
-	return []resume.Resume{
-		{
+func listedResumes() []resume.ListedResume {
+	return []resume.ListedResume{
+		{Resume: resume.Resume{
 			ID: uuid.MustParse(testResumeID), UserID: handlerUserID, Name: "一つ目",
 			CreatedAt: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC),
 			UpdatedAt: time.Date(2026, 11, 2, 9, 30, 15, 123400000, time.UTC),
-		},
-		{
+		}},
+		{MissingExportItems: 4, Resume: resume.Resume{
 			ID: itemID(302), UserID: handlerUserID, Name: "二つ目<&>", LastName: strp("山田"),
 			CreatedAt: time.Date(2026, 11, 3, 0, 0, 1, 1000, time.UTC),
 			UpdatedAt: time.Date(2026, 11, 3, 0, 0, 1, 1000, time.UTC),
-		},
+		}},
 	}
 }
 
 const listedResumesJSON = `{"resumes":[` +
 	`{"id":"00000000-0000-4000-8000-000000000301","resumeName":"一つ目","createdAt":"2026-11-01T09:00:00",` +
-	`"updatedAt":"2026-11-02T09:30:15.1234"},` +
+	`"updatedAt":"2026-11-02T09:30:15.1234","missingExportItemCount":0},` +
 	`{"id":"00000000-0000-4000-8000-000000000302","resumeName":"二つ目\u003c\u0026\u003e","createdAt":"2026-11-03T00:00:01.000001",` +
-	`"updatedAt":"2026-11-03T00:00:01.000001"}]}`
+	`"updatedAt":"2026-11-03T00:00:01.000001","missingExportItemCount":4}]}`
 
 // 呼ばれた操作と引数を calls に記録し、errs に操作の名前で決めた誤りを返す。経歴書を返す操作は resume を、
 // 一覧は list を、マスタは names と master を返す。出力の操作は export を返す。
 type fakeResumes struct {
 	calls  []string
 	resume resume.Resume
-	list   []resume.Resume
+	list   []resume.ListedResume
 	names  []string
 	master resume.TechStackMaster
 	export resume.Export
@@ -230,7 +230,7 @@ func (f *fakeResumes) ListTechStacks(context.Context) (resume.TechStackMaster, e
 	return f.master, nil
 }
 
-func (f *fakeResumes) ListResumes(_ context.Context, userID uuid.UUID) ([]resume.Resume, error) {
+func (f *fakeResumes) ListResumes(_ context.Context, userID uuid.UUID) ([]resume.ListedResume, error) {
 	if err := f.record("ListResumes", userID.String()); err != nil {
 		return nil, err
 	}

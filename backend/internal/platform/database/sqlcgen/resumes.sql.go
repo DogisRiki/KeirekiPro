@@ -1049,7 +1049,10 @@ SELECT
     last_name,
     first_name,
     created_at,
-    updated_at
+    updated_at,
+    (SELECT COUNT(*) FROM careers WHERE careers.resume_id = resumes.id) AS career_count,
+    (SELECT COUNT(*) FROM projects WHERE projects.resume_id = resumes.id) AS project_count,
+    (SELECT COUNT(*) FROM self_promotions WHERE self_promotions.resume_id = resumes.id) AS self_promotion_count
 FROM
     resumes
 WHERE
@@ -1058,19 +1061,33 @@ ORDER BY
     created_at
 `
 
+type ListResumesByUserIDRow struct {
+	ID                 pgtype.UUID
+	UserID             pgtype.UUID
+	Name               string
+	Date               pgtype.Date
+	LastName           pgtype.Text
+	FirstName          pgtype.Text
+	CreatedAt          pgtype.Timestamp
+	UpdatedAt          pgtype.Timestamp
+	CareerCount        int64
+	ProjectCount       int64
+	SelfPromotionCount int64
+}
+
 // 書くときは、操作ごとに、変わる行だけを書く。書く問い合わせは、呼ぶ側が1つのトランザクションの中で呼ぶ。
 // 日時と日付は、呼ぶ側が日本の時刻と日本の日付で渡す。
 // 6つの欄の項目の並べ方は指定しない。呼ぶ側が並べる。
 // 項目を書き換えて消す問い合わせは、項目の ID と経歴書の ID を組で指定し、別の経歴書の項目を書き換えない。
-func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) ([]Resume, error) {
+func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) ([]ListResumesByUserIDRow, error) {
 	rows, err := q.db.Query(ctx, listResumesByUserID, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Resume
+	var items []ListResumesByUserIDRow
 	for rows.Next() {
-		var i Resume
+		var i ListResumesByUserIDRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -1080,6 +1097,9 @@ func (q *Queries) ListResumesByUserID(ctx context.Context, userID pgtype.UUID) (
 			&i.FirstName,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CareerCount,
+			&i.ProjectCount,
+			&i.SelfPromotionCount,
 		); err != nil {
 			return nil, err
 		}

@@ -72,21 +72,23 @@ type resumeListBody struct {
 }
 
 type resumeListItemBody struct {
-	ID         string `json:"id"`
-	ResumeName string `json:"resumeName"`
-	CreatedAt  string `json:"createdAt"`
-	UpdatedAt  string `json:"updatedAt"`
+	ID                     string `json:"id"`
+	ResumeName             string `json:"resumeName"`
+	CreatedAt              string `json:"createdAt"`
+	UpdatedAt              string `json:"updatedAt"`
+	MissingExportItemCount int    `json:"missingExportItemCount"`
 }
 
 // 一覧が空でも、null でなく空の並びで書く。
-func newResumeListBody(list []resume.Resume) resumeListBody {
+func newResumeListBody(list []resume.ListedResume) resumeListBody {
 	items := make([]resumeListItemBody, 0, len(list))
 	for _, r := range list {
 		items = append(items, resumeListItemBody{
-			ID:         r.ID.String(),
-			ResumeName: r.Name,
-			CreatedAt:  localDateTime(r.CreatedAt),
-			UpdatedAt:  localDateTime(r.UpdatedAt),
+			ID:                     r.ID.String(),
+			ResumeName:             r.Name,
+			CreatedAt:              localDateTime(r.CreatedAt),
+			UpdatedAt:              localDateTime(r.UpdatedAt),
+			MissingExportItemCount: r.MissingExportItems,
 		})
 	}
 	return resumeListBody{Resumes: items}

@@ -72,7 +72,7 @@ func (s *Service) ListTechStacks(ctx context.Context) (TechStackMaster, error) {
 }
 
 // ListResumes は、利用者の経歴書を作成の日時の順に返す。6つの欄の項目は読まない。
-func (s *Service) ListResumes(ctx context.Context, userID uuid.UUID) ([]Resume, error) {
+func (s *Service) ListResumes(ctx context.Context, userID uuid.UUID) ([]ListedResume, error) {
 	return poolStore(s.deps.Pool).listResumes(ctx, userID)
 }
 
@@ -111,7 +111,8 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 	})
 }
 
-// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の日付と姓と名と6つの欄の項目を写す。
+// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と6つの欄の項目を写す。
+// 日付は、写して作るときも作った日にする。応募の日付が古いまま残ることを防ぐためである。
 // 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書があること、コピー元の経歴書が上限の内であること、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
 func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (Resume, error) {
@@ -180,9 +181,8 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 	return created, nil
 }
 
-// copyEntries は、コピー元の経歴書の日付と姓と名と6つの欄の項目を r に写す。項目には新しい ID を付け、新しい ID で項目を並べ直す。
 func copyEntries(r *Resume, src Resume) {
-	r.Date, r.LastName, r.FirstName = src.Date, src.LastName, src.FirstName
+	r.LastName, r.FirstName = src.LastName, src.FirstName
 	r.Careers = withNewIDs(src.Careers, func(e *Career) *uuid.UUID { return &e.ID })
 	r.Projects = withNewIDs(src.Projects, func(e *Project) *uuid.UUID { return &e.ID })
 	r.Certifications = withNewIDs(src.Certifications, func(e *Certification) *uuid.UUID { return &e.ID })
