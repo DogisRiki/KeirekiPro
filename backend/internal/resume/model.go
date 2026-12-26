@@ -42,6 +42,13 @@ type Resume struct {
 	SelfPromotions []SelfPromotion
 }
 
+// ListedResume は、一覧に出す経歴書である。Resume の6つの欄の項目は、どれも nil のままである。
+type ListedResume struct {
+	Resume
+	// MissingExportItems は、出力の前提を満たすために足りないものの数である。0 なら、そのまま出力できる。
+	MissingExportItems int
+}
+
 // Period は、職歴とプロジェクトの期間である。
 type Period struct {
 	StartDate YearMonth

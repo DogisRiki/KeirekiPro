@@ -2,6 +2,7 @@ export * from "@/features/resume/components/backup/BackupContainer";
 export * from "@/features/resume/components/backup/BackupSection";
 export * from "@/features/resume/components/backup/RestoreSection";
 export * from "@/features/resume/components/export/ResumePdfPreviewModal";
+export * from "@/features/resume/components/resume-list/DuplicateResumeDialog";
 export * from "@/features/resume/components/resume-list/ResumeCard";
 export * from "@/features/resume/components/resume-list/ResumeCardMenu";
 export * from "@/features/resume/components/resume-list/ResumeListContainer";
@@ -30,11 +31,13 @@ export * from "@/features/resume/types";
 export * from "@/features/resume/stores/resumeStore";
 
 export * from "@/features/resume/utils";
+export * from "@/features/resume/utils/copiedResumeName";
 export * from "@/features/resume/utils/editScreenColors";
 export * from "@/features/resume/utils/entryStatus";
 export * from "@/features/resume/utils/newEntry";
 export * from "@/features/resume/utils/notFoundError";
 export * from "@/features/resume/utils/resumeResponse";
+export * from "@/features/resume/utils/resumeSort";
 
 export * from "@/features/resume/constants";
 

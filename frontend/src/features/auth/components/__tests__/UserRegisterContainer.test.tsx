@@ -58,11 +58,11 @@ describe("UserRegisterContainer", () => {
         expect(screen.getByRole("button", { name: "Googleで登録" })).toBeDisabled();
 
         await user.click(screen.getByRole("checkbox", { name: /利用規約/ }));
-        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "GitHubで登録" })).toBeDisabled();
         await user.click(screen.getByRole("checkbox", { name: /プライバシーポリシー/ }));
 
         expect(screen.getByRole("button", { name: "Googleで登録" })).toBeEnabled();
-        expect(screen.getByRole("button", { name: "Githubで登録" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "GitHubで登録" })).toBeEnabled();
     });
 
     it("チェックを外すと adminMailOptIn に偽を送る", async () => {

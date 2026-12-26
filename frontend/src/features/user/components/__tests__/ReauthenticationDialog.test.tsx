@@ -153,7 +153,7 @@ describe("ReauthenticationDialog", () => {
         const { user } = renderDialog({ ...passwordUser, hasPassword: false }, "email");
         expect(screen.getByRole("button", { name: "Googleで確認" })).toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: "Githubで確認" }));
+        await user.click(screen.getByRole("button", { name: "GitHubで確認" }));
 
         await waitFor(() => expect(window.location.hash).toBe("#github-login"));
         expect(readRequest(protectedFetch)).toMatchObject({

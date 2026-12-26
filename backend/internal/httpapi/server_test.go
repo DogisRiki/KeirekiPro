@@ -159,7 +159,7 @@ type panicking struct {
 	httpapi.ResumeService
 }
 
-func (panicking) ListResumes(context.Context, uuid.UUID) ([]resume.Resume, error) {
+func (panicking) ListResumes(context.Context, uuid.UUID) ([]resume.ListedResume, error) {
 	panic("想定外の状態")
 }
 

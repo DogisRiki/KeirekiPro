@@ -14,7 +14,7 @@ import { useErrorMessageStore } from "@/stores";
 import type { AuthProvider, User } from "@/types";
 import { stringListToBulletList } from "@/utils";
 
-const PROVIDER_LABEL: Record<AuthProvider, string> = { google: "Google", github: "Github" };
+const PROVIDER_LABEL: Record<AuthProvider, string> = { google: "Google", github: "GitHub" };
 
 interface StepProps {
     onClose: () => void;

@@ -80,4 +80,19 @@ describe("useCreateResume", () => {
             replace: true,
         });
     });
+
+    it("replacesHistory が false のときは、作成を始めた画面を履歴に残して移ること", async () => {
+        vi.mocked(protectedFetch).mockResolvedValueOnce(createApiResponse({ id: "new-resume-1" }, 201));
+
+        const { result } = renderHook(() => useCreateResume({ replacesHistory: false }), { wrapper });
+        act(() => {
+            result.current.mutate({ resumeName: "複製", resumeId: "resume-1" });
+        });
+
+        await waitFor(() =>
+            expect(mockedNavigate).toHaveBeenCalledWith(paths.resume.edit.replace(":id", "new-resume-1"), {
+                replace: false,
+            }),
+        );
+    });
 });

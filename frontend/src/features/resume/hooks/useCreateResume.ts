@@ -8,7 +8,13 @@ import type { CreateResumeRequest } from "@/lib/api/generated/keirekiProAPI.sche
 import type { ApiError } from "@/lib/apiClient";
 import { useErrorMessageStore, useNotificationStore } from "@/stores";
 
-export const useCreateResume = (options?: { onCopySourceNotFound?: () => void }) => {
+interface UseCreateResumeOptions {
+    onCopySourceNotFound?: () => void;
+    /** 作成したあとの編集画面から「戻る」で、作成を始めた画面に戻さないなら true。既定は true */
+    replacesHistory?: boolean;
+}
+
+export const useCreateResume = ({ onCopySourceNotFound, replacesHistory = true }: UseCreateResumeOptions = {}) => {
     const { clearErrors } = useErrorMessageStore();
     const { setNotification } = useNotificationStore();
     const queryClient = useQueryClient();
@@ -24,14 +30,14 @@ export const useCreateResume = (options?: { onCopySourceNotFound?: () => void })
             setNotification("職務経歴書を作成しました。", "success");
             const resumeId = response.data.id;
             const editPath = paths.resume.edit.replace(":id", resumeId);
-            navigate(editPath, { replace: true });
+            navigate(editPath, { replace: replacesHistory });
         },
         onError: async (error) => {
             if (!isResumeNotFoundError(error)) {
                 return;
             }
 
-            options?.onCopySourceNotFound?.();
+            onCopySourceNotFound?.();
             await queryClient.refetchQueries({ queryKey: ["getResumeList"], type: "active" });
         },
     });

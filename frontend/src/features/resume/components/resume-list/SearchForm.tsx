@@ -4,12 +4,14 @@ import { Box, InputAdornment, Menu, MenuItem } from "@mui/material";
 import { useState, type ChangeEvent, type Dispatch, type MouseEvent, type SetStateAction } from "react";
 
 import { Button, TextField } from "@/components/ui";
+import { RESUME_SORT_LABELS } from "@/features/resume";
+import type { ResumeSortType } from "@/features/resume";
 
 interface SearchFormProps {
     searchWord: string;
     setSearchWord: Dispatch<SetStateAction<string>>;
-    sortType: "name" | "date";
-    setSortType: Dispatch<SetStateAction<"name" | "date">>;
+    sortType: ResumeSortType;
+    setSortType: Dispatch<SetStateAction<ResumeSortType>>;
 }
 
 export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }: SearchFormProps) => {
@@ -22,7 +24,7 @@ export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }:
      */
     const handleSortClose = () => setSortAnchorEl(null);
 
-    const handleSortSelect = (type: "name" | "date") => {
+    const handleSortSelect = (type: ResumeSortType) => {
         setSortAnchorEl(null);
         setSortType(type);
     };
@@ -57,11 +59,14 @@ export const SearchForm = ({ searchWord, setSearchWord, sortType, setSortType }:
                 onChange={handleChange}
             />
             <Button variant="text" startIcon={<SortIcon />} onClick={handleSortClick} sx={{ flexShrink: 0 }}>
-                {sortType === "name" ? "名前順" : "作成日順"}
+                {RESUME_SORT_LABELS[sortType]}
             </Button>
             <Menu anchorEl={sortAnchorEl} open={Boolean(sortAnchorEl)} onClose={handleSortClose}>
-                <MenuItem onClick={() => handleSortSelect("name")}>名前順</MenuItem>
-                <MenuItem onClick={() => handleSortSelect("date")}>作成日順</MenuItem>
+                {(Object.keys(RESUME_SORT_LABELS) as ResumeSortType[]).map((type) => (
+                    <MenuItem key={type} onClick={() => handleSortSelect(type)}>
+                        {RESUME_SORT_LABELS[type]}
+                    </MenuItem>
+                ))}
             </Menu>
         </Box>
     );

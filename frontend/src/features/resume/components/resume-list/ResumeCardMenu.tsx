@@ -1,3 +1,4 @@
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
@@ -20,7 +21,13 @@ import { useNavigate } from "react-router";
 
 import { Dialog } from "@/components/ui";
 import { paths } from "@/config/paths";
-import { ResumePdfPreviewModal, useDeleteResume, useExportResume, useResumePdfPreview } from "@/features/resume";
+import {
+    DuplicateResumeDialog,
+    ResumePdfPreviewModal,
+    useDeleteResume,
+    useExportResume,
+    useResumePdfPreview,
+} from "@/features/resume";
 
 interface ResumeCardMenuProps {
     resumeId: string;
@@ -46,6 +53,7 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
 
     const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
 
     const handleDeleteDialogClose = (confirmed: boolean) => {
         setDeleteDialogOpen(false);
@@ -62,6 +70,12 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
             shortLabel: "編集",
             Icon: EditIcon,
             onSelect: () => navigate(paths.resume.edit.replace(":id", resumeId)),
+        },
+        {
+            label: "複製",
+            shortLabel: "複製",
+            Icon: ContentCopyIcon,
+            onSelect: () => setDuplicateDialogOpen(true),
         },
         {
             label: "PDFでエクスポート",
@@ -135,7 +149,8 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                                     disabled={disabled}
                                     onClick={onSelect}
                                     sx={{
-                                        flex: "1 1 0",
+                                        // 等しい幅にすると、「Markdown」の文字が列に収まらない
+                                        flex: "1 1 auto",
                                         minWidth: 0,
                                         height: 52,
                                         flexDirection: "column",
@@ -203,6 +218,13 @@ export const ResumeCardMenu = ({ resumeId, resumeName }: ResumeCardMenuProps) =>
                 description={`「${resumeName}」を削除しますか？この操作は取り消せません。`}
                 onClose={handleDeleteDialogClose}
             />
+            {duplicateDialogOpen && (
+                <DuplicateResumeDialog
+                    resumeId={resumeId}
+                    resumeName={resumeName}
+                    onClose={() => setDuplicateDialogOpen(false)}
+                />
+            )}
             <ResumePdfPreviewModal
                 open={pdfPreview.open}
                 previewUrl={pdfPreview.previewUrl}
