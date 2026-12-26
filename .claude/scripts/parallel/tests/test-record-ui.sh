@@ -3,8 +3,7 @@
 # record-ui.sh(画面の操作を録画するスクリプト)のテスト
 #
 # 実行: bash .claude/scripts/parallel/tests/test-record-ui.sh
-# 一時的な git のリポジトリの中で record-ui.sh を呼ぶ。docker はダミーに
-# 差し替えるので、録画と MP4 への変換は確認しない。
+# docker はダミーに差し替えるので、録画と MP4 への変換は確認しない。
 # 前提: bash・perl(JSON::PP)・git
 # =====================================================================
 set -u
