@@ -223,6 +223,7 @@ export const PdfSettingsForm = ({ settings, onChange }: PdfSettingsFormProps) =>
                     key={key}
                     disableClearable
                     freeSolo
+                    clearOnBlur
                     forcePopupIcon
                     size="small"
                     options={PDF_FONT_SIZE_OPTIONS}

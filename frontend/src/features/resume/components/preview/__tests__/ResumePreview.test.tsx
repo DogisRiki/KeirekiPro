@@ -213,25 +213,32 @@ describe("ResumePreview", () => {
             { label: "日付の文字サイズ", key: "date" },
             { label: "氏名の文字サイズ", key: "fullName" },
             { label: "見出しの文字サイズ", key: "sectionHeading" },
-        ])("$label は、候補に無い大きさも入力でき、数でない入力は反映しないこと", async ({ label, key }) => {
-            const { user, onSettingsChange } = renderPreview();
-            const settings = await openSettings(user);
-            const input = within(settings).getByRole("combobox", { name: label });
+        ])(
+            "$label は、候補に無い大きさも入力でき、数でない入力は、反映せずに欄を元の値に戻すこと",
+            async ({ label, key }) => {
+                const { user, onSettingsChange } = renderPreview();
+                const settings = await openSettings(user);
+                const input = within(settings).getByRole("combobox", { name: label });
 
-            await user.clear(input);
-            await user.type(input, "あ");
-            await user.tab();
-            expect(onSettingsChange).not.toHaveBeenCalled();
+                await user.clear(input);
+                await user.type(input, "あ");
+                await user.tab();
+                expect(onSettingsChange).not.toHaveBeenCalled();
+                expect(input).toHaveValue(
+                    String(DEFAULT_RESUME_PDF_SETTINGS.fontSizes[key as keyof PdfSettings["fontSizes"]]),
+                );
 
-            await user.clear(input);
-            await user.type(input, "13");
-            await user.tab();
+                await user.clear(input);
+                await user.type(input, "13");
+                await user.tab();
 
-            expect(onSettingsChange).toHaveBeenLastCalledWith({
-                ...DEFAULT_RESUME_PDF_SETTINGS,
-                fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, [key]: 13 },
-            });
-        });
+                expect(input).toHaveValue("13");
+                expect(onSettingsChange).toHaveBeenLastCalledWith({
+                    ...DEFAULT_RESUME_PDF_SETTINGS,
+                    fontSizes: { ...DEFAULT_RESUME_PDF_SETTINGS.fontSizes, [key]: 13 },
+                });
+            },
+        );
 
         it("表ヘッダー色は、カラーコードが6桁になってから反映し、RGB でも変更できること", async () => {
             const { user, onSettingsChange } = renderPreview();
