@@ -68,8 +68,11 @@ record ops/check.cjs
 ok "出力フォルダを指定しないと、使い方を表示して終了コード64" [ "$rc" = 64 ]
 record ops/check.cjs out --only tablet
 ok "--only に pc と phone のほかを指定すると、終了コード64" [ "$rc" = 64 ]
+mkdir -p out
+touch out/{pc,phone}.mp4
 record ops/none.cjs out
 ok "操作のファイルが無いと、終了コード64" [ "$rc" = 64 ]
+ok "操作のファイルが無いときも、前の録画の動画を残さない" [ -z "$(ls out)" ]
 
 slot 1 check "$KEY"
 slot 3 ui 000000000000
@@ -79,7 +82,6 @@ ok "起動していないときは、先に実行するコマンドを表示す�
 ok "起動していないときは、アカウントを作成しない" [ ! -e "$WORK/psql.args" ]
 
 slot 2 ui "$KEY"
-mkdir -p out
 touch out/{pc,phone}.mp4 out/{pc,phone}-sheet.png out/failed.png out/memo.txt
 record ops/check.cjs out
 ok "録画に成功すると、終了コード0" [ "$rc" = 0 ]

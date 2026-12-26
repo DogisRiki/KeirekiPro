@@ -187,7 +187,8 @@ const helpers = (page, phone, captions, startedAt) => {
         press,
         // ms を省略すると、文の長さに合わせて、読み終わるまで待つ
         say: async (text, ms = Math.max(1800, text.length * 90)) => {
-            captions.push({ at: (Date.now() - startedAt) / 1000, text });
+            // 字幕のファイルでは、改行のあとの文が表示されない
+            captions.push({ at: (Date.now() - startedAt) / 1000, text: text.replace(/\s+/g, " ") });
             await wait(ms);
         },
         type: async (locator, text) => {
@@ -282,7 +283,7 @@ const main = async () => {
     const all = scenes.map((scene, index) => ({ ...scene, index }));
     const targets = Object.keys(DEVICES)
         .filter((name) => !RECORD_ONLY || RECORD_ONLY === name)
-        .map((name) => [name, all.filter((scene) => (scene.devices ?? ["pc"]).includes(name))])
+        .map((name) => [name, all.filter((scene) => (scene.devices ?? Object.keys(DEVICES)).includes(name))])
         .filter(([, list]) => list.length > 0);
     if (targets.length === 0) throw new Error("録画する操作が無い");
 

@@ -34,5 +34,5 @@ gate-work 用の worktree で作業しているときは、セッションの wo
    - `gate-work.sh run .claude/scripts/ship/wait-checks.sh <PR番号>`
    - `gate-work.sh run .claude/scripts/ship/wait-approval.sh <PR番号>`
 
-   所有者が確認する画面を用意するとき(Steps の手順8)の `ui.sh` と `record-ui.sh` も、`gate-work.sh run .claude/scripts/parallel/ui.sh <引数>` の形で実行する。セッションの worktree で実行すると、変更が反映されていない画面が開くためである。
+   所有者が確認する画面を用意するとき(Steps の手順8)の `ui.sh` と `record-ui.sh` も、`gate-work.sh run .claude/scripts/parallel/ui.sh <引数>` の形で実行する。セッションの worktree で実行すると、変更が反映されていない画面が開くためである。`record-ui.sh` の操作のファイルと出力フォルダは、セッションの worktree の `.claude/.state/` の絶対のパスで渡す。
 6. **後片付け**: Claude は、PR が main にマージされたことを確認したあとに、`gate-work.sh close` を呼ぶ。PR が main にマージされる前に確認を終了するときは、`gate-work.sh close` を呼ばない。失敗した検査を修正する作業が、gate-work 用の worktree に残っているためである。

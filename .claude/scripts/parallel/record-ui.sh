@@ -19,7 +19,7 @@
 #       name: "複製",
 #       path: "/resume/list",             // 録画を開始する画面
 #       ready: (page) => page.getByRole("button", { name: "複製" }), // 省略できる。録画の前に表示を待つ要素
-#       devices: ["pc", "phone"],         // 省略すると pc だけ
+#       devices: ["pc", "phone"],         // 省略すると両方
 #       login: "user",                    // user(省略したとき)、admin、none
 #       run: async ({ page, phone, say, press, type, scrollTo, wait }) => {
 #         await say("「複製」を押します"); // 画面の上に説明文を表示する
@@ -73,19 +73,20 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
+mkdir -p "$out" || fail "出力フォルダを作成できない: $out"
+out_dir=$(host_path "$out") || fail "出力フォルダを読めない"
+# 前の録画のファイルを、今回の録画と間違えて所有者に送らないようにする
+for name in ${only:-pc phone}; do
+    rm -f "$out_dir/$name.mp4" "$out_dir/$name-sheet.png" || fail "前の録画のファイルを削除できない"
+done
+rm -f "$out_dir/failed.png"
+
 if [ ! -f "$ops" ]; then
     printf '[record] 操作のファイルが無い: %s\n' "$ops" >&2
     exit 64
 fi
-mkdir -p "$out" || fail "出力フォルダを作成できない: $out"
 ops_dir=$(host_path "$(dirname "$ops")") || fail "操作のファイルのフォルダを読めない"
-out_dir=$(host_path "$out") || fail "出力フォルダを読めない"
 script_dir=$(host_path "$HERE/record-ui") || fail "録画のプログラムのフォルダを読めない"
-# 前の録画のファイルを、今回の録画と間違えて所有者に送らないようにする
-for name in ${only:-pc phone}; do
-    rm -f "$out_dir/$name.mp4" "$out_dir/$name-sheet.png"
-done
-rm -f "$out_dir/failed.png"
 
 folder=$(kp_folder) || exit 69
 key=$(kp_folder_key) || exit 69
