@@ -87,6 +87,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 所有者に送る文は `.kiro/settings/rules/owner-writing.md` を読んで書き、送る前に自分で読み直す。わかりにくいと言われたら同ファイルの手順でルールと例を追加する
 - 選択肢の内容・手順・コマンドを読まないと回答できない質問は、ボタン付きの質問(`wrap_up` の `ask`)で質問しない。`wrap_up` は `recap` だけで呼び、締めの本文に内容の全文と質問を書く(ボタン付きの質問は前の本文を隠す)
 - 所有者の回答か画面の確認を待って返答を終了する前に、`.claude/skills/waiting/move-session.md` に従ってセッションを移動する
+- Claude は、作業の途中で使うファイルを scratchpad に作る。scratchpad の外の一時フォルダに作る必要があるときは、名前を `kp-` で始める(例: `mktemp -d "${TMPDIR:-/tmp}/kp-XXXXXXXX"`)。`.claude/scripts/cleanup/cleanup.sh` は、この2つのどちらかにある、14日を過ぎたファイルだけを自動で削除するためである
 - テキストファイルはUTF-8。文字化けを検知したら保存せず停止して報告する
 - Think in English, generate responses in Japanese. 所有者に見える文は、作業の途中に書く一言や質問も含めて日本語で書く。`.kiro/` 配下のMarkdownも日本語で書く
 

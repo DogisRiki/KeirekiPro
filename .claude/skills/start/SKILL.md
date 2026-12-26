@@ -21,6 +21,7 @@ Issueに着手するときの手順。**所有者が着手のために実行す�
 | 引数が `vuln-<番号>` のとき(着手からマージまで) | `.claude/skills/start/vuln-issue.md` |
 | Step 1.4 で、セッションが元のリポジトリのフォルダで開かれていたとき | `.claude/skills/start/move-to-worktree.md` |
 | Step 1.5 で、ほかのセッションかIssueの作りかけが見つかったとき | `.claude/skills/start/other-work-found.md` |
+| Step 1.6 で起動した削除のプログラムが終了したとき | `.claude/skills/start/cleanup-notice.md` |
 | Issueを分けるとき(Step 5 の4の判断と、実装の途中のどちらも) | `.claude/skills/start/split-issue.md` |
 | 方針の HTML を送るとき(Step 5 の5の判断と、実装の途中のどちらも) | `.kiro/settings/rules/plan-html.md` |
 | 所有者が質問に回答したときか、方針の HTML を了承したとき(着手のときと、実装の途中のどちらも) | `.claude/skills/start/write-answers.md` |
@@ -111,11 +112,21 @@ AIは、同じ worktree で作業中のほかのセッションと、Issue #N �
    終了コードが0でないとき(64 は呼び方の間違い、69 は git のリポジトリの外・設定の値の間違い・記録のロックを取得できない・記録を書き込めない)は、AIは着手せず、どのコマンドが失敗したかと、標準エラーに表示された文を、チャットに書いて停止する。AIは、終了コードの番号を所有者への文に書かない。推測で進めない
 3. `folder_conflict` `leftovers` `branch_only` のどれか1つでも空でないときは、AIは、`.claude/skills/start/other-work-found.md` を全文読み、そのとおりに、所有者に確認するか、`session.sh` のサブコマンドを呼ぶ。AIは、その文書を読まずに、質問することも、記録を削除することも、作りかけを引き継ぐこともしない
 4. 3つともすべて空のときは、AIは、次の `capacity` の箇条のとおりに対応してから5へ進む
-5. AIは、このセッションのタイトルを `#<N> <Issueのタイトル>` に変更してから Step 4 へ進む。所有者が、サイドバーで、どのセッションがどのIssueの作業をしているかを見分けられるようにするためである。3で作りかけを引き継いだときも、同じように変更する
+5. AIは、このセッションのタイトルを `#<N> <Issueのタイトル>` に変更してから Step 1.6 へ進む。所有者が、サイドバーで、どのセッションがどのIssueの作業をしているかを見分けられるようにするためである。3で作りかけを引き継いだときも、同じように変更する
    - `mcp__ccd_session_mgmt__set_session_title` を、`session_id` を `self`、`title` を変更後のタイトルにして呼ぶ。スキーマが読み込まれていないときは、先に ToolSearch で読み込む
    - ツールが無いとき(ターミナルで開いたセッションなど)、所有者がタイトルの変更を許可しなかったとき、呼び出しが失敗したときは、AIは、タイトルを変更せずに着手を続ける
 
 - `capacity.active` の数が `capacity.limit` 以上のときは、AIは着手を続けたうえで、同時に作業できるセッションの数が上限に達していることを所有者に報告する。`capacity.active` に含まれるのは、ほかの作業中のセッションのうち、その時点で Claude が返答している途中のものだけで、返答を完了して次の指示を待っているセッションは含まれない。報告には、`capacity.active` の要素の `issue`(返答している途中のセッションのIssueの番号)と、このセッションの品質チェックと画面確認が順番待ちになることがあることを含める
+
+### Step 1.6: 不要になった一時ファイルと Docker のデータを削除する
+
+AIは、次のコマンドを Bash の `run_in_background` で起動し、完了を待たずに Step 4 へ進む。前回の削除から1日が過ぎていないときは、プログラムは何も削除せずに終了する。
+
+```bash
+bash .claude/scripts/cleanup/cleanup.sh
+```
+
+バックグラウンドの実行が終了したら、AIは、`.claude/skills/start/cleanup-notice.md` を全文読み、そのとおりに所有者へ案内する。終了コードが0でないときも、着手を停止しない。
 
 ### Step 4: コードを調査する
 
