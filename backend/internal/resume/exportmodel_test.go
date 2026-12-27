@@ -208,12 +208,15 @@ func TestExportModel_Formats(t *testing.T) {
 			{"バックエンド", techLines("開発言語", "Languages", "フレームワーク", "Frameworks", "ライブラリ", "Libraries",
 				"ビルドツール", "BuildTools", "パッケージマネージャー", "PackageManagers", "リンター", "Linters",
 				"フォーマッター", "Formatters", "テストツール", "TestingTools", "ORM", "OrmTools", "認証", "Auth")},
-			{"インフラ", techLines("クラウド", "Clouds", "OS", "OperatingSystems", "コンテナ", "Containers",
-				"データベース", "Databases", "Webサーバー", "WebServers", "CI/CD", "CiCdTools", "IaC", "IacTools",
+			{"モバイル", techLines("開発言語", "Languages", "フレームワーク・ライブラリ", "Frameworks", "開発・配布ツール", "DevelopmentTools")},
+			{"インフラ", techLines("クラウド", "Clouds", "OS", "OperatingSystems", "仮想化", "VirtualizationTools", "コンテナ", "Containers",
+				"データベース", "Databases", "Webサーバー", "WebServers", "ネットワーク機器", "NetworkDevices", "CI/CD", "CiCdTools", "IaC", "IacTools",
 				"監視", "MonitoringTools", "ロギング", "LoggingTools")},
+			{"データ分析・AI", techLines("データ基盤", "DataPlatforms", "BI", "BITools", "ETL・ワークフロー", "EtlTools",
+				"機械学習", "MachineLearningTools", "生成AI開発", "GenerativeAITools")},
 			{"開発支援ツール", techLines("ソース管理", "SourceControls", "プロジェクト管理", "ProjectManagements",
 				"コミュニケーション", "CommunicationTools", "ドキュメント", "DocumentationTools", "API開発", "APIDevelopmentTools",
-				"デザイン", "DesignTools", "エディタ", "Editors", "開発環境", "DevelopmentEnvironments")},
+				"テスト管理・自動化", "TestManagementTools", "デザイン", "DesignTools", "エディタ", "Editors", "AIツール", "AITools", "開発環境", "DevelopmentEnvironments")},
 		}
 		if !reflect.DeepEqual(p.TechSections, want) {
 			t.Errorf("PDF の技術スタック %#v。期待は %#v", p.TechSections, want)

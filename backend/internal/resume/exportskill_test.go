@@ -70,6 +70,39 @@ func TestBuildExportSkills_Order(t *testing.T) {
 	}
 }
 
+func TestBuildExportSkills_CategoryLabels(t *testing.T) {
+	p := goProject(2024, time.January, 2024, time.January)
+	p.TechStack = TechStack{
+		Mobile: MobileStacks[*string]{
+			Languages: []*string{ptr("Dart")}, Frameworks: []*string{ptr("Flutter")}, DevelopmentTools: []*string{ptr("Xcode")},
+		},
+		Infrastructure: InfrastructureStacks[*string]{
+			VirtualizationTools: []*string{ptr("VMware vSphere")}, NetworkDevices: []*string{ptr("FortiGate")},
+		},
+		DataAI: DataAIStacks[*string]{
+			DataPlatforms: []*string{ptr("BigQuery")}, BITools: []*string{ptr("Tableau")}, EtlTools: []*string{ptr("dbt")},
+			MachineLearningTools: []*string{ptr("PyTorch")}, GenerativeAITools: []*string{ptr("LangChain")},
+		},
+		Tools: ToolStacks[*string]{TestManagementTools: []*string{ptr("TestRail")}, AITools: []*string{ptr("Claude Code")}},
+	}
+	want := map[string][]string{
+		"言語": {"Dart"},
+		"フレームワーク・ライブラリ": {"Flutter", "PyTorch", "LangChain"},
+		"データベース":        {"BigQuery"},
+		"クラウド・インフラ":     {"VMware vSphere", "FortiGate"},
+		"開発ツール・その他":     {"TestRail", "Claude Code", "Xcode", "Tableau", "dbt"},
+	}
+	got := map[string][]string{}
+	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}) {
+		for _, s := range g.Skills {
+			got[g.Label] = append(got[g.Label], s.Name)
+		}
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("見出しごとの技術 %v。期待は %v", got, want)
+	}
+}
+
 // 技術スタックの小分類を足したときに、exportSkillCategories への足し忘れを見つける。
 func TestBuildExportSkills_AllLists(t *testing.T) {
 	var ts TechStack
@@ -85,7 +118,7 @@ func TestBuildExportSkills_AllLists(t *testing.T) {
 	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}) {
 		got += len(g.Skills)
 	}
-	if got != total || total != 35 {
-		t.Errorf("一覧に出た技術の数 = %d、小分類の数 = %d。期待はどちらも 35", got, total)
+	if got != total || total != 47 {
+		t.Errorf("一覧に出た技術の数 = %d、小分類の数 = %d。期待はどちらも 47", got, total)
 	}
 }

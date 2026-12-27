@@ -694,7 +694,19 @@ INSERT INTO project_tech_stacks (
     api_development_tools,
     design_tools,
     editor,
-    development_environment
+    development_environment,
+    mobile_languages,
+    mobile_frameworks,
+    mobile_development_tools,
+    virtualization_tools,
+    network_devices,
+    data_platforms,
+    bi_tools,
+    etl_tools,
+    machine_learning_tools,
+    generative_ai_tools,
+    test_management_tools,
+    ai_tools
 )
 SELECT
     $1::uuid,
@@ -732,7 +744,19 @@ SELECT
     r.api_development_tools,
     r.design_tools,
     r.editor,
-    r.development_environment
+    r.development_environment,
+    r.mobile_languages,
+    r.mobile_frameworks,
+    r.mobile_development_tools,
+    r.virtualization_tools,
+    r.network_devices,
+    r.data_platforms,
+    r.bi_tools,
+    r.etl_tools,
+    r.machine_learning_tools,
+    r.generative_ai_tools,
+    r.test_management_tools,
+    r.ai_tools
 FROM
     jsonb_populate_record(NULL::project_tech_stacks, $2::jsonb) r
 `
@@ -1461,7 +1485,19 @@ SET
     api_development_tools = r.api_development_tools,
     design_tools = r.design_tools,
     editor = r.editor,
-    development_environment = r.development_environment
+    development_environment = r.development_environment,
+    mobile_languages = r.mobile_languages,
+    mobile_frameworks = r.mobile_frameworks,
+    mobile_development_tools = r.mobile_development_tools,
+    virtualization_tools = r.virtualization_tools,
+    network_devices = r.network_devices,
+    data_platforms = r.data_platforms,
+    bi_tools = r.bi_tools,
+    etl_tools = r.etl_tools,
+    machine_learning_tools = r.machine_learning_tools,
+    generative_ai_tools = r.generative_ai_tools,
+    test_management_tools = r.test_management_tools,
+    ai_tools = r.ai_tools
 FROM
     jsonb_populate_record(NULL::project_tech_stacks, $3::jsonb) r
 WHERE

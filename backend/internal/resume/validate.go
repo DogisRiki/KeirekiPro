@@ -20,7 +20,7 @@ const (
 	techStackNameMaxLength = 50
 )
 
-// techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。35の小分類を合わせて数える。
+// techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。47の小分類を合わせて数える。
 const techStackMaxNames = 100
 
 // 年月と日付の年の範囲である。両端の年を含む。

@@ -101,51 +101,63 @@ func TestService_MastersListNames(t *testing.T) {
 // store の振り分けの表を写さず、別に書く。
 func techStackKeys(m *TechStackMaster) map[[2]string]*[]string {
 	return map[[2]string]*[]string{
-		{"frontend", "languages"}:             &m.Frontend.Languages,
-		{"frontend", "framework"}:             &m.Frontend.Frameworks,
-		{"frontend", "libraries"}:             &m.Frontend.Libraries,
-		{"frontend", "buildTool"}:             &m.Frontend.BuildTools,
-		{"frontend", "packageManager"}:        &m.Frontend.PackageManagers,
-		{"frontend", "linters"}:               &m.Frontend.Linters,
-		{"frontend", "formatters"}:            &m.Frontend.Formatters,
-		{"frontend", "testingTools"}:          &m.Frontend.TestingTools,
-		{"backend", "languages"}:              &m.Backend.Languages,
-		{"backend", "framework"}:              &m.Backend.Frameworks,
-		{"backend", "libraries"}:              &m.Backend.Libraries,
-		{"backend", "buildTool"}:              &m.Backend.BuildTools,
-		{"backend", "packageManager"}:         &m.Backend.PackageManagers,
-		{"backend", "linters"}:                &m.Backend.Linters,
-		{"backend", "formatters"}:             &m.Backend.Formatters,
-		{"backend", "testingTools"}:           &m.Backend.TestingTools,
-		{"backend", "ormTools"}:               &m.Backend.OrmTools,
-		{"backend", "auth"}:                   &m.Backend.Auth,
-		{"infrastructure", "clouds"}:          &m.Infrastructure.Clouds,
-		{"infrastructure", "operatingSystem"}: &m.Infrastructure.OperatingSystems,
-		{"infrastructure", "containers"}:      &m.Infrastructure.Containers,
-		{"infrastructure", "database"}:        &m.Infrastructure.Databases,
-		{"infrastructure", "webServer"}:       &m.Infrastructure.WebServers,
-		{"infrastructure", "ciCdTool"}:        &m.Infrastructure.CiCdTools,
-		{"infrastructure", "iacTools"}:        &m.Infrastructure.IacTools,
-		{"infrastructure", "monitoringTools"}: &m.Infrastructure.MonitoringTools,
-		{"infrastructure", "loggingTools"}:    &m.Infrastructure.LoggingTools,
-		{"tools", "sourceControl"}:            &m.Tools.SourceControls,
-		{"tools", "projectManagement"}:        &m.Tools.ProjectManagements,
-		{"tools", "communicationTool"}:        &m.Tools.CommunicationTools,
-		{"tools", "documentationTools"}:       &m.Tools.DocumentationTools,
-		{"tools", "apiDevelopmentTools"}:      &m.Tools.APIDevelopmentTools,
-		{"tools", "designTools"}:              &m.Tools.DesignTools,
-		{"tools", "editor"}:                   &m.Tools.Editors,
-		{"tools", "developmentEnvironment"}:   &m.Tools.DevelopmentEnvironments,
+		{"frontend", "languages"}:                 &m.Frontend.Languages,
+		{"frontend", "framework"}:                 &m.Frontend.Frameworks,
+		{"frontend", "libraries"}:                 &m.Frontend.Libraries,
+		{"frontend", "buildTool"}:                 &m.Frontend.BuildTools,
+		{"frontend", "packageManager"}:            &m.Frontend.PackageManagers,
+		{"frontend", "linters"}:                   &m.Frontend.Linters,
+		{"frontend", "formatters"}:                &m.Frontend.Formatters,
+		{"frontend", "testingTools"}:              &m.Frontend.TestingTools,
+		{"backend", "languages"}:                  &m.Backend.Languages,
+		{"backend", "framework"}:                  &m.Backend.Frameworks,
+		{"backend", "libraries"}:                  &m.Backend.Libraries,
+		{"backend", "buildTool"}:                  &m.Backend.BuildTools,
+		{"backend", "packageManager"}:             &m.Backend.PackageManagers,
+		{"backend", "linters"}:                    &m.Backend.Linters,
+		{"backend", "formatters"}:                 &m.Backend.Formatters,
+		{"backend", "testingTools"}:               &m.Backend.TestingTools,
+		{"backend", "ormTools"}:                   &m.Backend.OrmTools,
+		{"backend", "auth"}:                       &m.Backend.Auth,
+		{"infrastructure", "clouds"}:              &m.Infrastructure.Clouds,
+		{"infrastructure", "operatingSystem"}:     &m.Infrastructure.OperatingSystems,
+		{"infrastructure", "containers"}:          &m.Infrastructure.Containers,
+		{"infrastructure", "database"}:            &m.Infrastructure.Databases,
+		{"infrastructure", "webServer"}:           &m.Infrastructure.WebServers,
+		{"infrastructure", "ciCdTool"}:            &m.Infrastructure.CiCdTools,
+		{"infrastructure", "iacTools"}:            &m.Infrastructure.IacTools,
+		{"infrastructure", "monitoringTools"}:     &m.Infrastructure.MonitoringTools,
+		{"infrastructure", "loggingTools"}:        &m.Infrastructure.LoggingTools,
+		{"tools", "sourceControl"}:                &m.Tools.SourceControls,
+		{"tools", "projectManagement"}:            &m.Tools.ProjectManagements,
+		{"tools", "communicationTool"}:            &m.Tools.CommunicationTools,
+		{"tools", "documentationTools"}:           &m.Tools.DocumentationTools,
+		{"tools", "apiDevelopmentTools"}:          &m.Tools.APIDevelopmentTools,
+		{"tools", "designTools"}:                  &m.Tools.DesignTools,
+		{"tools", "editor"}:                       &m.Tools.Editors,
+		{"tools", "developmentEnvironment"}:       &m.Tools.DevelopmentEnvironments,
+		{"mobile", "languages"}:                   &m.Mobile.Languages,
+		{"mobile", "frameworks"}:                  &m.Mobile.Frameworks,
+		{"mobile", "developmentTools"}:            &m.Mobile.DevelopmentTools,
+		{"infrastructure", "virtualizationTools"}: &m.Infrastructure.VirtualizationTools,
+		{"infrastructure", "networkDevices"}:      &m.Infrastructure.NetworkDevices,
+		{"dataAi", "dataPlatforms"}:               &m.DataAI.DataPlatforms,
+		{"dataAi", "biTools"}:                     &m.DataAI.BITools,
+		{"dataAi", "etlTools"}:                    &m.DataAI.EtlTools,
+		{"dataAi", "machineLearningTools"}:        &m.DataAI.MachineLearningTools,
+		{"dataAi", "generativeAiTools"}:           &m.DataAI.GenerativeAITools,
+		{"tools", "testManagementTools"}:          &m.Tools.TestManagementTools,
+		{"tools", "aiTools"}:                      &m.Tools.AITools,
 	}
 }
 
 // TestService_MastersTechStacks は、技術スタックのマスタの名前を、大分類と小分類の組ごとに答えの小分類に振り分け、
 // 対応の無い小分類と大分類の行を捨てることを確かめる。
-// 35の組のそれぞれと、対応の無い2つの組に、テストの名前を1つずつ足してから読む。足した行は、テストの終わりに消す。
+// 47の組のそれぞれと、対応の無い2つの組に、テストの名前を1つずつ足してから読む。足した行は、テストの終わりに消す。
 func TestService_MastersTechStacks(t *testing.T) {
 	keys := techStackKeys(&TechStackMaster{})
-	if len(keys) != 35 {
-		t.Fatalf("小分類の組の数: got %d, want 35", len(keys))
+	if len(keys) != 47 {
+		t.Fatalf("小分類の組の数: got %d, want 47", len(keys))
 	}
 	type extra struct{ main, sub, name string }
 	extras := []extra{
@@ -201,7 +213,7 @@ func TestService_MastersTechStacks(t *testing.T) {
 		t.Errorf("振り分けた名前の数: got %d, want %d(対応の無い2つの行を除くすべての行)", total, all-2)
 	}
 
-	t.Run("マスタが空なら35の小分類のすべてを空の並びで返す", func(t *testing.T) {
+	t.Run("マスタが空なら47の小分類のすべてを空の並びで返す", func(t *testing.T) {
 		inRollbackTx(t, func(tx pgx.Tx, s store) {
 			if _, err := tx.Exec(t.Context(), `DELETE FROM tech_stack_mst`); err != nil {
 				t.Fatalf("マスタの行を消せません: %v", err)
@@ -217,6 +229,43 @@ func TestService_MastersTechStacks(t *testing.T) {
 			}
 		})
 	})
+}
+
+// 小分類を追加するマイグレーションで、候補の追加漏れと、分類のコードの書き間違いを検出する。
+func TestService_MastersHaveCandidates(t *testing.T) {
+	svc := New(Deps{Pool: testPool})
+	master, err := svc.ListTechStacks(t.Context())
+	if err != nil {
+		t.Fatalf("技術スタックのマスタを読めません: %v", err)
+	}
+	for k, names := range techStackKeys(&master) {
+		if len(*names) == 0 {
+			t.Errorf("%s/%s に候補が無い", k[0], k[1])
+		}
+	}
+	certifications, err := svc.ListCertificationNames(t.Context())
+	if err != nil {
+		t.Fatalf("資格のマスタを読めません: %v", err)
+	}
+	for _, c := range []struct {
+		names []string
+		want  string
+	}{
+		{master.Tools.AITools, "GitHub Copilot"},
+		{master.Tools.TestManagementTools, "TestRail"},
+		{master.Tools.TestManagementTools, "Selenium"},
+		{master.Tools.DesignTools, "Adobe After Effects"},
+		{master.Mobile.Frameworks, "Flutter"},
+		{master.Infrastructure.NetworkDevices, "FortiGate"},
+		{master.Infrastructure.VirtualizationTools, "Hyper-V"},
+		{master.DataAI.DataPlatforms, "BigQuery"},
+		{certifications, "JSTQB認定テスト技術者資格 Foundation Level"},
+		{certifications, "CCNA"},
+	} {
+		if !slices.Contains(c.names, c.want) {
+			t.Errorf("候補に %s が無い: %q", c.want, c.names)
+		}
+	}
 }
 
 func saveResume(t *testing.T, r Resume) {

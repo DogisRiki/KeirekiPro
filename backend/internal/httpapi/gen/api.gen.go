@@ -958,6 +958,15 @@ type CompleteUserRegistrationRequest struct {
 // CreateResumeRequest defines model for CreateResumeRequest.
 type CreateResumeRequest = json.RawMessage
 
+// DataAiTechStack defines model for DataAiTechStack.
+type DataAiTechStack struct {
+	BiTools              *NullableStringList `json:"biTools"`
+	DataPlatforms        *NullableStringList `json:"dataPlatforms"`
+	EtlTools             *NullableStringList `json:"etlTools"`
+	GenerativeAiTools    *NullableStringList `json:"generativeAiTools"`
+	MachineLearningTools *NullableStringList `json:"machineLearningTools"`
+}
+
 // EmailNotVerifiedErrorResponse メールアドレスの確認が済んでいないときの本文。`message` は常に「メールアドレスの確認が済んでいません。」、`errors` は常に空。
 type EmailNotVerifiedErrorResponse struct {
 	Errors  map[string][]string               `json:"errors"`
@@ -1022,15 +1031,17 @@ type GetResumeListResponse struct {
 
 // InfrastructureTechStack defines model for InfrastructureTechStack.
 type InfrastructureTechStack struct {
-	CiCdTools        *NullableStringList `json:"ciCdTools"`
-	Clouds           *NullableStringList `json:"clouds"`
-	Containers       *NullableStringList `json:"containers"`
-	Databases        *NullableStringList `json:"databases"`
-	IacTools         *NullableStringList `json:"iacTools"`
-	LoggingTools     *NullableStringList `json:"loggingTools"`
-	MonitoringTools  *NullableStringList `json:"monitoringTools"`
-	OperatingSystems *NullableStringList `json:"operatingSystems"`
-	WebServers       *NullableStringList `json:"webServers"`
+	CiCdTools           *NullableStringList `json:"ciCdTools"`
+	Clouds              *NullableStringList `json:"clouds"`
+	Containers          *NullableStringList `json:"containers"`
+	Databases           *NullableStringList `json:"databases"`
+	IacTools            *NullableStringList `json:"iacTools"`
+	LoggingTools        *NullableStringList `json:"loggingTools"`
+	MonitoringTools     *NullableStringList `json:"monitoringTools"`
+	NetworkDevices      *NullableStringList `json:"networkDevices"`
+	OperatingSystems    *NullableStringList `json:"operatingSystems"`
+	VirtualizationTools *NullableStringList `json:"virtualizationTools"`
+	WebServers          *NullableStringList `json:"webServers"`
 }
 
 // LocalDateTime 時差を付けない日本時間の日時の文字列(`yyyy-MM-ddTHH:mm:ss` に秒の小数部を続けたもの)。
@@ -1044,6 +1055,13 @@ type LocalDateTime = string
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// MobileTechStack defines model for MobileTechStack.
+type MobileTechStack struct {
+	DevelopmentTools *NullableStringList `json:"developmentTools"`
+	Frameworks       *NullableStringList `json:"frameworks"`
+	Languages        *NullableStringList `json:"languages"`
 }
 
 // Notice お知らせの中身。`title` と `body` は差し込んだあとの文。`sentAt` は送り始めた日時(`+09:00` 付きの日本時間)。
@@ -1410,8 +1428,10 @@ type TableHeaderColor struct {
 // バックアップでは、空か null の配列は項目ごと書かない。
 type TechStack struct {
 	Backend        *BackendTechStack        `json:"backend,omitempty"`
+	DataAi         *DataAiTechStack         `json:"dataAi,omitempty"`
 	Frontend       *FrontendTechStack       `json:"frontend,omitempty"`
 	Infrastructure *InfrastructureTechStack `json:"infrastructure,omitempty"`
+	Mobile         *MobileTechStack         `json:"mobile,omitempty"`
 	Tools          *ToolsTechStack          `json:"tools,omitempty"`
 }
 
@@ -1425,6 +1445,7 @@ type TechStackListResponse struct {
 
 // ToolsTechStack defines model for ToolsTechStack.
 type ToolsTechStack struct {
+	AiTools                 *NullableStringList `json:"aiTools"`
 	ApiDevelopmentTools     *NullableStringList `json:"apiDevelopmentTools"`
 	CommunicationTools      *NullableStringList `json:"communicationTools"`
 	DesignTools             *NullableStringList `json:"designTools"`
@@ -1433,6 +1454,7 @@ type ToolsTechStack struct {
 	Editors                 *NullableStringList `json:"editors"`
 	ProjectManagements      *NullableStringList `json:"projectManagements"`
 	SourceControls          *NullableStringList `json:"sourceControls"`
+	TestManagementTools     *NullableStringList `json:"testManagementTools"`
 }
 
 // TwoFactorAuthRequest defines model for TwoFactorAuthRequest.

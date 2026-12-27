@@ -61,17 +61,37 @@ export const techStackInfo = [
         ],
     },
     {
+        title: "モバイル",
+        fields: [
+            { label: "言語", path: ["mobile", "languages"] },
+            { label: "フレームワーク・ライブラリ", path: ["mobile", "frameworks"] },
+            { label: "開発・配布ツール", path: ["mobile", "developmentTools"] },
+        ],
+    },
+    {
         title: "インフラ",
         fields: [
             { label: "クラウド", path: ["infrastructure", "clouds"] },
             { label: "OS", path: ["infrastructure", "operatingSystems"] },
+            { label: "仮想化", path: ["infrastructure", "virtualizationTools"] },
             { label: "コンテナ", path: ["infrastructure", "containers"] },
             { label: "データベース", path: ["infrastructure", "databases"] },
             { label: "Webサーバー", path: ["infrastructure", "webServers"] },
+            { label: "ネットワーク機器", path: ["infrastructure", "networkDevices"] },
             { label: "CI/CD", path: ["infrastructure", "ciCdTools"] },
             { label: "IaC", path: ["infrastructure", "iacTools"] },
             { label: "監視", path: ["infrastructure", "monitoringTools"] },
             { label: "ロギング", path: ["infrastructure", "loggingTools"] },
+        ],
+    },
+    {
+        title: "データ分析・AI",
+        fields: [
+            { label: "データ基盤", path: ["dataAi", "dataPlatforms"] },
+            { label: "BI", path: ["dataAi", "biTools"] },
+            { label: "ETL・ワークフロー", path: ["dataAi", "etlTools"] },
+            { label: "機械学習", path: ["dataAi", "machineLearningTools"] },
+            { label: "生成AI開発", path: ["dataAi", "generativeAiTools"] },
         ],
     },
     {
@@ -82,8 +102,10 @@ export const techStackInfo = [
             { label: "コミュニケーション", path: ["tools", "communicationTools"] },
             { label: "ドキュメント", path: ["tools", "documentationTools"] },
             { label: "API開発", path: ["tools", "apiDevelopmentTools"] },
+            { label: "テスト管理・自動化", path: ["tools", "testManagementTools"] },
             { label: "デザイン", path: ["tools", "designTools"] },
             { label: "エディタ/IDE", path: ["tools", "editors"] },
+            { label: "AIツール", path: ["tools", "aiTools"] },
             { label: "開発環境", path: ["tools", "developmentEnvironments"] },
         ],
     },

@@ -35,7 +35,7 @@ export const LandingPage = () => {
             icon: <CodeIcon sx={{ fontSize: 40 }} />,
             title: "エンジニア特化",
             description:
-                "プロジェクトごとにフロントエンド、バックエンド、インフラ、開発ツールなど約400種類の技術スタックを詳細に記録できます。",
+                "プロジェクトごとにフロントエンド、バックエンド、インフラ、開発ツールなど約570種類の技術スタックを詳細に記録できます。",
         },
         {
             icon: <CloudDownloadIcon sx={{ fontSize: 40 }} />,
@@ -131,8 +131,28 @@ export const LandingPage = () => {
             ],
         },
         {
+            category: "Mobile",
+            items: ["言語", "フレームワーク", "ライブラリ", "開発・配布ツール"],
+        },
+        {
             category: "Infrastructure",
-            items: ["クラウド", "OS", "コンテナ", "データベース", "Webサーバー", "CI/CD", "IaC", "監視", "ログ"],
+            items: [
+                "クラウド",
+                "OS",
+                "仮想化",
+                "コンテナ",
+                "データベース",
+                "Webサーバー",
+                "ネットワーク機器",
+                "CI/CD",
+                "IaC",
+                "監視",
+                "ログ",
+            ],
+        },
+        {
+            category: "Data & AI",
+            items: ["データ基盤", "BI", "ETL・ワークフロー", "機械学習", "生成AI開発"],
         },
         {
             category: "Tools",
@@ -142,8 +162,10 @@ export const LandingPage = () => {
                 "コミュニケーション",
                 "ドキュメント",
                 "API開発",
+                "テスト管理・自動化",
                 "デザイン",
                 "エディタ",
+                "AIツール",
                 "開発環境",
             ],
         },
@@ -514,13 +536,13 @@ export const LandingPage = () => {
                             mx: "auto",
                         }}
                     >
-                        プロジェクトごとに使用した技術を約400種類から選択
+                        プロジェクトごとに使用した技術を約570種類から選択
                         <br />
                         あなたのスキルセットを正確に伝えることができます
                     </Typography>
                     <Grid container spacing={3}>
                         {techStackCategories.map((category, index) => (
-                            <Grid size={{ xs: 12, sm: 6, md: 3 }} key={index}>
+                            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={index}>
                                 <Paper
                                     elevation={0}
                                     sx={{

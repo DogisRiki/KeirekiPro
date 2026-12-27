@@ -45,19 +45,19 @@ func TestApply_EmptyDBThenValidate(t *testing.T) {
 		t.Errorf("ValidateOnly の結果 = %+v, want Validated %v だけ", validated, allVersions)
 	}
 
-	withV13 := withNextMigration(t)
-	t.Run("Go 版が書いた履歴の続きとして V13 を適用する", func(t *testing.T) {
-		assertAppliesNext(t, pool, withV13, allVersions, []string{"13"})
+	withV14 := withNextMigration(t)
+	t.Run("Go 版が書いた履歴の続きとして V14 を適用する", func(t *testing.T) {
+		assertAppliesNext(t, pool, withV14, allVersions, []string{"14"})
 	})
-	t.Run("Flyway が書いた履歴の続きとして V8 から V13 までを適用する", func(t *testing.T) {
-		assertAppliesNext(t, flywayMigratedToV7(t), withV13, allVersions[:7], []string{"8", "9", "10", "11", "12", "13"})
+	t.Run("Flyway が書いた履歴の続きとして V8 から V14 までを適用する", func(t *testing.T) {
+		assertAppliesNext(t, flywayMigratedToV7(t), withV14, allVersions[:7], []string{"8", "9", "10", "11", "12", "13", "14"})
 	})
 }
 
 func withNextMigration(t *testing.T) fs.FS {
 	t.Helper()
 	files := copyMigrations(t, func(string) bool { return true })
-	files["V13__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
+	files["V14__create_next_table.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE next_table (id INT PRIMARY KEY);\n")}
 	return files
 }
 
@@ -113,7 +113,7 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 		t.Errorf("Apply の結果 = %+v, want Validated %v と Applied %v", result, validated, applied)
 	}
 	if !tableExists(t, pool, "next_table") {
-		t.Error("V13 の表 next_table がありません")
+		t.Error("V14 の表 next_table がありません")
 	}
 	rows := readHistoryRows(t, pool)
 	if want := len(validated) + len(applied); len(rows) != want {
@@ -125,8 +125,8 @@ func assertAppliesNext(t *testing.T, pool *pgxpool.Pool, files fs.FS, validated,
 			t.Errorf("%d行目の履歴 = %q, want %d番目の成功した V%s の行", rank, line, rank, version)
 		}
 	}
-	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V13__create_next_table.sql|") {
-		t.Errorf("最後の履歴 = %q, want V13 の行", last)
+	if last := rows[len(rows)-1]; !strings.Contains(last, "|create next table|SQL|V14__create_next_table.sql|") {
+		t.Errorf("最後の履歴 = %q, want V14 の行", last)
 	}
 	again, err := Run(t.Context(), pool, files, ValidateOnly)
 	if want := append(slices.Clone(validated), applied...); err != nil || !slices.Equal(again.Validated, want) || len(again.Pending) != 0 {

@@ -52,16 +52,30 @@
                     "ormTools": ["sqlc"],
                     "auth": ["OAuth 2.0"]
                 },
+                "mobile": {
+                    "languages": ["Dart"],
+                    "frameworks": ["Flutter"],
+                    "developmentTools": ["Xcode"]
+                },
                 "infrastructure": {
                     "clouds": ["AWS"],
                     "operatingSystems": ["Linux"],
+                    "virtualizationTools": ["VMware vSphere"],
                     "containers": ["Docker"],
                     "databases": ["PostgreSQL", "Redis"],
                     "webServers": ["nginx"],
+                    "networkDevices": ["FortiGate"],
                     "ciCdTools": ["GitHub Actions"],
                     "iacTools": ["Terraform"],
                     "monitoringTools": ["Datadog"],
                     "loggingTools": ["CloudWatch Logs"]
+                },
+                "dataAi": {
+                    "dataPlatforms": ["BigQuery"],
+                    "biTools": ["Tableau"],
+                    "etlTools": ["dbt"],
+                    "machineLearningTools": ["PyTorch"],
+                    "generativeAiTools": ["LangChain"]
                 },
                 "tools": {
                     "sourceControls": ["GitHub"],
@@ -69,8 +83,10 @@
                     "communicationTools": ["Slack"],
                     "documentationTools": ["Notion"],
                     "apiDevelopmentTools": ["Postman"],
+                    "testManagementTools": ["TestRail"],
                     "designTools": ["Figma"],
                     "editors": ["Visual Studio Code"],
+                    "aiTools": ["Claude Code"],
                     "developmentEnvironments": ["Dev Containers"]
                 }
             }

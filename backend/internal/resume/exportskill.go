@@ -32,18 +32,22 @@ var exportSkillCategories = []struct {
 	lists func(t TechStack) [][]*string
 }{
 	{"言語", func(t TechStack) [][]*string {
-		return [][]*string{t.Frontend.Languages, t.Backend.Languages}
+		return [][]*string{t.Frontend.Languages, t.Backend.Languages, t.Mobile.Languages}
 	}},
 	{"フレームワーク・ライブラリ", func(t TechStack) [][]*string {
-		return [][]*string{t.Frontend.Frameworks, t.Frontend.Libraries, t.Backend.Frameworks, t.Backend.Libraries, t.Backend.OrmTools}
+		return [][]*string{
+			t.Frontend.Frameworks, t.Frontend.Libraries, t.Backend.Frameworks, t.Backend.Libraries, t.Backend.OrmTools,
+			t.Mobile.Frameworks, t.DataAI.MachineLearningTools, t.DataAI.GenerativeAITools,
+		}
 	}},
 	{"データベース", func(t TechStack) [][]*string {
-		return [][]*string{t.Infrastructure.Databases}
+		return [][]*string{t.Infrastructure.Databases, t.DataAI.DataPlatforms}
 	}},
 	{"クラウド・インフラ", func(t TechStack) [][]*string {
 		i := t.Infrastructure
 		return [][]*string{
-			i.Clouds, i.OperatingSystems, i.Containers, i.WebServers, i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools,
+			i.Clouds, i.OperatingSystems, i.VirtualizationTools, i.Containers, i.WebServers, i.NetworkDevices,
+			i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools,
 		}
 	}},
 	{"開発ツール・その他", func(t TechStack) [][]*string {
@@ -52,7 +56,8 @@ var exportSkillCategories = []struct {
 			b.Auth, f.TestingTools, b.TestingTools, f.BuildTools, b.BuildTools, f.PackageManagers, b.PackageManagers,
 			f.Linters, b.Linters, f.Formatters, b.Formatters,
 			o.SourceControls, o.ProjectManagements, o.CommunicationTools, o.DocumentationTools, o.APIDevelopmentTools,
-			o.DesignTools, o.Editors, o.DevelopmentEnvironments,
+			o.TestManagementTools, o.DesignTools, o.Editors, o.AITools, o.DevelopmentEnvironments,
+			t.Mobile.DevelopmentTools, t.DataAI.BITools, t.DataAI.EtlTools,
 		}
 	}},
 }

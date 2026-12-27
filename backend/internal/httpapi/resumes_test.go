@@ -111,10 +111,12 @@ const fullResumeJSON = `{"id":"00000000-0000-4000-8000-000000000301","resumeName
 	`"packageManagers":null,"linters":null,"formatters":null,"testingTools":null},` +
 	`"backend":{"languages":null,"frameworks":null,"libraries":null,"buildTools":null,"packageManagers":null,` +
 	`"linters":null,"formatters":null,"testingTools":null,"ormTools":null,"auth":null},` +
-	`"infrastructure":{"clouds":null,"operatingSystems":null,"containers":null,"databases":null,"webServers":null,` +
-	`"ciCdTools":null,"iacTools":null,"monitoringTools":null,"loggingTools":null},` +
+	`"mobile":{"languages":null,"frameworks":null,"developmentTools":null},` +
+	`"infrastructure":{"clouds":null,"operatingSystems":null,"virtualizationTools":null,"containers":null,"databases":null,"webServers":null,` +
+	`"networkDevices":null,"ciCdTools":null,"iacTools":null,"monitoringTools":null,"loggingTools":null},` +
+	`"dataAi":{"dataPlatforms":null,"biTools":null,"etlTools":null,"machineLearningTools":null,"generativeAiTools":null},` +
 	`"tools":{"sourceControls":null,"projectManagements":null,"communicationTools":null,"documentationTools":null,` +
-	`"apiDevelopmentTools":null,"designTools":null,"editors":null,"developmentEnvironments":["VS Code"]}}}],` +
+	`"apiDevelopmentTools":null,"testManagementTools":null,"designTools":null,"editors":null,"aiTools":null,"developmentEnvironments":["VS Code"]}}}],` +
 	`"certifications":[{"id":"00000000-0000-4000-8000-000000000601","name":"基本情報技術者試験","date":"2019-10"}],` +
 	`"portfolios":[{"id":"00000000-0000-4000-8000-000000000701","name":"作品","overview":"作品の概要","techStack":null,` +
 	`"link":"https://example.com/a?b=1\u0026c=2"},` +
@@ -135,15 +137,20 @@ func fullMaster() resume.TechStackMaster {
 		PackageManagers: []string{}, Linters: []string{}, Formatters: []string{}, TestingTools: []string{},
 		OrmTools: []string{}, Auth: []string{},
 	}
+	m.Mobile = resume.MobileStacks[string]{Languages: []string{}, Frameworks: []string{}, DevelopmentTools: []string{}}
+	m.DataAI = resume.DataAIStacks[string]{
+		DataPlatforms: []string{}, BITools: []string{}, EtlTools: []string{}, MachineLearningTools: []string{},
+		GenerativeAITools: []string{},
+	}
 	m.Infrastructure = resume.InfrastructureStacks[string]{
 		Clouds: []string{"AWS"}, OperatingSystems: []string{}, Containers: []string{}, Databases: []string{},
 		WebServers: []string{}, CiCdTools: []string{}, IacTools: []string{}, MonitoringTools: []string{},
-		LoggingTools: []string{},
+		LoggingTools: []string{}, VirtualizationTools: []string{}, NetworkDevices: []string{},
 	}
 	m.Tools = resume.ToolStacks[string]{
 		SourceControls: []string{"Git"}, ProjectManagements: []string{}, CommunicationTools: []string{},
 		DocumentationTools: []string{}, APIDevelopmentTools: []string{}, DesignTools: []string{}, Editors: []string{},
-		DevelopmentEnvironments: []string{},
+		DevelopmentEnvironments: []string{}, TestManagementTools: []string{}, AITools: []string{},
 	}
 	return m
 }
@@ -152,10 +159,12 @@ const fullMasterJSON = `{"frontend":{"languages":["TypeScript","JavaScript"],"fr
 	`"buildTools":[],"packageManagers":[],"linters":[],"formatters":[],"testingTools":[]},` +
 	`"backend":{"languages":["Go"],"frameworks":[],"libraries":[],"buildTools":[],"packageManagers":[],"linters":[],` +
 	`"formatters":[],"testingTools":[],"ormTools":[],"auth":[]},` +
-	`"infrastructure":{"clouds":["AWS"],"operatingSystems":[],"containers":[],"databases":[],"webServers":[],` +
-	`"ciCdTools":[],"iacTools":[],"monitoringTools":[],"loggingTools":[]},` +
+	`"mobile":{"languages":[],"frameworks":[],"developmentTools":[]},` +
+	`"infrastructure":{"clouds":["AWS"],"operatingSystems":[],"virtualizationTools":[],"containers":[],"databases":[],"webServers":[],` +
+	`"networkDevices":[],"ciCdTools":[],"iacTools":[],"monitoringTools":[],"loggingTools":[]},` +
+	`"dataAi":{"dataPlatforms":[],"biTools":[],"etlTools":[],"machineLearningTools":[],"generativeAiTools":[]},` +
 	`"tools":{"sourceControls":["Git"],"projectManagements":[],"communicationTools":[],"documentationTools":[],` +
-	`"apiDevelopmentTools":[],"designTools":[],"editors":[],"developmentEnvironments":[]}}`
+	`"apiDevelopmentTools":[],"testManagementTools":[],"designTools":[],"editors":[],"aiTools":[],"developmentEnvironments":[]}}`
 
 // 一覧の経歴書は6つの欄の項目を持たない。
 func listedResumes() []resume.ListedResume {
@@ -678,7 +687,7 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 }
 
 // TestResumeHandlers_SuccessResponses は、経歴書の受け口の33の操作が、受け口の節の表のとおりの状態の番号と本文で答える
-// ことを確かめる。マスタは 200 と名前の並びか4つの大分類、一覧は 200 と id と名前と日時の並び、
+// ことを確かめる。マスタは 200 と名前の並びか6つの大分類、一覧は 200 と id と名前と日時の並び、
 // 作成と項目の作成は 201 と経歴書、取得と更新は 200 と経歴書、削除は 204 と空の本文で答える。受け口は、ログインした
 // 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、authErrorResponse の
 // 形で答え、ほかの誤りは、生成したコードの誤りの処理に渡す。ログインした利用者の ID が

@@ -19,6 +19,7 @@ sql:
       - db/migrations/V10__create_admin_role_changes.sql
       - db/migrations/V11__add_notice_display_until_time.sql
       - db/migrations/V12__add_resume_summary_and_pdf_settings.sql
+      - db/migrations/V13__add_ai_tool_and_role_master_candidates.sql
     queries: db/queries
     gen:
       go:

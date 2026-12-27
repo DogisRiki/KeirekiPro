@@ -585,22 +585,34 @@ export interface ProjectRequest {
   backendTestingTools?: NullableStringList | null;
   ormTools?: NullableStringList | null;
   auth?: NullableStringList | null;
+  mobileLanguages?: NullableStringList | null;
+  mobileFrameworks?: NullableStringList | null;
+  mobileDevelopmentTools?: NullableStringList | null;
   clouds?: NullableStringList | null;
   operatingSystems?: NullableStringList | null;
+  virtualizationTools?: NullableStringList | null;
   containers?: NullableStringList | null;
   databases?: NullableStringList | null;
   webServers?: NullableStringList | null;
+  networkDevices?: NullableStringList | null;
   ciCdTools?: NullableStringList | null;
   iacTools?: NullableStringList | null;
   monitoringTools?: NullableStringList | null;
   loggingTools?: NullableStringList | null;
+  dataPlatforms?: NullableStringList | null;
+  biTools?: NullableStringList | null;
+  etlTools?: NullableStringList | null;
+  machineLearningTools?: NullableStringList | null;
+  generativeAiTools?: NullableStringList | null;
   sourceControls?: NullableStringList | null;
   projectManagements?: NullableStringList | null;
   communicationTools?: NullableStringList | null;
   documentationTools?: NullableStringList | null;
   apiDevelopmentTools?: NullableStringList | null;
+  testManagementTools?: NullableStringList | null;
   designTools?: NullableStringList | null;
   editors?: NullableStringList | null;
+  aiTools?: NullableStringList | null;
   developmentEnvironments?: NullableStringList | null;
 }
 
@@ -775,16 +787,32 @@ export interface BackendTechStack {
   auth?: NullableStringList | null;
 }
 
+export interface MobileTechStack {
+  languages?: NullableStringList | null;
+  frameworks?: NullableStringList | null;
+  developmentTools?: NullableStringList | null;
+}
+
 export interface InfrastructureTechStack {
   clouds?: NullableStringList | null;
   operatingSystems?: NullableStringList | null;
+  virtualizationTools?: NullableStringList | null;
   containers?: NullableStringList | null;
   databases?: NullableStringList | null;
   webServers?: NullableStringList | null;
+  networkDevices?: NullableStringList | null;
   ciCdTools?: NullableStringList | null;
   iacTools?: NullableStringList | null;
   monitoringTools?: NullableStringList | null;
   loggingTools?: NullableStringList | null;
+}
+
+export interface DataAiTechStack {
+  dataPlatforms?: NullableStringList | null;
+  biTools?: NullableStringList | null;
+  etlTools?: NullableStringList | null;
+  machineLearningTools?: NullableStringList | null;
+  generativeAiTools?: NullableStringList | null;
 }
 
 export interface ToolsTechStack {
@@ -793,8 +821,10 @@ export interface ToolsTechStack {
   communicationTools?: NullableStringList | null;
   documentationTools?: NullableStringList | null;
   apiDevelopmentTools?: NullableStringList | null;
+  testManagementTools?: NullableStringList | null;
   designTools?: NullableStringList | null;
   editors?: NullableStringList | null;
+  aiTools?: NullableStringList | null;
   developmentEnvironments?: NullableStringList | null;
 }
 
@@ -805,7 +835,9 @@ export interface ToolsTechStack {
 export interface TechStack {
   frontend?: FrontendTechStack;
   backend?: BackendTechStack;
+  mobile?: MobileTechStack;
   infrastructure?: InfrastructureTechStack;
+  dataAi?: DataAiTechStack;
   tools?: ToolsTechStack;
 }
 

@@ -421,7 +421,7 @@ func TestValidate_Project(t *testing.T) {
 		r.EndDate = v
 		return r
 	})...)
-	// 技術スタックは、使える数と長さの上限ちょうどと、1つ超えた値を、35の小分類のすべてにまたがる並びで確かめる。
+	// 技術スタックは、使える数と長さの上限ちょうどと、1つ超えた値を、47の小分類のすべてにまたがる並びで確かめる。
 	stack := func(total, length int) projectRequest {
 		r := base
 		v := reflect.ValueOf(&r).Elem()
@@ -431,8 +431,8 @@ func TestValidate_Project(t *testing.T) {
 				lists = append(lists, v.Field(i))
 			}
 		}
-		if len(lists) != 35 {
-			t.Fatalf("技術スタックの欄の数 = %d。want 35", len(lists))
+		if len(lists) != 47 {
+			t.Fatalf("技術スタックの欄の数 = %d。want 47", len(lists))
 		}
 		name := strings.Repeat("あ", length)
 		for i := range total {
@@ -451,7 +451,7 @@ func TestValidate_Project(t *testing.T) {
 		validateCase[projectRequest]{name: "techStack_上限ちょうど", req: stack(100, 50), want: nil},
 		validateCase[projectRequest]{name: "techStack_101個", req: stack(101, 1), want: map[string][]string{"techStack": {tooMany}}},
 		validateCase[projectRequest]{name: "techStack_値の無い名前を含む101個", req: withNull, want: map[string][]string{"techStack": {tooMany}}},
-		validateCase[projectRequest]{name: "techStack_51文字", req: stack(35, 51), want: map[string][]string{"techStack": {tooLong}}},
+		validateCase[projectRequest]{name: "techStack_51文字", req: stack(47, 51), want: map[string][]string{"techStack": {tooLong}}},
 		validateCase[projectRequest]{name: "techStack_101個で51文字", req: stack(101, 51), want: map[string][]string{"techStack": {tooMany, tooLong}}},
 	)
 	runValidateCases(t, validateProject, cases)

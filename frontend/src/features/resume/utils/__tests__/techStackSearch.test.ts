@@ -12,7 +12,7 @@ describe("createTechStackSearchOptions", () => {
         const master: TechStack = structuredClone(emptyTechStack);
         fields.forEach(({ name, path }) => setNestedValue(master, path, [name]));
 
-        expect(fields).toHaveLength(35);
+        expect(fields).toHaveLength(47);
         expect(createTechStackSearchOptions(master)).toEqual(fields);
     });
 
