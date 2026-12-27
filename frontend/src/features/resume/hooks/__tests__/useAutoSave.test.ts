@@ -7,6 +7,7 @@ import {
     AUTO_SAVE_INTERVAL_MS,
     BASIC_INFO_ENTRY_ID,
     DELETE_ENTRY_MUTATION_KEY,
+    OCCUPATION_ENTRY_ID,
     SUMMARY_ENTRY_ID,
     WORKING_CONDITIONS_ENTRY_ID,
     TEMP_ID_PREFIX,
@@ -161,6 +162,18 @@ describe("useAutoSave", () => {
             await flushPromises();
 
             expect(calls).toEqual([WORKING_CONDITIONS_ENTRY_ID]);
+        });
+
+        it("「基本」から別のタブへ移ったら、選択した職種を、移った時点で保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+            open("basicInfo");
+            act(() => store().updateOccupation("qa"));
+
+            open("career");
+            await flushPromises();
+
+            expect(calls).toEqual([OCCUPATION_ENTRY_ID]);
         });
 
         it("5秒以内に同じタブの別のエントリーへ移ったら、移った時点で移動前のエントリーを保存すること", async () => {

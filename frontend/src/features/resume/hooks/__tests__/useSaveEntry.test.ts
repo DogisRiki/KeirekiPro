@@ -13,6 +13,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { Resume } from "@/features/resume";
 import {
     BASIC_INFO_ENTRY_ID,
+    OCCUPATION_ENTRY_ID,
     SUMMARY_ENTRY_ID,
     TEMP_ID_PREFIX,
     useResumeStore,
@@ -57,6 +58,9 @@ const projectBody = {
     integrationTest: false,
     systemTest: false,
     maintenance: false,
+    url: "",
+    scale: "",
+    additionalProcesses: [],
     frontendLanguages: [],
     frontendFrameworks: [],
     frontendLibraries: [],
@@ -277,6 +281,31 @@ describe("useSaveEntry", () => {
             expect([...store().dirtyEntryIds]).toEqual([BASIC_INFO_ENTRY_ID]);
         });
 
+        it("職種は、姓名が未入力でも職種だけを送り、保存中に選び直した職種を未保存のまま残すこと", async () => {
+            store().initializeResume({ ...fullResume(), lastName: null, firstName: null });
+            store().updateOccupation("qa");
+            const { respond } = holdResponse();
+            const saveEntry = renderSaveEntry();
+            const saving = saveEntry(OCCUPATION_ENTRY_ID);
+            await vi.waitFor(() => expect(store().savingEntryId).toBe(OCCUPATION_ENTRY_ID));
+            expect(readRequest(protectedFetch)).toMatchObject({
+                url: "/api/resumes/resume-1/occupation",
+                method: "PUT",
+                body: { occupation: "qa" },
+            });
+
+            store().updateOccupation(null);
+            respond(createApiResponse({ ...fullResume(), occupation: "qa", updatedAt: SAVED_AT }));
+            await saving;
+            expect(store().resume).toMatchObject({ occupation: null, updatedAt: SAVED_AT });
+            expect([...store().dirtyEntryIds]).toEqual([OCCUPATION_ENTRY_ID]);
+
+            vi.mocked(protectedFetch).mockResolvedValue(createApiResponse(fullResume()));
+            await saveEntry(OCCUPATION_ENTRY_ID);
+            expect(JSON.parse(vi.mocked(protectedFetch).mock.calls[1][1].body as string)).toEqual({ occupation: null });
+            expect(store().isDirty).toBe(false);
+        });
+
         it("稼働条件の保存中に入力した文字は、保存のあとも残し、未保存のままにすること", async () => {
             store().updateWorkingConditions({ availableDays: "週3日" });
             const { respond } = holdResponse();
@@ -412,6 +441,11 @@ describe("useSaveEntry", () => {
                 "稼働条件",
                 WORKING_CONDITIONS_ENTRY_ID,
                 (value: string) => store().updateWorkingConditions({ availableDays: value }),
+            ],
+            [
+                "職種",
+                OCCUPATION_ENTRY_ID,
+                (value: string) => store().updateOccupation(value === "変更後" ? "qa" : "sre"),
             ],
         ])(
             "%sを保存中に編集したときは、受け付けられなかった失敗を残さず、通信の失敗は残すこと",

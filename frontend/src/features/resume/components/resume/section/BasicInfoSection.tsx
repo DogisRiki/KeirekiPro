@@ -2,7 +2,13 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 
 import { DatePicker, TextField } from "@/components/ui";
-import { BASIC_INFO_ENTRY_ID, BASIC_INFO_FIELD_IDS, InputGuide, useResumeStore } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    BASIC_INFO_FIELD_IDS,
+    InputGuide,
+    OccupationSelect,
+    useResumeStore,
+} from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 export const BasicInfoSection = () => {
@@ -40,6 +46,7 @@ export const BasicInfoSection = () => {
                 }}
                 sx={{ mb: 4 }}
             />
+            <OccupationSelect />
             <DatePicker
                 label="日付"
                 value={resume.date ? dayjs(resume.date, "YYYY-MM-DD") : null}

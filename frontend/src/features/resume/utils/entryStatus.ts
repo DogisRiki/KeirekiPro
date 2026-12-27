@@ -6,6 +6,7 @@ import {
     getResumeKey,
     isListSection,
     isTempId,
+    OCCUPATION_ENTRY_ID,
     sections,
     SUMMARY_ENTRY_ID,
     WORKING_CONDITIONS_ENTRY_ID,
@@ -47,8 +48,8 @@ export const isEntryComplete = (resume: Resume, entryId: string): boolean => {
     }
 
     if (entryId === SUMMARY_ENTRY_ID) return isFilled(resume.summary);
-    // どの項目も任意なので、すべて空にした内容も保存する
-    if (entryId === WORKING_CONDITIONS_ENTRY_ID) return true;
+    // どちらも任意なので、空にした内容も保存する
+    if (entryId === WORKING_CONDITIONS_ENTRY_ID || entryId === OCCUPATION_ENTRY_ID) return true;
 
     const location = findListEntry(resume, entryId);
     if (!location) return false;

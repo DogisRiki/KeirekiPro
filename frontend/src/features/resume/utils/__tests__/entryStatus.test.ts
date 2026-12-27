@@ -5,6 +5,7 @@ import {
     getExportRequirements,
     getSaveStatus,
     isEntryComplete,
+    OCCUPATION_ENTRY_ID,
     SUMMARY_ENTRY_ID,
     TEMP_ID_PREFIX,
     WORKING_CONDITIONS_ENTRY_ID,
@@ -51,7 +52,8 @@ describe("isEntryComplete", () => {
     it.each([
         BASIC_INFO_ENTRY_ID,
         SUMMARY_ENTRY_ID,
-        // 稼働条件は、すべての項目が未入力でも保存する
+        // 次の2つは、未入力でも保存する
+        OCCUPATION_ENTRY_ID,
         WORKING_CONDITIONS_ENTRY_ID,
         "career-1",
         "project-1",
@@ -164,6 +166,12 @@ describe("getSaveStatus", () => {
         const resume = { ...withEntryPatch(entryId, blank), lastName: "", summary: "" };
 
         expect(status([entryId], { resume })).toEqual({ kind: "incomplete", target });
+    });
+
+    it("職種の保存に失敗したときは、対象を「基本情報」にすること", () => {
+        const saveFailures = { [OCCUPATION_ENTRY_ID]: "rejected" } as const;
+
+        expect(status([OCCUPATION_ENTRY_ID], { saveFailures })).toEqual({ kind: "failed", target: "基本情報" });
     });
 
     it("稼働条件の保存に失敗したときは、対象を「稼働条件」にすること", () => {

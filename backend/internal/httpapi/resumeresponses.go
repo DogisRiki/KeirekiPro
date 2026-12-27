@@ -9,7 +9,7 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/resume"
 )
 
-// 経歴書の34の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
+// 経歴書の35の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
 // 形で書くためである。
 var (
 	_ gen.ListCertificationNamesResponseObject        = authResponse{}
@@ -21,6 +21,7 @@ var (
 	_ gen.DeleteResumeResponseObject                  = authResponse{}
 	_ gen.UpdateResumeBasicResponseObject             = authResponse{}
 	_ gen.UpdateResumeSummaryResponseObject           = authResponse{}
+	_ gen.UpdateResumeOccupationResponseObject        = authResponse{}
 	_ gen.UpdateResumeWorkingConditionsResponseObject = authResponse{}
 	_ gen.GetResumePdfSettingsResponseObject          = authResponse{}
 	_ gen.UpdateResumePdfSettingsResponseObject       = authResponse{}
@@ -105,6 +106,7 @@ type resumeBody struct {
 	LastName       *string             `json:"lastName,omitempty"`
 	FirstName      *string             `json:"firstName,omitempty"`
 	Summary        *string             `json:"summary,omitempty"`
+	Occupation     resume.Occupation   `json:"occupation,omitempty"`
 	Conditions     conditionsBody      `json:"workingConditions,omitzero"`
 	CreatedAt      string              `json:"createdAt"`
 	UpdatedAt      string              `json:"updatedAt"`
@@ -142,10 +144,13 @@ type projectBody struct {
 	Active      bool             `json:"active"`
 	Name        string           `json:"name"`
 	Overview    string           `json:"overview"`
+	URL         *string          `json:"url,omitempty"`
 	TeamComp    string           `json:"teamComp"`
+	Scale       *string          `json:"scale,omitempty"`
 	Role        string           `json:"role"`
 	Achievement string           `json:"achievement"`
 	Process     processBody      `json:"process"`
+	Additional  []string         `json:"additionalProcesses,omitempty"`
 	TechStack   resume.TechStack `json:"techStack"`
 }
 
@@ -196,6 +201,7 @@ func newResumeBody(r resume.Resume) resumeBody {
 		LastName:   r.LastName,
 		FirstName:  r.FirstName,
 		Summary:    r.Summary,
+		Occupation: r.Occupation,
 		Conditions: conditionsBody(r.WorkingConditions),
 		CreatedAt:  localDateTime(r.CreatedAt),
 		UpdatedAt:  localDateTime(r.UpdatedAt),
@@ -221,6 +227,7 @@ func newResumeBody(r resume.Resume) resumeBody {
 				Maintenance:     p.Process.Maintenance,
 				SystemTest:      p.Process.SystemTest,
 			},
+			URL: p.URL, Scale: p.Scale, Additional: p.AdditionalProcesses,
 			TechStack: p.TechStack,
 		})
 	}
@@ -268,6 +275,11 @@ func (r authResponse) VisitDeleteResumeResponse(w http.ResponseWriter) error { r
 
 // VisitUpdateResumeBasicResponse は、応答を書く。
 func (r authResponse) VisitUpdateResumeBasicResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// VisitUpdateResumeOccupationResponse は、応答を書く。
+func (r authResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // VisitUpdateResumeWorkingConditionsResponse は、応答を書く。
 func (r authResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {

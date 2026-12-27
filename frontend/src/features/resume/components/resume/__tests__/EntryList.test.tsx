@@ -62,7 +62,9 @@ const sectionCases: {
             active: false,
             name: "新しいプロジェクト",
             overview: "",
+            url: "",
             teamComp: "",
+            scale: "",
             role: "",
             achievement: "",
             process: {
@@ -74,6 +76,7 @@ const sectionCases: {
                 systemTest: false,
                 maintenance: false,
             },
+            additionalProcesses: [],
             techStack: emptyTechStack,
         },
     },

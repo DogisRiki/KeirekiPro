@@ -132,6 +132,29 @@ func TestBackup_ContractTypeAndConditions(t *testing.T) {
 	}
 }
 
+func TestBackup_OccupationAndProjectDetails(t *testing.T) {
+	r := Resume{
+		Name: "経歴書", Date: Date{2026, 2, 4}, Occupation: "infrastructure",
+		Projects: []Project{{
+			Period: Period{StartDate: YearMonth{2024, 4}, Active: true}, URL: ptr("https://example.com"), Scale: ptr("200台"),
+			AdditionalProcesses: []string{"construction", "monitoring"},
+		}},
+	}
+	got, err := buildBackup(r, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"date":"2026-02-04","occupation":"infrastructure","projects"`,
+		`"overview":"","url":"https://example.com","teamComp":"","scale":"200台","role"`,
+		`"maintenance":false},"additionalProcesses":["construction","monitoring"],"techStack"`,
+	} {
+		if !strings.Contains(string(got.Body), want) {
+			t.Errorf("本文 %s に %s が無い", got.Body, want)
+		}
+	}
+}
+
 // TestBackup_ExportedAtFraction は、書き出した日時を、世界標準時の time.RFC3339Nano の形で書くことを確かめる。
 // 秒の小数は、0 なら書かず、0 でなければ末尾の 0 を除いて書く。
 func TestBackup_ExportedAtFraction(t *testing.T) {

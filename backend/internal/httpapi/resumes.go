@@ -27,6 +27,7 @@ type ResumeService interface {
 	CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (resume.Resume, error)
 	UpdateResumeBasic(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
 	UpdateSummary(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
+	UpdateOccupation(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
 	UpdateWorkingConditions(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
 	GetPDFSettings(ctx context.Context, userID uuid.UUID, resumeID string) (resume.PDFSettings, error)
 	UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) error
@@ -195,6 +196,15 @@ func (h *resumeHandlers) UpdateResumeSummary(
 ) (gen.UpdateResumeSummaryResponseObject, error) {
 	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
 		return h.svc.UpdateSummary(ctx, userID, req.ResumeId, rawBody(req.Body))
+	})
+}
+
+// UpdateResumeOccupation は、経歴書の職種を変え、200 で答える。
+func (h *resumeHandlers) UpdateResumeOccupation(
+	ctx context.Context, req gen.UpdateResumeOccupationRequestObject,
+) (gen.UpdateResumeOccupationResponseObject, error) {
+	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
+		return h.svc.UpdateOccupation(ctx, userID, req.ResumeId, rawBody(req.Body))
 	})
 }
 

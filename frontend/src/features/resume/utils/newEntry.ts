@@ -38,7 +38,9 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                 active: false,
                 name: "新しいプロジェクト",
                 overview: "",
+                url: "",
                 teamComp: "",
+                scale: "",
                 role: "",
                 achievement: "",
                 process: {
@@ -50,6 +52,7 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                     systemTest: false,
                     maintenance: false,
                 },
+                additionalProcesses: [],
                 techStack: {
                     frontend: {
                         languages: [],

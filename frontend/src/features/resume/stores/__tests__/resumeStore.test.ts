@@ -1,5 +1,11 @@
 import type { Career, Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, useResumeStore, WORKING_CONDITIONS_ENTRY_ID } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    OCCUPATION_ENTRY_ID,
+    SUMMARY_ENTRY_ID,
+    useResumeStore,
+    WORKING_CONDITIONS_ENTRY_ID,
+} from "@/features/resume";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
 
@@ -7,6 +13,7 @@ describe("useResumeStore", () => {
     const mockResume: Resume = {
         id: "resume-1",
         resumeName: "テスト職務経歴書",
+        occupation: null,
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",
@@ -41,6 +48,9 @@ describe("useResumeStore", () => {
                 active: false,
                 name: "テストプロジェクト",
                 overview: "テストプロジェクトの概要",
+                url: "",
+                scale: "",
+                additionalProcesses: [],
                 teamComp: "5名",
                 role: "バックエンドエンジニア",
                 achievement: "パフォーマンス改善",
@@ -316,6 +326,20 @@ describe("useResumeStore", () => {
 
             expect(store().resume?.summary).toBe("サーバーの要約");
             expect(store().saveFailures).toEqual({});
+        });
+
+        it("未保存の職種は残し、保存したあとはサーバーの値にすること", () => {
+            const store = () => useResumeStore.getState();
+            const server = { ...mockResume, occupation: "backend" as const };
+            store().initializeResume(mockResume);
+            store().updateOccupation("qa");
+
+            store().syncResumeFromServer(server);
+            expect(store().resume?.occupation).toBe("qa");
+
+            store().removeDirtyEntryId(OCCUPATION_ENTRY_ID);
+            store().syncResumeFromServer(server);
+            expect(store().resume?.occupation).toBe("backend");
         });
 
         it("未保存の稼働条件は残し、保存したあとはサーバーの値にすること", () => {

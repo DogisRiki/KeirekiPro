@@ -393,6 +393,11 @@
             overflow-wrap: anywhere;
         }
 
+        .process-names {
+            word-break: keep-all;
+            overflow-wrap: anywhere;
+        }
+
         .layout-simple .section {
             margin-top: 13px;
         }
@@ -584,9 +589,15 @@
                 <p class="simple-project-overview">{{.Overview}}</p>
 {{end}}
                 <dl class="simple-project-fields">
-{{if notBlankText .TeamComp}}
+{{if .URL}}
+                    <dt>URL</dt>
+                    <dd>{{.URL}}</dd>
+{{end}}{{if notBlankText .TeamComp}}
                     <dt>チーム構成</dt>
                     <dd>{{.TeamComp}}</dd>
+{{end}}{{if .Scale}}
+                    <dt>規模</dt>
+                    <dd>{{.Scale}}</dd>
 {{end}}{{if notBlankText .Role}}
                     <dt>役割</dt>
                     <dd>{{.Role}}</dd>
@@ -595,7 +606,7 @@
                     <dd>{{range .}}<div>{{.}}</div>{{end}}</dd>
 {{end}}{{if notBlankText .Process.Label}}
                     <dt>作業工程</dt>
-                    <dd>{{.Process.Label}}</dd>
+                    <dd class="process-names">{{.Process.Label}}</dd>
 {{end}}{{with .TechSections}}
                     <dt>技術</dt>
                     <dd class="tech-names">{{range .}}<div>{{.Title}}：{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}</div>{{end}}</dd>
@@ -619,11 +630,13 @@
                         </td>
                         <td class="compact-content-cell">
                             <div class="project-name">{{.ProjectName}}</div>
-                            {{if notBlankText .Overview}}<p>{{.Overview}}</p>{{end}}
-                            {{if notBlankText .TeamComp}}<p><span class="compact-label">チーム構成：</span>{{.TeamComp}}</p>{{end}}
+                            {{if notBlankText .Overview}}<p>{{.Overview}}</p>{{end}}{{if .URL}}
+                            <p><span class="compact-label">URL：</span>{{.URL}}</p>{{end}}
+                            {{if notBlankText .TeamComp}}<p><span class="compact-label">チーム構成：</span>{{.TeamComp}}</p>{{end}}{{if .Scale}}
+                            <p><span class="compact-label">規模：</span>{{.Scale}}</p>{{end}}
                             {{if notBlankText .Role}}<p><span class="compact-label">役割：</span>{{.Role}}</p>{{end}}
                             {{with .Achievements}}<p class="compact-label">主な成果：</p>{{range .}}<p>{{.}}</p>{{end}}{{end}}
-                            {{if notBlankText .Process.Label}}<p><span class="compact-label">作業工程：</span>{{.Process.Label}}</p>{{end}}
+                            {{if notBlankText .Process.Label}}<p class="process-names"><span class="compact-label">作業工程：</span>{{.Process.Label}}</p>{{end}}
                             {{with .TechSections}}<p class="tech-names"><span class="compact-label">技術：</span>{{range $i, $section := .}}{{if $i}}、{{end}}{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}{{end}}</p>{{end}}
                         </td>
                     </tr>{{end}}
@@ -654,10 +667,20 @@
                                     <span class="field-label">プロジェクト概要：</span>
                                     <p class="field-text">{{.Overview}}</p>
                                 </div>
+{{end}}{{if .URL}}
+                                <div class="field-block">
+                                    <span class="field-label">URL：</span>
+                                    <p class="field-text">{{.URL}}</p>
+                                </div>
 {{end}}{{if notBlankText .TeamComp}}
                                 <div class="field-block">
                                     <span class="field-label">チーム構成：</span>
                                     <p class="field-text">{{.TeamComp}}</p>
+                                </div>
+{{end}}{{if .Scale}}
+                                <div class="field-block">
+                                    <span class="field-label">規模：</span>
+                                    <p class="field-text">{{.Scale}}</p>
                                 </div>
 {{end}}{{if notBlankText .Role}}
                                 <div class="field-block">
@@ -674,7 +697,7 @@
 {{end}}{{if notBlankText .Process.Label}}
                                 <div class="field-block">
                                     <span class="field-label">【作業工程】</span>
-                                    <p class="field-text">{{.Process.Label}}</p>
+                                    <p class="field-text process-names">{{.Process.Label}}</p>
                                 </div>
 {{end}}
                             </div>
@@ -684,7 +707,7 @@
                                 <div class="tech-section">
                                     <div class="tech-section-title">【<span>{{.Title}}</span>】
                                     </div>{{range .Lines}}
-                                    <p class="tech-line">
+                                    <p class="tech-line tech-names">
                                         <span>{{.Label}}</span>：<span>{{.Value}}</span>
                                     </p>{{end}}
                                 </div>{{end}}

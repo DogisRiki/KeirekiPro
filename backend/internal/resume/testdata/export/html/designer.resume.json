@@ -1,0 +1,59 @@
+{
+    "resumeName": "デザイナーの職務経歴書",
+    "date": "2026-12-01",
+    "lastName": "山田",
+    "firstName": "太郎",
+    "occupation": "uiDesigner",
+    "careers": [{ "companyName": "デザイン会社", "startDate": "2020-04", "endDate": null, "active": true }],
+    "projects": [
+        {
+            "companyName": "デザイン会社",
+            "startDate": "2024-04",
+            "endDate": null,
+            "active": true,
+            "name": "URL と規模と追加の工程がある案件",
+            "overview": "概要",
+            "url": "https://example.com/?a=1&b=<2>",
+            "teamComp": "4名",
+            "scale": "全80画面 <月間10万人>",
+            "role": "UIデザイン",
+            "achievement": "成果",
+            "process": {
+                "requirements": true,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "additionalProcesses": ["wireframe", "uiDesign", "release", "designSystem"],
+            "techStack": {
+                "frontend": { "languages": ["TypeScript"] },
+                "tools": { "designTools": ["Figma", "Photoshop"], "projectManagements": ["Backlog"] }
+            }
+        },
+        {
+            "companyName": "デザイン会社",
+            "startDate": "2020-04",
+            "endDate": "2024-03",
+            "active": false,
+            "name": "URL も規模も無い案件",
+            "overview": "概要",
+            "teamComp": "2名",
+            "role": "デザイン",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": false,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "tools": { "designTools": ["Figma"], "editors": ["Figma"] } }
+        }
+    ],
+    "selfPromotions": [{ "title": "強み", "content": "内容" }]
+}

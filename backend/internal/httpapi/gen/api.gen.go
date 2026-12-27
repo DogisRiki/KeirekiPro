@@ -20,6 +20,219 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdditionalProcess.
+const (
+	AcceptanceTest          AdditionalProcess = "acceptanceTest"
+	Adoption                AdditionalProcess = "adoption"
+	BudgetManagement        AdditionalProcess = "budgetManagement"
+	BusinessDesign          AdditionalProcess = "businessDesign"
+	Coding                  AdditionalProcess = "coding"
+	Concept                 AdditionalProcess = "concept"
+	Construction            AdditionalProcess = "construction"
+	CurrentAnalysis         AdditionalProcess = "currentAnalysis"
+	Dashboard               AdditionalProcess = "dashboard"
+	DataAnalysis            AdditionalProcess = "dataAnalysis"
+	DataPipeline            AdditionalProcess = "dataPipeline"
+	DataPlatformBuild       AdditionalProcess = "dataPlatformBuild"
+	DataPlatformDesign      AdditionalProcess = "dataPlatformDesign"
+	DataQuality             AdditionalProcess = "dataQuality"
+	DefectManagement        AdditionalProcess = "defectManagement"
+	Design                  AdditionalProcess = "design"
+	DesignSystem            AdditionalProcess = "designSystem"
+	DeviceEvaluation        AdditionalProcess = "deviceEvaluation"
+	Documentation           AdditionalProcess = "documentation"
+	EffectMeasurement       AdditionalProcess = "effectMeasurement"
+	FeatureEngineering      AdditionalProcess = "featureEngineering"
+	FirstResponse           AdditionalProcess = "firstResponse"
+	IncidentResponse        AdditionalProcess = "incidentResponse"
+	InformationDesign       AdditionalProcess = "informationDesign"
+	Inquiry                 AdditionalProcess = "inquiry"
+	IssueSetting            AdditionalProcess = "issueSetting"
+	ItStrategy              AdditionalProcess = "itStrategy"
+	LogAnalysis             AdditionalProcess = "logAnalysis"
+	MassProduction          AdditionalProcess = "massProduction"
+	Migration               AdditionalProcess = "migration"
+	ModelDeployment         AdditionalProcess = "modelDeployment"
+	ModelEvaluation         AdditionalProcess = "modelEvaluation"
+	Modeling                AdditionalProcess = "modeling"
+	Monitoring              AdditionalProcess = "monitoring"
+	OperationAutomation     AdditionalProcess = "operationAutomation"
+	OperationImprovement    AdditionalProcess = "operationImprovement"
+	Planning                AdditionalProcess = "planning"
+	ProgressManagement      AdditionalProcess = "progressManagement"
+	ProjectPlanning         AdditionalProcess = "projectPlanning"
+	Proposal                AdditionalProcess = "proposal"
+	Prototype               AdditionalProcess = "prototype"
+	QualityImprovement      AdditionalProcess = "qualityImprovement"
+	QualityManagement       AdditionalProcess = "qualityManagement"
+	Release                 AdditionalProcess = "release"
+	RiskAnalysis            AdditionalProcess = "riskAnalysis"
+	Roadmap                 AdditionalProcess = "roadmap"
+	Rollout                 AdditionalProcess = "rollout"
+	RoutineOperation        AdditionalProcess = "routineOperation"
+	ScreenDesign            AdditionalProcess = "screenDesign"
+	SecurityIncident        AdditionalProcess = "securityIncident"
+	SecurityMeasures        AdditionalProcess = "securityMeasures"
+	SecurityPolicy          AdditionalProcess = "securityPolicy"
+	SiteOperation           AdditionalProcess = "siteOperation"
+	Specification           AdditionalProcess = "specification"
+	SystemPlanning          AdditionalProcess = "systemPlanning"
+	TestAutomation          AdditionalProcess = "testAutomation"
+	TestDesign              AdditionalProcess = "testDesign"
+	TestExecution           AdditionalProcess = "testExecution"
+	TestPlanning            AdditionalProcess = "testPlanning"
+	UiDesign                AdditionalProcess = "uiDesign"
+	UsabilityTest           AdditionalProcess = "usabilityTest"
+	UserResearch            AdditionalProcess = "userResearch"
+	VendorManagement        AdditionalProcess = "vendorManagement"
+	VendorSelection         AdditionalProcess = "vendorSelection"
+	Verification            AdditionalProcess = "verification"
+	VulnerabilityAssessment AdditionalProcess = "vulnerabilityAssessment"
+	Wireframe               AdditionalProcess = "wireframe"
+)
+
+// Valid indicates whether the value is a known member of the AdditionalProcess enum.
+func (e AdditionalProcess) Valid() bool {
+	switch e {
+	case AcceptanceTest:
+		return true
+	case Adoption:
+		return true
+	case BudgetManagement:
+		return true
+	case BusinessDesign:
+		return true
+	case Coding:
+		return true
+	case Concept:
+		return true
+	case Construction:
+		return true
+	case CurrentAnalysis:
+		return true
+	case Dashboard:
+		return true
+	case DataAnalysis:
+		return true
+	case DataPipeline:
+		return true
+	case DataPlatformBuild:
+		return true
+	case DataPlatformDesign:
+		return true
+	case DataQuality:
+		return true
+	case DefectManagement:
+		return true
+	case Design:
+		return true
+	case DesignSystem:
+		return true
+	case DeviceEvaluation:
+		return true
+	case Documentation:
+		return true
+	case EffectMeasurement:
+		return true
+	case FeatureEngineering:
+		return true
+	case FirstResponse:
+		return true
+	case IncidentResponse:
+		return true
+	case InformationDesign:
+		return true
+	case Inquiry:
+		return true
+	case IssueSetting:
+		return true
+	case ItStrategy:
+		return true
+	case LogAnalysis:
+		return true
+	case MassProduction:
+		return true
+	case Migration:
+		return true
+	case ModelDeployment:
+		return true
+	case ModelEvaluation:
+		return true
+	case Modeling:
+		return true
+	case Monitoring:
+		return true
+	case OperationAutomation:
+		return true
+	case OperationImprovement:
+		return true
+	case Planning:
+		return true
+	case ProgressManagement:
+		return true
+	case ProjectPlanning:
+		return true
+	case Proposal:
+		return true
+	case Prototype:
+		return true
+	case QualityImprovement:
+		return true
+	case QualityManagement:
+		return true
+	case Release:
+		return true
+	case RiskAnalysis:
+		return true
+	case Roadmap:
+		return true
+	case Rollout:
+		return true
+	case RoutineOperation:
+		return true
+	case ScreenDesign:
+		return true
+	case SecurityIncident:
+		return true
+	case SecurityMeasures:
+		return true
+	case SecurityPolicy:
+		return true
+	case SiteOperation:
+		return true
+	case Specification:
+		return true
+	case SystemPlanning:
+		return true
+	case TestAutomation:
+		return true
+	case TestDesign:
+		return true
+	case TestExecution:
+		return true
+	case TestPlanning:
+		return true
+	case UiDesign:
+		return true
+	case UsabilityTest:
+		return true
+	case UserResearch:
+		return true
+	case VendorManagement:
+		return true
+	case VendorSelection:
+		return true
+	case Verification:
+		return true
+	case VulnerabilityAssessment:
+		return true
+	case Wireframe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminRoleChangeType.
 const (
 	Grant         AdminRoleChangeType = "grant"
@@ -257,6 +470,72 @@ func (e ForbiddenResponseMessage) Valid() bool {
 	}
 }
 
+// Defines values for Occupation.
+const (
+	Backend        Occupation = "backend"
+	DataEngineer   Occupation = "dataEngineer"
+	DataScientist  Occupation = "dataScientist"
+	Embedded       Occupation = "embedded"
+	Frontend       Occupation = "frontend"
+	InHouse        Occupation = "inHouse"
+	Infrastructure Occupation = "infrastructure"
+	ItConsultant   Occupation = "itConsultant"
+	Mobile         Occupation = "mobile"
+	ProductManager Occupation = "productManager"
+	ProjectManager Occupation = "projectManager"
+	Qa             Occupation = "qa"
+	Security       Occupation = "security"
+	Sre            Occupation = "sre"
+	Support        Occupation = "support"
+	SystemEngineer Occupation = "systemEngineer"
+	UiDesigner     Occupation = "uiDesigner"
+	WebDesigner    Occupation = "webDesigner"
+)
+
+// Valid indicates whether the value is a known member of the Occupation enum.
+func (e Occupation) Valid() bool {
+	switch e {
+	case Backend:
+		return true
+	case DataEngineer:
+		return true
+	case DataScientist:
+		return true
+	case Embedded:
+		return true
+	case Frontend:
+		return true
+	case InHouse:
+		return true
+	case Infrastructure:
+		return true
+	case ItConsultant:
+		return true
+	case Mobile:
+		return true
+	case ProductManager:
+		return true
+	case ProjectManager:
+		return true
+	case Qa:
+		return true
+	case Security:
+		return true
+	case Sre:
+		return true
+	case Support:
+		return true
+	case SystemEngineer:
+		return true
+	case UiDesigner:
+		return true
+	case WebDesigner:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PasskeyCredentialDescriptorType.
 const (
 	PublicKey PasskeyCredentialDescriptorType = "public-key"
@@ -367,6 +646,9 @@ func (e VerifyEmailResult) Valid() bool {
 		return false
 	}
 }
+
+// AdditionalProcess 作業工程のうち、`process` の7つのほかのもの。
+type AdditionalProcess string
 
 // AdminCandidate 管理者にする利用者の候補。登録していない名前とメールアドレスは空の文字列。
 type AdminCandidate struct {
@@ -856,11 +1138,12 @@ type BackupPortfolio struct {
 	TechStack *string `json:"techStack,omitempty"`
 }
 
-// BackupProject プロジェクト。`endDate` は null なら項目ごと書かない。
+// BackupProject プロジェクト。`endDate`・`url`・`scale` は null なら、`additionalProcesses` は空なら項目ごと書かない。
 type BackupProject struct {
-	Achievement *string `json:"achievement,omitempty"`
-	Active      *bool   `json:"active,omitempty"`
-	CompanyName *string `json:"companyName,omitempty"`
+	Achievement         *string              `json:"achievement,omitempty"`
+	Active              *bool                `json:"active,omitempty"`
+	AdditionalProcesses *[]AdditionalProcess `json:"additionalProcesses,omitempty"`
+	CompanyName         *string              `json:"companyName,omitempty"`
 
 	// EndDate 年月(`yyyy-MM`)。
 	//
@@ -872,6 +1155,7 @@ type BackupProject struct {
 	// Process 作業工程
 	Process *Process `json:"process,omitempty"`
 	Role    *string  `json:"role,omitempty"`
+	Scale   *string  `json:"scale,omitempty"`
 
 	// StartDate 年月(`yyyy-MM`)。
 	//
@@ -882,9 +1166,10 @@ type BackupProject struct {
 	// TechStack 技術スタック(分類ごと)。職務経歴書の応答では、各分類のすべての項目を書き、値は配列か null。
 	// バックアップでは、空か null の配列は項目ごと書かない。
 	TechStack *TechStack `json:"techStack,omitempty"`
+	Url       *string    `json:"url,omitempty"`
 }
 
-// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
+// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`occupation`・`workingConditions`・`pdfSettings` は
 // null なら、一覧は空なら項目ごと書かない。
 type BackupResume struct {
 	Careers        *[]BackupCareer        `json:"careers,omitempty"`
@@ -892,6 +1177,9 @@ type BackupResume struct {
 	Date           *openapi_types.Date    `json:"date,omitempty"`
 	FirstName      *string                `json:"firstName,omitempty"`
 	LastName       *string                `json:"lastName,omitempty"`
+
+	// Occupation 職種。
+	Occupation *Occupation `json:"occupation,omitempty"`
 
 	// PdfSettings PDF の見た目の設定。エクスポートの要求では、`format` が `pdf` のときに要る。
 	// この2つの項目を知らないバージョンの画面の要求には `layout` と `companyPageBreak` が無いので、
@@ -1128,6 +1416,9 @@ type NoticeUnreadCount struct {
 // NullableStringList defines model for NullableStringList.
 type NullableStringList = []string
 
+// Occupation 職種。
+type Occupation string
+
 // PasskeyAuthenticationCredential ブラウザがパスキーで作った署名。バイト列は base64url の文字列にする。
 type PasskeyAuthenticationCredential = json.RawMessage
 
@@ -1237,19 +1528,21 @@ type Process struct {
 // 項目 `techStack` の文言を返す。
 type ProjectRequest = json.RawMessage
 
-// ProjectResponse defines model for ProjectResponse.
+// ProjectResponse プロジェクト。`url` と `scale` は、入力していなければ項目ごと書かない。`additionalProcesses` は、空なら項目ごと書かない。
 type ProjectResponse struct {
-	Achievement string             `json:"achievement"`
-	Active      bool               `json:"active"`
-	CompanyName string             `json:"companyName"`
-	EndDate     *YearMonth         `json:"endDate"`
-	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
-	Overview    string             `json:"overview"`
+	Achievement         string               `json:"achievement"`
+	Active              bool                 `json:"active"`
+	AdditionalProcesses *[]AdditionalProcess `json:"additionalProcesses,omitempty"`
+	CompanyName         string               `json:"companyName"`
+	EndDate             *YearMonth           `json:"endDate"`
+	Id                  openapi_types.UUID   `json:"id"`
+	Name                string               `json:"name"`
+	Overview            string               `json:"overview"`
 
 	// Process 作業工程
 	Process Process `json:"process"`
 	Role    string  `json:"role"`
+	Scale   *string `json:"scale,omitempty"`
 
 	// StartDate 年月(`yyyy-MM`)。
 	//
@@ -1260,6 +1553,7 @@ type ProjectResponse struct {
 	// TechStack 技術スタック(分類ごと)。職務経歴書の応答では、各分類のすべての項目を書き、値は配列か null。
 	// バックアップでは、空か null の配列は項目ごと書かない。
 	TechStack TechStack `json:"techStack"`
+	Url       *string   `json:"url,omitempty"`
 }
 
 // ReauthenticateWithPasswordRequest defines model for ReauthenticateWithPasswordRequest.
@@ -1310,7 +1604,7 @@ type ResumeBackup struct {
 	// ExportedAt バックアップした日時(UTC、`Z` 付き。例 `2026-11-07T13:55:54.072661Z`)。復元では使わない。
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 
-	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
+	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`occupation`・`workingConditions`・`pdfSettings` は
 	// null なら、一覧は空なら項目ごと書かない。
 	Resume *BackupResume `json:"resume,omitempty"`
 
@@ -1320,7 +1614,7 @@ type ResumeBackup struct {
 	Version *string `json:"version,omitempty"`
 }
 
-// ResumeInfoResponse 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// ResumeInfoResponse 職務経歴書の全体。`lastName`・`firstName`・`summary`・`occupation` は null なら項目ごと書かない。
 // `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoResponse struct {
@@ -1333,11 +1627,14 @@ type ResumeInfoResponse struct {
 	//
 	//
 	// Examples: 2026-11-07T22:55:54.072661
-	CreatedAt      LocalDateTime            `json:"createdAt"`
-	Date           openapi_types.Date       `json:"date"`
-	FirstName      *string                  `json:"firstName,omitempty"`
-	Id             openapi_types.UUID       `json:"id"`
-	LastName       *string                  `json:"lastName,omitempty"`
+	CreatedAt LocalDateTime      `json:"createdAt"`
+	Date      openapi_types.Date `json:"date"`
+	FirstName *string            `json:"firstName,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	LastName  *string            `json:"lastName,omitempty"`
+
+	// Occupation 職種。
+	Occupation     *Occupation              `json:"occupation,omitempty"`
 	Portfolios     *[]PortfolioResponse     `json:"portfolios,omitempty"`
 	Projects       *[]ProjectResponse       `json:"projects,omitempty"`
 	ResumeName     string                   `json:"resumeName"`
@@ -1500,6 +1797,9 @@ type TwoFactorAuthRequest struct {
 
 // UpdateResumeBasicRequest defines model for UpdateResumeBasicRequest.
 type UpdateResumeBasicRequest = json.RawMessage
+
+// UpdateResumeOccupationRequest defines model for UpdateResumeOccupationRequest.
+type UpdateResumeOccupationRequest = json.RawMessage
 
 // UpdateResumePdfSettingsRequest defines model for UpdateResumePdfSettingsRequest.
 type UpdateResumePdfSettingsRequest = json.RawMessage
@@ -1682,12 +1982,12 @@ type NotAcceptable = ErrorResponse
 // Examples: {"errors":{"resumeName":["職務経歴書名は入力必須です。"]},"message":"入力エラーがあります。"}
 type NotFound = ErrorResponse
 
-// ResumeInfoCreated 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// ResumeInfoCreated 職務経歴書の全体。`lastName`・`firstName`・`summary`・`occupation` は null なら項目ごと書かない。
 // `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoCreated = ResumeInfoResponse
 
-// ResumeInfoOk 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// ResumeInfoOk 職務経歴書の全体。`lastName`・`firstName`・`summary`・`occupation` は null なら項目ごと書かない。
 // `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoOk = ResumeInfoResponse
@@ -2112,6 +2412,18 @@ type UpdateCertificationParams struct {
 
 // ExportResumeWithSettingsParams defines parameters for ExportResumeWithSettings.
 type ExportResumeWithSettingsParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
+// UpdateResumeOccupationParams defines parameters for UpdateResumeOccupation.
+type UpdateResumeOccupationParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
 	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
 	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
@@ -2594,6 +2906,9 @@ type UpdateCertificationJSONRequestBody = CertificationRequest
 // ExportResumeWithSettingsJSONRequestBody defines body for ExportResumeWithSettings for application/json ContentType.
 type ExportResumeWithSettingsJSONRequestBody = ExportResumeRequest
 
+// UpdateResumeOccupationJSONRequestBody defines body for UpdateResumeOccupation for application/json ContentType.
+type UpdateResumeOccupationJSONRequestBody = UpdateResumeOccupationRequest
+
 // UpdateResumePdfSettingsJSONRequestBody defines body for UpdateResumePdfSettings for application/json ContentType.
 type UpdateResumePdfSettingsJSONRequestBody = UpdateResumePdfSettingsRequest
 
@@ -2851,6 +3166,9 @@ type ServerInterface interface {
 	// ExportResumeWithSettings 職務経歴書のエクスポート(設定を指定する)
 	// (POST /api/resumes/{resumeId}/export)
 	ExportResumeWithSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params ExportResumeWithSettingsParams)
+	// UpdateResumeOccupation 職種の更新
+	// (PUT /api/resumes/{resumeId}/occupation)
+	UpdateResumeOccupation(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeOccupationParams)
 	// GetResumePdfSettings 職務経歴書に保存した PDF の設定の取得
 	// (GET /api/resumes/{resumeId}/pdf-settings)
 	GetResumePdfSettings(w http.ResponseWriter, r *http.Request, resumeId ResumeId)
@@ -5679,6 +5997,71 @@ func (siw *ServerInterfaceWrapper) ExportResumeWithSettings(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateResumeOccupation operation middleware
+func (siw *ServerInterfaceWrapper) UpdateResumeOccupation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "resumeId" -------------
+	var resumeId ResumeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resumeId", r.PathValue("resumeId"), &resumeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resumeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateResumeOccupationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateResumeOccupation(w, r, resumeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetResumePdfSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetResumePdfSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -7864,6 +8247,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}", wrapper.GetResume)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/basic", wrapper.UpdateResumeBasic)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/summary", wrapper.UpdateResumeSummary)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/occupation", wrapper.UpdateResumeOccupation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/working-conditions", wrapper.UpdateResumeWorkingConditions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.GetResumePdfSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.UpdateResumePdfSettings)
@@ -13745,6 +14129,120 @@ func (response ExportResumeWithSettings500JSONResponse) VisitExportResumeWithSet
 	return err
 }
 
+type UpdateResumeOccupationRequestObject struct {
+	ResumeId ResumeId `json:"resumeId"`
+	Params   UpdateResumeOccupationParams
+	Body     *UpdateResumeOccupationJSONRequestBody
+}
+
+type UpdateResumeOccupationResponseObject interface {
+	VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error
+}
+
+type UpdateResumeOccupation200JSONResponse struct{ ResumeInfoOkJSONResponse }
+
+func (response UpdateResumeOccupation200JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ResumeInfoOkJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeOccupation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateResumeOccupation400JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeOccupation401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateResumeOccupation401JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeOccupation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateResumeOccupation403JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeOccupation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateResumeOccupation404JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeOccupation500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response UpdateResumeOccupation500JSONResponse) VisitUpdateResumeOccupationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetResumePdfSettingsRequestObject struct {
 	ResumeId ResumeId `json:"resumeId"`
 }
@@ -17296,6 +17794,9 @@ type StrictServerInterface interface {
 	// ExportResumeWithSettings 職務経歴書のエクスポート(設定を指定する)
 	// (POST /api/resumes/{resumeId}/export)
 	ExportResumeWithSettings(ctx context.Context, request ExportResumeWithSettingsRequestObject) (ExportResumeWithSettingsResponseObject, error)
+	// UpdateResumeOccupation 職種の更新
+	// (PUT /api/resumes/{resumeId}/occupation)
+	UpdateResumeOccupation(ctx context.Context, request UpdateResumeOccupationRequestObject) (UpdateResumeOccupationResponseObject, error)
 	// GetResumePdfSettings 職務経歴書に保存した PDF の設定の取得
 	// (GET /api/resumes/{resumeId}/pdf-settings)
 	GetResumePdfSettings(ctx context.Context, request GetResumePdfSettingsRequestObject) (GetResumePdfSettingsResponseObject, error)
@@ -19364,6 +19865,40 @@ func (sh *strictHandler) ExportResumeWithSettings(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportResumeWithSettingsResponseObject); ok {
 		if err := validResponse.VisitExportResumeWithSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateResumeOccupation operation middleware
+func (sh *strictHandler) UpdateResumeOccupation(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeOccupationParams) {
+	var request UpdateResumeOccupationRequestObject
+
+	request.ResumeId = resumeId
+	request.Params = params
+
+	var body UpdateResumeOccupationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateResumeOccupation(ctx, request.(UpdateResumeOccupationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateResumeOccupation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateResumeOccupationResponseObject); ok {
+		if err := validResponse.VisitUpdateResumeOccupationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

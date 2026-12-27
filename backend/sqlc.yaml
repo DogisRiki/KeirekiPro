@@ -21,6 +21,7 @@ sql:
       - db/migrations/V12__add_resume_summary_and_pdf_settings.sql
       - db/migrations/V13__add_ai_tool_and_role_master_candidates.sql
       - db/migrations/V14__add_career_contract_type_and_working_conditions.sql
+      - db/migrations/V15__add_resume_occupation_and_project_details.sql
     queries: db/queries
     gen:
       go:

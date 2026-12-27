@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, BasicInfoSection, useResumeStore } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, BasicInfoSection, OCCUPATION_ENTRY_ID, useResumeStore } from "@/features/resume";
 import { renderWithProviders, resetStoresAndMocks } from "@/test";
 
 import { cloneResume } from "../../../__tests__/resumeTestData";
@@ -48,6 +48,25 @@ describe("BasicInfoSection", () => {
         expect(dateGroup()).toHaveTextContent("2024/01/15");
         expect(screen.getByRole("textbox", { name: /^姓/ })).toHaveValue("Yamada");
         expect(screen.getByRole("textbox", { name: /^名/ })).toHaveValue("Taro");
+    });
+
+    it("職種を選択すると、職種だけを未保存にし、「未選択」に戻せること", () => {
+        renderSection();
+        const select = screen.getByRole("combobox", { name: /職種/ });
+        expect(select).toHaveTextContent("未選択");
+
+        fireEvent.mouseDown(select);
+        expect(screen.getAllByRole("option")).toHaveLength(19);
+        fireEvent.click(screen.getByRole("option", { name: "インフラエンジニア" }));
+
+        expect(select).toHaveTextContent("インフラエンジニア");
+        expect(currentResume()?.occupation).toBe("infrastructure");
+        expect([...useResumeStore.getState().dirtyEntryIds]).toEqual([OCCUPATION_ENTRY_ID]);
+
+        fireEvent.mouseDown(select);
+        fireEvent.click(screen.getByRole("option", { name: "未選択" }));
+
+        expect(currentResume()?.occupation).toBeNull();
     });
 
     it("姓と名が無いときは、空の欄で表示すること", () => {

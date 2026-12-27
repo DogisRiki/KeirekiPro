@@ -136,6 +136,8 @@ func (s store) insertResume(ctx context.Context, r Resume) error {
 		WorkStyle:      toText(r.WorkingConditions.WorkStyle),
 		NearestStation: toText(r.WorkingConditions.NearestStation),
 		DesiredRate:    toText(r.WorkingConditions.DesiredRate),
+
+		Occupation: toOccupation(r.Occupation),
 	}); err != nil {
 		return fmt.Errorf("経歴書を書けません: %w", err)
 	}
@@ -207,6 +209,31 @@ func (s store) updateWorkingConditions(ctx context.Context, resumeID uuid.UUID, 
 		return fmt.Errorf("稼働条件を書けません: %w", err)
 	}
 	return nil
+}
+
+func (s store) updateOccupation(ctx context.Context, resumeID uuid.UUID, o Occupation) error {
+	if err := s.q.UpdateResumeOccupation(ctx, sqlcgen.UpdateResumeOccupationParams{
+		ID: toUUID(resumeID), Occupation: toOccupation(o),
+	}); err != nil {
+		return fmt.Errorf("職種を書けません: %w", err)
+	}
+	return nil
+}
+
+// 列が NULL を許さないので、工程が無いときも nil でない並びを書く。pgx は nil を NULL として書くためである。
+func toProcesses(codes []string) []string {
+	return append([]string{}, codes...)
+}
+
+func fromProcesses(codes []string) []string {
+	if len(codes) == 0 {
+		return nil
+	}
+	return codes
+}
+
+func toOccupation(o Occupation) pgtype.Text {
+	return pgtype.Text{String: string(o), Valid: o != ""}
 }
 
 // pdfSettings は、経歴書に保存した PDF の設定を読む。保存した設定が無ければ nil を返す。
@@ -317,7 +344,9 @@ func (s store) loadEntries(ctx context.Context, r *Resume) error {
 			Period:      fromPeriod(p.StartDate, p.EndDate, p.IsActive),
 			Name:        p.Name,
 			Overview:    p.Overview,
+			URL:         fromText(p.Url),
 			TeamComp:    p.TeamComp,
+			Scale:       fromText(p.Scale),
 			Role:        p.Role,
 			Achievement: p.Achievement,
 			Process: Process{
@@ -329,7 +358,8 @@ func (s store) loadEntries(ctx context.Context, r *Resume) error {
 				SystemTest:      p.SystemTest,
 				Maintenance:     p.Maintenance,
 			},
-			TechStack: tech,
+			AdditionalProcesses: fromProcesses(p.AdditionalProcesses),
+			TechStack:           tech,
 		})
 	}
 
@@ -412,6 +442,7 @@ func (s store) insertProject(ctx context.Context, resumeID uuid.UUID, p Project)
 		Requirements: p.Process.Requirements, BasicDesign: p.Process.BasicDesign, DetailedDesign: p.Process.DetailedDesign,
 		Implementation: p.Process.Implementation, IntegrationTest: p.Process.IntegrationTest,
 		SystemTest: p.Process.SystemTest, Maintenance: p.Process.Maintenance,
+		Url: toText(p.URL), Scale: toText(p.Scale), AdditionalProcesses: toProcesses(p.AdditionalProcesses),
 	}); err != nil {
 		return fmt.Errorf("プロジェクトを書けません: %w", err)
 	}
@@ -435,6 +466,7 @@ func (s store) updateProject(ctx context.Context, resumeID uuid.UUID, p Project)
 		Requirements: p.Process.Requirements, BasicDesign: p.Process.BasicDesign, DetailedDesign: p.Process.DetailedDesign,
 		Implementation: p.Process.Implementation, IntegrationTest: p.Process.IntegrationTest,
 		SystemTest: p.Process.SystemTest, Maintenance: p.Process.Maintenance,
+		Url: toText(p.URL), Scale: toText(p.Scale), AdditionalProcesses: toProcesses(p.AdditionalProcesses),
 	})
 	if ok, err := found(n, err, "プロジェクトを書き換えられません"); !ok || err != nil {
 		return ok, err
@@ -751,6 +783,7 @@ func fromResumeRow(row sqlcgen.Resume) (Resume, error) {
 			NearestStation: fromText(row.NearestStation),
 			DesiredRate:    fromText(row.DesiredRate),
 		},
+		Occupation:  Occupation(row.Occupation.String),
 		PDFSettings: settings,
 	}, nil
 }

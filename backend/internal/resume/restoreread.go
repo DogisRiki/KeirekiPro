@@ -63,6 +63,7 @@ type rsResume struct {
 	LastName       *string                 `json:"lastName"`
 	FirstName      *string                 `json:"firstName"`
 	Summary        *string                 `json:"summary"`
+	Occupation     *string                 `json:"occupation"`
 	Conditions     bkConditions            `json:"workingConditions"`
 	PDFSettings    *exportPDFSettingsInput `json:"pdfSettings"`
 	Careers        rsList[rsCareer]        `json:"careers"`
@@ -89,10 +90,13 @@ type rsProject struct {
 	Active      bool          `json:"active"`
 	Name        *string       `json:"name"`
 	Overview    *string       `json:"overview"`
+	URL         *string       `json:"url"`
 	TeamComp    *string       `json:"teamComp"`
+	Scale       *string       `json:"scale"`
 	Role        *string       `json:"role"`
 	Achievement *string       `json:"achievement"`
 	Process     bkProcess     `json:"process"`
+	Additional  []string      `json:"additionalProcesses"`
 	TechStack   TechStack     `json:"techStack"`
 }
 

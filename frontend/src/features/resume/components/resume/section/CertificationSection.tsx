@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { useState } from "react";
 
 import { Autocomplete, DatePicker, TextField } from "@/components/ui";
-import { InputGuide, NoEntrySelected, useCertificationList, useResumeStore } from "@/features/resume";
+import { InputGuide, NoEntrySelected, getExamples, useCertificationList, useResumeStore } from "@/features/resume";
 import { stringListToBulletList } from "@/utils";
 
 const DEFAULT_NAME = "新しい資格";
@@ -13,6 +13,7 @@ export const CertificationSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const examples = getExamples(useResumeStore((state) => state.resume?.occupation));
 
     const { data: certificationData } = useCertificationList();
     const certificationOptions = certificationData?.names ?? [];
@@ -70,7 +71,7 @@ export const CertificationSection = () => {
                         label="資格名"
                         required
                         error={!!errors.name?.length}
-                        helperText={<InputGuide errors={errors.name} example="基本情報技術者試験" />}
+                        helperText={<InputGuide errors={errors.name} example={examples.certification} />}
                         onFocus={handleNameFocus}
                         slotProps={{
                             ...params.slotProps,

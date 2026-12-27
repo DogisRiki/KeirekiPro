@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
@@ -57,7 +57,9 @@ const expectProcessError = (hasError: boolean) => {
 const textFields = [
     { label: /^プロジェクト名/, key: "name" },
     { label: /^プロジェクト概要/, key: "overview" },
+    { label: /^URL/, key: "url" },
     { label: /^チーム構成/, key: "teamComp" },
+    { label: /^規模/, key: "scale" },
     { label: /^役割/, key: "role" },
     { label: /^主な成果/, key: "achievement" },
 ] as const;
@@ -278,6 +280,70 @@ describe("ProjectSection", () => {
             systemTest: false,
             maintenance: false,
         });
+        expect(currentProject()?.additionalProcesses).toEqual([]);
+    });
+
+    const openProcessLabels = () => {
+        fireEvent.mouseDown(processSelect());
+        return screen.getAllByRole("option").map((option) => option.textContent);
+    };
+
+    it("職種を選択していないときは、開発の7つの工程を選択肢にすること", () => {
+        renderSection();
+
+        expect(openProcessLabels()).toEqual([
+            "要件定義",
+            "基本設計",
+            "詳細設計",
+            "実装・単体テスト",
+            "結合テスト",
+            "総合テスト",
+            "運用・保守",
+        ]);
+    });
+
+    it("職種を変更すると、その職種の工程と、選択済みの工程を選択肢にし、別の工程を選んでも選択済みの工程を残すこと", () => {
+        renderSection();
+        act(() => useResumeStore.getState().updateOccupation("qa"));
+
+        expect(processSelect()).toHaveTextContent("要件定義、実装・単体テスト");
+        expect(openProcessLabels()).toEqual([
+            "要件定義",
+            "実装・単体テスト",
+            "テスト計画",
+            "テスト設計",
+            "テスト実行",
+            "不具合管理",
+            "テスト自動化",
+            "品質分析・改善",
+        ]);
+        fireEvent.click(screen.getByRole("option", { name: "テスト設計" }));
+        fireEvent.click(screen.getByRole("option", { name: "実装・単体テスト" }));
+
+        expect(screen.getByText("要件定義、テスト設計")).toBeInTheDocument();
+        expect(currentProject()).toMatchObject({
+            process: { requirements: true, implementation: false, systemTest: false },
+            additionalProcesses: ["testDesign"],
+        });
+    });
+
+    it("ほかの職種の工程を外しても、一覧を開いている間は項目とフォーカスを残し、閉じたあとの一覧から除くこと", async () => {
+        renderSection();
+        act(() => useResumeStore.getState().updateOccupation("qa"));
+        fireEvent.mouseDown(processSelect());
+        const option = screen.getByRole("option", { name: "実装・単体テスト" });
+        act(() => option.focus());
+        fireEvent.click(option);
+
+        expect(currentProject()?.process.implementation).toBe(false);
+        expect(option).toBeInTheDocument();
+        expect(option).toHaveFocus();
+        expect(within(option).getByRole("checkbox", { hidden: true })).not.toBeChecked();
+
+        fireEvent.keyDown(option, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+        expect(openProcessLabels()).not.toContain("実装・単体テスト");
     });
 
     it("選ばれている作業工程を選び直すと、その工程を外すこと", () => {
@@ -290,12 +356,15 @@ describe("ProjectSection", () => {
         expect(currentProject()?.process.implementation).toBe(true);
     });
 
-    it.each(processKeys)("工程 %s にエラーがあるときは、作業工程の欄をエラー表示にしてメッセージを出すこと", (key) => {
-        renderSection({ errors: { [key]: [`${key}のエラー`] } });
+    it.each([...processKeys, "additionalProcesses"])(
+        "工程 %s にエラーがあるときは、作業工程の欄をエラー表示にしてメッセージを出すこと",
+        (key) => {
+            renderSection({ errors: { [key]: [`${key}のエラー`] } });
 
-        expect(screen.getByText(`${key}のエラー`)).toBeInTheDocument();
-        expectProcessError(true);
-    });
+            expect(screen.getByText(`${key}のエラー`)).toBeInTheDocument();
+            expectProcessError(true);
+        },
+    );
 
     it("作業工程のエラーが無いときは、作業工程の欄をエラー表示にしないこと", () => {
         renderSection({ errors: { name: ["プロジェクト名のエラー"] } });

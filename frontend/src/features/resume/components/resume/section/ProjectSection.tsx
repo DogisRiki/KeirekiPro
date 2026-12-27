@@ -2,14 +2,19 @@ import type { SelectChangeEvent } from "@mui/material";
 import { Box, FormControl, FormControlLabel, FormHelperText, InputLabel, ListItemText, MenuItem } from "@mui/material";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
+import { useState } from "react";
 
 import { Autocomplete, Checkbox, DatePicker, Select, TextField } from "@/components/ui";
-import type { Process } from "@/features/resume";
+import type { ProcessName } from "@/features/resume";
 import {
+    getProcessOptions,
     InputGuide,
     LONG_TEXT_MAX_LENGTH,
     NoEntrySelected,
+    getExamples,
+    isProcessSelected,
     processList,
+    toProcessFields,
     TechStackFieldList,
     useResumeStore,
 } from "@/features/resume";
@@ -33,6 +38,10 @@ export const ProjectSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const occupation = useResumeStore((state) => state.resume?.occupation ?? null);
+    const examples = getExamples(occupation).project;
+    // 選択を外した工程が一覧から直ちに無くなると、フォーカスが失われ、Esc で閉じられなくなる。開いている間は、開いたときの選択肢を表示する
+    const [openedProcessOptions, setOpenedProcessOptions] = useState<ProcessName[] | null>(null);
 
     // 退職した会社から業務委託で受注すると、同じ会社名の職歴が2件になる
     const companyNameOptions = [...new Set(resume?.careers?.map((c) => c.companyName))];
@@ -45,9 +54,8 @@ export const ProjectSection = () => {
 
     const errors = getEntryErrors(currentProject.id);
 
-    const selectedProcesses = Object.entries(processList)
-        .filter(([key]) => currentProject.process[key as keyof Process])
-        .map(([, label]) => label);
+    const processOptions = getProcessOptions(occupation, currentProject);
+    const selectedProcesses = processOptions.filter((name) => isProcessSelected(currentProject, name));
 
     const handleCompanyNameChange = (_: React.SyntheticEvent, newValue: string | string[] | null) => {
         const value = Array.isArray(newValue) ? (newValue[0] ?? "") : (newValue ?? "");
@@ -81,19 +89,7 @@ export const ProjectSection = () => {
     const handleProcessChange = (event: SelectChangeEvent<string[]>) => {
         const value = event.target.value;
         const selectedValues = typeof value === "string" ? value.split(",") : value;
-        const newProcess: Process = {
-            requirements: false,
-            basicDesign: false,
-            detailedDesign: false,
-            implementation: false,
-            integrationTest: false,
-            systemTest: false,
-            maintenance: false,
-        };
-        Object.entries(processList).forEach(([key, label]) => {
-            newProcess[key as keyof Process] = selectedValues.includes(label);
-        });
-        updateEntry("projects", currentProject.id, { process: newProcess });
+        updateEntry("projects", currentProject.id, toProcessFields(selectedValues as ProcessName[]));
     };
 
     const handleNameFocus = (event: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -111,6 +107,7 @@ export const ProjectSection = () => {
         !!errors.implementation?.length ||
         !!errors.integrationTest?.length ||
         !!errors.systemTest?.length ||
+        !!errors.additionalProcesses?.length ||
         !!errors.maintenance?.length;
 
     const slotProps = { inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } };
@@ -197,7 +194,7 @@ export const ProjectSection = () => {
                 onChange={(e) => updateEntry("projects", currentProject.id, { name: e.target.value })}
                 onFocus={handleNameFocus}
                 error={!!errors.name?.length}
-                helperText={<InputGuide errors={errors.name} example="ECサイトのマイクロサービス化プロジェクト" />}
+                helperText={<InputGuide errors={errors.name} example={examples.name} />}
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -213,10 +210,21 @@ export const ProjectSection = () => {
                 helperText={
                     <InputGuide
                         errors={errors.overview}
-                        example="導入実績25万店舗の大規模ECプラットフォームのマイクロサービス化プロジェクト"
+                        example={examples.overview}
                         count={{ value: currentProject.overview, max: LONG_TEXT_MAX_LENGTH }}
                     />
                 }
+                slotProps={slotProps}
+                sx={{ mb: 4 }}
+            />
+            <TextField
+                type="url"
+                label="URL"
+                fullWidth
+                value={currentProject.url}
+                onChange={(e) => updateEntry("projects", currentProject.id, { url: e.target.value })}
+                error={!!errors.url?.length}
+                helperText={<InputGuide errors={errors.url} example="https://example.com" />}
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -227,12 +235,17 @@ export const ProjectSection = () => {
                 value={currentProject.teamComp}
                 onChange={(e) => updateEntry("projects", currentProject.id, { teamComp: e.target.value })}
                 error={!!errors.teamComp?.length}
-                helperText={
-                    <InputGuide
-                        errors={errors.teamComp}
-                        example="8名（エンジニア6名、デザイナー1名、プロダクトマネージャー1名）"
-                    />
-                }
+                helperText={<InputGuide errors={errors.teamComp} example={examples.teamComp} />}
+                slotProps={slotProps}
+                sx={{ mb: 4 }}
+            />
+            <TextField
+                label="規模"
+                fullWidth
+                value={currentProject.scale}
+                onChange={(e) => updateEntry("projects", currentProject.id, { scale: e.target.value })}
+                error={!!errors.scale?.length}
+                helperText={<InputGuide errors={errors.scale} example={examples.scale} />}
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -243,9 +256,7 @@ export const ProjectSection = () => {
                 value={currentProject.role}
                 onChange={(e) => updateEntry("projects", currentProject.id, { role: e.target.value })}
                 error={!!errors.role?.length}
-                helperText={
-                    <InputGuide errors={errors.role} example="テックリード（設計、実装、レビュー、技術選定を担当）" />
-                }
+                helperText={<InputGuide errors={errors.role} example={examples.role} />}
                 slotProps={slotProps}
                 sx={{ mb: 4 }}
             />
@@ -261,12 +272,7 @@ export const ProjectSection = () => {
                 helperText={
                     <InputGuide
                         errors={errors.achievement}
-                        example={[
-                            "・デプロイ頻度を週1回から1日3回に改善",
-                            "・本番環境での重大インシデントを月平均5件から1件未満に削減",
-                            "・新機能のリリースサイクルを2週間から3日に短縮",
-                            "・マイクロサービスのリファレンスアーキテクチャを確立し、新規サービス作成時間を70%短縮",
-                        ].join("\n")}
+                        example={examples.achievements.join("\n")}
                         count={{ value: currentProject.achievement, max: LONG_TEXT_MAX_LENGTH }}
                     />
                 }
@@ -279,16 +285,18 @@ export const ProjectSection = () => {
                     multiple
                     value={selectedProcesses}
                     onChange={handleProcessChange}
-                    renderValue={(selected) => selected.join("、")}
+                    onOpen={() => setOpenedProcessOptions(processOptions)}
+                    onClose={() => setOpenedProcessOptions(null)}
+                    renderValue={(selected: ProcessName[]) => selected.map((key) => processList[key]).join("、")}
                     MenuProps={MenuProps}
                     label="作業工程"
                     notched
                     error={hasProcessError}
                 >
-                    {Object.entries(processList).map(([key, label]) => (
-                        <MenuItem key={key} value={label}>
-                            <Checkbox checked={selectedProcesses.includes(label)} />
-                            <ListItemText primary={label} />
+                    {(openedProcessOptions ?? processOptions).map((key) => (
+                        <MenuItem key={key} value={key}>
+                            <Checkbox checked={selectedProcesses.includes(key)} />
+                            <ListItemText primary={processList[key]} />
                         </MenuItem>
                     ))}
                 </Select>
@@ -298,6 +306,7 @@ export const ProjectSection = () => {
                             [
                                 ...(errors.requirements ?? []),
                                 ...(errors.basicDesign ?? []),
+                                ...(errors.additionalProcesses ?? []),
                                 ...(errors.detailedDesign ?? []),
                                 ...(errors.implementation ?? []),
                                 ...(errors.integrationTest ?? []),

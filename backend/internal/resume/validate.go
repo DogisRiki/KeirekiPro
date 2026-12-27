@@ -10,6 +10,7 @@ const (
 	certificationNameMaxLength  = 50
 	projectNameMaxLength        = 50
 	teamCompMaxLength           = 100
+	scaleMaxLength              = 100
 	summaryMaxLength            = 400
 	portfolioNameMaxLength      = 50
 	snsPlatformNameMaxLength    = 50
@@ -84,6 +85,13 @@ func validateUpdateWorkingConditions(r updateWorkingConditionsRequest) *auth.Err
 	return f.Result()
 }
 
+func validateUpdateOccupation(r updateOccupationRequest) *auth.Error {
+	f := auth.FieldErrors{}
+	_, ok := parseOccupation(r.Occupation)
+	f.Check("occupation", ok, MessageOccupationInvalid)
+	return f.Result()
+}
+
 // 在籍中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 func validateCareer(r careerRequest) *auth.Error {
 	f := auth.FieldErrors{}
@@ -131,7 +139,11 @@ func validateProject(r projectRequest) *auth.Error {
 	f.Check("isActive", r.Active != nil, MessageProjectActiveRequired)
 	checkRequiredText(f, "name", r.Name, projectNameMaxLength, MessageProjectNameRequired, MessageProjectNameTooLong)
 	checkRequiredText(f, "overview", r.Overview, longTextMaxLength, MessageProjectOverviewRequired, MessageProjectOverviewTooLong)
+	url := nilIfBlank(r.URL)
+	f.Check("url", url == nil || isHTTPSLink(*url), MessageProjectURLNotHTTPS)
+	checkOptionalText(f, "url", url, linkMaxLength, MessageProjectURLTooLong)
 	checkRequiredText(f, "teamComp", r.TeamComp, teamCompMaxLength, MessageProjectTeamCompRequired, MessageProjectTeamCompTooLong)
+	checkOptionalText(f, "scale", r.Scale, scaleMaxLength, MessageProjectScaleTooLong)
 	checkRequiredText(f, "role", r.Role, longTextMaxLength, MessageProjectRoleRequired, MessageProjectRoleTooLong)
 	checkRequiredText(f, "achievement", r.Achievement, longTextMaxLength, MessageProjectAchievementRequired, MessageProjectAchievementTooLong)
 	f.Check("requirements", r.Requirements != nil, MessageNotNull)
@@ -141,6 +153,8 @@ func validateProject(r projectRequest) *auth.Error {
 	f.Check("integrationTest", r.IntegrationTest != nil, MessageNotNull)
 	f.Check("systemTest", r.SystemTest != nil, MessageNotNull)
 	f.Check("maintenance", r.Maintenance != nil, MessageNotNull)
+	_, processOK := parseAdditionalProcesses(r.AdditionalProcesses)
+	f.Check("additionalProcesses", processOK, MessageProjectProcessInvalid)
 	countOK, lengthOK := checkTechStack(r.techStack())
 	f.Check("techStack", countOK, MessageProjectTechStackTooMany)
 	f.Check("techStack", lengthOK, MessageProjectTechStackTooLong)

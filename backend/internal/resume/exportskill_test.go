@@ -37,7 +37,7 @@ func TestBuildExportSkills_Experience(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := buildExportSkills(c.projects, YearMonth{2026, time.March})
+			got := buildExportSkills(c.projects, YearMonth{2026, time.March}, "")
 			want := []exportSkillGroup{{Label: "言語", Skills: []exportSkill{{Name: "Go", Experience: c.want}}}}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("スキル %+v。期待は %+v", got, want)
@@ -62,10 +62,10 @@ func TestBuildExportSkills_Order(t *testing.T) {
 		{Label: "クラウド・インフラ", Skills: []exportSkill{{"Docker", "1年1か月"}}},
 		{Label: "開発ツール・その他", Skills: []exportSkill{{"VS Code", "1か月"}}},
 	}
-	if got := buildExportSkills([]Project{short, long}, YearMonth{2026, time.March}); !reflect.DeepEqual(got, want) {
+	if got := buildExportSkills([]Project{short, long}, YearMonth{2026, time.March}, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("スキル %+v。期待は %+v", got, want)
 	}
-	if got := buildExportSkills([]Project{{}}, YearMonth{2026, time.March}); got != nil {
+	if got := buildExportSkills([]Project{{}}, YearMonth{2026, time.March}, ""); got != nil {
 		t.Errorf("技術の無いプロジェクトのスキル %+v。期待は無いこと", got)
 	}
 }
@@ -93,7 +93,7 @@ func TestBuildExportSkills_CategoryLabels(t *testing.T) {
 		"開発ツール・その他":     {"TestRail", "Claude Code", "Xcode", "Tableau", "dbt"},
 	}
 	got := map[string][]string{}
-	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}) {
+	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}, "") {
 		for _, s := range g.Skills {
 			got[g.Label] = append(got[g.Label], s.Name)
 		}
@@ -115,7 +115,7 @@ func TestBuildExportSkills_AllLists(t *testing.T) {
 	p := goProject(2024, time.January, 2024, time.January)
 	p.TechStack = ts
 	got := 0
-	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}) {
+	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}, "") {
 		got += len(g.Skills)
 	}
 	if got != total || total != 47 {

@@ -4,7 +4,13 @@ import { useMemo, useState } from "react";
 
 import { Autocomplete, TextField } from "@/components/ui";
 import type { TechStack, TechStackSearchOption } from "@/features/resume";
-import { createTechStackSearchOptions, filterTechStackSearchOptions, InputGuide } from "@/features/resume";
+import {
+    createTechStackSearchOptions,
+    filterTechStackSearchOptions,
+    InputGuide,
+    getExamples,
+    useResumeStore,
+} from "@/features/resume";
 
 interface TechStackSearchFieldProps {
     master: TechStack | undefined;
@@ -14,6 +20,7 @@ interface TechStackSearchFieldProps {
 }
 
 export const TechStackSearchField = ({ master, isLoading, isAdded, onAdd }: TechStackSearchFieldProps) => {
+    const examples = getExamples(useResumeStore((state) => state.resume?.occupation));
     const [inputValue, setInputValue] = useState("");
     const options = useMemo(() => (master ? createTechStackSearchOptions(master) : []), [master]);
 
@@ -68,7 +75,7 @@ export const TechStackSearchField = ({ master, isLoading, isAdded, onAdd }: Tech
                 <TextField
                     {...params}
                     label="技術スタックを検索して追加"
-                    helperText={<InputGuide example="React、AWS、Docker" />}
+                    helperText={<InputGuide example={examples.techStack} />}
                     slotProps={{
                         ...params.slotProps,
                         inputLabel: { ...params.slotProps.inputLabel, shrink: true },

@@ -79,7 +79,7 @@ const renderPages = (resumeName: string, settings: PdfSettings) => {
     };
 };
 
-const cases = ["full", "empty", "freelance"].flatMap((resumeName) =>
+const cases = ["full", "empty", "freelance", "designer"].flatMap((resumeName) =>
     Object.entries(settingsByName).map(([settingsName, settings]) => ({
         file: `${resumeName}.${settingsName}.html`,
         resumeName,

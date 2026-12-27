@@ -1,7 +1,9 @@
 import type React from "react";
 
 import type {
+    AdditionalProcess,
     ContractType,
+    Occupation,
     TechStack,
     WorkingConditions as WorkingConditionsResponse,
 } from "@/lib/api/generated/keirekiProAPI.schemas";
@@ -26,15 +28,6 @@ export interface SectionInfo {
     component: React.ComponentType;
 }
 
-type ProcessName =
-    | "要件定義"
-    | "基本設計"
-    | "詳細設計"
-    | "実装・単体テスト"
-    | "結合テスト"
-    | "総合テスト"
-    | "運用・保守";
-
 export interface Process {
     requirements: boolean;
     basicDesign: boolean;
@@ -45,7 +38,7 @@ export interface Process {
     maintenance: boolean; // 運用・保守
 }
 
-export type ProcessMap = Record<keyof Process, ProcessName>;
+export type ProcessName = keyof Process | AdditionalProcess;
 
 export interface Career {
     id: string;
@@ -67,10 +60,13 @@ export interface Project {
     active: boolean;
     name: string;
     overview: string;
+    url: string; // 未入力は空文字
     teamComp: string;
+    scale: string; // 未入力は空文字
     role: string;
     achievement: string;
     process: Process;
+    additionalProcesses: AdditionalProcess[];
     techStack: TechStack;
 }
 
@@ -103,6 +99,7 @@ export interface SelfPromotion {
 export interface Resume {
     id: string;
     resumeName: string;
+    occupation: Occupation | null;
     date: string; // yyyy-MM-dd
     lastName: string | null;
     firstName: string | null;
@@ -121,4 +118,4 @@ export interface Resume {
 /**
  * API の答えの形をそのまま使う(分類の中の一覧は null のこともある)
  */
-export type { ContractType, TechStack };
+export type { AdditionalProcess, ContractType, Occupation, TechStack };

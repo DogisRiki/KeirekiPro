@@ -83,6 +83,7 @@ export const emptyTechStack: TechStack = {
 const resume: Resume = {
     id: "resume-1",
     resumeName: "Alpha Resume",
+    occupation: null,
     date: "2024-01-01",
     lastName: "Yamada",
     firstName: "Taro",
@@ -109,7 +110,9 @@ const resume: Resume = {
             active: true,
             name: "Project A",
             overview: "Project overview",
+            url: "",
             teamComp: "Team A",
+            scale: "",
             role: "Developer",
             achievement: "Delivered features",
             process: {
@@ -121,6 +124,7 @@ const resume: Resume = {
                 systemTest: false,
                 maintenance: false,
             },
+            additionalProcesses: [],
             techStack: emptyTechStack,
         },
     ],

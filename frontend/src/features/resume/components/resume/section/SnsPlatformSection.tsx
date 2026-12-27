@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Autocomplete, TextField } from "@/components/ui";
 import { env } from "@/config/env";
-import { InputGuide, NoEntrySelected, useResumeStore, useSnsPlatformList } from "@/features/resume";
+import { InputGuide, NoEntrySelected, getExamples, useResumeStore, useSnsPlatformList } from "@/features/resume";
 
 const DEFAULT_NAME = "新しいSNSプラットフォーム";
 
@@ -11,6 +11,8 @@ export const SnsPlatformSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const occupation = useResumeStore((state) => state.resume?.occupation);
+    const examples = getExamples(occupation).snsPlatform;
 
     const { data: snsPlatformData } = useSnsPlatformList();
     const snsPlatformOptions = snsPlatformData?.names ?? [];
@@ -61,7 +63,7 @@ export const SnsPlatformSection = () => {
                         label="プラットフォーム名"
                         required
                         error={!!errors.name?.length}
-                        helperText={<InputGuide errors={errors.name} example="GitHub" />}
+                        helperText={<InputGuide errors={errors.name} example={examples.name} />}
                         onFocus={handleNameFocus}
                         slotProps={{
                             ...params.slotProps,
@@ -80,7 +82,7 @@ export const SnsPlatformSection = () => {
                 value={currentSnsPlatform.link}
                 onChange={(e) => updateEntry("snsPlatforms", currentSnsPlatform.id, { link: e.target.value })}
                 error={!!errors.link?.length}
-                helperText={<InputGuide errors={errors.link} example={env.APP_URL} />}
+                helperText={<InputGuide errors={errors.link} example={occupation ? examples.link : env.APP_URL} />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
             />
         </>

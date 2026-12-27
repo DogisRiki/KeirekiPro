@@ -345,6 +345,11 @@ export const buildResumeDocumentCss = ({ fontFamily, fontSizes, tableHeaderColor
     overflow-wrap: anywhere;
 }
 
+.process-names {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+
 .layout-simple .section {
     margin-top: 13px;
 }

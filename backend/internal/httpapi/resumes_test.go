@@ -54,13 +54,14 @@ func fullResume() resume.Resume {
 	stack.Frontend.Frameworks = []*string{}
 	stack.Tools.DevelopmentEnvironments = []*string{strp("VS Code")}
 	return resume.Resume{
-		ID:        uuid.MustParse(testResumeID),
-		UserID:    handlerUserID,
-		Name:      "職務経歴書<&>",
-		Date:      resume.Date{Year: 2026, Month: time.November, Day: 14},
-		LastName:  strp("山田"),
-		FirstName: strp("太郎"),
-		Summary:   strp("要約\n2行目"),
+		ID:         uuid.MustParse(testResumeID),
+		UserID:     handlerUserID,
+		Name:       "職務経歴書<&>",
+		Date:       resume.Date{Year: 2026, Month: time.November, Day: 14},
+		LastName:   strp("山田"),
+		FirstName:  strp("太郎"),
+		Summary:    strp("要約\n2行目"),
+		Occupation: "infrastructure",
 		WorkingConditions: resume.WorkingConditions{
 			AvailableDays: strp("週3日"), AvailableFrom: strp("即日"), WorkStyle: strp("リモート"), NearestStation: strp("渋谷駅"),
 		},
@@ -81,7 +82,9 @@ func fullResume() resume.Resume {
 			Process: resume.Process{
 				Requirements: true, DetailedDesign: true, IntegrationTest: true, SystemTest: true,
 			},
-			TechStack: stack,
+			URL: strp("https://example.com/service"), Scale: strp("サーバー200台"),
+			AdditionalProcesses: []string{"construction", "monitoring"},
+			TechStack:           stack,
 		}},
 		Certifications: []resume.Certification{
 			{ID: itemID(601), Name: "基本情報技術者試験", Date: resume.YearMonth{Year: 2019, Month: time.October}},
@@ -103,14 +106,14 @@ func fullResume() resume.Resume {
 // 鍵ごとにその工程の値を書く。技術スタックの中の並びは、nil を null、空を [] のまま書く。
 const fullResumeJSON = `{"id":"00000000-0000-4000-8000-000000000301","resumeName":"職務経歴書\u003c\u0026\u003e","date":"2026-11-14",` +
 	`"lastName":"山田","firstName":"太郎","summary":"要約\n2行目",` +
-	`"workingConditions":{"availableDays":"週3日","availableFrom":"即日","workStyle":"リモート","nearestStation":"渋谷駅"},"createdAt":"2026-11-14T10:23:45.34123748","updatedAt":"2026-11-14T10:23:46.5",` +
+	`"occupation":"infrastructure","workingConditions":{"availableDays":"週3日","availableFrom":"即日","workStyle":"リモート","nearestStation":"渋谷駅"},"createdAt":"2026-11-14T10:23:45.34123748","updatedAt":"2026-11-14T10:23:46.5",` +
 	`"careers":[` +
 	`{"id":"00000000-0000-4000-8000-000000000401","companyName":"A社","startDate":"2020-01","endDate":null,"active":true,"contractType":"freelance"},` +
 	`{"id":"00000000-0000-4000-8000-000000000402","companyName":"B社","startDate":"2018-04","endDate":"2019-12","active":false,"contractType":"employee"}],` +
 	`"projects":[{"id":"00000000-0000-4000-8000-000000000501","companyName":"A社","startDate":"2020-01",` +
-	`"endDate":"2021-01","active":false,"name":"案件","overview":"概要","teamComp":"5人","role":"開発","achievement":"成果",` +
+	`"endDate":"2021-01","active":false,"name":"案件","overview":"概要","url":"https://example.com/service","teamComp":"5人","scale":"サーバー200台","role":"開発","achievement":"成果",` +
 	`"process":{"requirements":true,"basicDesign":false,"detailedDesign":true,"implementation":false,` +
-	`"integrationTest":true,"maintenance":false,"systemTest":true},` +
+	`"integrationTest":true,"maintenance":false,"systemTest":true},"additionalProcesses":["construction","monitoring"],` +
 	`"techStack":{"frontend":{"languages":["TypeScript",null],"frameworks":[],"libraries":null,"buildTools":null,` +
 	`"packageManagers":null,"linters":null,"formatters":null,"testingTools":null},` +
 	`"backend":{"languages":null,"frameworks":null,"libraries":null,"buildTools":null,"packageManagers":null,` +
@@ -261,6 +264,10 @@ func (f *fakeResumes) DeleteResume(_ context.Context, userID uuid.UUID, resumeID
 
 func (f *fakeResumes) CreateResume(_ context.Context, userID uuid.UUID, body []byte) (resume.Resume, error) {
 	return f.answer("CreateResume", userID.String(), string(body))
+}
+
+func (f *fakeResumes) UpdateOccupation(_ context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error) {
+	return f.answer("UpdateResumeOccupation", userID.String(), resumeID, string(body))
 }
 
 func (f *fakeResumes) UpdateWorkingConditions(_ context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error) {
@@ -588,6 +595,16 @@ func resumeOps() []resumeOp {
 			want:  resumeWant,
 		},
 		{
+			name: "UpdateResumeOccupation", needsLogin: true,
+			call: func(ctx context.Context, h *resumeHandlers) (any, error) {
+				return h.UpdateResumeOccupation(ctx, gen.UpdateResumeOccupationRequestObject{
+					ResumeId: testResumeID, Body: bodyOf(`{"occupation":"qa"} 余り`),
+				})
+			},
+			calls: []string{"UpdateResumeOccupation(" + user + ", " + testResumeID + `, {"occupation":"qa"} 余り)`},
+			want:  resumeWant,
+		},
+		{
 			name: "UpdateResumeWorkingConditions", needsLogin: true,
 			call: func(ctx context.Context, h *resumeHandlers) (any, error) {
 				return h.UpdateResumeWorkingConditions(ctx, gen.UpdateResumeWorkingConditionsRequestObject{
@@ -704,7 +721,7 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 	}
 }
 
-// TestResumeHandlers_SuccessResponses は、経歴書の受け口の34の操作が、受け口の節の表のとおりの状態の番号と本文で答える
+// TestResumeHandlers_SuccessResponses は、経歴書の受け口の35の操作が、受け口の節の表のとおりの状態の番号と本文で答える
 // ことを確かめる。マスタは 200 と名前の並びか6つの大分類、一覧は 200 と id と名前と日時の並び、
 // 作成と項目の作成は 201 と経歴書、取得と更新は 200 と経歴書、削除は 204 と空の本文で答える。受け口は、ログインした
 // 利用者の ID と、経路の値と、本文を読まずにそのまま処理に渡す。処理が *auth.Error を返せば、authErrorResponse の
@@ -712,8 +729,8 @@ func checkResumeCalls(t *testing.T, name string, f *fakeResumes, want ...string)
 // context に無いときは、処理を呼ばずに errNoLoginUser を返す。
 func TestResumeHandlers_SuccessResponses(t *testing.T) {
 	ops := resumeOps()
-	if len(ops) != 34 {
-		t.Fatalf("操作の数 = %d, want 34", len(ops))
+	if len(ops) != 35 {
+		t.Fatalf("操作の数 = %d, want 35", len(ops))
 	}
 	business := auth.ErrBusiness("業務の誤りの文言")
 	for _, op := range ops {
@@ -923,7 +940,7 @@ func TestResumeHandlers_UnreadableItemID(t *testing.T) {
 	}
 }
 
-// TestResumeResponses_AllOperationsWrite は、経歴書の34の操作の応答のインタフェースのどのメソッドで書いても、状態の番号と、
+// TestResumeResponses_AllOperationsWrite は、経歴書の35の操作の応答のインタフェースのどのメソッドで書いても、状態の番号と、
 // Content-Type と、本文を書くことを確かめる。
 func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 	r := authJSON(http.StatusCreated, map[string]string{"a": "<&>"})
@@ -938,6 +955,7 @@ func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 		"DeleteResume":                  r.VisitDeleteResumeResponse,
 		"UpdateResumeBasic":             r.VisitUpdateResumeBasicResponse,
 		"UpdateResumeSummary":           r.VisitUpdateResumeSummaryResponse,
+		"UpdateResumeOccupation":        r.VisitUpdateResumeOccupationResponse,
 		"UpdateResumeWorkingConditions": r.VisitUpdateResumeWorkingConditionsResponse,
 		"GetResumePdfSettings":          r.VisitGetResumePdfSettingsResponse,
 		"UpdateResumePdfSettings":       r.VisitUpdateResumePdfSettingsResponse,
@@ -964,8 +982,8 @@ func TestResumeResponses_AllOperationsWrite(t *testing.T) {
 		"BackupResume":                  r.VisitBackupResumeResponse,
 		"RestoreResume":                 r.VisitRestoreResumeResponse,
 	}
-	if len(visits) != 34 {
-		t.Fatalf("メソッドの数 = %d, want 34", len(visits))
+	if len(visits) != 35 {
+		t.Fatalf("メソッドの数 = %d, want 35", len(visits))
 	}
 	for name, visit := range visits {
 		checkResponse(t, name, recordResponse(t, visit), want)
@@ -1050,6 +1068,10 @@ func resumeRoutes() []resumeRoute {
 			"UpdateResumeSummary(" + user + ", " + testResumeID + `, {"summary":"要約"})`,
 		},
 		{
+			"UpdateResumeOccupation", http.MethodPut, base + "/occupation", `{"occupation":"qa"}`,
+			"UpdateResumeOccupation(" + user + ", " + testResumeID + `, {"occupation":"qa"})`,
+		},
+		{
 			"UpdateResumeWorkingConditions", http.MethodPut, base + "/working-conditions", `{"availableDays":"週3日"}`,
 			"UpdateResumeWorkingConditions(" + user + ", " + testResumeID + `, {"availableDays":"週3日"})`,
 		},
@@ -1096,7 +1118,7 @@ func resumeRoutes() []resumeRoute {
 	return routes
 }
 
-// TestResumeRoutes_Wired は、New に ResumeHandlers を渡すと、仕様書の経路への34の操作の要求が経歴書の受け口に届き、
+// TestResumeRoutes_Wired は、New に ResumeHandlers を渡すと、仕様書の経路への35の操作の要求が経歴書の受け口に届き、
 // 受け口の答えで答えることを確かめる。
 func TestResumeRoutes_Wired(t *testing.T) {
 	wants := map[string]wantResponse{}
@@ -1104,8 +1126,8 @@ func TestResumeRoutes_Wired(t *testing.T) {
 		wants[op.name] = op.want
 	}
 	routes := resumeRoutes()
-	if len(routes) != 34 || len(wants) != 34 {
-		t.Fatalf("操作の数 = 経路 %d、受け口 %d, want 34", len(routes), len(wants))
+	if len(routes) != 35 || len(wants) != 35 {
+		t.Fatalf("操作の数 = 経路 %d、受け口 %d, want 35", len(routes), len(wants))
 	}
 	for _, rt := range routes {
 		t.Run(rt.name, func(t *testing.T) {

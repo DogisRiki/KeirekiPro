@@ -24,7 +24,7 @@ func TestRenderMarkdown_Escapes(t *testing.T) {
 		CompanySections: []exportCompanySection{{
 			CompanyLabel: v("label"),
 			Projects: []exportProject{{
-				ProjectLabel: v("project"), Overview: v("overview"), TeamComp: v("team"), Role: v("role"),
+				ProjectLabel: v("project"), Overview: v("overview"), URL: v("purl"), TeamComp: v("team"), Scale: v("scale"), Role: v("role"),
 				Achievements: []string{v("a1"), v("a2")},
 				Tech: &exportTech{
 					Frontend:       &FrontendStacks[string]{Languages: tech},
@@ -47,9 +47,9 @@ func TestRenderMarkdown_Escapes(t *testing.T) {
 	if strings.ContainsAny(out, `<>"'`) {
 		t.Errorf("書き換えていない字が残った:\n%s", out)
 	}
-	// 値の数は、ひな形に出す文字列の欄が24、技術スタックの名前が4つの小分類で8である。
-	if got := strings.Count(out, escaped); got != 32 {
-		t.Errorf("書き換えた値の数が %d。期待は 32:\n%s", got, out)
+	// 値の数は、ひな形に出す文字列の欄が26、技術スタックの名前が4つの小分類で8である。
+	if got := strings.Count(out, escaped); got != 34 {
+		t.Errorf("書き換えた値の数が %d。期待は 34:\n%s", got, out)
 	}
 	for _, want := range []string{
 		"**氏名：" + escaped + "name**",
@@ -80,6 +80,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 					ProjectLabel: "社内の申請の画面の開発（2020年4月 〜 現在）",
 					Overview:     "社内の申請を受け付ける画面を作った。", TeamComp: "全体3名", Role: "画面の実装を受け持った。",
 					Achievements: []string{"申請の処理の時間を半分にした。"},
+					Process:      buildExportProcess(Project{}, ""),
 				}},
 			}},
 			SelfPromotions: []exportSelfPromotion{{Title: "A 手を抜かない", Content: "小さな作業でも、確かめてから終えます。"}},
@@ -95,7 +96,7 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 
 	t.Run("2回目からの繰り返し", func(t *testing.T) {
 		project := func(name string) exportProject {
-			return exportProject{ProjectLabel: name, Achievements: []string{"a1", "a2"}}
+			return exportProject{ProjectLabel: name, Achievements: []string{"a1", "a2"}, Process: buildExportProcess(Project{}, "")}
 		}
 		m := exportModel{
 			CompanySections: []exportCompanySection{
@@ -126,7 +127,7 @@ func TestRenderMarkdown_TechSectionsMatchPDF(t *testing.T) {
 	for i, c := range techStackColumns {
 		*c.field(&ts) = []*string{ptr(fmt.Sprintf("技術%d", i))}
 	}
-	p := buildExportProject(Project{TechStack: ts})
+	p := buildExportProject(Project{TechStack: ts}, "")
 	b, err := renderMarkdown(exportModel{CompanySections: []exportCompanySection{{Projects: []exportProject{p}}}})
 	if err != nil {
 		t.Fatalf("Markdown を作成できなかった: %v", err)
@@ -284,7 +285,7 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 			CompanyLabel: v("label"), CompanyPeriodLabel: v("cperiod"),
 			Projects: []exportProject{{
 				PeriodStartLabel: v("start"), PeriodEndLabel: v("end"), ProjectLabel: v("project"), ProjectName: v("pname"),
-				Overview: v("overview") + "\n2行目", TeamComp: v("team"), Role: v("role"),
+				Overview: v("overview") + "\n2行目", URL: v("purl"), TeamComp: v("team"), Scale: v("scale"), Role: v("role"),
 				Achievements: []string{v("a1"), v("a2")},
 				Process:      exportProcess{Label: v("process")},
 				TechSections: []exportTechSection{{Title: v("ttitle"), Lines: []exportTechLine{{Label: v("tlabel"), Value: v("tvalue")}}}},
@@ -302,9 +303,9 @@ func TestRenderPDFHTML_EscapesUserText(t *testing.T) {
 	if strings.Contains(out, "<a&b>") {
 		t.Errorf("書き換えていない字が残った:\n%s", out)
 	}
-	// 値の数は、出力のモデルの PDF に出す文字列の欄が31で、経歴書の名前を title と見出しの2か所に出すので32である。
-	if got := strings.Count(out, escaped); got != 32 {
-		t.Errorf("書き換えた値の数が %d。期待は 32:\n%s", got, out)
+	// 値の数は、出力のモデルの PDF に出す文字列の欄が33で、経歴書の名前を title と見出しの2か所に出すので34である。
+	if got := strings.Count(out, escaped); got != 34 {
+		t.Errorf("書き換えた値の数が %d。期待は 34:\n%s", got, out)
 	}
 	for _, want := range []string{
 		"<title>" + escaped + "title</title>",

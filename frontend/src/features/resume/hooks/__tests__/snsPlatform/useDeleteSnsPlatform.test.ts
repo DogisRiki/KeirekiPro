@@ -21,6 +21,7 @@ describe("useDeleteSnsPlatform", () => {
     const localResume: Resume = {
         id: "resume-1",
         resumeName: "テスト職務経歴書",
+        occupation: null,
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",
@@ -131,6 +132,7 @@ describe("useDeleteSnsPlatform", () => {
             createApiResponse({
                 id: localResume.id,
                 resumeName: localResume.resumeName,
+                occupation: null,
                 date: localResume.date,
                 createdAt: localResume.createdAt,
                 updatedAt: localResume.updatedAt,

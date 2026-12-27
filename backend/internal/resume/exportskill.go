@@ -27,10 +27,55 @@ func monthNumber(ym YearMonth) int {
 	return ym.Year*12 + int(ym.Month) - 1
 }
 
-var exportSkillCategories = []struct {
+type exportSkillCategory struct {
 	label string
 	lists func(t TechStack) [][]*string
-}{
+}
+
+var (
+	infrastructureSkills = exportSkillCategory{"クラウド・インフラ", func(t TechStack) [][]*string {
+		i := t.Infrastructure
+		return [][]*string{
+			i.Clouds, i.OperatingSystems, i.VirtualizationTools, i.Containers, i.WebServers, i.NetworkDevices,
+			i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools,
+		}
+	}}
+	testToolSkills = exportSkillCategory{"テストツール", func(t TechStack) [][]*string {
+		return [][]*string{t.Frontend.TestingTools, t.Backend.TestingTools, t.Tools.TestManagementTools}
+	}}
+	dataAISkills = exportSkillCategory{"データ分析・AI", func(t TechStack) [][]*string {
+		d := t.DataAI
+		return [][]*string{d.DataPlatforms, d.BITools, d.EtlTools, d.MachineLearningTools, d.GenerativeAITools}
+	}}
+	managementToolSkills = exportSkillCategory{"管理・ドキュメントツール", func(t TechStack) [][]*string {
+		return [][]*string{t.Tools.ProjectManagements, t.Tools.DocumentationTools, t.Tools.CommunicationTools}
+	}}
+	designToolSkills = exportSkillCategory{"デザインツール", func(t TechStack) [][]*string {
+		return [][]*string{t.Tools.DesignTools}
+	}}
+)
+
+func skillCategoriesOf(o Occupation) []exportSkillCategory {
+	var first exportSkillCategory
+	switch o {
+	case "infrastructure", "sre", "security", "inHouse", "support":
+		first = infrastructureSkills
+	case "qa":
+		first = testToolSkills
+	case "dataEngineer", "dataScientist":
+		first = dataAISkills
+	case "projectManager", "productManager", "itConsultant":
+		first = managementToolSkills
+	case "webDesigner", "uiDesigner":
+		first = designToolSkills
+	default:
+		return exportSkillCategories
+	}
+	rest := slices.DeleteFunc(slices.Clone(exportSkillCategories), func(c exportSkillCategory) bool { return c.label == first.label })
+	return append([]exportSkillCategory{first}, rest...)
+}
+
+var exportSkillCategories = []exportSkillCategory{
 	{"言語", func(t TechStack) [][]*string {
 		return [][]*string{t.Frontend.Languages, t.Backend.Languages, t.Mobile.Languages}
 	}},
@@ -43,13 +88,7 @@ var exportSkillCategories = []struct {
 	{"データベース", func(t TechStack) [][]*string {
 		return [][]*string{t.Infrastructure.Databases, t.DataAI.DataPlatforms}
 	}},
-	{"クラウド・インフラ", func(t TechStack) [][]*string {
-		i := t.Infrastructure
-		return [][]*string{
-			i.Clouds, i.OperatingSystems, i.VirtualizationTools, i.Containers, i.WebServers, i.NetworkDevices,
-			i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools,
-		}
-	}},
+	infrastructureSkills,
 	{"開発ツール・その他", func(t TechStack) [][]*string {
 		f, b, o := t.Frontend, t.Backend, t.Tools
 		return [][]*string{
@@ -65,10 +104,11 @@ var exportSkillCategories = []struct {
 // buildExportSkills は、プロジェクトの技術スタックと期間から、分類ごとのスキルの一覧を作る。継続中のプロジェクトは、asOf の月まで数える。
 // 同じ名前が2つ以上の分類にあれば、先の分類にだけ出し、すべての分類の期間を合わせて数える。
 // 分類の中は経験の長い順に並べ、同じ長さのときは、プロジェクトの並びで先に出た順にする。技術の無い分類は出さない。
-func buildExportSkills(projects []Project, asOf YearMonth) []exportSkillGroup {
+func buildExportSkills(projects []Project, asOf YearMonth, o Occupation) []exportSkillGroup {
+	categories := skillCategoriesOf(o)
 	ranges := map[string][]monthRange{}
-	namesByCategory := make([][]string, len(exportSkillCategories))
-	for i, category := range exportSkillCategories {
+	namesByCategory := make([][]string, len(categories))
+	for i, category := range categories {
 		for _, p := range projects {
 			end := asOf
 			if p.Period.EndDate != nil {
@@ -90,7 +130,7 @@ func buildExportSkills(projects []Project, asOf YearMonth) []exportSkillGroup {
 	}
 
 	var groups []exportSkillGroup
-	for i, category := range exportSkillCategories {
+	for i, category := range categories {
 		names := namesByCategory[i]
 		if len(names) == 0 {
 			continue
