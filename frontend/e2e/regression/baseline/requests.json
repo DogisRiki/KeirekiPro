@@ -2903,7 +2903,8 @@
                         "companyName": "比べるテストの新しい会社",
                         "startDate": "2020-01",
                         "endDate": null,
-                        "isActive": true
+                        "isActive": true,
+                        "contractType": "employee"
                     }
                 }
             }
