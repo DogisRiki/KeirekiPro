@@ -151,6 +151,29 @@ func TestRenderMarkdown_TechSectionsMatchPDF(t *testing.T) {
 	}
 }
 
+// あとから追加した小分類は、値が無いときに空白だけの行も出力しない。追加する前に保存した経歴書の Markdown を変えないためである。
+func TestRenderMarkdown_AddedListsLeaveNoBlankLines(t *testing.T) {
+	name := []*string{ptr("技術")}
+	p := buildExportProject(Project{TechStack: TechStack{
+		Mobile:         MobileStacks[*string]{Languages: name},
+		Infrastructure: InfrastructureStacks[*string]{Clouds: name, LoggingTools: name},
+		DataAI:         DataAIStacks[*string]{DataPlatforms: name},
+		Tools:          ToolStacks[*string]{AITools: name, DevelopmentEnvironments: name},
+	}}, "")
+	b, err := renderMarkdown(exportModel{CompanySections: []exportCompanySection{{Projects: []exportProject{p}}}})
+	if err != nil {
+		t.Fatalf("Markdown を作成できなかった: %v", err)
+	}
+	blank := func(n int) string { return strings.Repeat("  \n", n) }
+	want := "- モバイル\n" + blank(1) + "  - 開発言語：技術\n" + blank(3) + "\n\n\n" +
+		"- インフラ\n" + blank(1) + "  - クラウド：技術\n" + blank(9) + "  - ロギング：技術\n" + blank(1) + "\n\n\n" +
+		"- データ分析・AI\n" + blank(1) + "  - データ基盤：技術\n" + blank(5) + "\n\n\n" +
+		"- 開発支援ツール\n" + blank(7) + "  - AIツール：技術\n" + blank(2) + "  - 開発環境：技術\n" + blank(1)
+	if !strings.Contains(string(b), want) {
+		t.Errorf("Markdown の技術スタックが正解と違う。got:\n%q\nwant:\n%q", b, want)
+	}
+}
+
 // TestExecuteExportTemplate_Error は、ひな形に値を入れられないとき、誤りを返すことを確かめる。
 func TestExecuteExportTemplate_Error(t *testing.T) {
 	tmpl := template.Must(template.New("broken").Parse("{{.Missing}}"))
