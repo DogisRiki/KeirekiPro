@@ -664,7 +664,7 @@ var techStackColumns = []struct {
 	{"business_systems", func(t *TechStack) *[]*string { return &t.Tools.BusinessSystems }},
 }
 
-// encodeTechStack は、技術スタックを、54の列の名前を鍵とする JSON にする。nil の並びは JSON の null になり、列には NULL を書く。
+// nil の並びは JSON の null になり、列には NULL を書く。
 // 空の並びは JSON の [] になり、列には {} を書く。並びの nil の要素は JSON の null になり、列の要素には NULL を書く。
 func encodeTechStack(t TechStack) ([]byte, error) {
 	m := make(map[string][]*string, len(techStackColumns))

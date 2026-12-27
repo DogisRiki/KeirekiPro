@@ -356,7 +356,6 @@ func TestBuildRestored_Limits(t *testing.T) {
 	}
 }
 
-// stackOf は、名前 name を、54の小分類の先頭から順に1つずつ、合わせて n 個入れた技術スタックを返す。
 func stackOf(n int, name string) TechStack {
 	var t TechStack
 	for i := range n {
