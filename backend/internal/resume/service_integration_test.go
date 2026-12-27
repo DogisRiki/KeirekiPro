@@ -1318,7 +1318,6 @@ func TestService_CareerOverlap(t *testing.T) {
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
 }
 
-// 業務委託の職歴は、ほかの職歴と期間が重なっても保存できる。就業形態を送らない更新では、就業形態を変えない。
 func TestService_CareerContractType(t *testing.T) {
 	userID := insertTestUser(t)
 	r := fullResume(userID)

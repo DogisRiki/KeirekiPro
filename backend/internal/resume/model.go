@@ -84,7 +84,6 @@ const (
 	ContractFreelance ContractType = "freelance"
 )
 
-// parseContractType は、就業形態の値を読む。値が無いときは absent を返す。知らない値のときは false を返す。
 func parseContractType(s *string, absent ContractType) (ContractType, bool) {
 	if s == nil {
 		return absent, true

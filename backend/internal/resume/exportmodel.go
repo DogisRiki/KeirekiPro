@@ -187,7 +187,7 @@ func buildExportProject(p Project) exportProject {
 	}
 }
 
-// buildExportConditions は、入力した稼働条件だけを、画面の入力欄と同じ順に並べる。
+// 並びは、画面の入力欄と同じ順にする。
 func buildExportConditions(w WorkingConditions) []exportCondition {
 	var conditions []exportCondition
 	for _, c := range []struct {
@@ -208,9 +208,7 @@ func buildExportConditions(w WorkingConditions) []exportCondition {
 }
 
 // isClientProject は、プロジェクトの会社が、勤務先でなく業務委託の取引先かを返す。
-// 会社名が同じ職歴があれば、プロジェクトと期間が最も長く重なる職歴の就業形態に合わせる。
-// 会社名が同じ職歴が無ければ、プロジェクトと期間が重なる業務委託の職歴があるかで決める。
-// 職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである。
+// 会社名が同じ職歴が無いときも業務委託の職歴を見るのは、職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである。
 func isClientProject(p Project, careers []Career) bool {
 	var matched *Career
 	longest := -1
@@ -230,13 +228,12 @@ func isClientProject(p Project, careers []Career) bool {
 	return overlapsFreelance
 }
 
-// sharedMonths は、2つの期間が重なる月の数を返す。両端の月を含めて数え、重ならなければ 0 を返す。
+// 両端の月を含めて数える。
 func sharedMonths(a, b Period) int {
 	start := max(monthNumber(a.StartDate), monthNumber(b.StartDate))
 	return max(min(lastMonthNumber(a), lastMonthNumber(b))-start+1, 0)
 }
 
-// 継続中の期間は、扱う年の範囲の最後の月まで続くものとする。
 func lastMonthNumber(p Period) int {
 	if p.EndDate == nil {
 		return monthNumber(YearMonth{Year: maxYear, Month: time.December})
@@ -244,8 +241,7 @@ func lastMonthNumber(p Period) int {
 	return monthNumber(*p.EndDate)
 }
 
-// companyPeriodLabel は、会社名と、勤務先か取引先かが同じ最初の職歴の期間を返す。会社名が空白だけのときと、
-// 当てはまる職歴が無いときは、空の文字列を返す。
+// companyPeriodLabel は、会社名と、勤務先か取引先かが同じ最初の職歴の期間を返す。
 func companyPeriodLabel(company string, client bool, careers []Career) string {
 	if !notBlank(company) {
 		return ""

@@ -103,9 +103,6 @@ func TestBackup_OmittedFields(t *testing.T) {
 	}
 }
 
-// TestBackup_ExportedAtFraction は、書き出した日時を、世界標準時の time.RFC3339Nano の形で書くことを確かめる。
-// 秒の小数は、0 なら書かず、0 でなければ末尾の 0 を除いて書く。
-// 会社員の職歴には就業形態を書かない。稼働条件が無ければ、稼働条件の欄を書かない。
 func TestBackup_ContractTypeAndConditions(t *testing.T) {
 	r := Resume{
 		Name: "経歴書", Date: Date{2026, 2, 4},
@@ -135,6 +132,8 @@ func TestBackup_ContractTypeAndConditions(t *testing.T) {
 	}
 }
 
+// TestBackup_ExportedAtFraction は、書き出した日時を、世界標準時の time.RFC3339Nano の形で書くことを確かめる。
+// 秒の小数は、0 なら書かず、0 でなければ末尾の 0 を除いて書く。
 func TestBackup_ExportedAtFraction(t *testing.T) {
 	cases := []struct {
 		nanos int

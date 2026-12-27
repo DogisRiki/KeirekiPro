@@ -355,9 +355,7 @@ const countSharedMonths = (a: Period, b: Period): number => {
 
 /**
  * プロジェクトの会社が、勤務先でなく業務委託の取引先か。backend の exportmodel.go の isClientProject と同じ判定にする。
- * 会社名が同じ職歴があれば、プロジェクトと期間が最も長く重なる職歴の就業形態に合わせる。
- * 無ければ、プロジェクトと期間が重なる業務委託の職歴があるかで決める。
- * 職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである
+ * 会社名が同じ職歴が無いときも業務委託の職歴を見るのは、職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである
  */
 const isClientProject = (project: Project, careers: Career[]): boolean => {
     const [matched] = careers

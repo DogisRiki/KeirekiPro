@@ -35,7 +35,6 @@ export const WORKING_CONDITIONS_ENTRY_ID = "__workingConditions__";
 
 const SINGLE_ENTRY_IDS = [BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, WORKING_CONDITIONS_ENTRY_ID];
 
-/** 一覧を持たないセクション(基本情報、職務要約、稼働条件)のエントリーか */
 export const isSingleEntryId = (entryId: string): boolean => SINGLE_ENTRY_IDS.includes(entryId);
 
 /**
