@@ -46,7 +46,7 @@
 ## 職務内容
 
 {{range $i, $x := .CompanySections}}{{if not $i}}
-{{end}}### {{esc .CompanyLabel}}
+{{end}}### {{if .Client}}取引先：{{end}}{{esc .CompanyLabel}}
 
 
 {{range $i, $x := .Projects}}{{if not $i}}

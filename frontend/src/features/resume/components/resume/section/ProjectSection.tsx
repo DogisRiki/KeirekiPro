@@ -34,7 +34,8 @@ export const ProjectSection = () => {
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
 
-    const companyNameOptions = resume?.careers?.map((c) => c.companyName) ?? [];
+    // 退職した会社から業務委託で受注すると、同じ会社名の職歴が2件になる
+    const companyNameOptions = [...new Set(resume?.careers?.map((c) => c.companyName))];
 
     const currentProject = resume?.projects?.find((p) => p.id === activeEntryId) ?? null;
 

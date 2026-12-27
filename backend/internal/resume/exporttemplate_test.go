@@ -500,3 +500,23 @@ func TestRenderMarkdown_SummaryAndSkills(t *testing.T) {
 		t.Errorf("Markdown に職務要約とスキルの一覧が無い。got:\n%q\nwant:\n%q", b, want)
 	}
 }
+
+// 同じ会社に会社員と業務委託の両方で関わった人の書類で、2つの見出しを見分けられることを確かめる。
+func TestRenderMarkdown_ClientHeading(t *testing.T) {
+	b, err := renderMarkdown(exportModel{CompanySections: []exportCompanySection{
+		{CompanyLabel: "株式会社X", Client: true},
+		{CompanyLabel: "株式会社X"},
+	}})
+	if err != nil {
+		t.Fatalf("Markdown を作れなかった: %v", err)
+	}
+	var got []string
+	for line := range strings.Lines(string(b)) {
+		if strings.HasPrefix(line, "### ") {
+			got = append(got, strings.TrimSpace(line))
+		}
+	}
+	if want := []string{"### 取引先：株式会社X", "### 株式会社X"}; !slices.Equal(got, want) {
+		t.Errorf("見出しが %q。期待は %q", got, want)
+	}
+}
