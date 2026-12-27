@@ -31,7 +31,6 @@ func (l limitRule) check(count int) *auth.Error {
 	return nil
 }
 
-// 同じ名前が2つの小分類にあれば2つと数え、値の無い名前も1つと数える。
 func checkTechStack(t TechStack) (countOK, lengthOK bool) {
 	count := 0
 	lengthOK = true
