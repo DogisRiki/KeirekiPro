@@ -4066,6 +4066,14 @@ components:
           $ref: '#/components/schemas/NullableStringList'
         mobileDevelopmentTools:
           $ref: '#/components/schemas/NullableStringList'
+        embeddedLanguages:
+          $ref: '#/components/schemas/NullableStringList'
+        embeddedOperatingSystems:
+          $ref: '#/components/schemas/NullableStringList'
+        embeddedDevelopmentTools:
+          $ref: '#/components/schemas/NullableStringList'
+        infrastructureLanguages:
+          $ref: '#/components/schemas/NullableStringList'
         clouds:
           $ref: '#/components/schemas/NullableStringList'
         operatingSystems:
@@ -4087,6 +4095,10 @@ components:
         monitoringTools:
           $ref: '#/components/schemas/NullableStringList'
         loggingTools:
+          $ref: '#/components/schemas/NullableStringList'
+        securityTools:
+          $ref: '#/components/schemas/NullableStringList'
+        dataAiLanguages:
           $ref: '#/components/schemas/NullableStringList'
         dataPlatforms:
           $ref: '#/components/schemas/NullableStringList'
@@ -4115,6 +4127,8 @@ components:
         editors:
           $ref: '#/components/schemas/NullableStringList'
         aiTools:
+          $ref: '#/components/schemas/NullableStringList'
+        businessSystems:
           $ref: '#/components/schemas/NullableStringList'
         developmentEnvironments:
           $ref: '#/components/schemas/NullableStringList'
@@ -4399,6 +4413,8 @@ components:
           $ref: '#/components/schemas/BackendTechStack'
         mobile:
           $ref: '#/components/schemas/MobileTechStack'
+        embedded:
+          $ref: '#/components/schemas/EmbeddedTechStack'
         infrastructure:
           $ref: '#/components/schemas/InfrastructureTechStack'
         dataAi:
@@ -4456,9 +4472,20 @@ components:
           $ref: '#/components/schemas/NullableStringList'
         developmentTools:
           $ref: '#/components/schemas/NullableStringList'
+    EmbeddedTechStack:
+      type: object
+      properties:
+        languages:
+          $ref: '#/components/schemas/NullableStringList'
+        operatingSystems:
+          $ref: '#/components/schemas/NullableStringList'
+        developmentTools:
+          $ref: '#/components/schemas/NullableStringList'
     InfrastructureTechStack:
       type: object
       properties:
+        languages:
+          $ref: '#/components/schemas/NullableStringList'
         clouds:
           $ref: '#/components/schemas/NullableStringList'
         operatingSystems:
@@ -4481,9 +4508,13 @@ components:
           $ref: '#/components/schemas/NullableStringList'
         loggingTools:
           $ref: '#/components/schemas/NullableStringList'
+        securityTools:
+          $ref: '#/components/schemas/NullableStringList'
     DataAiTechStack:
       type: object
       properties:
+        languages:
+          $ref: '#/components/schemas/NullableStringList'
         dataPlatforms:
           $ref: '#/components/schemas/NullableStringList'
         biTools:
@@ -4514,6 +4545,8 @@ components:
         editors:
           $ref: '#/components/schemas/NullableStringList'
         aiTools:
+          $ref: '#/components/schemas/NullableStringList'
+        businessSystems:
           $ref: '#/components/schemas/NullableStringList'
         developmentEnvironments:
           $ref: '#/components/schemas/NullableStringList'
@@ -4749,6 +4782,8 @@ components:
           $ref: '#/components/schemas/BackendTechStack'
         mobile:
           $ref: '#/components/schemas/MobileTechStack'
+        embedded:
+          $ref: '#/components/schemas/EmbeddedTechStack'
         infrastructure:
           $ref: '#/components/schemas/InfrastructureTechStack'
         dataAi:

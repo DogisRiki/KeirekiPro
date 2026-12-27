@@ -81,7 +81,13 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                         frameworks: [],
                         developmentTools: [],
                     },
+                    embedded: {
+                        languages: [],
+                        operatingSystems: [],
+                        developmentTools: [],
+                    },
                     infrastructure: {
+                        languages: [],
                         clouds: [],
                         operatingSystems: [],
                         virtualizationTools: [],
@@ -93,8 +99,10 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                         iacTools: [],
                         monitoringTools: [],
                         loggingTools: [],
+                        securityTools: [],
                     },
                     dataAi: {
+                        languages: [],
                         dataPlatforms: [],
                         biTools: [],
                         etlTools: [],
@@ -111,6 +119,7 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                         designTools: [],
                         editors: [],
                         aiTools: [],
+                        businessSystems: [],
                         developmentEnvironments: [],
                     },
                 },

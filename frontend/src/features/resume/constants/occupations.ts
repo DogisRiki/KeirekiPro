@@ -1,4 +1,4 @@
-import type { AdditionalProcess, Occupation, Process, ProcessName, Project } from "@/features/resume";
+import type { AdditionalProcess, Occupation, Process, ProcessName, Project, TechStack } from "@/features/resume";
 
 /** 見出しと職種を、選択欄に表示する順に並べる */
 export const OCCUPATION_GROUPS: { label: string; occupations: { value: Occupation; label: string }[] }[] = [
@@ -51,6 +51,25 @@ export const OCCUPATION_GROUPS: { label: string; occupations: { value: Occupatio
         ],
     },
 ];
+
+/**
+ * 同じ名前の技術が2つ以上の大分類にあるときに、検索の候補で先に表示する大分類。
+ * 無い職種は、未選択のときと同じ順にする
+ */
+export const PRIMARY_TECH_CATEGORIES: Partial<Record<Occupation, keyof TechStack>> = {
+    frontend: "frontend",
+    backend: "backend",
+    mobile: "mobile",
+    embedded: "embedded",
+    infrastructure: "infrastructure",
+    sre: "infrastructure",
+    security: "infrastructure",
+    qa: "tools",
+    dataEngineer: "dataAi",
+    dataScientist: "dataAi",
+    inHouse: "infrastructure",
+    support: "infrastructure",
+};
 
 /** 選択欄と書類に表示する順に並べる。backend の occupation.go と同じ内容にする。両方のテストが backend の occupations.json と比較する */
 export const processList: Record<ProcessName, string> = {

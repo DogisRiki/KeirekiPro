@@ -148,16 +148,23 @@ func techStackKeys(m *TechStackMaster) map[[2]string]*[]string {
 		{"dataAi", "generativeAiTools"}:           &m.DataAI.GenerativeAITools,
 		{"tools", "testManagementTools"}:          &m.Tools.TestManagementTools,
 		{"tools", "aiTools"}:                      &m.Tools.AITools,
+		{"embedded", "languages"}:                 &m.Embedded.Languages,
+		{"embedded", "operatingSystems"}:          &m.Embedded.OperatingSystems,
+		{"embedded", "developmentTools"}:          &m.Embedded.DevelopmentTools,
+		{"infrastructure", "languages"}:           &m.Infrastructure.Languages,
+		{"infrastructure", "securityTools"}:       &m.Infrastructure.SecurityTools,
+		{"dataAi", "languages"}:                   &m.DataAI.Languages,
+		{"tools", "businessSystems"}:              &m.Tools.BusinessSystems,
 	}
 }
 
 // TestService_MastersTechStacks は、技術スタックのマスタの名前を、大分類と小分類の組ごとに答えの小分類に振り分け、
 // 対応の無い小分類と大分類の行を捨てることを確かめる。
-// 47の組のそれぞれと、対応の無い2つの組に、テストの名前を1つずつ足してから読む。足した行は、テストの終わりに消す。
+// 54の組のそれぞれと、対応の無い2つの組に、テストの名前を1つずつ足してから読む。足した行は、テストの終わりに消す。
 func TestService_MastersTechStacks(t *testing.T) {
 	keys := techStackKeys(&TechStackMaster{})
-	if len(keys) != 47 {
-		t.Fatalf("小分類の組の数: got %d, want 47", len(keys))
+	if len(keys) != 54 {
+		t.Fatalf("小分類の組の数: got %d, want 54", len(keys))
 	}
 	type extra struct{ main, sub, name string }
 	extras := []extra{
@@ -213,7 +220,7 @@ func TestService_MastersTechStacks(t *testing.T) {
 		t.Errorf("振り分けた名前の数: got %d, want %d(対応の無い2つの行を除くすべての行)", total, all-2)
 	}
 
-	t.Run("マスタが空なら47の小分類のすべてを空の並びで返す", func(t *testing.T) {
+	t.Run("マスタが空なら54の小分類のすべてを空の並びで返す", func(t *testing.T) {
 		inRollbackTx(t, func(tx pgx.Tx, s store) {
 			if _, err := tx.Exec(t.Context(), `DELETE FROM tech_stack_mst`); err != nil {
 				t.Fatalf("マスタの行を消せません: %v", err)
@@ -259,6 +266,26 @@ func TestService_MastersHaveCandidates(t *testing.T) {
 		{master.Infrastructure.NetworkDevices, "FortiGate"},
 		{master.Infrastructure.VirtualizationTools, "Hyper-V"},
 		{master.DataAI.DataPlatforms, "BigQuery"},
+		{master.Embedded.OperatingSystems, "FreeRTOS"},
+		{master.Infrastructure.SecurityTools, "Burp Suite"},
+		{master.Infrastructure.SecurityTools, "Wireshark"},
+		{master.Infrastructure.SecurityTools, "CrowdStrike Falcon"},
+		{master.DataAI.Languages, "SQL"},
+		{master.Tools.ProjectManagements, "Microsoft Project"},
+		{master.DataAI.BITools, "Google Analytics"},
+		{master.Tools.BusinessSystems, "SAP S/4HANA"},
+		{master.Tools.DocumentationTools, "Microsoft PowerPoint"},
+		{master.Infrastructure.SecurityTools, "Active Directory"},
+		{master.Tools.BusinessSystems, "kintone"},
+		{master.Infrastructure.OperatingSystems, "Linux"},
+		{master.Infrastructure.MonitoringTools, "JP1"},
+		{master.Tools.BusinessSystems, "ServiceNow"},
+		{master.Tools.BusinessSystems, "WordPress"},
+		{master.Tools.DesignTools, "ProtoPie"},
+		{master.Embedded.Languages, "C"},
+		{master.Embedded.Languages, "C++"},
+		{master.Embedded.Languages, "MATLAB"},
+		{certifications, "ウェブデザイン技能検定2級"},
 		{certifications, "JSTQB認定テスト技術者資格 Foundation Level"},
 		{certifications, "CCNA"},
 	} {
@@ -1431,6 +1458,99 @@ func TestService_ProjectDetails(t *testing.T) {
 	want.URL, want.Scale, want.AdditionalProcesses = nil, nil, nil
 	got, err = svc.UpdateProject(ctx, userID, id, pid.String(), jsonBody(t, fields))
 	check("空にする更新", got, err)
+}
+
+// 読み込み済みの古い画面は、あとから追加した小分類を送らない。その画面から更新しても、保存済みの技術が残ることを確かめる。
+func TestService_ProjectKeepsUnsentTechStack(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	svc := New(Deps{Pool: testPool})
+	ctx := t.Context()
+	id := r.ID.String()
+
+	keys := []string{
+		"embeddedLanguages", "embeddedOperatingSystems", "embeddedDevelopmentTools", "infrastructureLanguages",
+		"securityTools", "dataAiLanguages", "businessSystems",
+	}
+	fieldsOf := func(tech *TechStack) []*[]*string {
+		return []*[]*string{
+			&tech.Embedded.Languages, &tech.Embedded.OperatingSystems, &tech.Embedded.DevelopmentTools, &tech.Infrastructure.Languages,
+			&tech.Infrastructure.SecurityTools, &tech.DataAI.Languages, &tech.Tools.BusinessSystems,
+		}
+	}
+	filled := projectFields("案件", "2021-02", "", true)
+	cleared := projectFields("案件", "2021-02", "", true)
+	for _, k := range keys {
+		filled[k], cleared[k] = []any{k}, []any{}
+	}
+	got, err := svc.CreateProject(ctx, userID, id, jsonBody(t, filled))
+	if err != nil {
+		t.Fatalf("プロジェクトを足せません: %v", err)
+	}
+	pid := got.Projects[0].ID
+
+	for _, c := range []struct {
+		name string
+		body []byte
+		want func(key string) []*string
+	}{
+		{"小分類を送らない更新", projectBody(t, "案件", "2021-02", "", true), func(key string) []*string { return []*string{&key} }},
+		{"空にする更新", jsonBody(t, cleared), func(string) []*string { return []*string{} }},
+	} {
+		want := fieldsProject(pid, "案件", Period{StartDate: YearMonth{2021, time.February}, Active: true})
+		for i, field := range fieldsOf(&want.TechStack) {
+			*field = c.want(keys[i])
+		}
+		if _, err := svc.UpdateProject(ctx, userID, id, pid.String(), c.body); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if ps := mustFind(t, userID, r.ID).Projects; len(ps) != 1 || !reflect.DeepEqual(ps[0], want) {
+			t.Errorf("%s:\n got: %+v\nwant: %+v", c.name, ps, want)
+		}
+	}
+}
+
+// 要求に無いために残した技術も、技術の数の上限に含める。
+func TestService_ProjectTechStackLimitCountsUnsent(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	svc := New(Deps{Pool: testPool})
+	names := func(n int) []any {
+		list := make([]any, n)
+		for i := range list {
+			list[i] = "技術"
+		}
+		return list
+	}
+	fields := projectFields("案件", "2021-02", "", true)
+	delete(fields, "frontendLanguages")
+	delete(fields, "editors")
+	fields["embeddedLanguages"] = names(10)
+	got, err := svc.CreateProject(t.Context(), userID, r.ID.String(), jsonBody(t, fields))
+	if err != nil {
+		t.Fatalf("プロジェクトを足せません: %v", err)
+	}
+	delete(fields, "embeddedLanguages")
+	for _, c := range []struct {
+		name string
+		sent int
+		want *auth.Error
+	}{
+		{"合わせて101個", 91, fieldError("techStack", MessageProjectTechStackTooMany)},
+		{"合わせて100個", 90, nil},
+	} {
+		fields["editors"] = names(c.sent)
+		_, err := svc.UpdateProject(t.Context(), userID, r.ID.String(), got.Projects[0].ID.String(), jsonBody(t, fields))
+		if c.want == nil {
+			if err != nil {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			continue
+		}
+		assertError(t, c.name, err, c.want)
+	}
 }
 
 // 追加した工程の列を書かないバージョンのアプリが足したプロジェクトも読める。

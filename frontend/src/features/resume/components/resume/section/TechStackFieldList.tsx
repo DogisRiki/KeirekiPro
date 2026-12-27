@@ -63,6 +63,7 @@ export const TechStackFieldList = () => {
             frontend: { ...currentTechStack.frontend },
             backend: { ...currentTechStack.backend },
             mobile: { ...currentTechStack.mobile },
+            embedded: { ...currentTechStack.embedded },
             infrastructure: { ...currentTechStack.infrastructure },
             dataAi: { ...currentTechStack.dataAi },
             tools: { ...currentTechStack.tools },

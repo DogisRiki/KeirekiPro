@@ -165,6 +165,20 @@ describe("TechStackFieldList", () => {
             ]);
         });
 
+        it("選択した職種に合う分類の候補を、先に表示すること", async () => {
+            vi.mocked(protectedFetch).mockResolvedValue(
+                createApiResponse({
+                    ...structuredClone(emptyTechStack),
+                    backend: { ...emptyTechStack.backend, languages: ["C"] },
+                    embedded: { ...emptyTechStack.embedded, languages: ["C"] },
+                }),
+            );
+            renderList();
+            act(() => useResumeStore.getState().updateOccupation("embedded"));
+
+            expect(await search("C")).toEqual(["C組み込み / 言語", "Cバックエンド / 言語"]);
+        });
+
         it.each([
             { keyword: "rea", name: "名前の一部" },
             { keyword: "React", name: "名前の全体" },

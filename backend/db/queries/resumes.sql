@@ -391,7 +391,14 @@ INSERT INTO project_tech_stacks (
     machine_learning_tools,
     generative_ai_tools,
     test_management_tools,
-    ai_tools
+    ai_tools,
+    embedded_languages,
+    embedded_operating_systems,
+    embedded_development_tools,
+    infrastructure_languages,
+    security_tools,
+    data_ai_languages,
+    business_systems
 )
 SELECT
     sqlc.arg(project_id)::uuid,
@@ -441,7 +448,14 @@ SELECT
     r.machine_learning_tools,
     r.generative_ai_tools,
     r.test_management_tools,
-    r.ai_tools
+    r.ai_tools,
+    r.embedded_languages,
+    r.embedded_operating_systems,
+    r.embedded_development_tools,
+    r.infrastructure_languages,
+    r.security_tools,
+    r.data_ai_languages,
+    r.business_systems
 FROM
     jsonb_populate_record(NULL::project_tech_stacks, sqlc.arg(tech_stacks)::jsonb) r;
 
@@ -531,7 +545,14 @@ SET
     machine_learning_tools = r.machine_learning_tools,
     generative_ai_tools = r.generative_ai_tools,
     test_management_tools = r.test_management_tools,
-    ai_tools = r.ai_tools
+    ai_tools = r.ai_tools,
+    embedded_languages = r.embedded_languages,
+    embedded_operating_systems = r.embedded_operating_systems,
+    embedded_development_tools = r.embedded_development_tools,
+    infrastructure_languages = r.infrastructure_languages,
+    security_tools = r.security_tools,
+    data_ai_languages = r.data_ai_languages,
+    business_systems = r.business_systems
 FROM
     jsonb_populate_record(NULL::project_tech_stacks, sqlc.arg(tech_stacks)::jsonb) r
 WHERE

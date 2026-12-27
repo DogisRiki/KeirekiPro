@@ -20,7 +20,8 @@ interface TechStackSearchFieldProps {
 }
 
 export const TechStackSearchField = ({ master, isLoading, isAdded, onAdd }: TechStackSearchFieldProps) => {
-    const examples = getExamples(useResumeStore((state) => state.resume?.occupation));
+    const occupation = useResumeStore((state) => state.resume?.occupation ?? null);
+    const examples = getExamples(occupation);
     const [inputValue, setInputValue] = useState("");
     const options = useMemo(() => (master ? createTechStackSearchOptions(master) : []), [master]);
 
@@ -45,7 +46,7 @@ export const TechStackSearchField = ({ master, isLoading, isAdded, onAdd }: Tech
             loading={isLoading}
             loadingText="候補を読み込んでいます。"
             noOptionsText="候補にない技術は、下の分類を開いて入力できます。"
-            filterOptions={(all, state) => filterTechStackSearchOptions(all, state.inputValue)}
+            filterOptions={(all, state) => filterTechStackSearchOptions(all, state.inputValue, occupation)}
             getOptionLabel={(option) => (option as TechStackSearchOption).name}
             getOptionKey={(option) => {
                 const { name, path } = option as TechStackSearchOption;

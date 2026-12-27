@@ -140,6 +140,10 @@ export const buildPayloadForEntry = (sectionOrType: SectionName | string, entry:
                 mobileLanguages: p.techStack.mobile?.languages,
                 mobileFrameworks: p.techStack.mobile?.frameworks,
                 mobileDevelopmentTools: p.techStack.mobile?.developmentTools,
+                embeddedLanguages: p.techStack.embedded?.languages,
+                embeddedOperatingSystems: p.techStack.embedded?.operatingSystems,
+                embeddedDevelopmentTools: p.techStack.embedded?.developmentTools,
+                infrastructureLanguages: p.techStack.infrastructure?.languages,
                 clouds: p.techStack.infrastructure?.clouds,
                 operatingSystems: p.techStack.infrastructure?.operatingSystems,
                 virtualizationTools: p.techStack.infrastructure?.virtualizationTools,
@@ -151,6 +155,8 @@ export const buildPayloadForEntry = (sectionOrType: SectionName | string, entry:
                 iacTools: p.techStack.infrastructure?.iacTools,
                 monitoringTools: p.techStack.infrastructure?.monitoringTools,
                 loggingTools: p.techStack.infrastructure?.loggingTools,
+                securityTools: p.techStack.infrastructure?.securityTools,
+                dataAiLanguages: p.techStack.dataAi?.languages,
                 dataPlatforms: p.techStack.dataAi?.dataPlatforms,
                 biTools: p.techStack.dataAi?.biTools,
                 etlTools: p.techStack.dataAi?.etlTools,
@@ -165,6 +171,7 @@ export const buildPayloadForEntry = (sectionOrType: SectionName | string, entry:
                 designTools: p.techStack.tools?.designTools,
                 editors: p.techStack.tools?.editors,
                 aiTools: p.techStack.tools?.aiTools,
+                businessSystems: p.techStack.tools?.businessSystems,
                 developmentEnvironments: p.techStack.tools?.developmentEnvironments,
             };
         }

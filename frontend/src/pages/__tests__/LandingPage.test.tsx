@@ -43,21 +43,30 @@ describe("LandingPage", () => {
         expect(region.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("技術の数を約570種類と表示する", () => {
+    it("技術の数を約660種類と表示する", () => {
         renderWithProviders(<LandingPage />);
 
-        expect(screen.getByText(/開発ツールなど約570種類の技術スタック/)).toBeInTheDocument();
-        expect(screen.getByText(/使用した技術を約570種類から選択/)).toBeInTheDocument();
-        expect(screen.queryByText(/60/)).not.toBeInTheDocument();
+        expect(screen.getByText(/開発ツールなど約660種類の技術スタック/)).toBeInTheDocument();
+        expect(screen.getByText(/使用した技術を約660種類から選択/)).toBeInTheDocument();
+        expect(screen.queryByText(/570/)).not.toBeInTheDocument();
     });
 
     it("職種ごとの技術の分類を表示する", () => {
         renderWithProviders(<LandingPage />);
 
-        for (const name of ["Frontend", "Backend", "Mobile", "Infrastructure", "Data & AI", "Tools"]) {
+        for (const name of ["Frontend", "Backend", "Mobile", "Embedded", "Infrastructure", "Data & AI", "Tools"]) {
             expect(screen.getByRole("heading", { name })).toBeInTheDocument();
         }
-        for (const item of ["仮想化", "ネットワーク機器", "生成AI開発", "テスト管理・自動化", "AIツール"]) {
+        for (const item of [
+            "OS・RTOS",
+            "セキュリティ・認証基盤",
+            "仮想化",
+            "ネットワーク機器",
+            "生成AI開発",
+            "テスト管理・自動化",
+            "AIツール",
+            "業務システム・CMS",
+        ]) {
             expect(screen.getByText(item)).toBeInTheDocument();
         }
     });

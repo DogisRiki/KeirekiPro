@@ -82,6 +82,7 @@ type exportTech struct {
 	Frontend       *FrontendStacks[string]
 	Backend        *BackendStacks[string]
 	Mobile         *MobileStacks[string]
+	Embedded       *EmbeddedStacks[string]
 	Infrastructure *InfrastructureStacks[string]
 	DataAI         *DataAIStacks[string]
 	Tools          *ToolStacks[string]
@@ -410,7 +411,15 @@ func buildExportTech(ts TechStack) *exportTech {
 	if anyExportList(mo.Languages, mo.Frameworks, mo.DevelopmentTools) {
 		t.Mobile = &mo
 	}
+	em := EmbeddedStacks[string]{
+		Languages: n(ts.Embedded.Languages), OperatingSystems: n(ts.Embedded.OperatingSystems),
+		DevelopmentTools: n(ts.Embedded.DevelopmentTools),
+	}
+	if anyExportList(em.Languages, em.OperatingSystems, em.DevelopmentTools) {
+		t.Embedded = &em
+	}
 	in := InfrastructureStacks[string]{
+		Languages: n(ts.Infrastructure.Languages), SecurityTools: n(ts.Infrastructure.SecurityTools),
 		Clouds: n(ts.Infrastructure.Clouds), OperatingSystems: n(ts.Infrastructure.OperatingSystems),
 		Containers: n(ts.Infrastructure.Containers), Databases: n(ts.Infrastructure.Databases),
 		WebServers: n(ts.Infrastructure.WebServers), CiCdTools: n(ts.Infrastructure.CiCdTools),
@@ -418,14 +427,15 @@ func buildExportTech(ts TechStack) *exportTech {
 		LoggingTools: n(ts.Infrastructure.LoggingTools), VirtualizationTools: n(ts.Infrastructure.VirtualizationTools),
 		NetworkDevices: n(ts.Infrastructure.NetworkDevices),
 	}
-	if anyExportList(in.Clouds, in.OperatingSystems, in.Containers, in.Databases, in.WebServers, in.CiCdTools, in.IacTools, in.MonitoringTools, in.LoggingTools, in.VirtualizationTools, in.NetworkDevices) {
+	if anyExportList(in.Clouds, in.OperatingSystems, in.Containers, in.Databases, in.WebServers, in.CiCdTools, in.IacTools, in.MonitoringTools, in.LoggingTools, in.VirtualizationTools, in.NetworkDevices, in.Languages, in.SecurityTools) {
 		t.Infrastructure = &in
 	}
 	da := DataAIStacks[string]{
+		Languages:     n(ts.DataAI.Languages),
 		DataPlatforms: n(ts.DataAI.DataPlatforms), BITools: n(ts.DataAI.BITools), EtlTools: n(ts.DataAI.EtlTools),
 		MachineLearningTools: n(ts.DataAI.MachineLearningTools), GenerativeAITools: n(ts.DataAI.GenerativeAITools),
 	}
-	if anyExportList(da.DataPlatforms, da.BITools, da.EtlTools, da.MachineLearningTools, da.GenerativeAITools) {
+	if anyExportList(da.Languages, da.DataPlatforms, da.BITools, da.EtlTools, da.MachineLearningTools, da.GenerativeAITools) {
 		t.DataAI = &da
 	}
 	to := ToolStacks[string]{
@@ -433,9 +443,10 @@ func buildExportTech(ts TechStack) *exportTech {
 		CommunicationTools: n(ts.Tools.CommunicationTools), DocumentationTools: n(ts.Tools.DocumentationTools),
 		APIDevelopmentTools: n(ts.Tools.APIDevelopmentTools), DesignTools: n(ts.Tools.DesignTools),
 		Editors: n(ts.Tools.Editors), DevelopmentEnvironments: n(ts.Tools.DevelopmentEnvironments),
+		BusinessSystems:     n(ts.Tools.BusinessSystems),
 		TestManagementTools: n(ts.Tools.TestManagementTools), AITools: n(ts.Tools.AITools),
 	}
-	if anyExportList(to.SourceControls, to.ProjectManagements, to.CommunicationTools, to.DocumentationTools, to.APIDevelopmentTools, to.DesignTools, to.Editors, to.DevelopmentEnvironments, to.TestManagementTools, to.AITools) {
+	if anyExportList(to.SourceControls, to.ProjectManagements, to.CommunicationTools, to.DocumentationTools, to.APIDevelopmentTools, to.DesignTools, to.Editors, to.DevelopmentEnvironments, to.TestManagementTools, to.AITools, to.BusinessSystems) {
 		t.Tools = &to
 	}
 	if *t == (exportTech{}) {
@@ -451,7 +462,7 @@ type exportTechInput struct {
 
 // 名前の無い小分類の行と、行の無い大分類を出さない。
 func buildExportTechSections(ts TechStack) []exportTechSection {
-	fe, be, mo, in, da, to := ts.Frontend, ts.Backend, ts.Mobile, ts.Infrastructure, ts.DataAI, ts.Tools
+	fe, be, mo, em, in, da, to := ts.Frontend, ts.Backend, ts.Mobile, ts.Embedded, ts.Infrastructure, ts.DataAI, ts.Tools
 	groups := []struct {
 		title  string
 		inputs []exportTechInput
@@ -483,7 +494,13 @@ func buildExportTechSections(ts TechStack) []exportTechSection {
 			{"フレームワーク・ライブラリ", mo.Frameworks},
 			{"開発・配布ツール", mo.DevelopmentTools},
 		}},
+		{"組み込み", []exportTechInput{
+			{"開発言語", em.Languages},
+			{"OS・RTOS", em.OperatingSystems},
+			{"マイコン・開発ツール", em.DevelopmentTools},
+		}},
 		{"インフラ", []exportTechInput{
+			{"開発言語", in.Languages},
 			{"クラウド", in.Clouds},
 			{"OS", in.OperatingSystems},
 			{"仮想化", in.VirtualizationTools},
@@ -495,8 +512,10 @@ func buildExportTechSections(ts TechStack) []exportTechSection {
 			{"IaC", in.IacTools},
 			{"監視", in.MonitoringTools},
 			{"ロギング", in.LoggingTools},
+			{"セキュリティ・認証基盤", in.SecurityTools},
 		}},
 		{"データ分析・AI", []exportTechInput{
+			{"開発言語", da.Languages},
 			{"データ基盤", da.DataPlatforms},
 			{"BI", da.BITools},
 			{"ETL・ワークフロー", da.EtlTools},
@@ -513,6 +532,7 @@ func buildExportTechSections(ts TechStack) []exportTechSection {
 			{"デザイン", to.DesignTools},
 			{"エディタ", to.Editors},
 			{"AIツール", to.AITools},
+			{"業務システム・CMS", to.BusinessSystems},
 			{"開発環境", to.DevelopmentEnvironments},
 		}},
 	}

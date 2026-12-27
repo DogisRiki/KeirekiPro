@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestReadRestoreFile_Reads は、readRestoreFile が、戻しの本文を encoding/json の決まりで読むことを確かめる。
@@ -161,5 +162,27 @@ func TestBuildRestored_NilEntries(t *testing.T) {
 				t.Error("nil の要素を持つ欄を断らない")
 			}
 		})
+	}
+}
+
+// バックアップと復元は、小分類の鍵を別々の型に書いているので、鍵の書き間違いを検出する。
+func TestReadRestoreFile_KeepsAllTechStacks(t *testing.T) {
+	var want TechStack
+	for _, c := range techStackColumns {
+		*c.field(&want) = []*string{&c.name}
+	}
+	backup, err := buildBackup(Resume{
+		Name: "経歴書", Date: Date{2026, time.January, 1},
+		Projects: []Project{{Period: Period{StartDate: YearMonth{2020, time.January}, Active: true}, TechStack: want}},
+	}, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("バックアップを作成できません: %v", err)
+	}
+	f, ok := readRestoreFile(backup.Body)
+	if !ok || len(f.Resume.Projects) != 1 {
+		t.Fatalf("バックアップを読めません: %s", backup.Body)
+	}
+	if got := f.Resume.Projects[0].TechStack; !reflect.DeepEqual(got, want) {
+		t.Errorf("復元した技術スタックが違う:\n got: %+v\nwant: %+v\nバックアップ: %s", got, want, backup.Body)
 	}
 }

@@ -108,6 +108,13 @@ const projectBody = {
     generativeAiTools: [],
     testManagementTools: [],
     aiTools: [],
+    embeddedLanguages: [],
+    embeddedOperatingSystems: [],
+    embeddedDevelopmentTools: [],
+    infrastructureLanguages: [],
+    securityTools: [],
+    dataAiLanguages: [],
+    businessSystems: [],
 };
 
 const listCases = [

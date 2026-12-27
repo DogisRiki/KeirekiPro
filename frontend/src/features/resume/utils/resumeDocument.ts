@@ -94,6 +94,7 @@ const buildTechSections = ({
     frontend,
     backend,
     mobile,
+    embedded,
     infrastructure,
     dataAi,
     tools,
@@ -136,8 +137,17 @@ const buildTechSections = ({
             ],
         },
         {
+            title: "組み込み",
+            fields: [
+                ["開発言語", embedded?.languages],
+                ["OS・RTOS", embedded?.operatingSystems],
+                ["マイコン・開発ツール", embedded?.developmentTools],
+            ],
+        },
+        {
             title: "インフラ",
             fields: [
+                ["開発言語", infrastructure?.languages],
                 ["クラウド", infrastructure?.clouds],
                 ["OS", infrastructure?.operatingSystems],
                 ["仮想化", infrastructure?.virtualizationTools],
@@ -149,11 +159,13 @@ const buildTechSections = ({
                 ["IaC", infrastructure?.iacTools],
                 ["監視", infrastructure?.monitoringTools],
                 ["ロギング", infrastructure?.loggingTools],
+                ["セキュリティ・認証基盤", infrastructure?.securityTools],
             ],
         },
         {
             title: "データ分析・AI",
             fields: [
+                ["開発言語", dataAi?.languages],
                 ["データ基盤", dataAi?.dataPlatforms],
                 ["BI", dataAi?.biTools],
                 ["ETL・ワークフロー", dataAi?.etlTools],
@@ -173,6 +185,7 @@ const buildTechSections = ({
                 ["デザイン", tools?.designTools],
                 ["エディタ", tools?.editors],
                 ["AIツール", tools?.aiTools],
+                ["業務システム・CMS", tools?.businessSystems],
                 ["開発環境", tools?.developmentEnvironments],
             ],
         },
@@ -203,13 +216,21 @@ const INFRASTRUCTURE_SKILLS: SkillCategory = {
         infrastructure?.iacTools,
         infrastructure?.monitoringTools,
         infrastructure?.loggingTools,
+        infrastructure?.securityTools,
     ],
 };
 
 const SKILL_CATEGORIES: SkillCategory[] = [
     {
         label: "言語",
-        pickNames: ({ frontend, backend, mobile }) => [frontend?.languages, backend?.languages, mobile?.languages],
+        pickNames: ({ frontend, backend, mobile, embedded, infrastructure, dataAi }) => [
+            frontend?.languages,
+            backend?.languages,
+            mobile?.languages,
+            embedded?.languages,
+            infrastructure?.languages,
+            dataAi?.languages,
+        ],
     },
     {
         label: "フレームワーク・ライブラリ",
@@ -231,7 +252,7 @@ const SKILL_CATEGORIES: SkillCategory[] = [
     INFRASTRUCTURE_SKILLS,
     {
         label: "開発ツール・その他",
-        pickNames: ({ frontend, backend, mobile, dataAi, tools }) => [
+        pickNames: ({ frontend, backend, mobile, embedded, dataAi, tools }) => [
             backend?.auth,
             frontend?.testingTools,
             backend?.testingTools,
@@ -252,8 +273,11 @@ const SKILL_CATEGORIES: SkillCategory[] = [
             tools?.designTools,
             tools?.editors,
             tools?.aiTools,
+            tools?.businessSystems,
             tools?.developmentEnvironments,
             mobile?.developmentTools,
+            embedded?.operatingSystems,
+            embedded?.developmentTools,
             dataAi?.biTools,
             dataAi?.etlTools,
         ],

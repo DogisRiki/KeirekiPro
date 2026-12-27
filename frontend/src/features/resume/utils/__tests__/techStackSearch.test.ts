@@ -1,4 +1,4 @@
-import type { TechStack } from "@/features/resume";
+import type { Occupation, TechStack } from "@/features/resume";
 import { createTechStackSearchOptions, filterTechStackSearchOptions, techStackInfo } from "@/features/resume";
 import { setNestedValue } from "@/utils";
 
@@ -12,7 +12,7 @@ describe("createTechStackSearchOptions", () => {
         const master: TechStack = structuredClone(emptyTechStack);
         fields.forEach(({ name, path }) => setNestedValue(master, path, [name]));
 
-        expect(fields).toHaveLength(47);
+        expect(fields).toHaveLength(54);
         expect(createTechStackSearchOptions(master)).toEqual(fields);
     });
 
@@ -53,6 +53,35 @@ describe("filterTechStackSearchOptions", () => {
             ["Docker Compose", "B"],
             ["Docker Swarm", "分類"],
         ]);
+    });
+
+    const languageMaster = {
+        backend: { languages: ["Java", "Kotlin", "C", "Python", "Swift"] },
+        mobile: { languages: ["Swift", "Kotlin", "Java"] },
+        embedded: { languages: ["C", "Python"] },
+        infrastructure: { languages: ["Python"] },
+        dataAi: { languages: ["Python"] },
+    } as TechStack;
+    const occupationCases: [Occupation | null, string, string][] = [
+        ["mobile", "Swift", "モバイル"],
+        ["mobile", "Kotlin", "モバイル"],
+        ["mobile", "Java", "モバイル"],
+        ["backend", "Swift", "バックエンド"],
+        ["backend", "Kotlin", "バックエンド"],
+        ["embedded", "C", "組み込み"],
+        ["infrastructure", "Python", "インフラ"],
+        ["dataScientist", "Python", "データ分析・AI"],
+        ["systemEngineer", "Swift", "モバイル"],
+        [null, "Swift", "モバイル"],
+        [null, "Kotlin", "モバイル"],
+        [null, "Java", "バックエンド"],
+        [null, "C", "バックエンド"],
+    ];
+
+    it.each(occupationCases)("職種が %s のとき、%s の候補は「%s」を先に並べること", (occupation, name, category) => {
+        const found = filterTechStackSearchOptions(createTechStackSearchOptions(languageMaster), name, occupation);
+
+        expect(found[0]).toMatchObject({ name, categoryLabel: `${category} / 言語` });
     });
 
     it.each(["", "  ", "該当しない名前"])("「%s」では、候補を返さないこと", (input) => {

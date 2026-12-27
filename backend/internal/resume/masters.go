@@ -60,6 +60,13 @@ var techStackMasterFields = map[techStackCategory]func(m *TechStackMaster) *[]st
 	{"dataAi", "generativeAiTools"}:           func(m *TechStackMaster) *[]string { return &m.DataAI.GenerativeAITools },
 	{"tools", "testManagementTools"}:          func(m *TechStackMaster) *[]string { return &m.Tools.TestManagementTools },
 	{"tools", "aiTools"}:                      func(m *TechStackMaster) *[]string { return &m.Tools.AITools },
+	{"embedded", "languages"}:                 func(m *TechStackMaster) *[]string { return &m.Embedded.Languages },
+	{"embedded", "operatingSystems"}:          func(m *TechStackMaster) *[]string { return &m.Embedded.OperatingSystems },
+	{"embedded", "developmentTools"}:          func(m *TechStackMaster) *[]string { return &m.Embedded.DevelopmentTools },
+	{"infrastructure", "languages"}:           func(m *TechStackMaster) *[]string { return &m.Infrastructure.Languages },
+	{"infrastructure", "securityTools"}:       func(m *TechStackMaster) *[]string { return &m.Infrastructure.SecurityTools },
+	{"dataAi", "languages"}:                   func(m *TechStackMaster) *[]string { return &m.DataAI.Languages },
+	{"tools", "businessSystems"}:              func(m *TechStackMaster) *[]string { return &m.Tools.BusinessSystems },
 }
 
 // listCertificationNames は、資格のマスタの名前を、表に入っている並びのまま読む。行が無ければ空の並びを返す。

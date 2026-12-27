@@ -551,11 +551,18 @@ func (req projectRequest) project(id uuid.UUID, current Project) (Project, *auth
 			Maintenance: *req.Maintenance,
 		},
 		URL: url, Scale: scale, AdditionalProcesses: additionalProcesses,
-		TechStack: req.techStack(),
+		TechStack: req.techStack(current.TechStack),
 	}, nil
 }
 
-func (req projectRequest) techStack() TechStack {
+// keep に渡す小分類は、読み込み済みの古い画面が送らないので、要求に無ければ current の値を残す。
+func (req projectRequest) techStack(current TechStack) TechStack {
+	keep := func(sent, saved []*string) []*string {
+		if sent == nil {
+			return saved
+		}
+		return sent
+	}
 	return TechStack{
 		Frontend: FrontendStacks[*string]{
 			Languages: req.FrontendLanguages, Frameworks: req.FrontendFrameworks, Libraries: req.FrontendLibraries,
@@ -570,13 +577,21 @@ func (req projectRequest) techStack() TechStack {
 		Mobile: MobileStacks[*string]{
 			Languages: req.MobileLanguages, Frameworks: req.MobileFrameworks, DevelopmentTools: req.MobileDevelopmentTools,
 		},
+		Embedded: EmbeddedStacks[*string]{
+			Languages:        keep(req.EmbeddedLanguages, current.Embedded.Languages),
+			OperatingSystems: keep(req.EmbeddedOperatingSystems, current.Embedded.OperatingSystems),
+			DevelopmentTools: keep(req.EmbeddedDevelopmentTools, current.Embedded.DevelopmentTools),
+		},
 		Infrastructure: InfrastructureStacks[*string]{
-			Clouds: req.Clouds, OperatingSystems: req.OperatingSystems, VirtualizationTools: req.VirtualizationTools,
+			Languages:     keep(req.InfrastructureLanguages, current.Infrastructure.Languages),
+			SecurityTools: keep(req.SecurityTools, current.Infrastructure.SecurityTools),
+			Clouds:        req.Clouds, OperatingSystems: req.OperatingSystems, VirtualizationTools: req.VirtualizationTools,
 			Containers: req.Containers, Databases: req.Databases, WebServers: req.WebServers, NetworkDevices: req.NetworkDevices,
 			CiCdTools: req.CiCdTools, IacTools: req.IacTools,
 			MonitoringTools: req.MonitoringTools, LoggingTools: req.LoggingTools,
 		},
 		DataAI: DataAIStacks[*string]{
+			Languages:     keep(req.DataAILanguages, current.DataAI.Languages),
 			DataPlatforms: req.DataPlatforms, BITools: req.BITools, EtlTools: req.EtlTools,
 			MachineLearningTools: req.MachineLearningTools, GenerativeAITools: req.GenerativeAITools,
 		},
@@ -585,6 +600,7 @@ func (req projectRequest) techStack() TechStack {
 			CommunicationTools: req.CommunicationTools, DocumentationTools: req.DocumentationTools,
 			APIDevelopmentTools: req.APIDevelopmentTools, TestManagementTools: req.TestManagementTools,
 			DesignTools: req.DesignTools, Editors: req.Editors, AITools: req.AITools,
+			BusinessSystems:         keep(req.BusinessSystems, current.Tools.BusinessSystems),
 			DevelopmentEnvironments: req.DevelopmentEnvironments,
 		},
 	}
@@ -626,6 +642,10 @@ func (s *Service) UpdateProject(ctx context.Context, userID uuid.UUID, resumeID,
 		p, e := req.project(id, current)
 		if e != nil {
 			return e
+		}
+		// 入力欄の検査は要求の技術だけを数えるので、techStack が残した技術と合わせた数をここで確かめる。
+		if countOK, _ := checkTechStack(p.TechStack); !countOK {
+			return auth.ErrInvalidInput(map[string][]string{"techStack": {MessageProjectTechStackTooMany}})
 		}
 		// 経歴書の行を固定しているので、entryID で確かめたプロジェクトは、書き換えるまで消えない。
 		_, err := st.updateProject(ctx, r.ID, p)
