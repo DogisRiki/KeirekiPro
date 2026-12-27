@@ -22,7 +22,7 @@ const (
 	workingConditionMaxLength = 50
 )
 
-// techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。47の小分類を合わせて数える。
+// techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。54の小分類を合わせて数える。
 const techStackMaxNames = 100
 
 // 年月と日付の年の範囲である。両端の年を含む。
@@ -155,7 +155,7 @@ func validateProject(r projectRequest) *auth.Error {
 	f.Check("maintenance", r.Maintenance != nil, MessageNotNull)
 	_, processOK := parseAdditionalProcesses(r.AdditionalProcesses)
 	f.Check("additionalProcesses", processOK, MessageProjectProcessInvalid)
-	countOK, lengthOK := checkTechStack(r.techStack())
+	countOK, lengthOK := checkTechStack(r.techStack(TechStack{}))
 	f.Check("techStack", countOK, MessageProjectTechStackTooMany)
 	f.Check("techStack", lengthOK, MessageProjectTechStackTooLong)
 	return f.Result()

@@ -749,6 +749,10 @@ export interface ProjectRequest {
   mobileLanguages?: NullableStringList | null;
   mobileFrameworks?: NullableStringList | null;
   mobileDevelopmentTools?: NullableStringList | null;
+  embeddedLanguages?: NullableStringList | null;
+  embeddedOperatingSystems?: NullableStringList | null;
+  embeddedDevelopmentTools?: NullableStringList | null;
+  infrastructureLanguages?: NullableStringList | null;
   clouds?: NullableStringList | null;
   operatingSystems?: NullableStringList | null;
   virtualizationTools?: NullableStringList | null;
@@ -760,6 +764,8 @@ export interface ProjectRequest {
   iacTools?: NullableStringList | null;
   monitoringTools?: NullableStringList | null;
   loggingTools?: NullableStringList | null;
+  securityTools?: NullableStringList | null;
+  dataAiLanguages?: NullableStringList | null;
   dataPlatforms?: NullableStringList | null;
   biTools?: NullableStringList | null;
   etlTools?: NullableStringList | null;
@@ -774,6 +780,7 @@ export interface ProjectRequest {
   designTools?: NullableStringList | null;
   editors?: NullableStringList | null;
   aiTools?: NullableStringList | null;
+  businessSystems?: NullableStringList | null;
   developmentEnvironments?: NullableStringList | null;
 }
 
@@ -955,7 +962,14 @@ export interface MobileTechStack {
   developmentTools?: NullableStringList | null;
 }
 
+export interface EmbeddedTechStack {
+  languages?: NullableStringList | null;
+  operatingSystems?: NullableStringList | null;
+  developmentTools?: NullableStringList | null;
+}
+
 export interface InfrastructureTechStack {
+  languages?: NullableStringList | null;
   clouds?: NullableStringList | null;
   operatingSystems?: NullableStringList | null;
   virtualizationTools?: NullableStringList | null;
@@ -967,9 +981,11 @@ export interface InfrastructureTechStack {
   iacTools?: NullableStringList | null;
   monitoringTools?: NullableStringList | null;
   loggingTools?: NullableStringList | null;
+  securityTools?: NullableStringList | null;
 }
 
 export interface DataAiTechStack {
+  languages?: NullableStringList | null;
   dataPlatforms?: NullableStringList | null;
   biTools?: NullableStringList | null;
   etlTools?: NullableStringList | null;
@@ -987,6 +1003,7 @@ export interface ToolsTechStack {
   designTools?: NullableStringList | null;
   editors?: NullableStringList | null;
   aiTools?: NullableStringList | null;
+  businessSystems?: NullableStringList | null;
   developmentEnvironments?: NullableStringList | null;
 }
 
@@ -998,6 +1015,7 @@ export interface TechStack {
   frontend?: FrontendTechStack;
   backend?: BackendTechStack;
   mobile?: MobileTechStack;
+  embedded?: EmbeddedTechStack;
   infrastructure?: InfrastructureTechStack;
   dataAi?: DataAiTechStack;
   tools?: ToolsTechStack;
@@ -1191,6 +1209,7 @@ export interface TechStackListResponse {
   frontend: FrontendTechStack;
   backend: BackendTechStack;
   mobile?: MobileTechStack;
+  embedded?: EmbeddedTechStack;
   infrastructure: InfrastructureTechStack;
   dataAi?: DataAiTechStack;
   tools: ToolsTechStack;

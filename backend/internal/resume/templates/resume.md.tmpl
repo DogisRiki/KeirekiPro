@@ -163,10 +163,25 @@
   {{if .DevelopmentTools}}
   - 開発・配布ツール：{{join .DevelopmentTools}}
   {{end}}
+{{end}}{{with .Embedded}}
+
+
+- 組み込み
+  {{if .Languages}}
+  - 開発言語：{{join .Languages}}
+  {{end}}
+  {{if .OperatingSystems}}
+  - OS・RTOS：{{join .OperatingSystems}}
+  {{end}}
+  {{if .DevelopmentTools}}
+  - マイコン・開発ツール：{{join .DevelopmentTools}}
+  {{end}}
 {{end}}
 
 {{with .Infrastructure}}
-- インフラ
+- インフラ{{if .Languages}}
+  - 開発言語：{{join .Languages}}
+  {{end}}
   {{if .Clouds}}
   - クラウド：{{join .Clouds}}
   {{end}}
@@ -197,11 +212,16 @@
   {{end}}
   {{if .LoggingTools}}
   - ロギング：{{join .LoggingTools}}
+  {{end}}{{if .SecurityTools}}
+  - セキュリティ・認証基盤：{{join .SecurityTools}}
   {{end}}
 {{end}}{{with .DataAI}}
 
 
 - データ分析・AI
+  {{if .Languages}}
+  - 開発言語：{{join .Languages}}
+  {{end}}
   {{if .DataPlatforms}}
   - データ基盤：{{join .DataPlatforms}}
   {{end}}
@@ -245,6 +265,8 @@
   - エディタ：{{join .Editors}}
   {{end}}{{if .AITools}}
   - AIツール：{{join .AITools}}
+  {{end}}{{if .BusinessSystems}}
+  - 業務システム・CMS：{{join .BusinessSystems}}
   {{end}}
   {{if .DevelopmentEnvironments}}
   - 開発環境：{{join .DevelopmentEnvironments}}

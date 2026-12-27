@@ -321,7 +321,13 @@ describe("buildPayloadForEntry", () => {
                     frameworks: ["Flutter"],
                     developmentTools: ["Xcode"],
                 },
+                embedded: {
+                    languages: ["C"],
+                    operatingSystems: ["FreeRTOS"],
+                    developmentTools: ["STM32"],
+                },
                 infrastructure: {
+                    languages: ["PowerShell"],
                     clouds: ["AWS"],
                     operatingSystems: ["Linux"],
                     containers: ["Docker"],
@@ -333,8 +339,10 @@ describe("buildPayloadForEntry", () => {
                     loggingTools: ["CloudWatch Logs"],
                     virtualizationTools: ["VMware vSphere"],
                     networkDevices: ["FortiGate"],
+                    securityTools: ["Burp Suite"],
                 },
                 dataAi: {
+                    languages: ["SQL"],
                     dataPlatforms: ["BigQuery"],
                     biTools: ["Tableau"],
                     etlTools: ["dbt"],
@@ -352,6 +360,7 @@ describe("buildPayloadForEntry", () => {
                     developmentEnvironments: ["Docker Desktop"],
                     testManagementTools: ["TestRail"],
                     aiTools: ["Claude Code"],
+                    businessSystems: ["kintone"],
                 },
             },
         };
@@ -422,6 +431,13 @@ describe("buildPayloadForEntry", () => {
             developmentEnvironments: ["Docker Desktop"],
             testManagementTools: ["TestRail"],
             aiTools: ["Claude Code"],
+            embeddedLanguages: ["C"],
+            embeddedOperatingSystems: ["FreeRTOS"],
+            embeddedDevelopmentTools: ["STM32"],
+            infrastructureLanguages: ["PowerShell"],
+            securityTools: ["Burp Suite"],
+            dataAiLanguages: ["SQL"],
+            businessSystems: ["kintone"],
         });
         expect(result).not.toHaveProperty("id");
         expect(result).not.toHaveProperty("active");

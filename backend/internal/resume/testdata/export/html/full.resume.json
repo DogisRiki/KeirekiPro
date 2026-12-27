@@ -57,7 +57,13 @@
                     "frameworks": ["Flutter"],
                     "developmentTools": ["Xcode"]
                 },
+                "embedded": {
+                    "languages": ["C"],
+                    "operatingSystems": ["FreeRTOS"],
+                    "developmentTools": ["STM32"]
+                },
                 "infrastructure": {
+                    "languages": ["PowerShell"],
                     "clouds": ["AWS"],
                     "operatingSystems": ["Linux"],
                     "virtualizationTools": ["VMware vSphere"],
@@ -68,9 +74,11 @@
                     "ciCdTools": ["GitHub Actions"],
                     "iacTools": ["Terraform"],
                     "monitoringTools": ["Datadog"],
-                    "loggingTools": ["CloudWatch Logs"]
+                    "loggingTools": ["CloudWatch Logs"],
+                    "securityTools": ["Burp Suite"]
                 },
                 "dataAi": {
+                    "languages": ["SQL"],
                     "dataPlatforms": ["BigQuery"],
                     "biTools": ["Tableau"],
                     "etlTools": ["dbt"],
@@ -87,6 +95,7 @@
                     "designTools": ["Figma"],
                     "editors": ["Visual Studio Code"],
                     "aiTools": ["Claude Code"],
+                    "businessSystems": ["kintone"],
                     "developmentEnvironments": ["Dev Containers"]
                 }
             }

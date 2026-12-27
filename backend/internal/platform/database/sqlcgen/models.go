@@ -345,6 +345,20 @@ type ProjectTechStack struct {
 	TestManagementTools []string
 	// AIツール
 	AiTools []string
+	// 組み込み開発言語
+	EmbeddedLanguages []string
+	// 組み込みOS・RTOS
+	EmbeddedOperatingSystems []string
+	// マイコン・開発ツール
+	EmbeddedDevelopmentTools []string
+	// インフラ構築・運用言語
+	InfrastructureLanguages []string
+	// セキュリティ・認証基盤
+	SecurityTools []string
+	// データ分析言語
+	DataAiLanguages []string
+	// 業務システム・CMS
+	BusinessSystems []string
 }
 
 // 職務経歴書

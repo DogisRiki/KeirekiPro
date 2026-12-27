@@ -178,7 +178,7 @@ func screenBody(body []byte, rt reflect.Type) bool {
 	return true
 }
 
-const techStackColumnCount = 47
+const techStackColumnCount = 54
 
 // projectBase は、プロジェクトの本文の、工程の systemTest と maintenance より前の欄である。
 const projectBase = `{"companyName":"A社","startDate":"2020-01","endDate":null,"isActive":true,"name":"案件","overview":"概要",` +
@@ -554,6 +554,8 @@ func TestDecodeBody_RequestKeys(t *testing.T) {
 		"designTools", "editors", "developmentEnvironments",
 		"mobileLanguages", "mobileFrameworks", "mobileDevelopmentTools", "virtualizationTools", "networkDevices",
 		"dataPlatforms", "biTools", "etlTools", "machineLearningTools", "generativeAiTools", "testManagementTools", "aiTools",
+		"embeddedLanguages", "embeddedOperatingSystems", "embeddedDevelopmentTools", "infrastructureLanguages", "securityTools",
+		"dataAiLanguages", "businessSystems",
 	} {
 		tech[key] = []any{key}
 		techBody += fmt.Sprintf(`,%q:[%q]`, key, key)

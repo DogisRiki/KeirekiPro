@@ -464,8 +464,8 @@ func TestValidate_Project(t *testing.T) {
 				lists = append(lists, v.Field(i))
 			}
 		}
-		if len(lists) != 47 {
-			t.Fatalf("技術スタックの欄の数 = %d。want 47", len(lists))
+		if len(lists) != 54 {
+			t.Fatalf("技術スタックの欄の数 = %d。want 54", len(lists))
 		}
 		name := strings.Repeat("あ", length)
 		for i := range total {
@@ -484,7 +484,7 @@ func TestValidate_Project(t *testing.T) {
 		validateCase[projectRequest]{name: "techStack_上限ちょうど", req: stack(100, 50), want: nil},
 		validateCase[projectRequest]{name: "techStack_101個", req: stack(101, 1), want: map[string][]string{"techStack": {tooMany}}},
 		validateCase[projectRequest]{name: "techStack_値の無い名前を含む101個", req: withNull, want: map[string][]string{"techStack": {tooMany}}},
-		validateCase[projectRequest]{name: "techStack_51文字", req: stack(47, 51), want: map[string][]string{"techStack": {tooLong}}},
+		validateCase[projectRequest]{name: "techStack_51文字", req: stack(54, 51), want: map[string][]string{"techStack": {tooLong}}},
 		validateCase[projectRequest]{name: "techStack_101個で51文字", req: stack(101, 51), want: map[string][]string{"techStack": {tooMany, tooLong}}},
 	)
 	cases = append(cases, optionalTextCases("scale", 100, MessageProjectScaleTooLong, func(s *string) projectRequest {

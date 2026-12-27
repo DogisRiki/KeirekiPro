@@ -233,6 +233,13 @@ erDiagram
         text[] generative_ai_tools "生成AI開発(NULL可)"
         text[] test_management_tools "テスト管理・自動化(NULL可)"
         text[] ai_tools "AIツール(NULL可)"
+        text[] embedded_languages "組み込み開発言語(NULL可)"
+        text[] embedded_operating_systems "組み込みOS・RTOS(NULL可)"
+        text[] embedded_development_tools "マイコン・開発ツール(NULL可)"
+        text[] infrastructure_languages "インフラ構築・運用言語(NULL可)"
+        text[] security_tools "セキュリティ・認証基盤(NULL可)"
+        text[] data_ai_languages "データ分析言語(NULL可)"
+        text[] business_systems "業務システム・CMS(NULL可)"
     }
 ```
 

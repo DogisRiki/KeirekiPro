@@ -76,21 +76,26 @@ func TestBuildExportSkills_CategoryLabels(t *testing.T) {
 		Mobile: MobileStacks[*string]{
 			Languages: []*string{ptr("Dart")}, Frameworks: []*string{ptr("Flutter")}, DevelopmentTools: []*string{ptr("Xcode")},
 		},
+		Embedded: EmbeddedStacks[*string]{
+			Languages: []*string{ptr("C")}, OperatingSystems: []*string{ptr("FreeRTOS")}, DevelopmentTools: []*string{ptr("STM32")},
+		},
 		Infrastructure: InfrastructureStacks[*string]{
+			Languages: []*string{ptr("PowerShell")}, SecurityTools: []*string{ptr("Burp Suite")},
 			VirtualizationTools: []*string{ptr("VMware vSphere")}, NetworkDevices: []*string{ptr("FortiGate")},
 		},
 		DataAI: DataAIStacks[*string]{
+			Languages:     []*string{ptr("SQL")},
 			DataPlatforms: []*string{ptr("BigQuery")}, BITools: []*string{ptr("Tableau")}, EtlTools: []*string{ptr("dbt")},
 			MachineLearningTools: []*string{ptr("PyTorch")}, GenerativeAITools: []*string{ptr("LangChain")},
 		},
-		Tools: ToolStacks[*string]{TestManagementTools: []*string{ptr("TestRail")}, AITools: []*string{ptr("Claude Code")}},
+		Tools: ToolStacks[*string]{TestManagementTools: []*string{ptr("TestRail")}, AITools: []*string{ptr("Claude Code")}, BusinessSystems: []*string{ptr("kintone")}},
 	}
 	want := map[string][]string{
-		"言語": {"Dart"},
+		"言語": {"Dart", "C", "PowerShell", "SQL"},
 		"フレームワーク・ライブラリ": {"Flutter", "PyTorch", "LangChain"},
 		"データベース":        {"BigQuery"},
-		"クラウド・インフラ":     {"VMware vSphere", "FortiGate"},
-		"開発ツール・その他":     {"TestRail", "Claude Code", "Xcode", "Tableau", "dbt"},
+		"クラウド・インフラ":     {"VMware vSphere", "FortiGate", "Burp Suite"},
+		"開発ツール・その他":     {"TestRail", "Claude Code", "kintone", "Xcode", "FreeRTOS", "STM32", "Tableau", "dbt"},
 	}
 	got := map[string][]string{}
 	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}, "") {
@@ -118,7 +123,7 @@ func TestBuildExportSkills_AllLists(t *testing.T) {
 	for _, g := range buildExportSkills([]Project{p}, YearMonth{2026, time.March}, "") {
 		got += len(g.Skills)
 	}
-	if got != total || total != 47 {
-		t.Errorf("一覧に出た技術の数 = %d、小分類の数 = %d。期待はどちらも 47", got, total)
+	if got != total || total != 54 {
+		t.Errorf("一覧に出た技術の数 = %d、小分類の数 = %d。期待はどちらも 54", got, total)
 	}
 }

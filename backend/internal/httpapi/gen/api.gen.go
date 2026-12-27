@@ -1282,6 +1282,7 @@ type DataAiTechStack struct {
 	DataPlatforms        *NullableStringList `json:"dataPlatforms"`
 	EtlTools             *NullableStringList `json:"etlTools"`
 	GenerativeAiTools    *NullableStringList `json:"generativeAiTools"`
+	Languages            *NullableStringList `json:"languages"`
 	MachineLearningTools *NullableStringList `json:"machineLearningTools"`
 }
 
@@ -1298,6 +1299,13 @@ type EmailNotVerifiedErrorResponseKind string
 // EmailVerificationTokenRequest defines model for EmailVerificationTokenRequest.
 type EmailVerificationTokenRequest struct {
 	Token string `json:"token"`
+}
+
+// EmbeddedTechStack defines model for EmbeddedTechStack.
+type EmbeddedTechStack struct {
+	DevelopmentTools *NullableStringList `json:"developmentTools"`
+	Languages        *NullableStringList `json:"languages"`
+	OperatingSystems *NullableStringList `json:"operatingSystems"`
 }
 
 // ErrorResponse 失敗のときの本文。`message` と `errors` を必ず書く。
@@ -1354,10 +1362,12 @@ type InfrastructureTechStack struct {
 	Containers          *NullableStringList `json:"containers"`
 	Databases           *NullableStringList `json:"databases"`
 	IacTools            *NullableStringList `json:"iacTools"`
+	Languages           *NullableStringList `json:"languages"`
 	LoggingTools        *NullableStringList `json:"loggingTools"`
 	MonitoringTools     *NullableStringList `json:"monitoringTools"`
 	NetworkDevices      *NullableStringList `json:"networkDevices"`
 	OperatingSystems    *NullableStringList `json:"operatingSystems"`
+	SecurityTools       *NullableStringList `json:"securityTools"`
 	VirtualizationTools *NullableStringList `json:"virtualizationTools"`
 	WebServers          *NullableStringList `json:"webServers"`
 }
@@ -1760,6 +1770,7 @@ type TableHeaderColor struct {
 type TechStack struct {
 	Backend        *BackendTechStack        `json:"backend,omitempty"`
 	DataAi         *DataAiTechStack         `json:"dataAi,omitempty"`
+	Embedded       *EmbeddedTechStack       `json:"embedded,omitempty"`
 	Frontend       *FrontendTechStack       `json:"frontend,omitempty"`
 	Infrastructure *InfrastructureTechStack `json:"infrastructure,omitempty"`
 	Mobile         *MobileTechStack         `json:"mobile,omitempty"`
@@ -1770,6 +1781,7 @@ type TechStack struct {
 type TechStackListResponse struct {
 	Backend        BackendTechStack        `json:"backend"`
 	DataAi         *DataAiTechStack        `json:"dataAi,omitempty"`
+	Embedded       *EmbeddedTechStack      `json:"embedded,omitempty"`
 	Frontend       FrontendTechStack       `json:"frontend"`
 	Infrastructure InfrastructureTechStack `json:"infrastructure"`
 	Mobile         *MobileTechStack        `json:"mobile,omitempty"`
@@ -1780,6 +1792,7 @@ type TechStackListResponse struct {
 type ToolsTechStack struct {
 	AiTools                 *NullableStringList `json:"aiTools"`
 	ApiDevelopmentTools     *NullableStringList `json:"apiDevelopmentTools"`
+	BusinessSystems         *NullableStringList `json:"businessSystems"`
 	CommunicationTools      *NullableStringList `json:"communicationTools"`
 	DesignTools             *NullableStringList `json:"designTools"`
 	DevelopmentEnvironments *NullableStringList `json:"developmentEnvironments"`

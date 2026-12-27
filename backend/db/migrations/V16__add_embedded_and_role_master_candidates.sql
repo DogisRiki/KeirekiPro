@@ -1,0 +1,185 @@
+-- 列は NULL を許す。この列を知らないバージョンのアプリが、新しい列を挙げずに行を書くためである。
+ALTER TABLE project_tech_stacks
+    ADD COLUMN embedded_languages TEXT[],
+    ADD COLUMN embedded_operating_systems TEXT[],
+    ADD COLUMN embedded_development_tools TEXT[],
+    ADD COLUMN infrastructure_languages TEXT[],
+    ADD COLUMN security_tools TEXT[],
+    ADD COLUMN data_ai_languages TEXT[],
+    ADD COLUMN business_systems TEXT[];
+
+COMMENT ON COLUMN project_tech_stacks.embedded_languages IS '組み込み開発言語';
+COMMENT ON COLUMN project_tech_stacks.embedded_operating_systems IS '組み込みOS・RTOS';
+COMMENT ON COLUMN project_tech_stacks.embedded_development_tools IS 'マイコン・開発ツール';
+COMMENT ON COLUMN project_tech_stacks.infrastructure_languages IS 'インフラ構築・運用言語';
+COMMENT ON COLUMN project_tech_stacks.security_tools IS 'セキュリティ・認証基盤';
+COMMENT ON COLUMN project_tech_stacks.data_ai_languages IS 'データ分析言語';
+COMMENT ON COLUMN project_tech_stacks.business_systems IS '業務システム・CMS';
+
+INSERT INTO tech_stack_category_mst (code, main_category, sub_category) VALUES
+    ('EMBEDDED_LANGUAGE', 'embedded', 'languages'),
+    ('EMBEDDED_OS', 'embedded', 'operatingSystems'),
+    ('EMBEDDED_DEVELOPMENT_TOOL', 'embedded', 'developmentTools'),
+    ('INFRA_LANGUAGE', 'infrastructure', 'languages'),
+    ('INFRA_SECURITY_TOOL', 'infrastructure', 'securityTools'),
+    ('DATA_AI_LANGUAGE', 'dataAi', 'languages'),
+    ('TOOLS_BUSINESS_SYSTEM', 'tools', 'businessSystems');
+
+INSERT INTO tech_stack_mst (id, name, category_code) VALUES
+    (1501, 'C', 'EMBEDDED_LANGUAGE'),
+    (1502, 'C++', 'EMBEDDED_LANGUAGE'),
+    (1503, 'アセンブリ言語', 'EMBEDDED_LANGUAGE'),
+    (1504, 'Rust', 'EMBEDDED_LANGUAGE'),
+    (1505, 'MATLAB', 'EMBEDDED_LANGUAGE'),
+    (1506, 'Python', 'EMBEDDED_LANGUAGE'),
+    (1507, 'VHDL', 'EMBEDDED_LANGUAGE'),
+    (1508, 'Verilog HDL', 'EMBEDDED_LANGUAGE'),
+    (1509, 'SystemVerilog', 'EMBEDDED_LANGUAGE'),
+
+    (1521, 'FreeRTOS', 'EMBEDDED_OS'),
+    (1522, 'μITRON', 'EMBEDDED_OS'),
+    (1523, 'TOPPERS/ASP', 'EMBEDDED_OS'),
+    (1524, 'Zephyr RTOS', 'EMBEDDED_OS'),
+    (1525, 'Eclipse ThreadX', 'EMBEDDED_OS'),
+    (1526, 'VxWorks', 'EMBEDDED_OS'),
+    (1527, 'QNX', 'EMBEDDED_OS'),
+    (1528, 'AUTOSAR', 'EMBEDDED_OS'),
+    (1529, '組み込みLinux', 'EMBEDDED_OS'),
+    (1530, 'Yocto Project', 'EMBEDDED_OS'),
+
+    (1541, 'STM32', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1542, 'ESP32', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1543, 'Arduino', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1544, 'Raspberry Pi', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1545, 'STM32CubeIDE', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1546, 'IAR Embedded Workbench', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1547, 'Arm Keil MDK', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1548, 'Simulink', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1549, 'CMake', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1550, 'GCC', 'EMBEDDED_DEVELOPMENT_TOOL'),
+    (1551, 'GDB', 'EMBEDDED_DEVELOPMENT_TOOL'),
+
+    (1561, 'ShellScript', 'INFRA_LANGUAGE'),
+    (1562, 'PowerShell', 'INFRA_LANGUAGE'),
+    (1563, 'Python', 'INFRA_LANGUAGE'),
+    (1564, 'Go', 'INFRA_LANGUAGE'),
+    (1565, 'Perl', 'INFRA_LANGUAGE'),
+    (1566, 'VBScript', 'INFRA_LANGUAGE'),
+
+    (1581, 'Burp Suite', 'INFRA_SECURITY_TOOL'),
+    (1582, 'ZAP', 'INFRA_SECURITY_TOOL'),
+    (1583, 'Wireshark', 'INFRA_SECURITY_TOOL'),
+    (1584, 'Nmap', 'INFRA_SECURITY_TOOL'),
+    (1585, 'Nessus', 'INFRA_SECURITY_TOOL'),
+    (1586, 'Metasploit', 'INFRA_SECURITY_TOOL'),
+    (1587, 'Trivy', 'INFRA_SECURITY_TOOL'),
+    (1588, 'CrowdStrike Falcon', 'INFRA_SECURITY_TOOL'),
+    (1589, 'Microsoft Defender for Endpoint', 'INFRA_SECURITY_TOOL'),
+    (1590, 'Cortex XDR', 'INFRA_SECURITY_TOOL'),
+    (1591, 'Trend Micro Apex One', 'INFRA_SECURITY_TOOL'),
+    (1592, 'Microsoft Sentinel', 'INFRA_SECURITY_TOOL'),
+    (1593, 'AWS WAF', 'INFRA_SECURITY_TOOL'),
+    (1594, 'Active Directory', 'INFRA_SECURITY_TOOL'),
+    (1595, 'Microsoft Entra ID', 'INFRA_SECURITY_TOOL'),
+    (1596, 'Azure Active Directory', 'INFRA_SECURITY_TOOL'),
+    (1597, 'Okta', 'INFRA_SECURITY_TOOL'),
+    (1598, 'Microsoft Intune', 'INFRA_SECURITY_TOOL'),
+    (1599, 'Jamf Pro', 'INFRA_SECURITY_TOOL'),
+
+    (1621, 'SQL', 'DATA_AI_LANGUAGE'),
+    (1622, 'Python', 'DATA_AI_LANGUAGE'),
+    (1623, 'R', 'DATA_AI_LANGUAGE'),
+    (1624, 'Scala', 'DATA_AI_LANGUAGE'),
+    (1625, 'Julia', 'DATA_AI_LANGUAGE'),
+    (1626, 'MATLAB', 'DATA_AI_LANGUAGE'),
+
+    (1641, 'SAP S/4HANA', 'TOOLS_BUSINESS_SYSTEM'),
+    (1642, 'SAP ERP', 'TOOLS_BUSINESS_SYSTEM'),
+    (1643, 'Microsoft Dynamics 365', 'TOOLS_BUSINESS_SYSTEM'),
+    (1644, 'Salesforce', 'TOOLS_BUSINESS_SYSTEM'),
+    (1645, 'ServiceNow', 'TOOLS_BUSINESS_SYSTEM'),
+    (1646, 'Zendesk', 'TOOLS_BUSINESS_SYSTEM'),
+    (1647, 'kintone', 'TOOLS_BUSINESS_SYSTEM'),
+    (1648, 'Power Apps', 'TOOLS_BUSINESS_SYSTEM'),
+    (1649, 'Power Automate', 'TOOLS_BUSINESS_SYSTEM'),
+    (1650, 'UiPath', 'TOOLS_BUSINESS_SYSTEM'),
+    (1651, 'WinActor', 'TOOLS_BUSINESS_SYSTEM'),
+    (1652, 'WordPress', 'TOOLS_BUSINESS_SYSTEM'),
+    (1653, 'Movable Type', 'TOOLS_BUSINESS_SYSTEM'),
+    (1654, 'Drupal', 'TOOLS_BUSINESS_SYSTEM'),
+    (1655, 'microCMS', 'TOOLS_BUSINESS_SYSTEM'),
+    (1656, 'Shopify', 'TOOLS_BUSINESS_SYSTEM'),
+    (1657, 'EC-CUBE', 'TOOLS_BUSINESS_SYSTEM'),
+    (1658, 'Studio', 'TOOLS_BUSINESS_SYSTEM'),
+    (1659, 'Webflow', 'TOOLS_BUSINESS_SYSTEM'),
+
+    (1681, 'SQL', 'BACKEND_LANGUAGE'),
+
+    (1691, 'Linux', 'INFRA_OS'),
+    (1692, 'Windows', 'INFRA_OS'),
+    (1693, 'macOS', 'INFRA_OS'),
+    (1694, 'AIX', 'INFRA_OS'),
+    (1695, 'Solaris', 'INFRA_OS'),
+
+    (1711, 'JP1', 'INFRA_MONITORING_TOOL'),
+    (1712, 'Hinemos', 'INFRA_MONITORING_TOOL'),
+    (1713, 'Mackerel', 'INFRA_MONITORING_TOOL'),
+    (1714, 'Nagios', 'INFRA_MONITORING_TOOL'),
+    (1715, 'PagerDuty', 'INFRA_MONITORING_TOOL'),
+
+    (1731, 'Google Analytics', 'DATA_AI_BI_TOOL'),
+    (1732, 'Adobe Analytics', 'DATA_AI_BI_TOOL'),
+    (1733, 'Amplitude', 'DATA_AI_BI_TOOL'),
+
+    (1751, 'Microsoft Project', 'TOOLS_PROJECT_MANAGEMENT'),
+    (1752, 'Microsoft Planner', 'TOOLS_PROJECT_MANAGEMENT'),
+    (1753, 'Azure Boards', 'TOOLS_PROJECT_MANAGEMENT'),
+
+    (1771, 'Microsoft PowerPoint', 'TOOLS_DOCUMENTATION'),
+    (1772, 'Microsoft Word', 'TOOLS_DOCUMENTATION'),
+    (1773, 'Microsoft Visio', 'TOOLS_DOCUMENTATION'),
+    (1774, 'Microsoft SharePoint', 'TOOLS_DOCUMENTATION'),
+
+    (1791, 'ProtoPie', 'TOOLS_DESIGN'),
+    (1792, 'Zeplin', 'TOOLS_DESIGN'),
+    (1793, 'Affinity', 'TOOLS_DESIGN'),
+    (1794, 'FigJam', 'TOOLS_DESIGN');
+
+INSERT INTO certification_mst (id, name) VALUES
+    (2701, 'ウェブデザイン技能検定1級'),
+    (2702, 'ウェブデザイン技能検定2級'),
+    (2703, 'ウェブデザイン技能検定3級'),
+    (2704, 'Webクリエイター能力認定試験 エキスパート'),
+    (2705, 'Webクリエイター能力認定試験 スタンダード'),
+    (2706, 'Photoshop®クリエイター能力認定試験 エキスパート'),
+    (2707, 'Photoshop®クリエイター能力認定試験 スタンダード'),
+    (2708, 'Illustrator®クリエイター能力認定試験 エキスパート'),
+    (2709, 'Illustrator®クリエイター能力認定試験 スタンダード'),
+    (2710, '色彩検定1級'),
+    (2711, '色彩検定2級'),
+    (2712, '色彩検定3級'),
+    (2713, '色彩検定UC級'),
+    (2714, 'UX検定（基礎）'),
+    (2715, 'UX検定（応用）'),
+    (2716, 'HCD-Net認定 人間中心設計専門家'),
+    (2717, 'HCD-Net認定 人間中心設計スペシャリスト'),
+    (2718, 'HTML5プロフェッショナル認定試験 レベル1'),
+    (2719, 'HTML5プロフェッショナル認定試験 レベル2'),
+
+    (2801, 'Project Management Professional (PMP)'),
+    (2802, 'Certified Scrum Product Owner (CSPO)'),
+    (2803, 'Professional Scrum Product Owner I (PSPO I)'),
+    (2804, 'ITコーディネータ'),
+    (2805, '中小企業診断士'),
+
+    (2901, 'ETEC 組込みソフトウェア技術者試験クラス1'),
+    (2902, 'ETEC 組込みソフトウェア技術者試験クラス2'),
+    (2903, 'OffSec Certified Professional (OSCP)'),
+    (2904, 'SnowPro Core Certification'),
+    (2905, 'kintone認定 アソシエイト'),
+
+    (3001, 'マイクロソフト オフィス スペシャリスト（MOS） Word'),
+    (3002, 'マイクロソフト オフィス スペシャリスト（MOS） Word エキスパート'),
+    (3003, 'マイクロソフト オフィス スペシャリスト（MOS） Excel'),
+    (3004, 'マイクロソフト オフィス スペシャリスト（MOS） Excel エキスパート'),
+    (3005, 'マイクロソフト オフィス スペシャリスト（MOS） PowerPoint');

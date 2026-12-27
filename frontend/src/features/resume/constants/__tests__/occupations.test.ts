@@ -66,7 +66,7 @@ describe("職種と作業工程の一覧", () => {
             expect(skills[0]?.label).toBe(firstSkillLabel);
             const names = skills.flatMap((group) => group.skills.map(({ name }) => name));
             expect(new Set(names).size).toBe(names.length);
-            expect(names).toHaveLength(47);
+            expect(names).toHaveLength(54);
         },
     );
 });

@@ -46,7 +46,13 @@ export const emptyTechStack: TechStack = {
         frameworks: [],
         developmentTools: [],
     },
+    embedded: {
+        languages: [],
+        operatingSystems: [],
+        developmentTools: [],
+    },
     infrastructure: {
+        languages: [],
         clouds: [],
         operatingSystems: [],
         virtualizationTools: [],
@@ -58,8 +64,10 @@ export const emptyTechStack: TechStack = {
         iacTools: [],
         monitoringTools: [],
         loggingTools: [],
+        securityTools: [],
     },
     dataAi: {
+        languages: [],
         dataPlatforms: [],
         biTools: [],
         etlTools: [],
@@ -76,6 +84,7 @@ export const emptyTechStack: TechStack = {
         designTools: [],
         editors: [],
         aiTools: [],
+        businessSystems: [],
         developmentEnvironments: [],
     },
 };

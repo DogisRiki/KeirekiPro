@@ -144,18 +144,27 @@ type projectRequest struct {
 	MobileFrameworks       []*string `json:"mobileFrameworks"`
 	MobileDevelopmentTools []*string `json:"mobileDevelopmentTools"`
 
-	Clouds              []*string `json:"clouds"`
-	OperatingSystems    []*string `json:"operatingSystems"`
-	VirtualizationTools []*string `json:"virtualizationTools"`
-	Containers          []*string `json:"containers"`
-	Databases           []*string `json:"databases"`
-	WebServers          []*string `json:"webServers"`
-	NetworkDevices      []*string `json:"networkDevices"`
-	CiCdTools           []*string `json:"ciCdTools"`
-	IacTools            []*string `json:"iacTools"`
-	MonitoringTools     []*string `json:"monitoringTools"`
-	LoggingTools        []*string `json:"loggingTools"`
+	// 次の3つと、InfrastructureLanguages、SecurityTools、DataAILanguages、BusinessSystems は、
+	// この項目を知らない、読み込み済みの古い画面は送らないので、無くても受け付ける。
+	EmbeddedLanguages        []*string `json:"embeddedLanguages"`
+	EmbeddedOperatingSystems []*string `json:"embeddedOperatingSystems"`
+	EmbeddedDevelopmentTools []*string `json:"embeddedDevelopmentTools"`
 
+	InfrastructureLanguages []*string `json:"infrastructureLanguages"`
+	Clouds                  []*string `json:"clouds"`
+	OperatingSystems        []*string `json:"operatingSystems"`
+	VirtualizationTools     []*string `json:"virtualizationTools"`
+	Containers              []*string `json:"containers"`
+	Databases               []*string `json:"databases"`
+	WebServers              []*string `json:"webServers"`
+	NetworkDevices          []*string `json:"networkDevices"`
+	CiCdTools               []*string `json:"ciCdTools"`
+	IacTools                []*string `json:"iacTools"`
+	MonitoringTools         []*string `json:"monitoringTools"`
+	LoggingTools            []*string `json:"loggingTools"`
+	SecurityTools           []*string `json:"securityTools"`
+
+	DataAILanguages      []*string `json:"dataAiLanguages"`
 	DataPlatforms        []*string `json:"dataPlatforms"`
 	BITools              []*string `json:"biTools"`
 	EtlTools             []*string `json:"etlTools"`
@@ -171,6 +180,7 @@ type projectRequest struct {
 	DesignTools             []*string `json:"designTools"`
 	Editors                 []*string `json:"editors"`
 	AITools                 []*string `json:"aiTools"`
+	BusinessSystems         []*string `json:"businessSystems"`
 	DevelopmentEnvironments []*string `json:"developmentEnvironments"`
 }
 

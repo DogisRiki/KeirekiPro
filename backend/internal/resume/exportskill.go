@@ -37,7 +37,7 @@ var (
 		i := t.Infrastructure
 		return [][]*string{
 			i.Clouds, i.OperatingSystems, i.VirtualizationTools, i.Containers, i.WebServers, i.NetworkDevices,
-			i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools,
+			i.CiCdTools, i.IacTools, i.MonitoringTools, i.LoggingTools, i.SecurityTools,
 		}
 	}}
 	testToolSkills = exportSkillCategory{"テストツール", func(t TechStack) [][]*string {
@@ -77,7 +77,10 @@ func skillCategoriesOf(o Occupation) []exportSkillCategory {
 
 var exportSkillCategories = []exportSkillCategory{
 	{"言語", func(t TechStack) [][]*string {
-		return [][]*string{t.Frontend.Languages, t.Backend.Languages, t.Mobile.Languages}
+		return [][]*string{
+			t.Frontend.Languages, t.Backend.Languages, t.Mobile.Languages, t.Embedded.Languages,
+			t.Infrastructure.Languages, t.DataAI.Languages,
+		}
 	}},
 	{"フレームワーク・ライブラリ", func(t TechStack) [][]*string {
 		return [][]*string{
@@ -95,8 +98,9 @@ var exportSkillCategories = []exportSkillCategory{
 			b.Auth, f.TestingTools, b.TestingTools, f.BuildTools, b.BuildTools, f.PackageManagers, b.PackageManagers,
 			f.Linters, b.Linters, f.Formatters, b.Formatters,
 			o.SourceControls, o.ProjectManagements, o.CommunicationTools, o.DocumentationTools, o.APIDevelopmentTools,
-			o.TestManagementTools, o.DesignTools, o.Editors, o.AITools, o.DevelopmentEnvironments,
-			t.Mobile.DevelopmentTools, t.DataAI.BITools, t.DataAI.EtlTools,
+			o.TestManagementTools, o.DesignTools, o.Editors, o.AITools, o.BusinessSystems,
+			o.DevelopmentEnvironments, t.Mobile.DevelopmentTools, t.Embedded.OperatingSystems, t.Embedded.DevelopmentTools,
+			t.DataAI.BITools, t.DataAI.EtlTools,
 		}
 	}},
 }

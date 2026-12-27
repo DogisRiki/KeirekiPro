@@ -31,7 +31,7 @@ func (l limitRule) check(count int) *auth.Error {
 	return nil
 }
 
-// checkTechStack は、プロジェクト1件の技術スタック t の名前の数が、47の小分類を合わせて techStackMaxNames 以下かと、
+// checkTechStack は、プロジェクト1件の技術スタック t の名前の数が、54の小分類を合わせて techStackMaxNames 以下かと、
 // 名前の長さが1つも techStackNameMaxLength を超えないかを返す。同じ名前が2つの小分類にあれば2つと数え、値の無い名前も1つと数える。
 func checkTechStack(t TechStack) (countOK, lengthOK bool) {
 	count := 0

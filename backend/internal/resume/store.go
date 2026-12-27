@@ -602,7 +602,7 @@ func found(rows int64, err error, msg string) (bool, error) {
 	return rows > 0, nil
 }
 
-// techStackColumns は、project_tech_stacks の47の列の名前と、技術スタックの小分類の並びの組である。
+// techStackColumns は、project_tech_stacks の54の列の名前と、技術スタックの小分類の並びの組である。
 // 技術スタックは、列の名前を鍵とする JSON を通して読み書きする(db/queries/resumes.sql のプロジェクトの節)。
 var techStackColumns = []struct {
 	name  string
@@ -655,9 +655,16 @@ var techStackColumns = []struct {
 	{"generative_ai_tools", func(t *TechStack) *[]*string { return &t.DataAI.GenerativeAITools }},
 	{"test_management_tools", func(t *TechStack) *[]*string { return &t.Tools.TestManagementTools }},
 	{"ai_tools", func(t *TechStack) *[]*string { return &t.Tools.AITools }},
+	{"embedded_languages", func(t *TechStack) *[]*string { return &t.Embedded.Languages }},
+	{"embedded_operating_systems", func(t *TechStack) *[]*string { return &t.Embedded.OperatingSystems }},
+	{"embedded_development_tools", func(t *TechStack) *[]*string { return &t.Embedded.DevelopmentTools }},
+	{"infrastructure_languages", func(t *TechStack) *[]*string { return &t.Infrastructure.Languages }},
+	{"security_tools", func(t *TechStack) *[]*string { return &t.Infrastructure.SecurityTools }},
+	{"data_ai_languages", func(t *TechStack) *[]*string { return &t.DataAI.Languages }},
+	{"business_systems", func(t *TechStack) *[]*string { return &t.Tools.BusinessSystems }},
 }
 
-// encodeTechStack は、技術スタックを、47の列の名前を鍵とする JSON にする。nil の並びは JSON の null になり、列には NULL を書く。
+// encodeTechStack は、技術スタックを、54の列の名前を鍵とする JSON にする。nil の並びは JSON の null になり、列には NULL を書く。
 // 空の並びは JSON の [] になり、列には {} を書く。並びの nil の要素は JSON の null になり、列の要素には NULL を書く。
 func encodeTechStack(t TechStack) ([]byte, error) {
 	m := make(map[string][]*string, len(techStackColumns))

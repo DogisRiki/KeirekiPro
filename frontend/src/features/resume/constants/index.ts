@@ -70,8 +70,17 @@ export const techStackInfo = [
         ],
     },
     {
+        title: "組み込み",
+        fields: [
+            { label: "言語", path: ["embedded", "languages"] },
+            { label: "OS・RTOS", path: ["embedded", "operatingSystems"] },
+            { label: "マイコン・開発ツール", path: ["embedded", "developmentTools"] },
+        ],
+    },
+    {
         title: "インフラ",
         fields: [
+            { label: "言語", path: ["infrastructure", "languages"] },
             { label: "クラウド", path: ["infrastructure", "clouds"] },
             { label: "OS", path: ["infrastructure", "operatingSystems"] },
             { label: "仮想化", path: ["infrastructure", "virtualizationTools"] },
@@ -83,11 +92,13 @@ export const techStackInfo = [
             { label: "IaC", path: ["infrastructure", "iacTools"] },
             { label: "監視", path: ["infrastructure", "monitoringTools"] },
             { label: "ロギング", path: ["infrastructure", "loggingTools"] },
+            { label: "セキュリティ・認証基盤", path: ["infrastructure", "securityTools"] },
         ],
     },
     {
         title: "データ分析・AI",
         fields: [
+            { label: "言語", path: ["dataAi", "languages"] },
             { label: "データ基盤", path: ["dataAi", "dataPlatforms"] },
             { label: "BI", path: ["dataAi", "biTools"] },
             { label: "ETL・ワークフロー", path: ["dataAi", "etlTools"] },
@@ -107,6 +118,7 @@ export const techStackInfo = [
             { label: "デザイン", path: ["tools", "designTools"] },
             { label: "エディタ/IDE", path: ["tools", "editors"] },
             { label: "AIツール", path: ["tools", "aiTools"] },
+            { label: "業務システム・CMS", path: ["tools", "businessSystems"] },
             { label: "開発環境", path: ["tools", "developmentEnvironments"] },
         ],
     },
