@@ -87,6 +87,7 @@ const resume: Resume = {
     lastName: "Yamada",
     firstName: "Taro",
     summary: "要約",
+    workingConditions: { availableDays: "", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
     createdAt: "2024-01-01T00:00:00.000Z",
     updatedAt: "2024-01-02T00:00:00.000Z",
     careers: [
@@ -96,6 +97,7 @@ const resume: Resume = {
             startDate: "2020-01",
             endDate: null,
             active: true,
+            contractType: "employee",
         },
     ],
     projects: [

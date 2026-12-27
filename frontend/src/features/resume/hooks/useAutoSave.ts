@@ -9,6 +9,7 @@ import {
     isEntryComplete,
     SUMMARY_ENTRY_ID,
     useResumeStore,
+    WORKING_CONDITIONS_ENTRY_ID,
 } from "@/features/resume";
 import { useDebouncedCallback } from "@/hooks";
 
@@ -37,6 +38,7 @@ export const useAutoSave = ({ enabled, saveEntry }: UseAutoSaveOptions): (() => 
     const isSaving = useResumeStore((state) => state.savingEntryId !== null);
     const selectedEntryId = useResumeStore(({ activeSection, activeEntryId }) => {
         if (activeSection === "basicInfo") return BASIC_INFO_ENTRY_ID;
+        if (activeSection === "workingConditions") return WORKING_CONDITIONS_ENTRY_ID;
         return activeSection === "summary" ? SUMMARY_ENTRY_ID : activeEntryId;
     });
     const isDeleting = useIsMutating({ mutationKey: DELETE_ENTRY_MUTATION_KEY }) > 0;

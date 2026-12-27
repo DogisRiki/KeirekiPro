@@ -82,9 +82,23 @@ const (
 	MessageSummaryRequired = "職務要約は入力必須です。"
 	MessageSummaryTooLong  = "職務要約は400文字以内で入力してください。"
 
+	// 次の5つは、稼働条件の文言である。稼働条件の更新の入力欄の検査で使う。
+	MessageAvailableDaysTooLong  = "稼働可能日数は50文字以内で入力してください。"
+	MessageAvailableFromTooLong  = "稼働開始可能日は50文字以内で入力してください。"
+	MessageWorkStyleTooLong      = "稼働形態は50文字以内で入力してください。"
+	MessageNearestStationTooLong = "最寄り駅は50文字以内で入力してください。"
+	MessageDesiredRateTooLong    = "希望単価は50文字以内で入力してください。"
+
 	// 次の2つは、会社名の文言である。職歴とプロジェクトの入力欄の検査と、会社名の値の決まりで、項目 companyName に付ける。
 	MessageCompanyNameRequired = "会社名は入力必須です。"
 	MessageCompanyNameTooLong  = "会社名は50文字以内で入力してください。"
+
+	// 次の2つは、業務委託の職歴の会社名の文言である。画面の項目名に合わせる。項目 companyName に付ける。
+	MessageClientNameRequired = "取引先名・屋号は入力必須です。"
+	MessageClientNameTooLong  = "取引先名・屋号は50文字以内で入力してください。"
+
+	// MessageContractTypeInvalid は、就業形態の値が決まった値でないときの文言である。項目 contractType に付ける。
+	MessageContractTypeInvalid = "就業形態が不正です。"
 
 	// 次の3つは、職歴とプロジェクトの年月の欄の入力欄の検査の文言である。項目 startDate と endDate に付ける。
 	MessageStartDateRequired = "開始年月は入力必須です。"

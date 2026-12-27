@@ -1,4 +1,4 @@
-import type { ListSectionName, Resume, SectionName } from "@/features/resume";
+import type { ListSectionName, Resume, SectionName, WorkingConditions } from "@/features/resume";
 import { isListSection, isTempId } from "@/features/resume";
 import { createStore } from "@/lib/store";
 import { onUserSessionEnd } from "@/stores";
@@ -31,6 +31,12 @@ export const BASIC_INFO_ENTRY_ID = "__basicInfo__";
 
 export const SUMMARY_ENTRY_ID = "__summary__";
 
+export const WORKING_CONDITIONS_ENTRY_ID = "__workingConditions__";
+
+const SINGLE_ENTRY_IDS = [BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, WORKING_CONDITIONS_ENTRY_ID];
+
+export const isSingleEntryId = (entryId: string): boolean => SINGLE_ENTRY_IDS.includes(entryId);
+
 /**
  * 保存に失敗した理由。connection は通信かサーバーの失敗で、次の自動保存で送り直す。
  * rejected は入力内容を受け付けなかった失敗で、利用者が編集するか「再試行」を押すまで送り直さない
@@ -60,7 +66,7 @@ interface ResumeStoreState {
     // 未保存の変更があるかどうか(dirtyEntryIdsが空でないとき真)
     isDirty: boolean;
 
-    // 基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID
+    // 基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID、稼働条件はWORKING_CONDITIONS_ENTRY_ID
     dirtyEntryIds: Set<string>;
 
     errorsByEntryId: ErrorsByEntryId;
@@ -81,6 +87,7 @@ interface ResumeStoreState {
     syncResumeFromServer: (resume: Resume) => void;
     updateResume: (patch: Partial<Resume>) => void;
     updateSummary: (summary: string) => void;
+    updateWorkingConditions: (patch: Partial<WorkingConditions>) => void;
     updateResumeFromServer: (patch: Partial<Resume>) => void;
     updateSection: (section: ResumeArrayKeys, data: Resume[ResumeArrayKeys]) => void;
     updateEntry: (
@@ -135,11 +142,12 @@ const mergeUnsavedEntries = (server: Resume, local: Resume | null, dirtyEntryIds
         ];
     };
 
-    const { resumeName, date, lastName, firstName, summary } = local;
+    const { resumeName, date, lastName, firstName, summary, workingConditions } = local;
     return {
         ...server,
         ...(dirtyEntryIds.has(BASIC_INFO_ENTRY_ID) && { resumeName, date, lastName, firstName }),
         ...(dirtyEntryIds.has(SUMMARY_ENTRY_ID) && { summary }),
+        ...(dirtyEntryIds.has(WORKING_CONDITIONS_ENTRY_ID) && { workingConditions }),
         careers: mergeList(server.careers, local.careers),
         projects: mergeList(server.projects, local.projects),
         certifications: mergeList(server.certifications, local.certifications),
@@ -214,9 +222,7 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
         set((state) => {
             const merged = mergeUnsavedEntries(resume, state.resume, state.dirtyEntryIds);
             const mergedIds = new Set(Object.values(RESUME_KEYS).flatMap((key) => merged[key].map(({ id }) => id)));
-            const isKept = (id: string) =>
-                state.dirtyEntryIds.has(id) &&
-                (id === BASIC_INFO_ENTRY_ID || id === SUMMARY_ENTRY_ID || mergedIds.has(id));
+            const isKept = (id: string) => state.dirtyEntryIds.has(id) && (isSingleEntryId(id) || mergedIds.has(id));
 
             const activeEntryIdsBySection = { ...state.activeEntryIdsBySection };
             (Object.keys(activeEntryIdsBySection) as ListSectionName[]).forEach((section) => {
@@ -247,6 +253,15 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
             resume: state.resume ? { ...state.resume, summary } : null,
             ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(SUMMARY_ENTRY_ID)),
             saveFailures: withoutKey(state.saveFailures, SUMMARY_ENTRY_ID),
+        })),
+
+    updateWorkingConditions: (patch) =>
+        set((state) => ({
+            resume: state.resume
+                ? { ...state.resume, workingConditions: { ...state.resume.workingConditions, ...patch } }
+                : null,
+            ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(WORKING_CONDITIONS_ENTRY_ID)),
+            saveFailures: withoutKey(state.saveFailures, WORKING_CONDITIONS_ENTRY_ID),
         })),
 
     // サーバーからのレスポンスで職務経歴書を部分更新（isDirtyは変更しない）

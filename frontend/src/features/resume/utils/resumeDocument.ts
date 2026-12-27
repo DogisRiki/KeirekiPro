@@ -1,4 +1,5 @@
 import type { Career, Project, Resume, TechStack } from "@/features/resume";
+import { WORKING_CONDITION_FIELDS } from "@/features/resume";
 
 /**
  * 書類に表示する値。backend の出力のモデル(backend/internal/resume/exportmodel.go の exportModel)と同じ内容にする
@@ -7,9 +8,11 @@ export interface ResumeDocument {
     asOfDate: string;
     fullName: string;
     summary: string;
+    conditions: { label: string; value: string }[];
     skills: { label: string; skills: { name: string; experience: string }[] }[];
     careers: { period: string; companyName: string }[];
-    companies: { name: string; period: string; projects: DocumentProject[] }[];
+    /** isClient は、会社が勤務先でなく業務委託の取引先であること */
+    companies: { name: string; isClient: boolean; period: string; projects: DocumentProject[] }[];
     certifications: { acquiredAt: string; name: string }[];
     portfolios: { name: string; overview: string; url: string; techStack: string }[];
     snsPlatforms: { name: string; url: string }[];
@@ -341,19 +344,44 @@ const buildProject = (project: Project): DocumentProject => ({
     techSections: buildTechSections(project.techStack),
 });
 
+const isFreelance = ({ contractType }: Career): boolean => contractType === "freelance";
+
+/** 両端の月を含めて、2つの期間が重なる月の数を数える。終了年月の無い期間は、終わらないものとする */
+const countSharedMonths = (a: Period, b: Period): number => {
+    const first = Math.max(...[a, b].map(({ startDate }) => toMonthNumber(startDate) ?? Infinity));
+    const last = Math.min(...[a, b].map(({ endDate }) => toMonthNumber(endDate) ?? Number.MAX_SAFE_INTEGER));
+    return Math.max(last - first + 1, 0);
+};
+
+/**
+ * プロジェクトの会社が、勤務先でなく業務委託の取引先か。backend の exportmodel.go の isClientProject と同じ判定にする。
+ * 会社名が同じ職歴が無いときも業務委託の職歴を見るのは、職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである
+ */
+const isClientProject = (project: Project, careers: Career[]): boolean => {
+    const [matched] = careers
+        .filter(({ companyName }) => companyName === project.companyName)
+        .sort((a, b) => countSharedMonths(project, b) - countSharedMonths(project, a));
+    if (matched) return isFreelance(matched);
+    return careers.some((career) => isFreelance(career) && countSharedMonths(project, career) > 0);
+};
+
 const buildCompanies = (projects: Project[], careers: Career[]): ResumeDocument["companies"] => {
-    const companies = new Map<string, ResumeDocument["companies"][number]>();
+    const companies: ResumeDocument["companies"] = [];
     projects.forEach((project) => {
         const { companyName } = project;
-        let company = companies.get(companyName);
+        const isClient = isClientProject(project, careers);
+        // 会社員として勤めたあとに業務委託で契約した会社は、勤務先と取引先の2つの見出しに分ける
+        let company = companies.find(({ name, isClient: other }) => name === companyName && other === isClient);
         if (!company) {
-            const career = isBlank(companyName) ? undefined : careers.find((c) => c.companyName === companyName);
-            company = { name: companyName, period: career ? formatPeriod(career) : "", projects: [] };
-            companies.set(companyName, company);
+            const career = isBlank(companyName)
+                ? undefined
+                : careers.find((c) => c.companyName === companyName && isFreelance(c) === isClient);
+            company = { name: companyName, isClient, period: career ? formatPeriod(career) : "", projects: [] };
+            companies.push(company);
         }
         company.projects.push(buildProject(project));
     });
-    return [...companies.values()];
+    return companies;
 };
 
 /**
@@ -363,8 +391,15 @@ export const buildResumeDocument = (resume: Resume): ResumeDocument => ({
     asOfDate: formatAsOfDate(resume.date),
     fullName: trimHalfWidth(`${resume.lastName ?? ""} ${resume.firstName ?? ""}`),
     summary: resume.summary,
+    conditions: WORKING_CONDITION_FIELDS.map(({ name, label }) => ({
+        label,
+        value: resume.workingConditions[name],
+    })).filter(({ value }) => !isBlank(value)),
     skills: buildSkills(resume.projects, resume.date),
-    careers: resume.careers.map((career) => ({ period: formatPeriod(career), companyName: career.companyName })),
+    careers: resume.careers.map((career) => ({
+        period: formatPeriod(career),
+        companyName: career.companyName + (isFreelance(career) ? "（業務委託・フリーランス）" : ""),
+    })),
     companies: buildCompanies(resume.projects, resume.careers),
     certifications: resume.certifications.map(({ date, name }) => ({ acquiredAt: formatYearMonth(date), name })),
     portfolios: resume.portfolios.map(({ name, overview, link, techStack }) => ({

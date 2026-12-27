@@ -46,7 +46,7 @@ const sectionCases: {
         existingId: "career-1",
         existingLabel: "Company A",
         apiPath: "careers",
-        newEntry: { companyName: "新しい職歴", startDate: "", endDate: null, active: false },
+        newEntry: { companyName: "新しい職歴", startDate: "", endDate: null, active: false, contractType: "employee" },
     },
     {
         section: "project",
@@ -334,7 +334,14 @@ describe("EntryList", () => {
         const resume = cloneResume({
             careers: [
                 ...cloneResume().careers,
-                { id: "career-2", companyName: "Company B", startDate: "2015-04", endDate: "2019-12", active: false },
+                {
+                    id: "career-2",
+                    companyName: "Company B",
+                    startDate: "2015-04",
+                    endDate: "2019-12",
+                    active: false,
+                    contractType: "employee",
+                },
             ],
         });
         // 削除の完了後はフックが選択を外すため、応答を返さないままにして一覧側の扱いだけを見る

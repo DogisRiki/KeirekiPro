@@ -98,7 +98,16 @@ describe("ExportRequirements", () => {
         const tempId = `${TEMP_ID_PREFIX}1`;
         const { user } = renderRequirements({
             ...emptyResume(),
-            careers: [{ id: tempId, companyName: "入力中", startDate: "", endDate: null, active: false }],
+            careers: [
+                {
+                    id: tempId,
+                    companyName: "入力中",
+                    startDate: "",
+                    endDate: null,
+                    active: false,
+                    contractType: "employee",
+                },
+            ],
         });
 
         await user.click(screen.getByRole("button", { name: "職歴を入力" }));

@@ -167,12 +167,13 @@ func renamedCompany(target Career, careers []Career) (string, bool) {
 }
 
 // checkCareerOverlap は、職歴 target が、経歴書の職歴の並び careers のどれかと期間が重なれば、400 の誤りを返す。
-// careers のうち、target と同じ ID の職歴は比べない。
+// careers のうち、target と同じ ID の職歴は比べない。業務委託は、会社員やほかの業務委託と並行できるので、どちらかが
+// 業務委託の組も比べない。
 // 文言には、重なる職歴の会社名を careers の並びの順につなぐ。careers の期間は、checkPeriod の決まりを満たしている。
 func checkCareerOverlap(target Career, careers []Career) *auth.Error {
 	var overlapping []string
 	for _, c := range careers {
-		if c.ID == target.ID {
+		if c.ID == target.ID || c.ContractType == ContractFreelance || target.ContractType == ContractFreelance {
 			continue
 		}
 		if periodsOverlap(target.Period, c.Period) {

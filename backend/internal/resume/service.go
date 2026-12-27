@@ -111,7 +111,7 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 	})
 }
 
-// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と職務要約と PDF の設定と6つの欄の項目を写す。
+// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と職務要約と稼働条件と PDF の設定と6つの欄の項目を写す。
 // 日付は、写して作るときも作った日にする。応募の日付が古いまま残ることを防ぐためである。
 // 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書があること、コピー元の経歴書が上限の内であること、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
@@ -183,7 +183,7 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 
 func copyEntries(r *Resume, src Resume) {
 	r.LastName, r.FirstName = src.LastName, src.FirstName
-	r.Summary, r.PDFSettings = src.Summary, src.PDFSettings
+	r.Summary, r.WorkingConditions, r.PDFSettings = src.Summary, src.WorkingConditions, src.PDFSettings
 	r.Careers = withNewIDs(src.Careers, func(e *Career) *uuid.UUID { return &e.ID })
 	r.Projects = withNewIDs(src.Projects, func(e *Project) *uuid.UUID { return &e.ID })
 	r.Certifications = withNewIDs(src.Certifications, func(e *Certification) *uuid.UUID { return &e.ID })
@@ -271,6 +271,31 @@ func (s *Service) UpdateSummary(ctx context.Context, userID uuid.UUID, resumeID 
 	})
 }
 
+// UpdateWorkingConditions は、利用者の経歴書の稼働条件の5つの項目をまとめて書き換え、6つの欄の項目を持つ経歴書を返す。
+// 要求に無い項目と空白だけの項目は、入力していない項目として保存する。
+func (s *Service) UpdateWorkingConditions(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (Resume, error) {
+	req, e := decodeEntry(body, validateUpdateWorkingConditions)
+	if e != nil {
+		return Resume{}, e
+	}
+	return s.editResume(ctx, userID, resumeID, func(st store, r Resume) error {
+		return st.updateWorkingConditions(ctx, r.ID, WorkingConditions{
+			AvailableDays:  nilIfBlank(req.AvailableDays),
+			AvailableFrom:  nilIfBlank(req.AvailableFrom),
+			WorkStyle:      nilIfBlank(req.WorkStyle),
+			NearestStation: nilIfBlank(req.NearestStation),
+			DesiredRate:    nilIfBlank(req.DesiredRate),
+		})
+	})
+}
+
+func nilIfBlank(s *string) *string {
+	if s == nil || !notBlank(*s) {
+		return nil
+	}
+	return s
+}
+
 // GetPDFSettings は、利用者の経歴書に保存した PDF の設定を返す。保存した設定が無ければ、既定の設定を返す。
 func (s *Service) GetPDFSettings(ctx context.Context, userID uuid.UUID, resumeID string) (PDFSettings, error) {
 	id, ok := parseID(resumeID)
@@ -312,7 +337,7 @@ func (s *Service) UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resum
 	return nil
 }
 
-// editResume は、職務要約の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
+// editResume は、職務要約と稼働条件の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
 // 読んで固定し、欄ごとの関数 fn を呼び、fn が誤りを返さなければ経歴書の更新の日時を新しくする。確定したあとで経歴書を読み直して返す。
 // 答えの更新の日時は丸める前の今の時刻であり、作成の日時はデータベースの値である。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、無い経歴書の誤りを返す。
@@ -417,12 +442,14 @@ func careerIDOf(c Career) uuid.UUID   { return c.ID }
 func projectIDOf(p Project) uuid.UUID { return p.ID }
 
 // career は、検査を通った職歴の要求から、ID が id の職歴を作る。期間の決まりに外れれば、400 の誤りを返す。
-func (req careerRequest) career(id uuid.UUID) (Career, *auth.Error) {
+// 要求に就業形態が無ければ、current を就業形態にする。
+func (req careerRequest) career(id uuid.UUID, current ContractType) (Career, *auth.Error) {
 	p, e := requestPeriod(req.StartDate, req.EndDate, *req.Active)
 	if e != nil {
 		return Career{}, e
 	}
-	return Career{ID: id, CompanyName: *req.CompanyName, Period: p}, nil
+	contractType, _ := parseContractType(req.ContractType, current)
+	return Career{ID: id, CompanyName: *req.CompanyName, Period: p, ContractType: contractType}, nil
 }
 
 // CreateCareer は、利用者の経歴書に職歴を1つ足し、6つの欄の項目を持つ経歴書を返す。
@@ -436,7 +463,7 @@ func (s *Service) CreateCareer(ctx context.Context, userID uuid.UUID, resumeID s
 		if e := careerLimit.check(len(r.Careers)); e != nil {
 			return e
 		}
-		c, e := req.career(uuid.New())
+		c, e := req.career(uuid.New(), ContractEmployee)
 		if e != nil {
 			return e
 		}
@@ -460,7 +487,8 @@ func (s *Service) UpdateCareer(ctx context.Context, userID uuid.UUID, resumeID, 
 		if e != nil {
 			return e
 		}
-		c, e := req.career(id)
+		current := r.Careers[slices.IndexFunc(r.Careers, func(c Career) bool { return c.ID == id })]
+		c, e := req.career(id, current.ContractType)
 		if e != nil {
 			return e
 		}

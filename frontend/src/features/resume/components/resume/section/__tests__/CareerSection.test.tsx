@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 
 import type { Career } from "@/features/resume";
 import { CareerSection, useResumeStore } from "@/features/resume";
@@ -14,6 +14,7 @@ const otherCareer: Career = {
     startDate: "2015-04",
     endDate: "2019-12",
     active: false,
+    contractType: "employee",
 };
 
 const renderSection = ({ career = {}, errors }: { career?: Partial<Career>; errors?: FieldErrors } = {}) => {
@@ -78,6 +79,31 @@ describe("CareerSection", () => {
 
         expect(datePickerGroup(/^退職年月/)).toHaveTextContent("2021/03");
         expect(activeCheckbox()).not.toBeChecked();
+    });
+
+    it("「業務委託・フリーランス」を選ぶと、項目名を業務委託の言葉に変え、入力した内容は残すこと", async () => {
+        const { user } = renderSection({ career: { companyName: "Company A", startDate: "2020-01", active: true } });
+        expect(screen.getByRole("radio", { name: "会社員" })).toBeChecked();
+
+        await user.click(
+            within(screen.getByRole("radiogroup", { name: "就業形態" })).getByRole("radio", {
+                name: "業務委託・フリーランス",
+            }),
+        );
+
+        expect(currentCareer()).toMatchObject({ companyName: "Company A", contractType: "freelance" });
+        expect(useResumeStore.getState().dirtyEntryIds.has("career-1")).toBe(true);
+        expect(screen.getByRole("textbox", { name: /^取引先名・屋号/ })).toHaveValue("Company A");
+        expect(datePickerGroup(/^開始年月/)).toHaveTextContent("2020/01");
+        expect(screen.getByRole("checkbox", { name: "継続中" })).toBeChecked();
+        expect(datePickerGroup(/^終了年月/)).toBeInTheDocument();
+        expect(screen.getByText(/○○開発事務所/)).toBeInTheDocument();
+        expect(screen.queryByText(/会社名|入社年月|在職中|退職年月/)).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("radio", { name: "会社員" }));
+
+        expect(currentCareer()?.contractType).toBe("employee");
+        expect(companyNameInput()).toHaveValue("Company A");
     });
 
     it("会社名を変更すると、選ばれている職歴に反映すること", () => {

@@ -247,6 +247,10 @@ func TestRules_Period(t *testing.T) {
 		active := func(id, name string, sy int, sm time.Month) Career {
 			return Career{ID: uuid.MustParse(id), CompanyName: name, Period: Period{StartDate: *yearMonth(sy, sm), Active: true}}
 		}
+		freelance := func(c Career) Career {
+			c.ContractType = ContractFreelance
+			return c
+		}
 		const (
 			targetID = "00000000-0000-0000-0000-000000000001"
 			otherID  = "00000000-0000-0000-0000-000000000002"
@@ -356,6 +360,16 @@ func TestRules_Period(t *testing.T) {
 					active(fourthID, "旧3", 2019, time.January),
 				},
 				overlap("新", "旧1", "旧3"),
+			},
+			{
+				"会社員の新と業務委託の旧は比べない", active(targetID, "新", 2020, time.January),
+				[]Career{freelance(active(otherID, "旧1", 2019, time.January)), active(thirdID, "旧2", 2019, time.January)},
+				overlap("新", "旧2"),
+			},
+			{
+				"業務委託の新は、会社員とも業務委託とも比べない", freelance(active(targetID, "新", 2020, time.January)),
+				[]Career{active(otherID, "旧1", 2019, time.January), freelance(active(thirdID, "旧2", 2019, time.January))},
+				"",
 			},
 		}
 		for _, c := range cases {

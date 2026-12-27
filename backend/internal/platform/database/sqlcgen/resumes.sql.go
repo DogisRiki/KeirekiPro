@@ -390,7 +390,12 @@ SELECT
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 FROM
     resumes
 WHERE
@@ -417,6 +422,11 @@ func (q *Queries) GetResume(ctx context.Context, arg GetResumeParams) (Resume, e
 		&i.UpdatedAt,
 		&i.Summary,
 		&i.PdfSettings,
+		&i.AvailableDays,
+		&i.AvailableFrom,
+		&i.WorkStyle,
+		&i.NearestStation,
+		&i.DesiredRate,
 	)
 	return i, err
 }
@@ -432,7 +442,12 @@ SELECT
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 FROM
     resumes
 WHERE
@@ -461,6 +476,11 @@ func (q *Queries) GetResumeForUpdate(ctx context.Context, arg GetResumeForUpdate
 		&i.UpdatedAt,
 		&i.Summary,
 		&i.PdfSettings,
+		&i.AvailableDays,
+		&i.AvailableFrom,
+		&i.WorkStyle,
+		&i.NearestStation,
+		&i.DesiredRate,
 	)
 	return i, err
 }
@@ -494,20 +514,22 @@ INSERT INTO careers (
     company_name,
     start_date,
     end_date,
-    is_active
+    is_active,
+    contract_type
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6
+    $1, $2, $3, $4, $5, $6, $7
 )
 `
 
 type InsertCareerParams struct {
-	ID          pgtype.UUID
-	ResumeID    pgtype.UUID
-	CompanyName string
-	StartDate   pgtype.Date
-	EndDate     pgtype.Date
-	IsActive    bool
+	ID           pgtype.UUID
+	ResumeID     pgtype.UUID
+	CompanyName  string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	IsActive     bool
+	ContractType string
 }
 
 func (q *Queries) InsertCareer(ctx context.Context, arg InsertCareerParams) error {
@@ -518,6 +540,7 @@ func (q *Queries) InsertCareer(ctx context.Context, arg InsertCareerParams) erro
 		arg.StartDate,
 		arg.EndDate,
 		arg.IsActive,
+		arg.ContractType,
 	)
 	return err
 }
@@ -782,24 +805,34 @@ INSERT INTO resumes (
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
 `
 
 type InsertResumeParams struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Name        string
-	Date        pgtype.Date
-	LastName    pgtype.Text
-	FirstName   pgtype.Text
-	CreatedAt   pgtype.Timestamp
-	UpdatedAt   pgtype.Timestamp
-	Summary     pgtype.Text
-	PdfSettings []byte
+	ID             pgtype.UUID
+	UserID         pgtype.UUID
+	Name           string
+	Date           pgtype.Date
+	LastName       pgtype.Text
+	FirstName      pgtype.Text
+	CreatedAt      pgtype.Timestamp
+	UpdatedAt      pgtype.Timestamp
+	Summary        pgtype.Text
+	PdfSettings    []byte
+	AvailableDays  pgtype.Text
+	AvailableFrom  pgtype.Text
+	WorkStyle      pgtype.Text
+	NearestStation pgtype.Text
+	DesiredRate    pgtype.Text
 }
 
 func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) error {
@@ -814,6 +847,11 @@ func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) erro
 		arg.UpdatedAt,
 		arg.Summary,
 		arg.PdfSettings,
+		arg.AvailableDays,
+		arg.AvailableFrom,
+		arg.WorkStyle,
+		arg.NearestStation,
+		arg.DesiredRate,
 	)
 	return err
 }
@@ -882,7 +920,8 @@ SELECT
     company_name,
     start_date,
     end_date,
-    is_active
+    is_active,
+    contract_type
 FROM
     careers
 WHERE
@@ -890,11 +929,12 @@ WHERE
 `
 
 type ListCareersRow struct {
-	ID          pgtype.UUID
-	CompanyName string
-	StartDate   pgtype.Date
-	EndDate     pgtype.Date
-	IsActive    bool
+	ID           pgtype.UUID
+	CompanyName  string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	IsActive     bool
+	ContractType string
 }
 
 func (q *Queries) ListCareers(ctx context.Context, resumeID pgtype.UUID) ([]ListCareersRow, error) {
@@ -912,6 +952,7 @@ func (q *Queries) ListCareers(ctx context.Context, resumeID pgtype.UUID) ([]List
 			&i.StartDate,
 			&i.EndDate,
 			&i.IsActive,
+			&i.ContractType,
 		); err != nil {
 			return nil, err
 		}
@@ -1276,19 +1317,21 @@ SET
     company_name = $3,
     start_date = $4,
     end_date = $5,
-    is_active = $6
+    is_active = $6,
+    contract_type = $7
 WHERE
     id = $1
     AND resume_id = $2
 `
 
 type UpdateCareerParams struct {
-	ID          pgtype.UUID
-	ResumeID    pgtype.UUID
-	CompanyName string
-	StartDate   pgtype.Date
-	EndDate     pgtype.Date
-	IsActive    bool
+	ID           pgtype.UUID
+	ResumeID     pgtype.UUID
+	CompanyName  string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	IsActive     bool
+	ContractType string
 }
 
 func (q *Queries) UpdateCareer(ctx context.Context, arg UpdateCareerParams) (int64, error) {
@@ -1299,6 +1342,7 @@ func (q *Queries) UpdateCareer(ctx context.Context, arg UpdateCareerParams) (int
 		arg.StartDate,
 		arg.EndDate,
 		arg.IsActive,
+		arg.ContractType,
 	)
 	if err != nil {
 		return 0, err
@@ -1610,6 +1654,40 @@ type UpdateResumeUpdatedAtParams struct {
 
 func (q *Queries) UpdateResumeUpdatedAt(ctx context.Context, arg UpdateResumeUpdatedAtParams) error {
 	_, err := q.db.Exec(ctx, updateResumeUpdatedAt, arg.ID, arg.UpdatedAt)
+	return err
+}
+
+const updateResumeWorkingConditions = `-- name: UpdateResumeWorkingConditions :exec
+UPDATE
+    resumes
+SET
+    available_days = $2,
+    available_from = $3,
+    work_style = $4,
+    nearest_station = $5,
+    desired_rate = $6
+WHERE
+    id = $1
+`
+
+type UpdateResumeWorkingConditionsParams struct {
+	ID             pgtype.UUID
+	AvailableDays  pgtype.Text
+	AvailableFrom  pgtype.Text
+	WorkStyle      pgtype.Text
+	NearestStation pgtype.Text
+	DesiredRate    pgtype.Text
+}
+
+func (q *Queries) UpdateResumeWorkingConditions(ctx context.Context, arg UpdateResumeWorkingConditionsParams) error {
+	_, err := q.db.Exec(ctx, updateResumeWorkingConditions,
+		arg.ID,
+		arg.AvailableDays,
+		arg.AvailableFrom,
+		arg.WorkStyle,
+		arg.NearestStation,
+		arg.DesiredRate,
+	)
 	return err
 }
 

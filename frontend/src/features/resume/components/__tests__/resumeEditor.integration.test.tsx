@@ -83,6 +83,10 @@ const defaultFetch = (url: string, options: ApiRequestInit) => {
         const payload = JSON.parse(options.body as string) as Partial<Resume>;
         return Promise.resolve(createApiResponse(cloneResume(payload)));
     }
+    if (options.method === "PUT" && url === "/api/resumes/resume-1/working-conditions") {
+        const workingConditions = JSON.parse(options.body as string) as Resume["workingConditions"];
+        return Promise.resolve(createApiResponse(cloneResume({ workingConditions })));
+    }
     return Promise.resolve(createApiResponse(cloneResume()));
 };
 
@@ -270,6 +274,25 @@ describe("resume editor", () => {
             }),
         );
         expect(screen.queryByRole("button", { name: "職務要約を入力" })).not.toBeInTheDocument();
+    });
+
+    it("稼働条件のタブで入力した内容を、ほかのタブと同じように自動で保存すること", async () => {
+        const { user } = renderEditor();
+
+        await user.click(await screen.findByRole("tab", { name: "稼働条件" }));
+
+        expect(screen.getByRole("heading", { name: "稼働条件" })).toBeInTheDocument();
+        expect(screen.getByText(/業務委託の案件に応募するときに入力してください。/)).toBeInTheDocument();
+        await user.type(screen.getByRole("textbox", { name: "稼働可能日数" }), "週3日");
+
+        await waitFor(() =>
+            expect(readRequests(protectedFetch, "PUT")).toContainEqual({
+                url: "/api/resumes/resume-1/working-conditions",
+                method: "PUT",
+                body: { availableDays: "週3日", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
+                accept: DEFAULT_ACCEPT,
+            }),
+        );
     });
 
     it("PDFとMarkdownを、プレビューを表示せずにダウンロードすること", async () => {

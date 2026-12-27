@@ -3,6 +3,7 @@ package resume
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -99,6 +100,35 @@ func TestBackup_OmittedFields(t *testing.T) {
 				t.Errorf("本文:\n got %s\nwant %s", got.Body, c.want)
 			}
 		})
+	}
+}
+
+func TestBackup_ContractTypeAndConditions(t *testing.T) {
+	r := Resume{
+		Name: "経歴書", Date: Date{2026, 2, 4},
+		WorkingConditions: WorkingConditions{AvailableDays: ptr("週3日"), DesiredRate: ptr("60万円")},
+		Careers: []Career{
+			{CompanyName: "取引先", Period: Period{StartDate: YearMonth{2024, 4}, Active: true}, ContractType: ContractFreelance},
+			{CompanyName: "会社", Period: Period{StartDate: YearMonth{2020, 4}, Active: true}, ContractType: ContractEmployee},
+		},
+	}
+	const careers = `"careers":[{"companyName":"取引先","startDate":"2024-04","active":true,"contractType":"freelance"},` +
+		`{"companyName":"会社","startDate":"2020-04","active":true}]`
+	for _, c := range []struct {
+		conditions WorkingConditions
+		want       string
+	}{
+		{r.WorkingConditions, `"date":"2026-02-04","workingConditions":{"availableDays":"週3日","desiredRate":"60万円"},` + careers},
+		{WorkingConditions{}, `"date":"2026-02-04",` + careers},
+	} {
+		r.WorkingConditions = c.conditions
+		got, err := buildBackup(r, time.Date(2026, 11, 24, 1, 2, 3, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(got.Body), c.want) {
+			t.Errorf("本文 %s に %s が無い", got.Body, c.want)
+		}
 	}
 }
 

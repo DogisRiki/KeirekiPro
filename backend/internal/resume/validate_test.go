@@ -251,7 +251,31 @@ func TestValidate_Career(t *testing.T) {
 		r.EndDate = v
 		return r
 	})...)
+	freelance := base
+	freelance.ContractType = ptr("freelance")
+	for _, contractType := range []string{"", "Freelance", "contractor"} {
+		r := base
+		r.ContractType = &contractType
+		cases = append(cases, validateCase[careerRequest]{name: "就業形態_" + quote(contractType), req: r, want: map[string][]string{"contractType": {MessageContractTypeInvalid}}})
+	}
+	cases = append(cases, validateCase[careerRequest]{name: "業務委託", req: freelance, want: nil})
+	cases = append(cases, stringFieldCases("companyName", 50, MessageClientNameRequired, MessageClientNameTooLong, func(s *string) careerRequest {
+		r := freelance
+		r.CompanyName = s
+		return r
+	})...)
 	runValidateCases(t, validateCareer, cases)
+}
+
+func TestValidate_WorkingConditions(t *testing.T) {
+	type request = updateWorkingConditionsRequest
+	runValidateCases(t, validateUpdateWorkingConditions, slices.Concat(
+		optionalTextCases("availableDays", 50, MessageAvailableDaysTooLong, func(s *string) request { return request{AvailableDays: s} }),
+		optionalTextCases("availableFrom", 50, MessageAvailableFromTooLong, func(s *string) request { return request{AvailableFrom: s} }),
+		optionalTextCases("workStyle", 50, MessageWorkStyleTooLong, func(s *string) request { return request{WorkStyle: s} }),
+		optionalTextCases("nearestStation", 50, MessageNearestStationTooLong, func(s *string) request { return request{NearestStation: s} }),
+		optionalTextCases("desiredRate", 50, MessageDesiredRateTooLong, func(s *string) request { return request{DesiredRate: s} }),
+	))
 }
 
 func TestValidate_Certification(t *testing.T) {

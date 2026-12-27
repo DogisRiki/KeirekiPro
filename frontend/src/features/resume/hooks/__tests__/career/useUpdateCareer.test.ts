@@ -30,6 +30,7 @@ describe("useUpdateCareer", () => {
         lastName: "山田",
         firstName: "太郎",
         summary: "要約",
+        workingConditions: { availableDays: "", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [
@@ -39,6 +40,7 @@ describe("useUpdateCareer", () => {
                 startDate: "2020-04",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
             {
                 id: "career-3",
@@ -46,6 +48,7 @@ describe("useUpdateCareer", () => {
                 startDate: "2021-01",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
             {
                 id: localOnlyTempId,
@@ -53,6 +56,7 @@ describe("useUpdateCareer", () => {
                 startDate: "2023-01",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
         ],
         projects: [],
@@ -92,6 +96,7 @@ describe("useUpdateCareer", () => {
                     startDate: "2020-04",
                     endDate: null,
                     active: true,
+                    contractType: "employee",
                 },
                 {
                     id: "career-2",
@@ -99,6 +104,7 @@ describe("useUpdateCareer", () => {
                     startDate: "2019-01",
                     endDate: "2020-03",
                     active: false,
+                    contractType: "employee",
                 },
                 {
                     id: "career-3",
@@ -106,6 +112,7 @@ describe("useUpdateCareer", () => {
                     startDate: "2021-01",
                     endDate: null,
                     active: true,
+                    contractType: "employee",
                 },
             ],
         };
@@ -220,6 +227,13 @@ describe("useUpdateCareer", () => {
             lastName: localResume.lastName,
             firstName: localResume.firstName,
             summary: "要約",
+            workingConditions: {
+                availableDays: "",
+                availableFrom: "",
+                workStyle: "",
+                nearestStation: "",
+                desiredRate: "",
+            },
             createdAt: localResume.createdAt,
             updatedAt: localResume.updatedAt,
         };

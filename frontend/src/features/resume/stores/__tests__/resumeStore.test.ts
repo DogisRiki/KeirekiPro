@@ -1,5 +1,5 @@
-import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, useResumeStore } from "@/features/resume";
+import type { Career, Resume } from "@/features/resume";
+import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, useResumeStore, WORKING_CONDITIONS_ENTRY_ID } from "@/features/resume";
 import { useUserAuthStore } from "@/stores";
 import type { User } from "@/types";
 
@@ -11,6 +11,7 @@ describe("useResumeStore", () => {
         lastName: "山田",
         firstName: "太郎",
         summary: "要約",
+        workingConditions: { availableDays: "", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [
@@ -20,6 +21,7 @@ describe("useResumeStore", () => {
                 startDate: "2020-04",
                 endDate: "2023-12",
                 active: false,
+                contractType: "employee",
             },
             {
                 id: "career-2",
@@ -27,6 +29,7 @@ describe("useResumeStore", () => {
                 startDate: "2024-01",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
         ],
         projects: [
@@ -315,6 +318,26 @@ describe("useResumeStore", () => {
             expect(store().saveFailures).toEqual({});
         });
 
+        it("未保存の稼働条件は残し、保存したあとはサーバーの値にすること", () => {
+            const store = () => useResumeStore.getState();
+            const server = {
+                ...mockResume,
+                workingConditions: { ...mockResume.workingConditions, desiredRate: "サーバーの単価" },
+            };
+            store().initializeResume(mockResume);
+            store().updateWorkingConditions({ desiredRate: "入力中の単価" });
+
+            store().syncResumeFromServer(server);
+
+            expect(store().resume?.workingConditions.desiredRate).toBe("入力中の単価");
+            expect([...store().dirtyEntryIds]).toEqual([WORKING_CONDITIONS_ENTRY_ID]);
+
+            store().removeDirtyEntryId(WORKING_CONDITIONS_ENTRY_ID);
+            store().syncResumeFromServer(server);
+
+            expect(store().resume?.workingConditions.desiredRate).toBe("サーバーの単価");
+        });
+
         it("基本情報が未保存でないときは、基本情報をサーバーの値にすること", () => {
             useResumeStore.getState().initializeResume(mockResume);
 
@@ -427,6 +450,35 @@ describe("useResumeStore", () => {
         });
     });
 
+    describe("updateWorkingConditions", () => {
+        it("渡した項目だけを変えて未保存にし、稼働条件の失敗の記録だけを消すこと", () => {
+            const store = () => useResumeStore.getState();
+            store().initializeResume(mockResume);
+            store().setSaveFailure(WORKING_CONDITIONS_ENTRY_ID, "rejected");
+            store().setSaveFailure(BASIC_INFO_ENTRY_ID, "rejected");
+
+            store().updateWorkingConditions({ availableDays: "週3日" });
+            store().updateWorkingConditions({ desiredRate: "月60万円" });
+
+            expect(store().resume).toEqual({
+                ...mockResume,
+                workingConditions: {
+                    ...mockResume.workingConditions,
+                    availableDays: "週3日",
+                    desiredRate: "月60万円",
+                },
+            });
+            expect([...store().dirtyEntryIds]).toEqual([WORKING_CONDITIONS_ENTRY_ID]);
+            expect(store().saveFailures).toEqual({ [BASIC_INFO_ENTRY_ID]: "rejected" });
+        });
+
+        it("職務経歴書を読み込んでいないときは、職務経歴書を作らないこと", () => {
+            useResumeStore.getState().updateWorkingConditions({ availableDays: "週3日" });
+
+            expect(useResumeStore.getState().resume).toBeNull();
+        });
+    });
+
     describe("updateResumeFromServer", () => {
         it("updateResumeFromServerで職務経歴書を部分更新でき、isDirtyは変更されないこと", () => {
             useResumeStore.getState().setResume(mockResume);
@@ -458,13 +510,14 @@ describe("useResumeStore", () => {
         it("updateSectionでセクションデータを更新できること", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            const newCareers = [
+            const newCareers: Career[] = [
                 {
                     id: "career-3",
                     companyName: "新しい会社",
                     startDate: "2024-06",
                     endDate: null,
                     active: true,
+                    contractType: "employee",
                 },
             ];
 
@@ -478,7 +531,7 @@ describe("useResumeStore", () => {
         it("updateSectionで新規エントリーがdirtyEntryIdsに追加されること", () => {
             useResumeStore.getState().setResume(mockResume);
 
-            const newCareers = [
+            const newCareers: Career[] = [
                 ...mockResume.careers,
                 {
                     id: "career-new",
@@ -486,6 +539,7 @@ describe("useResumeStore", () => {
                     startDate: "2024-06",
                     endDate: null,
                     active: true,
+                    contractType: "employee",
                 },
             ];
 

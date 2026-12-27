@@ -525,6 +525,18 @@
         <div class="section-title">職務要約</div>
         <p class="summary-text">{{.Export.Summary}}</p>
     </div>
+{{end}}{{with .Export.Conditions}}
+    <div class="section">
+        <div class="section-title">稼働条件</div>
+        <table class="skill-table">
+            <tbody>{{range .}}
+                <tr>
+                    <th>{{.Label}}</th>
+                    <td>{{.Value}}</td>
+                </tr>{{end}}
+            </tbody>
+        </table>
+    </div>
 {{end}}{{with .Export.Skills}}
     <div class="section">
         <div class="section-title">スキル（経験年数）</div>
@@ -557,9 +569,9 @@
 {{range $i, $company := .}}
         <div class="company-section{{if $i}}{{if $.PDF.CompanyPageBreak}} company-page-break{{else}} company-gap{{end}}{{end}}">
             <div class="company-title">
-                勤務先：<span>{{.CompanyLabel}}</span>
+                {{if .Client}}取引先{{else}}勤務先{{end}}：<span>{{.CompanyLabel}}</span>
                 {{if notBlankText .CompanyPeriodLabel}}<span>
-                    （勤務期間：<span>{{.CompanyPeriodLabel}}</span>）
+                    （{{if .Client}}契約期間{{else}}勤務期間{{end}}：<span>{{.CompanyPeriodLabel}}</span>）
                 </span>{{end}}
             </div>
 {{if eq $.PDF.Layout "simple"}}{{range .Projects}}

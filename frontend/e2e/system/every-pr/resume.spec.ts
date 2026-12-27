@@ -15,6 +15,7 @@ const resume = {
     lastName: "山田",
     firstName: "太郎",
     summary: "業務システムの開発に5年間従事しました。",
+    availableDays: "週3日(月80時間)",
     companyName: "総合テスト株式会社",
     projectName: "販売管理システムの刷新",
     projectOverview: "受注から請求までの業務を扱うシステムです。",
@@ -53,6 +54,10 @@ const pickMonth = async (page: Page, label: string, month: number): Promise<void
     await expectMonth(page, label, month);
 };
 
+const openSection = async (page: Page, name: string): Promise<void> => {
+    await page.getByRole("tab", { name, exact: true }).click();
+};
+
 const fillResume = async (page: Page): Promise<void> => {
     await field(page, "姓").fill(resume.lastName);
     await field(page, "名").fill(resume.firstName);
@@ -61,6 +66,10 @@ const fillResume = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "職務要約を入力", exact: true }).click();
     await field(page, "職務要約").fill(resume.summary);
     await expectSaved(page);
+
+    // 稼働条件は、次のタブへ移動した時点で保存される
+    await openSection(page, "稼働条件");
+    await field(page, "稼働可能日数").fill(resume.availableDays);
 
     await page.getByRole("button", { name: "職歴を入力", exact: true }).click();
     await field(page, "会社名").fill(resume.companyName);
@@ -88,10 +97,6 @@ const fillResume = async (page: Page): Promise<void> => {
     await expect(page.getByText("すべて入力済み", { exact: true })).toBeVisible();
 };
 
-const openSection = async (page: Page, name: string): Promise<void> => {
-    await page.getByRole("tab", { name, exact: true }).click();
-};
-
 const expectResumeShown = async (page: Page): Promise<void> => {
     await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
     await expect(field(page, "姓")).toHaveValue(resume.lastName);
@@ -99,6 +104,9 @@ const expectResumeShown = async (page: Page): Promise<void> => {
 
     await openSection(page, "職務要約");
     await expect(field(page, "職務要約")).toHaveValue(resume.summary);
+
+    await openSection(page, "稼働条件");
+    await expect(field(page, "稼働可能日数")).toHaveValue(resume.availableDays);
 
     await openSection(page, "職歴");
     await page.getByRole("button", { name: resume.companyName }).first().click();

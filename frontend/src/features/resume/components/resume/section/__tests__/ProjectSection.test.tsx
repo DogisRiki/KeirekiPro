@@ -101,6 +101,24 @@ describe("ProjectSection", () => {
         expect(useResumeStore.getState().dirtyEntryIds.size).toBe(0);
     });
 
+    it("同じ会社名の職歴が2件あっても、会社名の候補に1件だけ表示すること", () => {
+        renderSection();
+        const { resume, updateResumeFromServer } = useResumeStore.getState();
+        const career = { ...resume!.careers[0], companyName: "Company B" };
+        act(() =>
+            updateResumeFromServer({
+                careers: [
+                    { ...career, id: "career-b1", contractType: "employee" },
+                    { ...career, id: "career-b2", contractType: "freelance" },
+                ],
+            }),
+        );
+
+        fireEvent.change(screen.getByRole("combobox", { name: /^会社名/ }), { target: { value: "Company" } });
+
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Company B"]);
+    });
+
     it.each(textFields)("$key の入力欄を変更すると、ストアのプロジェクトに反映すること", ({ label, key }) => {
         renderSection();
 

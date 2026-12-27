@@ -109,7 +109,7 @@ func TestBuildRestored_Rules(t *testing.T) {
 		}
 		want := Resume{
 			UserID: restoreUser, Name: "戻す経歴書", Date: Date{2026, 1, 2}, LastName: ptr("山田"), FirstName: ptr("太郎"),
-			Careers: []Career{{CompanyName: "株式会社一", Period: Period{StartDate: YearMonth{2010, 4}, EndDate: &YearMonth{2015, 3}}}},
+			Careers: []Career{{CompanyName: "株式会社一", Period: Period{StartDate: YearMonth{2010, 4}, EndDate: &YearMonth{2015, 3}}, ContractType: ContractEmployee}},
 			Projects: []Project{{
 				CompanyName: "株式会社一", Period: Period{StartDate: YearMonth{2011, 4}, Active: true},
 				Name: "案件", Overview: "概要", TeamComp: "5名", Role: "開発", Achievement: "成果",
@@ -123,6 +123,19 @@ func TestBuildRestored_Rules(t *testing.T) {
 		}
 		if g := withoutIDs(got); !reflect.DeepEqual(g, want) {
 			t.Errorf("戻した経歴書:\n got %+v\nwant %+v", g, want)
+		}
+	})
+
+	t.Run("就業形態と稼働条件", func(t *testing.T) {
+		r := validRestore()
+		r.Careers[0].ContractType = ptr("freelance")
+		r.Conditions = bkConditions{
+			AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート"), NearestStation: ptr("渋谷駅"), DesiredRate: ptr(" 　"),
+		}
+		got, ok := buildRestored(r, restoreUser)
+		want := WorkingConditions{AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート"), NearestStation: ptr("渋谷駅")}
+		if !ok || got.Careers[0].ContractType != ContractFreelance || !reflect.DeepEqual(got.WorkingConditions, want) {
+			t.Errorf("ok = %v、職歴 = %+v、稼働条件 = %+v。want 業務委託、%+v", ok, got.Careers, got.WorkingConditions, want)
 		}
 	})
 
@@ -170,6 +183,13 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{". で終わる名前", func(r *rsResume) { r.Name = ptr("経歴書.") }, false},
 		{"400文字の職務要約", func(r *rsResume) { r.Summary = ptr(strings.Repeat("あ", 400)) }, true},
 		{"400文字を超える職務要約", func(r *rsResume) { r.Summary = ptr(strings.Repeat("あ", 401)) }, false},
+		{"決まった値でない就業形態", func(r *rsResume) { r.Careers[0].ContractType = ptr("contractor") }, false},
+		{"50文字の稼働条件", func(r *rsResume) { r.Conditions.AvailableDays = ptr(strings.Repeat("あ", 50)) }, true},
+		{"50文字を超える稼働可能日数", func(r *rsResume) { r.Conditions.AvailableDays = ptr(strings.Repeat("あ", 51)) }, false},
+		{"50文字を超える稼働開始可能日", func(r *rsResume) { r.Conditions.AvailableFrom = ptr(strings.Repeat("あ", 51)) }, false},
+		{"50文字を超える稼働形態", func(r *rsResume) { r.Conditions.WorkStyle = ptr(strings.Repeat("あ", 51)) }, false},
+		{"50文字を超える最寄り駅", func(r *rsResume) { r.Conditions.NearestStation = ptr(strings.Repeat("あ", 51)) }, false},
+		{"50文字を超える希望単価", func(r *rsResume) { r.Conditions.DesiredRate = ptr(strings.Repeat("あ", 51)) }, false},
 		{"欄の足りない PDF の設定", func(r *rsResume) { r.PDFSettings = &exportPDFSettingsInput{} }, false},
 		{"日付の無い経歴書", func(r *rsResume) { r.Date = jsonDate{} }, false},
 		{"姓だけの経歴書", func(r *rsResume) { r.FirstName = nil }, false},

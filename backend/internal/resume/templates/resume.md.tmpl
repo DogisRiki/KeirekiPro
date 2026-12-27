@@ -14,6 +14,14 @@
 
 ---
 
+{{end}}{{if .Conditions}}
+## 稼働条件
+
+{{range .Conditions}}- {{.Label}}：{{esc .Value}}
+{{end}}
+
+---
+
 {{end}}
 
 {{if .Skills}}
@@ -38,7 +46,7 @@
 ## 職務内容
 
 {{range $i, $x := .CompanySections}}{{if not $i}}
-{{end}}### {{esc .CompanyLabel}}
+{{end}}### {{if .Client}}取引先：{{end}}{{esc .CompanyLabel}}
 
 
 {{range $i, $x := .Projects}}{{if not $i}}

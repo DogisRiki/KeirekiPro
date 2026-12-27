@@ -230,6 +230,21 @@ const DocumentHead = ({ resumeDocument }: { resumeDocument: ResumeDocument }) =>
                 <p className="summary-text">{resumeDocument.summary}</p>
             </div>
         )}
+        {resumeDocument.conditions.length > 0 && (
+            <div className="section">
+                <div className="section-title">稼働条件</div>
+                <table className="skill-table">
+                    <tbody>
+                        {resumeDocument.conditions.map(({ label, value }) => (
+                            <tr key={label}>
+                                <th>{label}</th>
+                                <td>{value}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        )}
         {resumeDocument.skills.length > 0 && (
             <div className="section">
                 <div className="section-title">スキル（経験年数）</div>
@@ -358,15 +373,18 @@ export const ResumeDocumentBody = memo(({ resumeDocument, settings, part }: Resu
             {companies.length > 0 && (
                 <div className="section">
                     {from === 0 && <div className="section-title">職務内容</div>}
-                    {companies.map(({ name, period, projects }, index) => {
+                    {companies.map(({ name, isClient, period, projects }, index) => {
                         const gapClass = settings.companyPageBreak ? " company-page-break" : " company-gap";
                         return (
-                            <div key={name} className={`company-section${from + index > 0 ? gapClass : ""}`}>
+                            <div
+                                key={`${isClient} ${name}`}
+                                className={`company-section${from + index > 0 ? gapClass : ""}`}
+                            >
                                 <div className="company-title">
-                                    勤務先：<span>{name}</span>{" "}
+                                    {isClient ? "取引先" : "勤務先"}：<span>{name}</span>{" "}
                                     {period !== "" && (
                                         <span>
-                                            （勤務期間：<span>{period}</span>）
+                                            （{isClient ? "契約期間" : "勤務期間"}：<span>{period}</span>）
                                         </span>
                                     )}
                                 </div>

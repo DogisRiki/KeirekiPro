@@ -25,6 +25,7 @@ describe("useDeleteCareer", () => {
         lastName: "山田",
         firstName: "太郎",
         summary: "要約",
+        workingConditions: { availableDays: "", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [
@@ -34,6 +35,7 @@ describe("useDeleteCareer", () => {
                 startDate: "2020-04",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
             {
                 id: "career-2",
@@ -41,6 +43,7 @@ describe("useDeleteCareer", () => {
                 startDate: "2021-01",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             },
         ],
         projects: [],

@@ -134,7 +134,8 @@ import type {
   UnauthorizedResponse,
   UpdateResumeBasicRequest,
   UpdateResumePdfSettingsRequest,
-  UpdateResumeSummaryRequest
+  UpdateResumeSummaryRequest,
+  UpdateResumeWorkingConditionsRequest
 } from '../keirekiProAPI.schemas';
 
 import { protectedFetch } from '../../../apiClient';
@@ -1033,6 +1034,122 @@ export const useUpdateResumeSummary = <TError = BadRequestResponse | Unauthorize
         TContext
       > => {
       return useMutation(getUpdateResumeSummaryMutationOptions(options), queryClient);
+    }
+    export type updateResumeWorkingConditionsResponse200 = {
+  data: ResumeInfoOkResponse
+  status: 200
+}
+
+export type updateResumeWorkingConditionsResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateResumeWorkingConditionsResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type updateResumeWorkingConditionsResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateResumeWorkingConditionsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateResumeWorkingConditionsResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateResumeWorkingConditionsResponseSuccess = (updateResumeWorkingConditionsResponse200) & {
+  headers: Headers;
+};
+export type updateResumeWorkingConditionsResponseError = (updateResumeWorkingConditionsResponse400 | updateResumeWorkingConditionsResponse401 | updateResumeWorkingConditionsResponse403 | updateResumeWorkingConditionsResponse404 | updateResumeWorkingConditionsResponse500) & {
+  headers: Headers;
+};
+
+export const getUpdateResumeWorkingConditionsUrl = (resumeId: string,) => {
+
+
+
+
+  return `/api/resumes/${resumeId}/working-conditions`
+}
+
+/**
+ * @summary 稼働条件の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export const updateResumeWorkingConditions = async (resumeId: string,
+    updateResumeWorkingConditionsRequest: UpdateResumeWorkingConditionsRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<updateResumeWorkingConditionsResponseSuccess> => {
+
+  return protectedFetch<updateResumeWorkingConditionsResponseSuccess>(getUpdateResumeWorkingConditionsUrl(resumeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateResumeWorkingConditionsRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateResumeWorkingConditionsMutationKey = () => ['updateResumeWorkingConditions'] as const;
+
+export const getUpdateResumeWorkingConditionsMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeWorkingConditions>>, TError,UpdateResumeWorkingConditionsMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateResumeWorkingConditions>>, TError,UpdateResumeWorkingConditionsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateResumeWorkingConditionsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateResumeWorkingConditions>>, UpdateResumeWorkingConditionsMutationVariables> = (props) => {
+          const {resumeId,data} = props ?? {};
+
+          return  updateResumeWorkingConditions(resumeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateResumeWorkingConditionsMutationResult = NonNullable<Awaited<ReturnType<typeof updateResumeWorkingConditions>>>
+    export type UpdateResumeWorkingConditionsMutationBody = UpdateResumeWorkingConditionsRequest
+    export type UpdateResumeWorkingConditionsMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type UpdateResumeWorkingConditionsMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: UpdateResumeWorkingConditionsRequest}
+
+    /** @summary 稼働条件の更新 */
+export const useUpdateResumeWorkingConditions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeWorkingConditions>>, TError,UpdateResumeWorkingConditionsMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateResumeWorkingConditions>>,
+        TError,
+        UpdateResumeWorkingConditionsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateResumeWorkingConditionsMutationOptions(options), queryClient);
     }
     export type getResumePdfSettingsResponse200 = {
   data: PdfSettings

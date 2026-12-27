@@ -1,0 +1,108 @@
+{
+    "resumeName": "業務委託の案件に応募する職務経歴書",
+    "date": "2026-12-01",
+    "lastName": "山田",
+    "firstName": "太郎",
+    "summary": "会社員と業務委託の両方の経歴がある。",
+    "workingConditions": {
+        "availableDays": "週3日（月60〜80時間）",
+        "availableFrom": "即日",
+        "workStyle": "リモート <週1日の出社は可>",
+        "desiredRate": "月45万円 & 応相談"
+    },
+    "careers": [
+        { "companyName": "山田開発事務所", "startDate": "2024-04", "endDate": null, "active": true, "contractType": "freelance" },
+        { "companyName": "両方で働いた会社", "startDate": "2022-10", "endDate": "2024-03", "active": false, "contractType": "freelance" },
+        { "companyName": "両方で働いた会社", "startDate": "2018-04", "endDate": "2022-10", "active": false }
+    ],
+    "projects": [
+        {
+            "companyName": "職歴に無い取引先",
+            "startDate": "2025-01",
+            "endDate": null,
+            "active": true,
+            "name": "屋号で受けた案件",
+            "overview": "概要",
+            "teamComp": "3名",
+            "role": "開発",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "backend": { "languages": ["Go"] } }
+        },
+        {
+            "companyName": "両方で働いた会社",
+            "startDate": "2022-10",
+            "endDate": "2023-03",
+            "active": false,
+            "name": "業務委託で受けた案件",
+            "overview": "概要",
+            "teamComp": "3名",
+            "role": "開発",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "backend": { "languages": ["Go"] } }
+        },
+        {
+            "companyName": "両方で働いた会社",
+            "startDate": "2021-04",
+            "endDate": "2022-10",
+            "active": false,
+            "name": "会社員のときのプロジェクト",
+            "overview": "概要",
+            "teamComp": "3名",
+            "role": "開発",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "backend": { "languages": ["Go"] } }
+        },
+        {
+            "companyName": "職歴に無い会社",
+            "startDate": "2017-04",
+            "endDate": "2018-03",
+            "active": false,
+            "name": "どの職歴とも重ならないプロジェクト",
+            "overview": "概要",
+            "teamComp": "3名",
+            "role": "開発",
+            "achievement": "成果",
+            "process": {
+                "requirements": false,
+                "basicDesign": false,
+                "detailedDesign": false,
+                "implementation": true,
+                "integrationTest": false,
+                "systemTest": false,
+                "maintenance": false
+            },
+            "techStack": { "backend": { "languages": ["Go"] } }
+        }
+    ],
+    "certifications": [],
+    "portfolios": [],
+    "snsPlatforms": [],
+    "selfPromotions": [{ "title": "題", "content": "内容" }]
+}

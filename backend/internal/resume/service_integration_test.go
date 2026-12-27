@@ -1107,7 +1107,7 @@ func manyCareers(n int) []Career {
 	for i := range cs {
 		cs[i] = Career{
 			ID: uuid.New(), CompanyName: fmt.Sprintf("会社%d", i),
-			Period: Period{StartDate: YearMonth{1980 + i, time.January}, EndDate: yearMonth(1980+i, time.June)},
+			Period: Period{StartDate: YearMonth{1980 + i, time.January}, EndDate: yearMonth(1980+i, time.June)}, ContractType: ContractEmployee,
 		}
 	}
 	return cs
@@ -1150,7 +1150,7 @@ func TestService_CareerCreateUpdateDelete(t *testing.T) {
 	id := addedID(t, got.Careers, r.Careers, careerIDOf)
 	want := r
 	want.Careers = append(slicesClone(r.Careers), Career{
-		ID: id, CompanyName: "株式会社C", Period: Period{StartDate: YearMonth{2010, time.April}, EndDate: yearMonth(2015, time.March)},
+		ID: id, CompanyName: "株式会社C", Period: Period{StartDate: YearMonth{2010, time.April}, EndDate: yearMonth(2015, time.March)}, ContractType: ContractEmployee,
 	})
 	want = sorted(want)
 	want.UpdatedAt = clock.now
@@ -1163,7 +1163,7 @@ func TestService_CareerCreateUpdateDelete(t *testing.T) {
 		t.Fatalf("職歴を更新できません: %v", err)
 	}
 	want.Careers = replaceEntry(want.Careers, Career{
-		ID: id, CompanyName: "株式会社D", Period: Period{StartDate: YearMonth{2009, time.October}, EndDate: yearMonth(2015, time.April)},
+		ID: id, CompanyName: "株式会社D", Period: Period{StartDate: YearMonth{2009, time.October}, EndDate: yearMonth(2015, time.April)}, ContractType: ContractEmployee,
 	}, careerIDOf)
 	want = sorted(want)
 	want.UpdatedAt = clock.now
@@ -1316,6 +1316,101 @@ func TestService_CareerOverlap(t *testing.T) {
 	_, err = svc.CreateCareer(ctx, userID, id, careerBody(t, "株式会社C", "2022-01", "", true))
 	assertError(t, "在籍中どうし", err, errCareerPeriodOverlap("株式会社C", []string{"株式会社A"}))
 	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
+}
+
+func TestService_CareerContractType(t *testing.T) {
+	userID := insertTestUser(t)
+	r := fullResume(userID)
+	saveResume(t, r)
+	svc := New(Deps{Pool: testPool})
+	ctx := t.Context()
+	id := r.ID.String()
+	body := func(contractType string) []byte {
+		return jsonBody(t, map[string]any{"companyName": "取引先", "startDate": "2019-01", "isActive": true, "contractType": contractType})
+	}
+
+	got, err := svc.CreateCareer(ctx, userID, id, body("freelance"))
+	if err != nil {
+		t.Fatalf("期間が重なる業務委託の職歴を足せません: %v", err)
+	}
+	careerID := addedID(t, got.Careers, r.Careers, careerIDOf)
+	want := r
+	want.Careers = append(slicesClone(r.Careers), Career{
+		ID: careerID, CompanyName: "取引先", Period: Period{StartDate: YearMonth{2019, time.January}, Active: true}, ContractType: ContractFreelance,
+	})
+	want = sorted(want)
+	want.UpdatedAt = got.UpdatedAt
+	assertResume(t, got, want)
+
+	got, err = svc.UpdateCareer(ctx, userID, id, careerID.String(), careerBody(t, "取引先", "2019-01", "", true))
+	if err != nil {
+		t.Fatalf("就業形態を送らずに業務委託の職歴を更新できません: %v", err)
+	}
+	want.UpdatedAt = got.UpdatedAt
+	assertResume(t, got, want)
+
+	_, err = svc.UpdateCareer(ctx, userID, id, careerID.String(), body("employee"))
+	assertError(t, "会社員への変更", err, errCareerPeriodOverlap("取引先", []string{"株式会社A", "株式会社B"}))
+}
+
+// 就業形態の列を書かないバージョンのアプリが足した職歴は、会社員の職歴として読む。
+func TestService_CareerContractTypeDefault(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	if _, err := testPool.Exec(t.Context(), "INSERT INTO careers (id, resume_id, company_name, start_date, is_active) VALUES ($1, $2, '会社', '2020-01-01', true)", uuid.New(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c := mustFind(t, userID, r.ID).Careers; len(c) != 1 || c[0].ContractType != ContractEmployee {
+		t.Errorf("職歴 = %+v。want 会社員", c)
+	}
+}
+
+func TestService_UpdateWorkingConditions(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	now := japanTime(2026, time.December, 2, 9, 0, 0, 0)
+	svc := New(Deps{Pool: testPool, Now: fixedNow(now)})
+	id := r.ID.String()
+
+	for _, c := range []struct {
+		name     string
+		userID   uuid.UUID
+		resumeID string
+		body     []byte
+		want     *auth.Error
+	}{
+		{"読めない本文", userID, id, []byte(`{`), errUnreadableInput()},
+		{"51文字", userID, id, jsonBody(t, map[string]any{"desiredRate": strings.Repeat("あ", 51)}), fieldError("desiredRate", MessageDesiredRateTooLong)},
+		{"無い経歴書", userID, uuid.NewString(), []byte(`{}`), errResumeNotFound()},
+		{"ほかの利用者", insertTestUser(t), id, []byte(`{}`), errResumeNotFound()},
+	} {
+		_, err := svc.UpdateWorkingConditions(t.Context(), c.userID, c.resumeID, c.body)
+		assertError(t, c.name, err, c.want)
+	}
+	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
+
+	want := sorted(r)
+	want.UpdatedAt = now
+	for _, c := range []struct {
+		body string
+		want WorkingConditions
+	}{
+		{
+			`{"availableDays":"週3日","availableFrom":"即日","workStyle":"リモート","nearestStation":"渋谷駅","desiredRate":"60万円"}`,
+			WorkingConditions{AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート"), NearestStation: ptr("渋谷駅"), DesiredRate: ptr("60万円")},
+		},
+		{`{"availableDays":"","availableFrom":" 　","workStyle":null,"desiredRate":"70万円"}`, WorkingConditions{DesiredRate: ptr("70万円")}},
+	} {
+		got, err := svc.UpdateWorkingConditions(t.Context(), userID, id, []byte(c.body))
+		if err != nil {
+			t.Fatalf("稼働条件を更新できません: %v", err)
+		}
+		want.WorkingConditions = c.want
+		assertResume(t, got, want)
+		assertResume(t, mustFind(t, userID, r.ID), want)
+	}
 }
 
 // TestService_CareerOtherUser は、ほかの利用者の経歴書の職歴を足しも書き換えも消しもせず、無い経歴書と同じ誤りを返すことを確かめる。

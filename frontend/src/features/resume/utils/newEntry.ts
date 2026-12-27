@@ -25,6 +25,7 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
                 startDate: "",
                 endDate: null,
                 active: false,
+                contractType: "employee",
             };
             return entry;
         }
@@ -149,6 +150,7 @@ const createNewEntry = (section: SectionName, id: string): ListEntry | null => {
         }
         case "basicInfo":
         case "summary":
+        case "workingConditions":
         default:
             return null;
     }

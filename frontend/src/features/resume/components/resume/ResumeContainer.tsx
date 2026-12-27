@@ -42,7 +42,8 @@ export const ResumeContainer = () => {
     const listColumns = isWide && !isExtraWide ? 5 : 4;
     const formRef = useRef<HTMLDivElement>(null);
 
-    const title = currentSection.key === "summary" ? currentSection.label : currentSection.label + "情報";
+    const { key, label } = currentSection;
+    const title = key === "summary" || key === "workingConditions" ? label : label + "情報";
 
     const [bottomMenuHeight, setBottomMenuHeight] = useState(0);
 

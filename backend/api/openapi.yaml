@@ -1356,6 +1356,35 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/resumes/{resumeId}/working-conditions:
+    parameters:
+      - $ref: '#/components/parameters/ResumeId'
+    put:
+      tags: [resumes]
+      operationId: updateResumeWorkingConditions
+      summary: 稼働条件の更新
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResumeWorkingConditionsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ResumeInfoOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/resumes/{resumeId}/pdf-settings:
     parameters:
       - $ref: '#/components/parameters/ResumeId'
@@ -3683,6 +3712,46 @@ components:
         summary:
           type: string
           description: 400字まで(UTF-16 の単位で数える)。
+    UpdateResumeWorkingConditionsRequest:
+      type: object
+      x-go-type: json.RawMessage
+      description: |
+        稼働条件の5つの項目をまとめて書き換える。項目が無いときと空白だけのときは、入力していない項目として保存する。
+        どの項目も50字まで(UTF-16 の単位で数える)。
+      properties:
+        availableDays:
+          type: string
+        availableFrom:
+          type: string
+        workStyle:
+          type: string
+        nearestStation:
+          type: string
+        desiredRate:
+          type: string
+    ContractType:
+      type: string
+      description: 職歴の就業形態。`employee` は会社員、`freelance` は業務委託・フリーランス。
+      enum: [employee, freelance]
+    WorkingConditions:
+      type: object
+      description: 稼働条件。入力していない項目は書かない。
+      properties:
+        availableDays:
+          type: string
+          description: 稼働可能日数
+        availableFrom:
+          type: string
+          description: 稼働開始可能日
+        workStyle:
+          type: string
+          description: 稼働形態
+        nearestStation:
+          type: string
+          description: 最寄り駅
+        desiredRate:
+          type: string
+          description: 希望単価
     CareerRequest:
       type: object
       x-go-type: json.RawMessage
@@ -3700,6 +3769,10 @@ components:
         isActive:
           type: boolean
           description: 在籍中か。要求では `isActive`、応答では `active` という名前になる。
+        contractType:
+          description: 無いとき、追加では `employee` にし、更新では今の値を変えない。
+          allOf:
+            - $ref: '#/components/schemas/ContractType'
     CertificationRequest:
       type: object
       x-go-type: json.RawMessage
@@ -4019,6 +4092,7 @@ components:
       type: object
       description: |
         職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+        `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
         `careers` などの一覧は空なら項目ごと書かない。
       required: [id, resumeName, date, createdAt, updatedAt]
       properties:
@@ -4037,6 +4111,8 @@ components:
         summary:
           type: string
           description: 職務要約
+        workingConditions:
+          $ref: '#/components/schemas/WorkingConditions'
         createdAt:
           $ref: '#/components/schemas/LocalDateTime'
         updatedAt:
@@ -4068,7 +4144,7 @@ components:
     CareerResponse:
       type: object
       description: 職歴。`endDate` は在籍中なら null として書く。
-      required: [id, companyName, startDate, endDate, active]
+      required: [id, companyName, startDate, endDate, active, contractType]
       properties:
         id:
           type: string
@@ -4083,6 +4159,8 @@ components:
             - type: 'null'
         active:
           type: boolean
+        contractType:
+          $ref: '#/components/schemas/ContractType'
     ProjectResponse:
       type: object
       required:
@@ -4359,7 +4437,7 @@ components:
     BackupResume:
       type: object
       description: |
-        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
         null なら、一覧は空なら項目ごと書かない。
       properties:
         resumeName:
@@ -4374,6 +4452,8 @@ components:
         summary:
           type: string
           description: 職務要約
+        workingConditions:
+          $ref: '#/components/schemas/WorkingConditions'
         pdfSettings:
           $ref: '#/components/schemas/PdfSettings'
         careers:
@@ -4412,6 +4492,10 @@ components:
           $ref: '#/components/schemas/YearMonth'
         active:
           type: boolean
+        contractType:
+          description: バックアップの応答では、`employee` なら項目ごと書かない。復元の要求に無いときは `employee` とする。
+          allOf:
+            - $ref: '#/components/schemas/ContractType'
     BackupProject:
       type: object
       description: プロジェクト。`endDate` は null なら項目ごと書かない。

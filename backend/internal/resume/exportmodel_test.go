@@ -41,6 +41,78 @@ func TestExportModel_Formats(t *testing.T) {
 		}
 	})
 
+	t.Run("稼働条件は、入力した項目だけを決まった順に並べる", func(t *testing.T) {
+		m := buildExportModel(Resume{WorkingConditions: WorkingConditions{
+			AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート"), NearestStation: ptr("渋谷駅"), DesiredRate: ptr("60万円"),
+		}})
+		want := []exportCondition{{"稼働可能日数", "週3日"}, {"稼働開始可能日", "即日"}, {"稼働形態", "リモート"}, {"最寄り駅", "渋谷駅"}, {"希望単価", "60万円"}}
+		if !reflect.DeepEqual(m.Conditions, want) {
+			t.Errorf("稼働条件 %+v。期待は %+v", m.Conditions, want)
+		}
+		m = buildExportModel(Resume{WorkingConditions: WorkingConditions{AvailableDays: ptr(" 　"), DesiredRate: ptr("60万円")}})
+		if want := []exportCondition{{"希望単価", "60万円"}}; !reflect.DeepEqual(m.Conditions, want) {
+			t.Errorf("一部だけの稼働条件 %+v。期待は %+v", m.Conditions, want)
+		}
+	})
+
+	t.Run("業務委託の職歴は、会社名の後ろに就業形態を付ける", func(t *testing.T) {
+		m := buildExportModel(Resume{Careers: []Career{
+			{CompanyName: "A", Period: active(2024, time.April), ContractType: ContractFreelance},
+			{CompanyName: "B", Period: active(2020, time.April), ContractType: ContractEmployee},
+		}})
+		want := []exportCareer{
+			{PeriodLabel: "2024年4月 〜 現在", CompanyName: "A（業務委託・フリーランス）"},
+			{PeriodLabel: "2020年4月 〜 現在", CompanyName: "B"},
+		}
+		if !reflect.DeepEqual(m.Careers, want) {
+			t.Errorf("職歴 %+v。期待は %+v", m.Careers, want)
+		}
+	})
+
+	t.Run("会社が勤務先か取引先か", func(t *testing.T) {
+		employee := func(name string, p Period) Career {
+			return Career{CompanyName: name, Period: p, ContractType: ContractEmployee}
+		}
+		freelance := func(name string, p Period) Career {
+			return Career{CompanyName: name, Period: p, ContractType: ContractFreelance}
+		}
+		rejoined := []Career{freelance("X", active(2024, time.March)), employee("X", ended(2020, time.April, 2024, time.March))}
+		ownBusiness := []Career{freelance("屋号", ended(2022, time.April, 2023, time.March)), employee("会社", ended(2018, time.April, 2022, time.March))}
+		for _, c := range []struct {
+			name    string
+			project string
+			period  Period
+			careers []Career
+			client  bool
+			label   string
+		}{
+			{"同じ会社名の業務委託", "X", active(2024, time.May), []Career{freelance("X", active(2024, time.April))}, true, "2024年4月 〜 現在"},
+			{"同じ会社名の会社員は、業務委託と重なっても勤務先", "X", active(2024, time.May), []Career{freelance("Y", active(2024, time.April)), employee("X", active(2020, time.April))}, false, "2020年4月 〜 現在"},
+			{"同じ会社名の業務委託は、期間が重ならなくても取引先", "X", ended(2010, time.April, 2011, time.March), []Career{freelance("X", active(2024, time.April))}, true, "2024年4月 〜 現在"},
+			{"会社員のあとに業務委託になった会社の、会社員の間のプロジェクト", "X", ended(2023, time.April, 2024, time.March), rejoined, false, "2020年4月 〜 2024年3月"},
+			{"会社員のあとに業務委託になった会社の、業務委託の間のプロジェクト", "X", ended(2024, time.March, 2024, time.June), rejoined, true, "2024年3月 〜 現在"},
+			{"同じ会社名の業務委託と会社員が、プロジェクトの全期間と重なるときは、先に並ぶ職歴に合わせる", "X", ended(2025, time.April, 2025, time.June), []Career{freelance("X", active(2024, time.April)), employee("X", active(2020, time.April))}, true, "2024年4月 〜 現在"},
+			{"職歴に無い会社で、業務委託の最後の月だけ重なる", "客先", ended(2023, time.March, 2024, time.March), ownBusiness, true, ""},
+			{"職歴に無い会社で、業務委託が終わった次の月に始まる", "客先", ended(2023, time.April, 2024, time.March), ownBusiness, false, ""},
+			{"職歴に無い会社で、会社員とだけ重なる", "客先", ended(2020, time.April, 2021, time.March), ownBusiness, false, ""},
+		} {
+			m := buildExportModel(Resume{Careers: c.careers, Projects: []Project{{CompanyName: c.project, Period: c.period}}})
+			got := m.CompanySections[0]
+			if got.Client != c.client || got.CompanyPeriodLabel != c.label {
+				t.Errorf("%s: 取引先 %v、期間 %q。期待は %v、%q", c.name, got.Client, got.CompanyPeriodLabel, c.client, c.label)
+			}
+		}
+
+		m := buildExportModel(Resume{Careers: rejoined, Projects: []Project{
+			{CompanyName: "X", Name: "P1", Period: active(2025, time.April)},
+			{CompanyName: "X", Name: "P2", Period: active(2024, time.April)},
+			{CompanyName: "X", Name: "P3", Period: ended(2021, time.April, 2022, time.March)},
+		}})
+		if s := m.CompanySections; len(s) != 2 || !s[0].Client || len(s[0].Projects) != 2 || s[1].Client || len(s[1].Projects) != 1 {
+			t.Errorf("会社員と業務委託の両方で働いた会社の見出し %+v。期待は、取引先に2件と勤務先に1件", s)
+		}
+	})
+
 	t.Run("スキルは、継続中のプロジェクトを経歴書の日付の月まで数える", func(t *testing.T) {
 		m := buildExportModel(Resume{
 			Date:     Date{Year: 2026, Month: time.February, Day: 1},

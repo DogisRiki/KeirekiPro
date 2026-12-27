@@ -417,6 +417,35 @@ func TestRenderPDFHTML_SummaryAndSkillsComeFirst(t *testing.T) {
 	}
 }
 
+func TestRenderPDFHTML_ConditionsAndClient(t *testing.T) {
+	m := layoutModel()
+	m.Conditions = []exportCondition{{"最寄り駅", "<b>渋谷駅</b>"}}
+	m.CompanySections[0].Client, m.CompanySections[0].CompanyPeriodLabel = true, "2024年4月 〜 現在"
+	m.CompanySections[1].CompanyPeriodLabel = "2020年4月 〜 2024年3月"
+	for _, layout := range []string{"standard", "simple", "compact"} {
+		s := defaultPDFSettings()
+		s.Layout = layout
+		body, err := renderPDFHTML(m, s)
+		if err != nil {
+			t.Fatalf("HTML を作れなかった: %v", err)
+		}
+		at := -1
+		for _, text := range []string{
+			">職務要約<", ">稼働条件<", "<th>最寄り駅</th>", "<td>&lt;b&gt;渋谷駅&lt;/b&gt;</td>", ">スキル（経験年数）<",
+			"取引先：<span>", "（契約期間：<span>2024年4月 〜 現在</span>）", "勤務先：<span>", "（勤務期間：<span>2020年4月 〜 2024年3月</span>）",
+		} {
+			i := strings.Index(body, text)
+			if i <= at {
+				t.Errorf("%s: %q の位置が %d。前の項目の位置 %d よりあとにあること", layout, text, i, at)
+			}
+			at = i
+		}
+	}
+	if body := renderLayout(t, "standard", true); strings.Contains(body, "稼働条件") {
+		t.Error("稼働条件を入力していないのに、稼働条件の見出しがある")
+	}
+}
+
 func TestRenderPDFHTML_CompanyPageBreak(t *testing.T) {
 	for _, layout := range []string{"standard", "simple", "compact"} {
 		for _, c := range []struct {
@@ -447,6 +476,19 @@ func TestRenderPDFHTML_PortfolioHasNoBlankLines(t *testing.T) {
 	}
 }
 
+func TestRenderMarkdown_Conditions(t *testing.T) {
+	m := layoutModel()
+	m.Conditions = []exportCondition{{"稼働可能日数", "週3日"}, {"希望単価", "<60万円>"}}
+	b, err := renderMarkdown(m)
+	if err != nil {
+		t.Fatalf("Markdown を作れなかった: %v", err)
+	}
+	const want = "要約の文\n2行目\n\n---\n\n\n## 稼働条件\n\n- 稼働可能日数：週3日\n- 希望単価：&lt;60万円&gt;\n\n\n---\n\n\n\n\n## スキル（経験年数）\n"
+	if !strings.Contains(string(b), want) {
+		t.Errorf("Markdown に稼働条件が無い。got:\n%q\nwant:\n%q", b, want)
+	}
+}
+
 func TestRenderMarkdown_SummaryAndSkills(t *testing.T) {
 	b, err := renderMarkdown(layoutModel())
 	if err != nil {
@@ -456,5 +498,25 @@ func TestRenderMarkdown_SummaryAndSkills(t *testing.T) {
 		"- 言語：Go（2年9か月）、Rust\n- データベース：PostgreSQL（5か月）\n\n\n---\n\n\n\n## 職歴\n"
 	if !strings.Contains(string(b), want) {
 		t.Errorf("Markdown に職務要約とスキルの一覧が無い。got:\n%q\nwant:\n%q", b, want)
+	}
+}
+
+// 同じ会社に会社員と業務委託の両方で関わった人の書類で、2つの見出しを見分けられることを確かめる。
+func TestRenderMarkdown_ClientHeading(t *testing.T) {
+	b, err := renderMarkdown(exportModel{CompanySections: []exportCompanySection{
+		{CompanyLabel: "株式会社X", Client: true},
+		{CompanyLabel: "株式会社X"},
+	}})
+	if err != nil {
+		t.Fatalf("Markdown を作れなかった: %v", err)
+	}
+	var got []string
+	for line := range strings.Lines(string(b)) {
+		if strings.HasPrefix(line, "### ") {
+			got = append(got, strings.TrimSpace(line))
+		}
+	}
+	if want := []string{"### 取引先：株式会社X", "### 株式会社X"}; !slices.Equal(got, want) {
+		t.Errorf("見出しが %q。期待は %q", got, want)
 	}
 }

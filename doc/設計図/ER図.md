@@ -106,6 +106,11 @@ erDiagram
         timestamp(6) updated_at "更新日時"
         text summary "職務要約(NULL可)"
         jsonb pdf_settings "PDFの設定(NULL可)"
+        varchar(255) available_days "稼働可能日数(NULL可)"
+        varchar(255) available_from "稼働開始可能日(NULL可)"
+        varchar(255) work_style "稼働形態(NULL可)"
+        varchar(255) nearest_station "最寄り駅(NULL可)"
+        varchar(255) desired_rate "希望単価(NULL可)"
     }
     careers["careers 職歴"] {
         uuid id PK "識別子"
@@ -114,6 +119,7 @@ erDiagram
         date start_date "入社年月"
         date end_date "退職年月(NULL可)"
         boolean is_active "在籍中フラグ"
+        varchar(16) contract_type "就業形態(employee / freelance)"
     }
     certifications["certifications 資格"] {
         uuid id PK "識別子"

@@ -63,6 +63,7 @@ type rsResume struct {
 	LastName       *string                 `json:"lastName"`
 	FirstName      *string                 `json:"firstName"`
 	Summary        *string                 `json:"summary"`
+	Conditions     bkConditions            `json:"workingConditions"`
 	PDFSettings    *exportPDFSettingsInput `json:"pdfSettings"`
 	Careers        rsList[rsCareer]        `json:"careers"`
 	Projects       rsList[rsProject]       `json:"projects"`
@@ -73,10 +74,11 @@ type rsResume struct {
 }
 
 type rsCareer struct {
-	CompanyName *string       `json:"companyName"`
-	StartDate   jsonYearMonth `json:"startDate"`
-	EndDate     jsonYearMonth `json:"endDate"`
-	Active      bool          `json:"active"`
+	CompanyName  *string       `json:"companyName"`
+	StartDate    jsonYearMonth `json:"startDate"`
+	EndDate      jsonYearMonth `json:"endDate"`
+	Active       bool          `json:"active"`
+	ContractType *string       `json:"contractType"`
 }
 
 // 工程の欄が無いか null なら、7つの工程をすべて偽とする。

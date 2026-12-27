@@ -9,42 +9,43 @@ import (
 	"github.com/DogisRiki/KeirekiPro/backend/internal/resume"
 )
 
-// 経歴書の33の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
+// 経歴書の34の操作の答えも、認証と利用者の操作と同じ authResponse で書く。誤りの答えを、認証と利用者の操作と同じ
 // 形で書くためである。
 var (
-	_ gen.ListCertificationNamesResponseObject   = authResponse{}
-	_ gen.ListSnsPlatformNamesResponseObject     = authResponse{}
-	_ gen.ListTechStacksResponseObject           = authResponse{}
-	_ gen.ListResumesResponseObject              = authResponse{}
-	_ gen.CreateResumeResponseObject             = authResponse{}
-	_ gen.GetResumeResponseObject                = authResponse{}
-	_ gen.DeleteResumeResponseObject             = authResponse{}
-	_ gen.UpdateResumeBasicResponseObject        = authResponse{}
-	_ gen.UpdateResumeSummaryResponseObject      = authResponse{}
-	_ gen.GetResumePdfSettingsResponseObject     = authResponse{}
-	_ gen.UpdateResumePdfSettingsResponseObject  = authResponse{}
-	_ gen.CreateCareerResponseObject             = authResponse{}
-	_ gen.UpdateCareerResponseObject             = authResponse{}
-	_ gen.DeleteCareerResponseObject             = authResponse{}
-	_ gen.CreateProjectResponseObject            = authResponse{}
-	_ gen.UpdateProjectResponseObject            = authResponse{}
-	_ gen.DeleteProjectResponseObject            = authResponse{}
-	_ gen.CreateCertificationResponseObject      = authResponse{}
-	_ gen.UpdateCertificationResponseObject      = authResponse{}
-	_ gen.DeleteCertificationResponseObject      = authResponse{}
-	_ gen.CreatePortfolioResponseObject          = authResponse{}
-	_ gen.UpdatePortfolioResponseObject          = authResponse{}
-	_ gen.DeletePortfolioResponseObject          = authResponse{}
-	_ gen.CreateSnsPlatformResponseObject        = authResponse{}
-	_ gen.UpdateSnsPlatformResponseObject        = authResponse{}
-	_ gen.DeleteSnsPlatformResponseObject        = authResponse{}
-	_ gen.CreateSelfPromotionResponseObject      = authResponse{}
-	_ gen.UpdateSelfPromotionResponseObject      = authResponse{}
-	_ gen.DeleteSelfPromotionResponseObject      = authResponse{}
-	_ gen.ExportResumeResponseObject             = authResponse{}
-	_ gen.ExportResumeWithSettingsResponseObject = authResponse{}
-	_ gen.BackupResumeResponseObject             = authResponse{}
-	_ gen.RestoreResumeResponseObject            = authResponse{}
+	_ gen.ListCertificationNamesResponseObject        = authResponse{}
+	_ gen.ListSnsPlatformNamesResponseObject          = authResponse{}
+	_ gen.ListTechStacksResponseObject                = authResponse{}
+	_ gen.ListResumesResponseObject                   = authResponse{}
+	_ gen.CreateResumeResponseObject                  = authResponse{}
+	_ gen.GetResumeResponseObject                     = authResponse{}
+	_ gen.DeleteResumeResponseObject                  = authResponse{}
+	_ gen.UpdateResumeBasicResponseObject             = authResponse{}
+	_ gen.UpdateResumeSummaryResponseObject           = authResponse{}
+	_ gen.UpdateResumeWorkingConditionsResponseObject = authResponse{}
+	_ gen.GetResumePdfSettingsResponseObject          = authResponse{}
+	_ gen.UpdateResumePdfSettingsResponseObject       = authResponse{}
+	_ gen.CreateCareerResponseObject                  = authResponse{}
+	_ gen.UpdateCareerResponseObject                  = authResponse{}
+	_ gen.DeleteCareerResponseObject                  = authResponse{}
+	_ gen.CreateProjectResponseObject                 = authResponse{}
+	_ gen.UpdateProjectResponseObject                 = authResponse{}
+	_ gen.DeleteProjectResponseObject                 = authResponse{}
+	_ gen.CreateCertificationResponseObject           = authResponse{}
+	_ gen.UpdateCertificationResponseObject           = authResponse{}
+	_ gen.DeleteCertificationResponseObject           = authResponse{}
+	_ gen.CreatePortfolioResponseObject               = authResponse{}
+	_ gen.UpdatePortfolioResponseObject               = authResponse{}
+	_ gen.DeletePortfolioResponseObject               = authResponse{}
+	_ gen.CreateSnsPlatformResponseObject             = authResponse{}
+	_ gen.UpdateSnsPlatformResponseObject             = authResponse{}
+	_ gen.DeleteSnsPlatformResponseObject             = authResponse{}
+	_ gen.CreateSelfPromotionResponseObject           = authResponse{}
+	_ gen.UpdateSelfPromotionResponseObject           = authResponse{}
+	_ gen.DeleteSelfPromotionResponseObject           = authResponse{}
+	_ gen.ExportResumeResponseObject                  = authResponse{}
+	_ gen.ExportResumeWithSettingsResponseObject      = authResponse{}
+	_ gen.BackupResumeResponseObject                  = authResponse{}
+	_ gen.RestoreResumeResponseObject                 = authResponse{}
 )
 
 // localDateTime は、t を、時差を付けない yyyy-MM-ddTHH:mm:ss の形で書く。秒は 0 でも書き、秒より細かい
@@ -104,6 +105,7 @@ type resumeBody struct {
 	LastName       *string             `json:"lastName,omitempty"`
 	FirstName      *string             `json:"firstName,omitempty"`
 	Summary        *string             `json:"summary,omitempty"`
+	Conditions     conditionsBody      `json:"workingConditions,omitzero"`
 	CreatedAt      string              `json:"createdAt"`
 	UpdatedAt      string              `json:"updatedAt"`
 	Careers        []careerBody        `json:"careers,omitempty"`
@@ -114,12 +116,22 @@ type resumeBody struct {
 	SelfPromotions []selfPromotionBody `json:"selfPromotions,omitempty"`
 }
 
+// 欄は resume.WorkingConditions と同じ並びなので、resume.WorkingConditions から型の変換で作る。
+type conditionsBody struct {
+	AvailableDays  *string `json:"availableDays,omitempty"`
+	AvailableFrom  *string `json:"availableFrom,omitempty"`
+	WorkStyle      *string `json:"workStyle,omitempty"`
+	NearestStation *string `json:"nearestStation,omitempty"`
+	DesiredRate    *string `json:"desiredRate,omitempty"`
+}
+
 type careerBody struct {
-	ID          string  `json:"id"`
-	CompanyName string  `json:"companyName"`
-	StartDate   string  `json:"startDate"`
-	EndDate     *string `json:"endDate"`
-	Active      bool    `json:"active"`
+	ID           string              `json:"id"`
+	CompanyName  string              `json:"companyName"`
+	StartDate    string              `json:"startDate"`
+	EndDate      *string             `json:"endDate"`
+	Active       bool                `json:"active"`
+	ContractType resume.ContractType `json:"contractType"`
 }
 
 type projectBody struct {
@@ -184,6 +196,7 @@ func newResumeBody(r resume.Resume) resumeBody {
 		LastName:   r.LastName,
 		FirstName:  r.FirstName,
 		Summary:    r.Summary,
+		Conditions: conditionsBody(r.WorkingConditions),
 		CreatedAt:  localDateTime(r.CreatedAt),
 		UpdatedAt:  localDateTime(r.UpdatedAt),
 	}
@@ -191,6 +204,7 @@ func newResumeBody(r resume.Resume) resumeBody {
 		b.Careers = append(b.Careers, careerBody{
 			ID: c.ID.String(), CompanyName: c.CompanyName,
 			StartDate: yearMonth(c.Period.StartDate), EndDate: optionalYearMonth(c.Period.EndDate), Active: c.Period.Active,
+			ContractType: c.ContractType,
 		})
 	}
 	for _, p := range r.Projects {
@@ -254,6 +268,11 @@ func (r authResponse) VisitDeleteResumeResponse(w http.ResponseWriter) error { r
 
 // VisitUpdateResumeBasicResponse は、応答を書く。
 func (r authResponse) VisitUpdateResumeBasicResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// VisitUpdateResumeWorkingConditionsResponse は、応答を書く。
+func (r authResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 
 // VisitUpdateResumeSummaryResponse は、応答を書く。
 func (r authResponse) VisitUpdateResumeSummaryResponse(w http.ResponseWriter) error {
