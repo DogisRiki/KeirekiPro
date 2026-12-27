@@ -241,7 +241,6 @@ func lastMonthNumber(p Period) int {
 	return monthNumber(*p.EndDate)
 }
 
-// companyPeriodLabel は、会社名と、勤務先か取引先かが同じ最初の職歴の期間を返す。
 func companyPeriodLabel(company string, client bool, careers []Career) string {
 	if !notBlank(company) {
 		return ""
