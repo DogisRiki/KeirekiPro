@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 import type { Process, Project } from "@/features/resume";
 import { ProjectSection, useResumeStore } from "@/features/resume";
@@ -321,11 +321,29 @@ describe("ProjectSection", () => {
         fireEvent.click(screen.getByRole("option", { name: "実装・単体テスト" }));
 
         expect(screen.getByText("要件定義、テスト設計")).toBeInTheDocument();
-        expect(screen.queryByRole("option", { name: "実装・単体テスト" })).not.toBeInTheDocument();
         expect(currentProject()).toMatchObject({
             process: { requirements: true, implementation: false, systemTest: false },
             additionalProcesses: ["testDesign"],
         });
+    });
+
+    it("ほかの職種の工程を外しても、一覧を開いている間は項目とフォーカスを残し、閉じたあとの一覧から除くこと", async () => {
+        renderSection();
+        act(() => useResumeStore.getState().updateOccupation("qa"));
+        fireEvent.mouseDown(processSelect());
+        const option = screen.getByRole("option", { name: "実装・単体テスト" });
+        act(() => option.focus());
+        fireEvent.click(option);
+
+        expect(currentProject()?.process.implementation).toBe(false);
+        expect(option).toBeInTheDocument();
+        expect(option).toHaveFocus();
+        expect(within(option).getByRole("checkbox", { hidden: true })).not.toBeChecked();
+
+        fireEvent.keyDown(option, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
+
+        expect(openProcessLabels()).not.toContain("実装・単体テスト");
     });
 
     it("選ばれている作業工程を選び直すと、その工程を外すこと", () => {

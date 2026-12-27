@@ -2,6 +2,7 @@ import type { SelectChangeEvent } from "@mui/material";
 import { Box, FormControl, FormControlLabel, FormHelperText, InputLabel, ListItemText, MenuItem } from "@mui/material";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
+import { useState } from "react";
 
 import { Autocomplete, Checkbox, DatePicker, Select, TextField } from "@/components/ui";
 import type { ProcessName } from "@/features/resume";
@@ -39,6 +40,8 @@ export const ProjectSection = () => {
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
     const occupation = useResumeStore((state) => state.resume?.occupation ?? null);
     const examples = getExamples(occupation).project;
+    // 選択を外した工程が一覧から直ちに無くなると、フォーカスが失われ、Esc で閉じられなくなる。開いている間は、開いたときの選択肢を表示する
+    const [openedProcessOptions, setOpenedProcessOptions] = useState<ProcessName[] | null>(null);
 
     // 退職した会社から業務委託で受注すると、同じ会社名の職歴が2件になる
     const companyNameOptions = [...new Set(resume?.careers?.map((c) => c.companyName))];
@@ -282,13 +285,15 @@ export const ProjectSection = () => {
                     multiple
                     value={selectedProcesses}
                     onChange={handleProcessChange}
+                    onOpen={() => setOpenedProcessOptions(processOptions)}
+                    onClose={() => setOpenedProcessOptions(null)}
                     renderValue={(selected: ProcessName[]) => selected.map((key) => processList[key]).join("、")}
                     MenuProps={MenuProps}
                     label="作業工程"
                     notched
                     error={hasProcessError}
                 >
-                    {processOptions.map((key) => (
+                    {(openedProcessOptions ?? processOptions).map((key) => (
                         <MenuItem key={key} value={key}>
                             <Checkbox checked={selectedProcesses.includes(key)} />
                             <ListItemText primary={processList[key]} />

@@ -107,6 +107,15 @@ describe("職種ごとの記入例", () => {
         expect(new Set(all.map(({ project }) => project.name)).size).toBe(19);
     });
 
+    it.each(occupations)("$label のプロジェクトの期間が、職務要約の「直近の◯年間」と同じであること", ({ value }) => {
+        const years = Number(/直近の(\d)年間/.exec(getExamples(value).summary)?.[1]);
+        const dates = Object.fromEntries(
+            getEntryExamples("project", value).map((example) => [example.name, example.value]),
+        );
+
+        expect(dates).toMatchObject({ 開始年月: `${2024 - years}/04`, 終了年月: "2024/03" });
+    });
+
     it("登録が0件のときの記入例を、職種の内容にすること", () => {
         const read = (section: ListSectionName, occupation: Occupation | null) =>
             getEntryExamples(section, occupation).map(({ value }) => value);

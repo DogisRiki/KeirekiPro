@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 
 import type { SnsPlatform } from "@/features/resume";
 import { SnsPlatformSection, useResumeStore } from "@/features/resume";
@@ -58,6 +58,14 @@ describe("SnsPlatformSection", () => {
 
         expect(screen.getByText("一覧からSNSを選択してください。")).toBeInTheDocument();
         expect(screen.queryByRole("combobox", { name: /^プラットフォーム名/ })).not.toBeInTheDocument();
+    });
+
+    it("職種を選択しているときは、プラットフォーム名とリンクの記入例を、同じSNSの内容にすること", () => {
+        renderSection();
+        act(() => useResumeStore.getState().updateOccupation("webDesigner"));
+
+        expect(nameInput()).toHaveAccessibleDescription(/Behance/);
+        expect(linkInput()).toHaveAccessibleDescription(/https:\/\/www\.behance\.net\/example/);
     });
 
     it("選ばれているSNSのプラットフォーム名とリンクを表示すること", () => {

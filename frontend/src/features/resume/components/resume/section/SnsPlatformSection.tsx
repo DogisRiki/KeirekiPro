@@ -11,7 +11,8 @@ export const SnsPlatformSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
-    const examples = getExamples(useResumeStore((state) => state.resume?.occupation)).snsPlatform;
+    const occupation = useResumeStore((state) => state.resume?.occupation);
+    const examples = getExamples(occupation).snsPlatform;
 
     const { data: snsPlatformData } = useSnsPlatformList();
     const snsPlatformOptions = snsPlatformData?.names ?? [];
@@ -81,7 +82,7 @@ export const SnsPlatformSection = () => {
                 value={currentSnsPlatform.link}
                 onChange={(e) => updateEntry("snsPlatforms", currentSnsPlatform.id, { link: e.target.value })}
                 error={!!errors.link?.length}
-                helperText={<InputGuide errors={errors.link} example={env.APP_URL} />}
+                helperText={<InputGuide errors={errors.link} example={occupation ? examples.link : env.APP_URL} />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
             />
         </>

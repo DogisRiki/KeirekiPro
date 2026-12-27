@@ -71,7 +71,7 @@ const StandardProject = ({ project }: { project: DocumentProject }) => (
                 {project.process !== "" && (
                     <div className="field-block">
                         <span className="field-label">【作業工程】</span>
-                        <p className="field-text">{project.process}</p>
+                        <p className="field-text process-names">{project.process}</p>
                     </div>
                 )}
             </div>
@@ -85,7 +85,7 @@ const StandardProject = ({ project }: { project: DocumentProject }) => (
                                 【<span>{title}</span>】
                             </div>
                             {lines.map(({ label, value }) => (
-                                <p key={label} className="tech-line">
+                                <p key={label} className="tech-line tech-names">
                                     <span>{label}</span>：<span>{value}</span>
                                 </p>
                             ))}
@@ -136,7 +136,7 @@ const CompactProject = ({ project }: { project: DocumentProject }) => (
                 </>
             )}
             {project.process !== "" && (
-                <p>
+                <p className="process-names">
                     <span className="compact-label">作業工程：</span>
                     {project.process}
                 </p>
@@ -198,7 +198,7 @@ const SimpleProject = ({ project }: { project: DocumentProject }) => (
             {project.process !== "" && (
                 <>
                     <dt>作業工程</dt>
-                    <dd>{project.process}</dd>
+                    <dd className="process-names">{project.process}</dd>
                 </>
             )}
             {project.techSections.length > 0 && (

@@ -393,6 +393,11 @@
             overflow-wrap: anywhere;
         }
 
+        .process-names {
+            word-break: keep-all;
+            overflow-wrap: anywhere;
+        }
+
         .layout-simple .section {
             margin-top: 13px;
         }
@@ -601,7 +606,7 @@
                     <dd>{{range .}}<div>{{.}}</div>{{end}}</dd>
 {{end}}{{if notBlankText .Process.Label}}
                     <dt>作業工程</dt>
-                    <dd>{{.Process.Label}}</dd>
+                    <dd class="process-names">{{.Process.Label}}</dd>
 {{end}}{{with .TechSections}}
                     <dt>技術</dt>
                     <dd class="tech-names">{{range .}}<div>{{.Title}}：{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}</div>{{end}}</dd>
@@ -631,7 +636,7 @@
                             <p><span class="compact-label">規模：</span>{{.Scale}}</p>{{end}}
                             {{if notBlankText .Role}}<p><span class="compact-label">役割：</span>{{.Role}}</p>{{end}}
                             {{with .Achievements}}<p class="compact-label">主な成果：</p>{{range .}}<p>{{.}}</p>{{end}}{{end}}
-                            {{if notBlankText .Process.Label}}<p><span class="compact-label">作業工程：</span>{{.Process.Label}}</p>{{end}}
+                            {{if notBlankText .Process.Label}}<p class="process-names"><span class="compact-label">作業工程：</span>{{.Process.Label}}</p>{{end}}
                             {{with .TechSections}}<p class="tech-names"><span class="compact-label">技術：</span>{{range $i, $section := .}}{{if $i}}、{{end}}{{range $j, $line := .Lines}}{{if $j}}、{{end}}{{$line.Value}}{{end}}{{end}}</p>{{end}}
                         </td>
                     </tr>{{end}}
@@ -692,7 +697,7 @@
 {{end}}{{if notBlankText .Process.Label}}
                                 <div class="field-block">
                                     <span class="field-label">【作業工程】</span>
-                                    <p class="field-text">{{.Process.Label}}</p>
+                                    <p class="field-text process-names">{{.Process.Label}}</p>
                                 </div>
 {{end}}
                             </div>
@@ -702,7 +707,7 @@
                                 <div class="tech-section">
                                     <div class="tech-section-title">【<span>{{.Title}}</span>】
                                     </div>{{range .Lines}}
-                                    <p class="tech-line">
+                                    <p class="tech-line tech-names">
                                         <span>{{.Label}}</span>：<span>{{.Value}}</span>
                                     </p>{{end}}
                                 </div>{{end}}
