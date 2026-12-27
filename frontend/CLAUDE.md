@@ -84,6 +84,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 カバレッジ閾値は `vite.config.ts`(CODEOWNERS保護・編集禁止)に定義。
 UI変更時は `/verify-ui` で実画面のスクリーンショット確認まで行う。
+画面の入力か操作、PDF か Markdown の内容、職種か作業工程か記入例を変更したときは、PR を作る前に `/user-test` でユーザーごとのテストを行う。
 ブラウザのテスト(`e2e/`)は、必須の検査 `e2e-test` が CI で実行する。
 
 ## 品質チェックの設定のファイル

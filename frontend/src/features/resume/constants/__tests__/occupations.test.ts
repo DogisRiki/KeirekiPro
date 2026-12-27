@@ -12,13 +12,16 @@ import {
 
 import { cloneResume, emptyTechStack } from "../../components/__tests__/resumeTestData";
 
-/** backend の TestOccupations_MatchSharedFile も、同じファイルと比較している */
+/** backend の TestOccupations_MatchSharedFile と TestService_MastersHaveExampleCandidates が、同じファイルを使う */
 const files = import.meta.glob<string>(
-    "../../../../../../backend/internal/resume/testdata/export/html/occupations.json",
+    "../../../../../../backend/internal/resume/testdata/export/html/{occupations,example_candidates}.json",
     { query: "?raw", import: "default", eager: true },
 );
 
-const shared = JSON.parse(Object.values(files)[0]!) as {
+const readFile = (name: string): unknown =>
+    JSON.parse(Object.entries(files).find(([path]) => path.endsWith(`/${name}`))![1]);
+
+const shared = readFile("occupations.json") as {
     processes: { code: string; label: string }[];
     occupations: { code: Occupation; processes: string[]; firstSkillLabel: string }[];
 };
@@ -114,6 +117,17 @@ describe("職種ごとの記入例", () => {
         );
 
         expect(dates).toMatchObject({ 開始年月: `${2024 - years}/04`, 終了年月: "2024/03" });
+    });
+
+    // 入力の候補は backend のデータベースにあるので、候補にあることは backend のテストが確認する
+    it("記入例の技術と資格が、候補にあることを backend が確認する一覧と同じであること", () => {
+        const all = [null, ...occupations.map(({ value }) => value)].map(getExamples);
+        const unique = (names: string[]) => [...new Set(names)].sort();
+
+        expect({
+            techStacks: unique(all.flatMap(({ techStack }) => techStack.split("、"))),
+            certifications: unique(all.map(({ certification }) => certification)),
+        }).toEqual(readFile("example_candidates.json"));
     });
 
     it("登録が0件のときの記入例を、職種の内容にすること", () => {
