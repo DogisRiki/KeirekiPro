@@ -1012,7 +1012,9 @@ export interface SnsPlatformListResponse {
 export interface TechStackListResponse {
   frontend: FrontendTechStack;
   backend: BackendTechStack;
+  mobile?: MobileTechStack;
   infrastructure: InfrastructureTechStack;
+  dataAi?: DataAiTechStack;
   tools: ToolsTechStack;
 }
 

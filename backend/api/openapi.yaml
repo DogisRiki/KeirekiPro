@@ -4496,8 +4496,12 @@ components:
           $ref: '#/components/schemas/FrontendTechStack'
         backend:
           $ref: '#/components/schemas/BackendTechStack'
+        mobile:
+          $ref: '#/components/schemas/MobileTechStack'
         infrastructure:
           $ref: '#/components/schemas/InfrastructureTechStack'
+        dataAi:
+          $ref: '#/components/schemas/DataAiTechStack'
         tools:
           $ref: '#/components/schemas/ToolsTechStack'
     AnnouncementChannel:

@@ -1438,8 +1438,10 @@ type TechStack struct {
 // TechStackListResponse 技術スタックの名前の一覧(分類ごと)。項目の形は `TechStack` と同じ。
 type TechStackListResponse struct {
 	Backend        BackendTechStack        `json:"backend"`
+	DataAi         *DataAiTechStack        `json:"dataAi,omitempty"`
 	Frontend       FrontendTechStack       `json:"frontend"`
 	Infrastructure InfrastructureTechStack `json:"infrastructure"`
+	Mobile         *MobileTechStack        `json:"mobile,omitempty"`
 	Tools          ToolsTechStack          `json:"tools"`
 }
 
