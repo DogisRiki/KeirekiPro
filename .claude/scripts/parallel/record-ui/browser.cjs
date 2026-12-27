@@ -1,4 +1,3 @@
-// record.cjs と user-test.cjs が共通で使う、ブラウザの起動とログインの処理。
 const net = require("net");
 const { chromium } = require("/app/node_modules/playwright");
 

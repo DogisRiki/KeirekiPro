@@ -35,7 +35,7 @@ class ResumeUser {
         await this.context?.close();
     }
 
-    /** 新しいタブを開き、以降の操作の対象にする。タブを閉じて開き直すユーザーは、先に this.page.close() を呼ぶ */
+    /** タブを閉じて開き直すユーザーは、先に this.page.close() を呼ぶ */
     async openTab() {
         const page = await this.context.newPage();
         page.setDefaultTimeout(15000);
@@ -78,7 +78,6 @@ class ResumeUser {
         await this.page.screenshot({ path: this.outFile(`${name}.png`) });
     }
 
-    /** 編集画面の項目のタブを開く。スマホの幅では、タブの代わりに選択欄が表示される */
     async section(name) {
         if (this.phone) {
             await this.page.getByRole("combobox").first().click();
@@ -88,7 +87,6 @@ class ResumeUser {
         }
     }
 
-    /** 自動保存が完了するまで待つ */
     async saved() {
         await this.page.evaluate(() => document.activeElement?.blur());
         // 入力の直後は、前回の保存の「保存済み」が表示されたままになる
@@ -152,7 +150,6 @@ class ResumeUser {
         }
     }
 
-    /** to を省略すると、在職中か継続中にする */
     async addCareer({ company, from, to, freelance = false }) {
         await this.section("職歴");
         await this.button("新規追加").click();
@@ -164,7 +161,7 @@ class ResumeUser {
         await this.saved();
     }
 
-    /** company は、登録した職歴の会社名。to を省略すると、現在も担当中にする */
+    /** company は、登録した職歴の会社名 */
     async addProject({ company, name, from, to, overview, team, role, achievement }) {
         await this.section("プロジェクト");
         await this.button("新規追加").click();
@@ -189,7 +186,6 @@ class ResumeUser {
         await this.saved();
     }
 
-    /** 検索の候補から技術を追加する。候補に無いときは false を返す */
     async addTech(name) {
         const search = this.page.getByRole("combobox", { name: "技術スタックを検索して追加" });
         await search.fill(name);
@@ -207,7 +203,6 @@ class ResumeUser {
         return true;
     }
 
-    /** プレビューの文字を返す */
     async previewText() {
         const preview = this.page.getByLabel("書類", { exact: true });
         if (!(await preview.count())) await this.button("プレビュー").click();
@@ -248,7 +243,6 @@ class ResumeUser {
         return file;
     }
 
-    /** PDF と Markdown を出力フォルダに保存し、Markdown の文字を返す */
     async exportFiles(name = "resume") {
         await this.download("PDFでエクスポート", `${name}.pdf`);
         return fs.readFileSync(await this.download("Markdownでエクスポート", `${name}.md`), "utf8");

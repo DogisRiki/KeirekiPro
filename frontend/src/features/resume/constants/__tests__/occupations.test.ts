@@ -125,7 +125,12 @@ describe("職種ごとの記入例", () => {
         const unique = (names: string[]) => [...new Set(names)].sort();
 
         expect({
-            techStacks: unique(all.flatMap(({ techStack }) => techStack.split("、"))),
+            techStacks: unique(
+                all.flatMap(({ techStack, portfolio }) => [
+                    ...techStack.split("、"),
+                    ...portfolio.techStack.split(", "),
+                ]),
+            ),
             certifications: unique(all.map(({ certification }) => certification)),
         }).toEqual(readFile("example_candidates.json"));
     });

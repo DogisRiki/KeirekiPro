@@ -32,7 +32,6 @@ dev_psql() {
     docker compose -p keirekipro exec -T db psql -U postgres -d "$dev_db" -v ON_ERROR_STOP=1 "$@"
 }
 
-# 開発環境の管理者と、引数のメールアドレスの一般ユーザーを作成する
 dev_accounts_create() { # <メールアドレス>...
     local values
     values=$(printf "('%s')," "$@")
@@ -55,12 +54,10 @@ SQL
     } | dev_psql -q >/dev/null
 }
 
-# 失敗したときは、docker の出力を表示する
 dev_browser_build() {
     docker build -q -t "$DEV_BROWSER_IMAGE" "$(dev_host_path "$DEV_BROWSER_DIR/record-ui")" 2>&1
 }
 
-# record-ui/ のプログラムを、ブラウザの入ったコンテナで実行する。
 # 作成したファイルの所有者を、Linux でも実行した開発者にするため、実行した開発者の ID で起動する
 dev_browser_run() { # <docker run の引数>... -- <プログラムのファイル名> <引数>...
     local options=()
