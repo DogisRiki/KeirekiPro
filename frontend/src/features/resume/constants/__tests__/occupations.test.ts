@@ -38,7 +38,6 @@ const emptyProject = {
     },
 };
 
-/** すべての分類に技術が1つずつある技術スタック */
 const fullTechStack = Object.fromEntries(
     Object.entries(emptyTechStack).map(([group, lists]) => [
         group,

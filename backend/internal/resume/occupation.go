@@ -267,7 +267,7 @@ func parseOccupation(s *string) (Occupation, bool) {
 	return o, ok
 }
 
-// parseAdditionalProcesses は、真偽の値で保存する7つの工程のほかの工程のコードを、表示する順に並べ、重なりを除いて返す。
+// developmentProcesses の7つは真偽の列に保存するので、受け付けない。
 func parseAdditionalProcesses(codes []string) ([]string, bool) {
 	var out []string
 	for _, d := range processDefs {

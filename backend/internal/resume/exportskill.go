@@ -55,7 +55,6 @@ var (
 	}}
 )
 
-// skillCategoriesOf は、職種の主なスキルを先頭にした分類の並びを返す。
 func skillCategoriesOf(o Occupation) []exportSkillCategory {
 	var first exportSkillCategory
 	switch o {

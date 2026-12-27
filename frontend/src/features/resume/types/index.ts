@@ -99,7 +99,7 @@ export interface SelfPromotion {
 export interface Resume {
     id: string;
     resumeName: string;
-    occupation: Occupation | null; // 未選択は null
+    occupation: Occupation | null;
     date: string; // yyyy-MM-dd
     lastName: string | null;
     firstName: string | null;

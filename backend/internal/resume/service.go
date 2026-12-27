@@ -350,10 +350,8 @@ func (s *Service) UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resum
 	return nil
 }
 
-// editResume は、職務要約と稼働条件と職種の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
-// 読んで固定し、欄ごとの関数 fn を呼び、fn が誤りを返さなければ経歴書の更新の日時を新しくする。確定したあとで経歴書を読み直して返す。
+// fn が誤りを返すと、経歴書の更新の日時を新しくしない。
 // 答えの更新の日時は丸める前の今の時刻であり、作成の日時はデータベースの値である。
-// 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、無い経歴書の誤りを返す。
 func (s *Service) editResume(ctx context.Context, userID uuid.UUID, resumeID string, fn func(st store, r Resume) error) (Resume, error) {
 	id, now, err := s.editInTx(ctx, userID, resumeID, fn)
 	if err != nil {
@@ -526,9 +524,7 @@ func (s *Service) DeleteCareer(ctx context.Context, userID uuid.UUID, resumeID, 
 	})
 }
 
-// project は、検査を通ったプロジェクトの要求から、ID が id のプロジェクトを作る。期間の決まりに外れれば、400 の誤りを返す。
-// 技術スタックの並びは、要求の値のまま写す。
-// 要求に URL、規模、追加の工程が無ければ、current の値にする。
+// 値が無いかを確かめずに読むので、検査を通った要求だけで呼ぶ。
 func (req projectRequest) project(id uuid.UUID, current Project) (Project, *auth.Error) {
 	p, e := requestPeriod(req.StartDate, req.EndDate, *req.Active)
 	if e != nil {

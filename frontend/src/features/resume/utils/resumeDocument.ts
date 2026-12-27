@@ -284,7 +284,6 @@ const MANAGEMENT_TOOLS: SkillCategory = {
     pickNames: ({ tools }) => [tools?.projectManagements, tools?.documentationTools, tools?.communicationTools],
 };
 
-/** 職種ごとに、スキルの一覧の先頭に表示する分類。書いていない職種は、言語を先頭に表示する */
 const PRIMARY_SKILLS: Partial<Record<Occupation, SkillCategory>> = {
     infrastructure: INFRASTRUCTURE_SKILLS,
     sre: INFRASTRUCTURE_SKILLS,

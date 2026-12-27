@@ -225,7 +225,7 @@ func (b *restoreBuilder) personName(s *string) *string {
 	return &name
 }
 
-// optionalText は、職務要約と稼働条件とプロジェクトの規模を確かめる。どれも、入力欄ができる前に書き出したファイルには無い。
+// 入力欄ができる前に書き出したファイルには、値が無い。
 func (b *restoreBuilder) optionalText(s *string, limit int) *string {
 	if s == nil || !notBlank(*s) {
 		return nil

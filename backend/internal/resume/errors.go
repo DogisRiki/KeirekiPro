@@ -119,7 +119,7 @@ const (
 	// 項目 isActive に付ける。
 	MessageProjectActiveRequired = "継続中は入力必須です。"
 
-	// 次の14は、プロジェクトの文言である。プロジェクトの追加と更新の入力欄の検査と、プロジェクトの値の決まりで使う。
+	// 次の定数は、プロジェクトの文言である。プロジェクトの追加と更新の入力欄の検査と、プロジェクトの値の決まりで使う。
 	MessageProjectNameRequired        = "プロジェクト名は入力必須です。"
 	MessageProjectNameTooLong         = "プロジェクト名は50文字以内で入力してください。"
 	MessageProjectOverviewRequired    = "プロジェクト概要は入力必須です。"
