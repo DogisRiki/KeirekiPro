@@ -4,15 +4,12 @@
 // 終了コード: 0 = すべての動画を作成した、1 = 操作か変換に失敗した
 const { execFile } = require("child_process");
 const fs = require("fs");
-const net = require("net");
 const path = require("path");
 const { promisify } = require("util");
-const { chromium } = require("/app/node_modules/playwright");
+const { LOCALE, forwardPorts, launch, login } = require("./browser.cjs");
 
 const run = promisify(execFile);
-const { RECORD_WEB_PORT, RECORD_API_PORT, RECORD_USER_EMAIL, RECORD_ADMIN_EMAIL, RECORD_LOGIN_VALUE, RECORD_ONLY } = process.env;
-const ORIGIN = `http://localhost:${RECORD_WEB_PORT}`;
-const LOCALE = { locale: "ja-JP", timezoneId: "Asia/Tokyo", baseURL: ORIGIN };
+const { RECORD_USER_EMAIL, RECORD_ADMIN_EMAIL, RECORD_ONLY } = process.env;
 const OUT = "/out";
 const WORK = path.join(OUT, ".work");
 
@@ -151,16 +148,11 @@ const convert = async (scene, device, bar) => {
     return end;
 };
 
-const login = async (browser, email) => {
+const loginState = async (browser, email) => {
     const context = await browser.newContext(LOCALE);
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
-    await page.goto("/login", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "パスワードでログイン" }).click();
-    await page.getByLabel("メールアドレス", { exact: true }).fill(email);
-    await page.getByLabel("パスワード", { exact: true }).fill(RECORD_LOGIN_VALUE);
-    await page.getByRole("button", { name: "ログイン", exact: true }).click();
-    await page.waitForURL((url) => url.pathname !== "/login");
+    await login(page, email);
     const state = await context.storageState();
     await context.close();
     return state;
@@ -234,8 +226,6 @@ const recordScene = async (browser, scene, name, state, problems) => {
     }
 };
 
-const launch = (args = []) => chromium.launch({ channel: "chromium", args: ["--no-sandbox", ...args] });
-
 const recordDevice = async (name, scenes, states, problems) => {
     const device = DEVICES[name];
     const recorded = [];
@@ -267,15 +257,7 @@ const recordDevice = async (name, scenes, states, problems) => {
 };
 
 const main = async () => {
-    // 画面の URL を所有者のブラウザと同じ localhost にするため、コンテナの中から PC のポートへ中継する
-    for (const port of [RECORD_WEB_PORT, RECORD_API_PORT].map(Number)) {
-        net.createServer((from) => {
-            const to = net.connect(port, "host.docker.internal");
-            from.pipe(to).pipe(from);
-            from.on("error", () => to.destroy());
-            to.on("error", () => from.destroy());
-        }).listen(port, "localhost");
-    }
+    forwardPorts();
 
     const { prepare, scenes } = require(path.join("/ops", process.argv[2]));
     if (!Array.isArray(scenes) || scenes.length === 0) throw new Error("操作のファイルに scenes の配列が無い");
@@ -292,7 +274,7 @@ const main = async () => {
     const browser = await launch();
     const problems = new Set();
     try {
-        const [user, admin] = await Promise.all([login(browser, RECORD_USER_EMAIL), login(browser, RECORD_ADMIN_EMAIL)]);
+        const [user, admin] = await Promise.all([loginState(browser, RECORD_USER_EMAIL), loginState(browser, RECORD_ADMIN_EMAIL)]);
         const states = { user, admin, none: undefined };
         if (prepare) {
             const context = await browser.newContext({ ...LOCALE, storageState: user });

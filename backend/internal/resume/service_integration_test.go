@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -291,6 +292,48 @@ func TestService_MastersHaveCandidates(t *testing.T) {
 	} {
 		if !slices.Contains(c.names, c.want) {
 			t.Errorf("候補に %s が無い: %q", c.want, c.names)
+		}
+	}
+}
+
+// frontend の occupations.test.ts が、職種ごとの記入例の技術と資格が、このファイルと同じであることを確認している。
+func TestService_MastersHaveExampleCandidates(t *testing.T) {
+	b, err := os.ReadFile("testdata/export/html/example_candidates.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var examples struct {
+		TechStacks     []string `json:"techStacks"`
+		Certifications []string `json:"certifications"`
+	}
+	if err := json.Unmarshal(b, &examples); err != nil {
+		t.Fatal(err)
+	}
+	if len(examples.TechStacks) == 0 || len(examples.Certifications) == 0 {
+		t.Fatalf("記入例の技術 %d 件、資格 %d 件。want どちらも1件以上", len(examples.TechStacks), len(examples.Certifications))
+	}
+
+	svc := New(Deps{Pool: testPool})
+	master, err := svc.ListTechStacks(t.Context())
+	if err != nil {
+		t.Fatalf("技術スタックのマスタを読めません: %v", err)
+	}
+	var techStacks []string
+	for _, names := range techStackKeys(&master) {
+		techStacks = append(techStacks, *names...)
+	}
+	for _, name := range examples.TechStacks {
+		if !slices.Contains(techStacks, name) {
+			t.Errorf("記入例の技術「%s」が、入力の候補に無い", name)
+		}
+	}
+	certifications, err := svc.ListCertificationNames(t.Context())
+	if err != nil {
+		t.Fatalf("資格のマスタを読めません: %v", err)
+	}
+	for _, name := range examples.Certifications {
+		if !slices.Contains(certifications, name) {
+			t.Errorf("記入例の資格「%s」が、入力の候補に無い", name)
 		}
 	}
 }
