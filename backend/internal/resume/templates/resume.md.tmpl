@@ -134,6 +134,19 @@
   {{if .Auth}}
   - 認証：{{join .Auth}}
   {{end}}
+{{end}}{{with .Mobile}}
+
+
+- モバイル
+  {{if .Languages}}
+  - 開発言語：{{join .Languages}}
+  {{end}}
+  {{if .Frameworks}}
+  - フレームワーク・ライブラリ：{{join .Frameworks}}
+  {{end}}
+  {{if .DevelopmentTools}}
+  - 開発・配布ツール：{{join .DevelopmentTools}}
+  {{end}}
 {{end}}
 
 {{with .Infrastructure}}
@@ -143,6 +156,8 @@
   {{end}}
   {{if .OperatingSystems}}
   - OS：{{join .OperatingSystems}}
+  {{end}}{{if .VirtualizationTools}}
+  - 仮想化：{{join .VirtualizationTools}}
   {{end}}
   {{if .Containers}}
   - コンテナ：{{join .Containers}}
@@ -152,6 +167,8 @@
   {{end}}
   {{if .WebServers}}
   - Webサーバー：{{join .WebServers}}
+  {{end}}{{if .NetworkDevices}}
+  - ネットワーク機器：{{join .NetworkDevices}}
   {{end}}
   {{if .CiCdTools}}
   - CI/CD：{{join .CiCdTools}}
@@ -164,6 +181,25 @@
   {{end}}
   {{if .LoggingTools}}
   - ロギング：{{join .LoggingTools}}
+  {{end}}
+{{end}}{{with .DataAI}}
+
+
+- データ分析・AI
+  {{if .DataPlatforms}}
+  - データ基盤：{{join .DataPlatforms}}
+  {{end}}
+  {{if .BITools}}
+  - BI：{{join .BITools}}
+  {{end}}
+  {{if .EtlTools}}
+  - ETL・ワークフロー：{{join .EtlTools}}
+  {{end}}
+  {{if .MachineLearningTools}}
+  - 機械学習：{{join .MachineLearningTools}}
+  {{end}}
+  {{if .GenerativeAITools}}
+  - 生成AI開発：{{join .GenerativeAITools}}
   {{end}}
 {{end}}
 
@@ -183,12 +219,16 @@
   {{end}}
   {{if .APIDevelopmentTools}}
   - API開発：{{join .APIDevelopmentTools}}
+  {{end}}{{if .TestManagementTools}}
+  - テスト管理・自動化：{{join .TestManagementTools}}
   {{end}}
   {{if .DesignTools}}
   - デザイン：{{join .DesignTools}}
   {{end}}
   {{if .Editors}}
   - エディタ：{{join .Editors}}
+  {{end}}{{if .AITools}}
+  - AIツール：{{join .AITools}}
   {{end}}
   {{if .DevelopmentEnvironments}}
   - 開発環境：{{join .DevelopmentEnvironments}}

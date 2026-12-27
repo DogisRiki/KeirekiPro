@@ -7,7 +7,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
     protectedFetch: vi.fn(),
 }));
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 
 import type { ListSectionName, Resume, SectionName } from "@/features/resume";
@@ -262,6 +262,19 @@ describe("EntryList", () => {
 
         expect(listOf("projects")).toHaveLength(2);
         expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+    });
+
+    it("プロジェクトを複製したら、技術スタックをすべての分類で引き継ぐこと", async () => {
+        const { user } = renderList({ section: "project" });
+        const fill = (group: object) => Object.fromEntries(Object.keys(group).map((key) => [key, [key]]));
+        const techStack = Object.fromEntries(
+            Object.entries(emptyTechStack).map(([key, group]) => [key, fill(group)]),
+        ) as typeof emptyTechStack;
+        act(() => useResumeStore.getState().updateEntry("projects", "project-1", { techStack }));
+
+        await user.click(screen.getByRole("button", { name: "Project Aを複製" }));
+
+        expect(listOf("projects")[0]).toMatchObject({ name: "Project A（コピー）", techStack });
     });
 
     it("基本情報のセクションでは、新規追加を押しても何も足さないこと", async () => {

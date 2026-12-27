@@ -130,7 +130,7 @@ func (h *resumeHandlers) ListSnsPlatformNames(
 	return h.names(h.svc.ListSnsPlatformNames(ctx))
 }
 
-// ListTechStacks は、技術スタックのマスタを4つの大分類で答える。
+// ListTechStacks は、技術スタックのマスタを6つの大分類で答える。
 func (h *resumeHandlers) ListTechStacks(
 	ctx context.Context, _ gen.ListTechStacksRequestObject,
 ) (gen.ListTechStacksResponseObject, error) {

@@ -85,6 +85,18 @@ const projectBody = {
     designTools: [],
     editors: [],
     developmentEnvironments: [],
+    mobileLanguages: [],
+    mobileFrameworks: [],
+    mobileDevelopmentTools: [],
+    virtualizationTools: [],
+    networkDevices: [],
+    dataPlatforms: [],
+    biTools: [],
+    etlTools: [],
+    machineLearningTools: [],
+    generativeAiTools: [],
+    testManagementTools: [],
+    aiTools: [],
 };
 
 const listCases = [

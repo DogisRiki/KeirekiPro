@@ -562,7 +562,7 @@ func TestStore_NullCharacter(t *testing.T) {
 	}
 }
 
-// 列の名前と小分類の組は、store.go の表とは別に、表の形(V1__create_tables.sql)の列の名前から書く。小分類ごとに、その列の名前を
+// 列の名前と小分類の組は、store.go の表とは別に、表の形(db/migrations/ のファイル)の列の名前から書く。小分類ごとに、その列の名前を
 // 値にして書き、行を JSON で読んで、どの列にも自分の名前だけが入っていることを確かめる。
 func TestStore_TechStackColumns(t *testing.T) {
 	var tech TechStack
@@ -602,9 +602,21 @@ func TestStore_TechStackColumns(t *testing.T) {
 		"design_tools":             &tech.Tools.DesignTools,
 		"editor":                   &tech.Tools.Editors,
 		"development_environment":  &tech.Tools.DevelopmentEnvironments,
+		"mobile_languages":         &tech.Mobile.Languages,
+		"mobile_frameworks":        &tech.Mobile.Frameworks,
+		"mobile_development_tools": &tech.Mobile.DevelopmentTools,
+		"virtualization_tools":     &tech.Infrastructure.VirtualizationTools,
+		"network_devices":          &tech.Infrastructure.NetworkDevices,
+		"data_platforms":           &tech.DataAI.DataPlatforms,
+		"bi_tools":                 &tech.DataAI.BITools,
+		"etl_tools":                &tech.DataAI.EtlTools,
+		"machine_learning_tools":   &tech.DataAI.MachineLearningTools,
+		"generative_ai_tools":      &tech.DataAI.GenerativeAITools,
+		"test_management_tools":    &tech.Tools.TestManagementTools,
+		"ai_tools":                 &tech.Tools.AITools,
 	}
-	if len(columns) != 35 {
-		t.Fatalf("列の数: got %d, want 35", len(columns))
+	if len(columns) != 47 {
+		t.Fatalf("列の数: got %d, want 47", len(columns))
 	}
 	for name, field := range columns {
 		*field = []*string{ptr(name)}

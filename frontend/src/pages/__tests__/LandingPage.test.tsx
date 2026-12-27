@@ -43,12 +43,23 @@ describe("LandingPage", () => {
         expect(region.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("技術の数を約400種類と表示する", () => {
+    it("技術の数を約570種類と表示する", () => {
         renderWithProviders(<LandingPage />);
 
-        expect(screen.getByText(/開発ツールなど約400種類の技術スタック/)).toBeInTheDocument();
-        expect(screen.getByText(/使用した技術を約400種類から選択/)).toBeInTheDocument();
+        expect(screen.getByText(/開発ツールなど約570種類の技術スタック/)).toBeInTheDocument();
+        expect(screen.getByText(/使用した技術を約570種類から選択/)).toBeInTheDocument();
         expect(screen.queryByText(/60/)).not.toBeInTheDocument();
+    });
+
+    it("職種ごとの技術の分類を表示する", () => {
+        renderWithProviders(<LandingPage />);
+
+        for (const name of ["Frontend", "Backend", "Mobile", "Infrastructure", "Data & AI", "Tools"]) {
+            expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+        }
+        for (const item of ["仮想化", "ネットワーク機器", "生成AI開発", "テスト管理・自動化", "AIツール"]) {
+            expect(screen.getByText(item)).toBeInTheDocument();
+        }
     });
 
     it("職務経歴書のサンプルの画像と、PDF を別のタブで開くボタンを置く", () => {

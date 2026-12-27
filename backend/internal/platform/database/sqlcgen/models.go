@@ -313,6 +313,30 @@ type ProjectTechStack struct {
 	Editor []string
 	// 開発環境
 	DevelopmentEnvironment []string
+	// モバイル開発言語
+	MobileLanguages []string
+	// モバイルフレームワーク・ライブラリ
+	MobileFrameworks []string
+	// モバイル開発・配布ツール
+	MobileDevelopmentTools []string
+	// 仮想化
+	VirtualizationTools []string
+	// ネットワーク機器
+	NetworkDevices []string
+	// データ基盤
+	DataPlatforms []string
+	// BI
+	BiTools []string
+	// ETL・ワークフロー
+	EtlTools []string
+	// 機械学習
+	MachineLearningTools []string
+	// 生成AI開発
+	GenerativeAiTools []string
+	// テスト管理・自動化
+	TestManagementTools []string
+	// AIツール
+	AiTools []string
 }
 
 // 職務経歴書

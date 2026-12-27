@@ -549,7 +549,7 @@ func found(rows int64, err error, msg string) (bool, error) {
 	return rows > 0, nil
 }
 
-// techStackColumns は、project_tech_stacks の35の列の名前と、技術スタックの小分類の並びの組である。
+// techStackColumns は、project_tech_stacks の47の列の名前と、技術スタックの小分類の並びの組である。
 // 技術スタックは、列の名前を鍵とする JSON を通して読み書きする(db/queries/resumes.sql のプロジェクトの節)。
 var techStackColumns = []struct {
 	name  string
@@ -590,9 +590,21 @@ var techStackColumns = []struct {
 	{"design_tools", func(t *TechStack) *[]*string { return &t.Tools.DesignTools }},
 	{"editor", func(t *TechStack) *[]*string { return &t.Tools.Editors }},
 	{"development_environment", func(t *TechStack) *[]*string { return &t.Tools.DevelopmentEnvironments }},
+	{"mobile_languages", func(t *TechStack) *[]*string { return &t.Mobile.Languages }},
+	{"mobile_frameworks", func(t *TechStack) *[]*string { return &t.Mobile.Frameworks }},
+	{"mobile_development_tools", func(t *TechStack) *[]*string { return &t.Mobile.DevelopmentTools }},
+	{"virtualization_tools", func(t *TechStack) *[]*string { return &t.Infrastructure.VirtualizationTools }},
+	{"network_devices", func(t *TechStack) *[]*string { return &t.Infrastructure.NetworkDevices }},
+	{"data_platforms", func(t *TechStack) *[]*string { return &t.DataAI.DataPlatforms }},
+	{"bi_tools", func(t *TechStack) *[]*string { return &t.DataAI.BITools }},
+	{"etl_tools", func(t *TechStack) *[]*string { return &t.DataAI.EtlTools }},
+	{"machine_learning_tools", func(t *TechStack) *[]*string { return &t.DataAI.MachineLearningTools }},
+	{"generative_ai_tools", func(t *TechStack) *[]*string { return &t.DataAI.GenerativeAITools }},
+	{"test_management_tools", func(t *TechStack) *[]*string { return &t.Tools.TestManagementTools }},
+	{"ai_tools", func(t *TechStack) *[]*string { return &t.Tools.AITools }},
 }
 
-// encodeTechStack は、技術スタックを、35の列の名前を鍵とする JSON にする。nil の並びは JSON の null になり、列には NULL を書く。
+// encodeTechStack は、技術スタックを、47の列の名前を鍵とする JSON にする。nil の並びは JSON の null になり、列には NULL を書く。
 // 空の並びは JSON の [] になり、列には {} を書く。並びの nil の要素は JSON の null になり、列の要素には NULL を書く。
 func encodeTechStack(t TechStack) ([]byte, error) {
 	m := make(map[string][]*string, len(techStackColumns))

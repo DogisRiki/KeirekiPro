@@ -211,6 +211,18 @@ erDiagram
         text[] design_tools "デザイン(NULL可)"
         text[] editor "エディタ(NULL可)"
         text[] development_environment "開発環境(NULL可)"
+        text[] mobile_languages "モバイル開発言語(NULL可)"
+        text[] mobile_frameworks "モバイルフレームワーク・ライブラリ(NULL可)"
+        text[] mobile_development_tools "モバイル開発・配布ツール(NULL可)"
+        text[] virtualization_tools "仮想化(NULL可)"
+        text[] network_devices "ネットワーク機器(NULL可)"
+        text[] data_platforms "データ基盤(NULL可)"
+        text[] bi_tools "BI(NULL可)"
+        text[] etl_tools "ETL・ワークフロー(NULL可)"
+        text[] machine_learning_tools "機械学習(NULL可)"
+        text[] generative_ai_tools "生成AI開発(NULL可)"
+        text[] test_management_tools "テスト管理・自動化(NULL可)"
+        text[] ai_tools "AIツール(NULL可)"
     }
 ```
 

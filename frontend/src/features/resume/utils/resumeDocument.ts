@@ -98,7 +98,9 @@ const PROCESS_LABELS = [
 const buildTechSections = ({
     frontend,
     backend,
+    mobile,
     infrastructure,
+    dataAi,
     tools,
 }: TechStack): DocumentProject["techSections"] => {
     const groups: { title: string; fields: [string, TechNames][] }[] = [
@@ -131,17 +133,37 @@ const buildTechSections = ({
             ],
         },
         {
+            title: "モバイル",
+            fields: [
+                ["開発言語", mobile?.languages],
+                ["フレームワーク・ライブラリ", mobile?.frameworks],
+                ["開発・配布ツール", mobile?.developmentTools],
+            ],
+        },
+        {
             title: "インフラ",
             fields: [
                 ["クラウド", infrastructure?.clouds],
                 ["OS", infrastructure?.operatingSystems],
+                ["仮想化", infrastructure?.virtualizationTools],
                 ["コンテナ", infrastructure?.containers],
                 ["データベース", infrastructure?.databases],
                 ["Webサーバー", infrastructure?.webServers],
+                ["ネットワーク機器", infrastructure?.networkDevices],
                 ["CI/CD", infrastructure?.ciCdTools],
                 ["IaC", infrastructure?.iacTools],
                 ["監視", infrastructure?.monitoringTools],
                 ["ロギング", infrastructure?.loggingTools],
+            ],
+        },
+        {
+            title: "データ分析・AI",
+            fields: [
+                ["データ基盤", dataAi?.dataPlatforms],
+                ["BI", dataAi?.biTools],
+                ["ETL・ワークフロー", dataAi?.etlTools],
+                ["機械学習", dataAi?.machineLearningTools],
+                ["生成AI開発", dataAi?.generativeAiTools],
             ],
         },
         {
@@ -152,8 +174,10 @@ const buildTechSections = ({
                 ["コミュニケーション", tools?.communicationTools],
                 ["ドキュメント", tools?.documentationTools],
                 ["API開発", tools?.apiDevelopmentTools],
+                ["テスト管理・自動化", tools?.testManagementTools],
                 ["デザイン", tools?.designTools],
                 ["エディタ", tools?.editors],
+                ["AIツール", tools?.aiTools],
                 ["開発環境", tools?.developmentEnvironments],
             ],
         },
@@ -170,25 +194,36 @@ const buildTechSections = ({
 };
 
 const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => TechNames[] }[] = [
-    { label: "言語", pickNames: ({ frontend, backend }) => [frontend?.languages, backend?.languages] },
+    {
+        label: "言語",
+        pickNames: ({ frontend, backend, mobile }) => [frontend?.languages, backend?.languages, mobile?.languages],
+    },
     {
         label: "フレームワーク・ライブラリ",
-        pickNames: ({ frontend, backend }) => [
+        pickNames: ({ frontend, backend, mobile, dataAi }) => [
             frontend?.frameworks,
             frontend?.libraries,
             backend?.frameworks,
             backend?.libraries,
             backend?.ormTools,
+            mobile?.frameworks,
+            dataAi?.machineLearningTools,
+            dataAi?.generativeAiTools,
         ],
     },
-    { label: "データベース", pickNames: ({ infrastructure }) => [infrastructure?.databases] },
+    {
+        label: "データベース",
+        pickNames: ({ infrastructure, dataAi }) => [infrastructure?.databases, dataAi?.dataPlatforms],
+    },
     {
         label: "クラウド・インフラ",
         pickNames: ({ infrastructure }) => [
             infrastructure?.clouds,
             infrastructure?.operatingSystems,
+            infrastructure?.virtualizationTools,
             infrastructure?.containers,
             infrastructure?.webServers,
+            infrastructure?.networkDevices,
             infrastructure?.ciCdTools,
             infrastructure?.iacTools,
             infrastructure?.monitoringTools,
@@ -197,7 +232,7 @@ const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => Te
     },
     {
         label: "開発ツール・その他",
-        pickNames: ({ frontend, backend, tools }) => [
+        pickNames: ({ frontend, backend, mobile, dataAi, tools }) => [
             backend?.auth,
             frontend?.testingTools,
             backend?.testingTools,
@@ -214,9 +249,14 @@ const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => Te
             tools?.communicationTools,
             tools?.documentationTools,
             tools?.apiDevelopmentTools,
+            tools?.testManagementTools,
             tools?.designTools,
             tools?.editors,
+            tools?.aiTools,
             tools?.developmentEnvironments,
+            mobile?.developmentTools,
+            dataAi?.biTools,
+            dataAi?.etlTools,
         ],
     },
 ];

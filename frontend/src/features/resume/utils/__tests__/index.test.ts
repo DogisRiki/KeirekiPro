@@ -314,6 +314,11 @@ describe("buildPayloadForEntry", () => {
                     ormTools: ["GORM"],
                     auth: ["JWT"],
                 },
+                mobile: {
+                    languages: ["Dart"],
+                    frameworks: ["Flutter"],
+                    developmentTools: ["Xcode"],
+                },
                 infrastructure: {
                     clouds: ["AWS"],
                     operatingSystems: ["Linux"],
@@ -324,6 +329,15 @@ describe("buildPayloadForEntry", () => {
                     iacTools: ["Terraform"],
                     monitoringTools: ["CloudWatch"],
                     loggingTools: ["CloudWatch Logs"],
+                    virtualizationTools: ["VMware vSphere"],
+                    networkDevices: ["FortiGate"],
+                },
+                dataAi: {
+                    dataPlatforms: ["BigQuery"],
+                    biTools: ["Tableau"],
+                    etlTools: ["dbt"],
+                    machineLearningTools: ["PyTorch"],
+                    generativeAiTools: ["LangChain"],
                 },
                 tools: {
                     sourceControls: ["Git"],
@@ -334,6 +348,8 @@ describe("buildPayloadForEntry", () => {
                     designTools: ["Figma"],
                     editors: ["VSCode"],
                     developmentEnvironments: ["Docker Desktop"],
+                    testManagementTools: ["TestRail"],
+                    aiTools: ["Claude Code"],
                 },
             },
         };
@@ -375,6 +391,9 @@ describe("buildPayloadForEntry", () => {
             backendTestingTools: ["testing"],
             ormTools: ["GORM"],
             auth: ["JWT"],
+            mobileLanguages: ["Dart"],
+            mobileFrameworks: ["Flutter"],
+            mobileDevelopmentTools: ["Xcode"],
             clouds: ["AWS"],
             operatingSystems: ["Linux"],
             containers: ["Docker"],
@@ -384,6 +403,13 @@ describe("buildPayloadForEntry", () => {
             iacTools: ["Terraform"],
             monitoringTools: ["CloudWatch"],
             loggingTools: ["CloudWatch Logs"],
+            virtualizationTools: ["VMware vSphere"],
+            networkDevices: ["FortiGate"],
+            dataPlatforms: ["BigQuery"],
+            biTools: ["Tableau"],
+            etlTools: ["dbt"],
+            machineLearningTools: ["PyTorch"],
+            generativeAiTools: ["LangChain"],
             sourceControls: ["Git"],
             projectManagements: ["Jira"],
             communicationTools: ["Slack"],
@@ -392,6 +418,8 @@ describe("buildPayloadForEntry", () => {
             designTools: ["Figma"],
             editors: ["VSCode"],
             developmentEnvironments: ["Docker Desktop"],
+            testManagementTools: ["TestRail"],
+            aiTools: ["Claude Code"],
         });
         expect(result).not.toHaveProperty("id");
         expect(result).not.toHaveProperty("active");

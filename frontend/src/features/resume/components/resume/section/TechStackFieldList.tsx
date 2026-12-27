@@ -62,7 +62,9 @@ export const TechStackFieldList = () => {
         const nextTechStack: TechStack = {
             frontend: { ...currentTechStack.frontend },
             backend: { ...currentTechStack.backend },
+            mobile: { ...currentTechStack.mobile },
             infrastructure: { ...currentTechStack.infrastructure },
+            dataAi: { ...currentTechStack.dataAi },
             tools: { ...currentTechStack.tools },
         };
 
@@ -120,7 +122,9 @@ export const TechStackFieldList = () => {
                                 key={field.label}
                                 label={field.label}
                                 value={getAddedNames(field.path)}
-                                options={data ? getNestedValue<TechStack, string[]>(data, field.path) : []}
+                                options={
+                                    (data && getNestedValue<TechStack, string[] | undefined>(data, field.path)) ?? []
+                                }
                                 onChange={(newValue) => handleTechStackChange(field.path, newValue)}
                                 isLast={index === section.fields.length - 1}
                             />

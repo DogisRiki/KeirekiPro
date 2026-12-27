@@ -67,7 +67,9 @@ export const EntryListItem = ({ entry, onDeleteEntry, onSelect, onDuplicate }: E
             techStack: {
                 frontend: { ...sourceProject.techStack.frontend },
                 backend: { ...sourceProject.techStack.backend },
+                mobile: { ...sourceProject.techStack.mobile },
                 infrastructure: { ...sourceProject.techStack.infrastructure },
+                dataAi: { ...sourceProject.techStack.dataAi },
                 tools: { ...sourceProject.techStack.tools },
             },
         };

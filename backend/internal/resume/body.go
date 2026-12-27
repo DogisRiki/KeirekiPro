@@ -121,23 +121,37 @@ type projectRequest struct {
 	OrmTools               []*string `json:"ormTools"`
 	Auth                   []*string `json:"auth"`
 
-	Clouds           []*string `json:"clouds"`
-	OperatingSystems []*string `json:"operatingSystems"`
-	Containers       []*string `json:"containers"`
-	Databases        []*string `json:"databases"`
-	WebServers       []*string `json:"webServers"`
-	CiCdTools        []*string `json:"ciCdTools"`
-	IacTools         []*string `json:"iacTools"`
-	MonitoringTools  []*string `json:"monitoringTools"`
-	LoggingTools     []*string `json:"loggingTools"`
+	MobileLanguages        []*string `json:"mobileLanguages"`
+	MobileFrameworks       []*string `json:"mobileFrameworks"`
+	MobileDevelopmentTools []*string `json:"mobileDevelopmentTools"`
+
+	Clouds              []*string `json:"clouds"`
+	OperatingSystems    []*string `json:"operatingSystems"`
+	VirtualizationTools []*string `json:"virtualizationTools"`
+	Containers          []*string `json:"containers"`
+	Databases           []*string `json:"databases"`
+	WebServers          []*string `json:"webServers"`
+	NetworkDevices      []*string `json:"networkDevices"`
+	CiCdTools           []*string `json:"ciCdTools"`
+	IacTools            []*string `json:"iacTools"`
+	MonitoringTools     []*string `json:"monitoringTools"`
+	LoggingTools        []*string `json:"loggingTools"`
+
+	DataPlatforms        []*string `json:"dataPlatforms"`
+	BITools              []*string `json:"biTools"`
+	EtlTools             []*string `json:"etlTools"`
+	MachineLearningTools []*string `json:"machineLearningTools"`
+	GenerativeAITools    []*string `json:"generativeAiTools"`
 
 	SourceControls          []*string `json:"sourceControls"`
 	ProjectManagements      []*string `json:"projectManagements"`
 	CommunicationTools      []*string `json:"communicationTools"`
 	DocumentationTools      []*string `json:"documentationTools"`
 	APIDevelopmentTools     []*string `json:"apiDevelopmentTools"`
+	TestManagementTools     []*string `json:"testManagementTools"`
 	DesignTools             []*string `json:"designTools"`
 	Editors                 []*string `json:"editors"`
+	AITools                 []*string `json:"aiTools"`
 	DevelopmentEnvironments []*string `json:"developmentEnvironments"`
 }
 

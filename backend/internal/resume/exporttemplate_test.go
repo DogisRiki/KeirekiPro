@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"text/template"
@@ -117,6 +118,36 @@ func TestRenderMarkdown_Layout(t *testing.T) {
 			t.Errorf("Markdown が正解と違う。got:\n%q\nwant:\n%q", b, want)
 		}
 	})
+}
+
+// Markdown のひな形は、PDF と別に小分類の名前と並びを書いているので、小分類を追加したときの追加漏れを検出する。
+func TestRenderMarkdown_TechSectionsMatchPDF(t *testing.T) {
+	var ts TechStack
+	for i, c := range techStackColumns {
+		*c.field(&ts) = []*string{ptr(fmt.Sprintf("技術%d", i))}
+	}
+	p := buildExportProject(Project{TechStack: ts})
+	b, err := renderMarkdown(exportModel{CompanySections: []exportCompanySection{{Projects: []exportProject{p}}}})
+	if err != nil {
+		t.Fatalf("Markdown を作成できなかった: %v", err)
+	}
+
+	var want []string
+	for _, section := range p.TechSections {
+		want = append(want, "- "+section.Title)
+		for _, line := range section.Lines {
+			want = append(want, "  - "+line.Label+"："+line.Value)
+		}
+	}
+	var got []string
+	for line := range strings.Lines(string(b)) {
+		if line = strings.TrimRight(line, "\n"); strings.HasPrefix(strings.TrimLeft(line, " "), "- ") {
+			got = append(got, line)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Markdown の技術スタックの行が PDF と違う。got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 }
 
 // TestExecuteExportTemplate_Error は、ひな形に値を入れられないとき、誤りを返すことを確かめる。

@@ -125,12 +125,14 @@ type SelfPromotion struct {
 	Content string
 }
 
-// TechStackSet は、技術スタックの大分類4つと小分類35の名前の並びである。E は並びの要素の型である。
+// TechStackSet は、技術スタックの大分類6つと小分類47の名前の並びである。E は並びの要素の型である。
 // json の鍵は、画面が読む鍵なので変えない。技術スタックのマスタの答えとプロジェクトの techStack は、同じ鍵を使う。
 type TechStackSet[E any] struct {
 	Frontend       FrontendStacks[E]       `json:"frontend"`
 	Backend        BackendStacks[E]        `json:"backend"`
+	Mobile         MobileStacks[E]         `json:"mobile"`
 	Infrastructure InfrastructureStacks[E] `json:"infrastructure"`
+	DataAI         DataAIStacks[E]         `json:"dataAi"`
 	Tools          ToolStacks[E]           `json:"tools"`
 }
 
@@ -160,28 +162,48 @@ type BackendStacks[E any] struct {
 	Auth            []E `json:"auth"`
 }
 
-// InfrastructureStacks は、技術スタックの大分類 infrastructure の9つの小分類である。
-type InfrastructureStacks[E any] struct {
-	Clouds           []E `json:"clouds"`
-	OperatingSystems []E `json:"operatingSystems"`
-	Containers       []E `json:"containers"`
-	Databases        []E `json:"databases"`
-	WebServers       []E `json:"webServers"`
-	CiCdTools        []E `json:"ciCdTools"`
-	IacTools         []E `json:"iacTools"`
-	MonitoringTools  []E `json:"monitoringTools"`
-	LoggingTools     []E `json:"loggingTools"`
+// MobileStacks は、技術スタックの大分類 mobile の3つの小分類である。
+type MobileStacks[E any] struct {
+	Languages        []E `json:"languages"`
+	Frameworks       []E `json:"frameworks"`
+	DevelopmentTools []E `json:"developmentTools"`
 }
 
-// ToolStacks は、技術スタックの大分類 tools の8つの小分類である。
+// InfrastructureStacks は、技術スタックの大分類 infrastructure の11の小分類である。
+type InfrastructureStacks[E any] struct {
+	Clouds              []E `json:"clouds"`
+	OperatingSystems    []E `json:"operatingSystems"`
+	VirtualizationTools []E `json:"virtualizationTools"`
+	Containers          []E `json:"containers"`
+	Databases           []E `json:"databases"`
+	WebServers          []E `json:"webServers"`
+	NetworkDevices      []E `json:"networkDevices"`
+	CiCdTools           []E `json:"ciCdTools"`
+	IacTools            []E `json:"iacTools"`
+	MonitoringTools     []E `json:"monitoringTools"`
+	LoggingTools        []E `json:"loggingTools"`
+}
+
+// DataAIStacks は、技術スタックの大分類 dataAi の5つの小分類である。
+type DataAIStacks[E any] struct {
+	DataPlatforms        []E `json:"dataPlatforms"`
+	BITools              []E `json:"biTools"`
+	EtlTools             []E `json:"etlTools"`
+	MachineLearningTools []E `json:"machineLearningTools"`
+	GenerativeAITools    []E `json:"generativeAiTools"`
+}
+
+// ToolStacks は、技術スタックの大分類 tools の10の小分類である。
 type ToolStacks[E any] struct {
 	SourceControls          []E `json:"sourceControls"`
 	ProjectManagements      []E `json:"projectManagements"`
 	CommunicationTools      []E `json:"communicationTools"`
 	DocumentationTools      []E `json:"documentationTools"`
 	APIDevelopmentTools     []E `json:"apiDevelopmentTools"`
+	TestManagementTools     []E `json:"testManagementTools"`
 	DesignTools             []E `json:"designTools"`
 	Editors                 []E `json:"editors"`
+	AITools                 []E `json:"aiTools"`
 	DevelopmentEnvironments []E `json:"developmentEnvironments"`
 }
 

@@ -80,11 +80,13 @@ type bkProcess struct {
 	Maintenance     bool `json:"maintenance"`
 }
 
-// 大分類4つは、小分類がすべて無くても {} と書く。
+// Mobile と DataAI は、この2つを追加する前のファイルと形をそろえるために、小分類がすべて無ければ書かない。
 type bkTechStack struct {
 	Frontend       bkFrontend       `json:"frontend"`
 	Backend        bkBackend        `json:"backend"`
+	Mobile         bkMobile         `json:"mobile,omitzero"`
 	Infrastructure bkInfrastructure `json:"infrastructure"`
+	DataAI         bkDataAI         `json:"dataAi,omitzero"`
 	Tools          bkTools          `json:"tools"`
 }
 
@@ -113,16 +115,32 @@ type bkBackend struct {
 	Auth            []*string `json:"auth,omitempty"`
 }
 
+type bkMobile struct {
+	Languages        []*string `json:"languages,omitempty"`
+	Frameworks       []*string `json:"frameworks,omitempty"`
+	DevelopmentTools []*string `json:"developmentTools,omitempty"`
+}
+
 type bkInfrastructure struct {
-	Clouds           []*string `json:"clouds,omitempty"`
-	OperatingSystems []*string `json:"operatingSystems,omitempty"`
-	Containers       []*string `json:"containers,omitempty"`
-	Databases        []*string `json:"databases,omitempty"`
-	WebServers       []*string `json:"webServers,omitempty"`
-	CiCdTools        []*string `json:"ciCdTools,omitempty"`
-	IacTools         []*string `json:"iacTools,omitempty"`
-	MonitoringTools  []*string `json:"monitoringTools,omitempty"`
-	LoggingTools     []*string `json:"loggingTools,omitempty"`
+	Clouds              []*string `json:"clouds,omitempty"`
+	OperatingSystems    []*string `json:"operatingSystems,omitempty"`
+	VirtualizationTools []*string `json:"virtualizationTools,omitempty"`
+	Containers          []*string `json:"containers,omitempty"`
+	Databases           []*string `json:"databases,omitempty"`
+	WebServers          []*string `json:"webServers,omitempty"`
+	NetworkDevices      []*string `json:"networkDevices,omitempty"`
+	CiCdTools           []*string `json:"ciCdTools,omitempty"`
+	IacTools            []*string `json:"iacTools,omitempty"`
+	MonitoringTools     []*string `json:"monitoringTools,omitempty"`
+	LoggingTools        []*string `json:"loggingTools,omitempty"`
+}
+
+type bkDataAI struct {
+	DataPlatforms        []*string `json:"dataPlatforms,omitempty"`
+	BITools              []*string `json:"biTools,omitempty"`
+	EtlTools             []*string `json:"etlTools,omitempty"`
+	MachineLearningTools []*string `json:"machineLearningTools,omitempty"`
+	GenerativeAITools    []*string `json:"generativeAiTools,omitempty"`
 }
 
 type bkTools struct {
@@ -131,8 +149,10 @@ type bkTools struct {
 	CommunicationTools      []*string `json:"communicationTools,omitempty"`
 	DocumentationTools      []*string `json:"documentationTools,omitempty"`
 	APIDevelopmentTools     []*string `json:"apiDevelopmentTools,omitempty"`
+	TestManagementTools     []*string `json:"testManagementTools,omitempty"`
 	DesignTools             []*string `json:"designTools,omitempty"`
 	Editors                 []*string `json:"editors,omitempty"`
+	AITools                 []*string `json:"aiTools,omitempty"`
 	DevelopmentEnvironments []*string `json:"developmentEnvironments,omitempty"`
 }
 
@@ -258,7 +278,9 @@ func newBkResume(r Resume) bkResume {
 			TechStack: bkTechStack{
 				Frontend:       bkFrontend(p.TechStack.Frontend),
 				Backend:        bkBackend(p.TechStack.Backend),
+				Mobile:         bkMobile(p.TechStack.Mobile),
 				Infrastructure: bkInfrastructure(p.TechStack.Infrastructure),
+				DataAI:         bkDataAI(p.TechStack.DataAI),
 				Tools:          bkTools(p.TechStack.Tools),
 			},
 		})

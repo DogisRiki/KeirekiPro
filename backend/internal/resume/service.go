@@ -516,16 +516,25 @@ func (req projectRequest) techStack() TechStack {
 			BuildTools: req.BackendBuildTools, PackageManagers: req.BackendPackageManagers, Linters: req.BackendLinters,
 			Formatters: req.BackendFormatters, TestingTools: req.BackendTestingTools, OrmTools: req.OrmTools, Auth: req.Auth,
 		},
+		Mobile: MobileStacks[*string]{
+			Languages: req.MobileLanguages, Frameworks: req.MobileFrameworks, DevelopmentTools: req.MobileDevelopmentTools,
+		},
 		Infrastructure: InfrastructureStacks[*string]{
-			Clouds: req.Clouds, OperatingSystems: req.OperatingSystems, Containers: req.Containers, Databases: req.Databases,
-			WebServers: req.WebServers, CiCdTools: req.CiCdTools, IacTools: req.IacTools,
+			Clouds: req.Clouds, OperatingSystems: req.OperatingSystems, VirtualizationTools: req.VirtualizationTools,
+			Containers: req.Containers, Databases: req.Databases, WebServers: req.WebServers, NetworkDevices: req.NetworkDevices,
+			CiCdTools: req.CiCdTools, IacTools: req.IacTools,
 			MonitoringTools: req.MonitoringTools, LoggingTools: req.LoggingTools,
+		},
+		DataAI: DataAIStacks[*string]{
+			DataPlatforms: req.DataPlatforms, BITools: req.BITools, EtlTools: req.EtlTools,
+			MachineLearningTools: req.MachineLearningTools, GenerativeAITools: req.GenerativeAITools,
 		},
 		Tools: ToolStacks[*string]{
 			SourceControls: req.SourceControls, ProjectManagements: req.ProjectManagements,
 			CommunicationTools: req.CommunicationTools, DocumentationTools: req.DocumentationTools,
-			APIDevelopmentTools: req.APIDevelopmentTools, DesignTools: req.DesignTools,
-			Editors: req.Editors, DevelopmentEnvironments: req.DevelopmentEnvironments,
+			APIDevelopmentTools: req.APIDevelopmentTools, TestManagementTools: req.TestManagementTools,
+			DesignTools: req.DesignTools, Editors: req.Editors, AITools: req.AITools,
+			DevelopmentEnvironments: req.DevelopmentEnvironments,
 		},
 	}
 }
