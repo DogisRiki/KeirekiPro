@@ -1,6 +1,6 @@
 import { TextField } from "@/components/ui";
 import { env } from "@/config/env";
-import { InputGuide, LONG_TEXT_MAX_LENGTH, NoEntrySelected, useResumeStore } from "@/features/resume";
+import { InputGuide, LONG_TEXT_MAX_LENGTH, NoEntrySelected, getExamples, useResumeStore } from "@/features/resume";
 
 const DEFAULT_NAME = "新しいポートフォリオ";
 
@@ -9,6 +9,7 @@ export const PortfolioSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const examples = getExamples(useResumeStore((state) => state.resume?.occupation)).portfolio;
 
     const currentPortfolio = resume?.portfolios?.find((p) => p.id === activeEntryId) ?? null;
 
@@ -34,7 +35,7 @@ export const PortfolioSection = () => {
                 onChange={(e) => updateEntry("portfolios", currentPortfolio.id, { name: e.target.value })}
                 onFocus={handleNameFocus}
                 error={!!errors.name?.length}
-                helperText={<InputGuide errors={errors.name} example="TaskFlow - タスク管理アプリケーション" />}
+                helperText={<InputGuide errors={errors.name} example={examples.name} />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
@@ -50,7 +51,7 @@ export const PortfolioSection = () => {
                 helperText={
                     <InputGuide
                         errors={errors.overview}
-                        example="個人の生産性向上のためのタスク管理アプリケーション。React Hooksを活用した効率的なステート管理と、Firebaseを用いたリアルタイムデータ同期を実装。"
+                        example={examples.overview}
                         count={{ value: currentPortfolio.overview, max: LONG_TEXT_MAX_LENGTH }}
                     />
                 }
@@ -80,7 +81,7 @@ export const PortfolioSection = () => {
                 helperText={
                     <InputGuide
                         errors={errors.techStack}
-                        example="React, TypeScript, Firebase"
+                        example={examples.techStack}
                         count={{ value: currentPortfolio.techStack ?? "", max: LONG_TEXT_MAX_LENGTH }}
                     />
                 }

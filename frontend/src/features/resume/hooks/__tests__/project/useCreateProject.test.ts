@@ -29,6 +29,9 @@ describe("useCreateProject", () => {
         active: true,
         name: "プロジェクトA",
         overview: "概要",
+        url: "",
+        scale: "",
+        additionalProcesses: [],
         teamComp: "3名",
         role: "SE",
         achievement: "成果",
@@ -91,6 +94,7 @@ describe("useCreateProject", () => {
     const localResume: Resume = {
         id: "resume-1",
         resumeName: "テスト職務経歴書",
+        occupation: null,
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",

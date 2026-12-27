@@ -40,7 +40,8 @@ SELECT
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 FROM
     resumes
 WHERE
@@ -64,7 +65,8 @@ SELECT
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 FROM
     resumes
 WHERE
@@ -108,10 +110,11 @@ INSERT INTO resumes (
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 );
 
 -- name: UpdateResumeBasic :exec
@@ -131,6 +134,14 @@ UPDATE
     resumes
 SET
     summary = $2
+WHERE
+    id = $1;
+
+-- name: UpdateResumeOccupation :exec
+UPDATE
+    resumes
+SET
+    occupation = $2
 WHERE
     id = $1;
 
@@ -285,6 +296,9 @@ SELECT
     p.integration_test,
     p.system_test,
     p.maintenance,
+    p.url,
+    p.scale,
+    p.additional_processes,
     to_jsonb(pts) AS tech_stacks
 FROM
     projects p
@@ -319,10 +333,13 @@ INSERT INTO projects (
     implementation,
     integration_test,
     system_test,
-    maintenance
+    maintenance,
+    url,
+    scale,
+    additional_processes
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
 );
 
 -- name: InsertProjectTechStacks :exec
@@ -447,7 +464,10 @@ SET
     implementation = $15,
     integration_test = $16,
     system_test = $17,
-    maintenance = $18
+    maintenance = $18,
+    url = $19,
+    scale = $20,
+    additional_processes = $21
 WHERE
     id = $1
     AND resume_id = $2;

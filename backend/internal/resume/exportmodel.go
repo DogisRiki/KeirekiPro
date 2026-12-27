@@ -50,7 +50,9 @@ type exportProject struct {
 	ProjectLabel     string
 	ProjectName      string
 	Overview         string
+	URL              string
 	TeamComp         string
+	Scale            string
 	Role             string
 	Achievements     []string
 	Process          exportProcess
@@ -60,16 +62,18 @@ type exportProject struct {
 	TechSections []exportTechSection
 }
 
-// Label は、行う工程の名前を「、」でつないだものである。
 type exportProcess struct {
-	Requirements    bool
-	BasicDesign     bool
-	DetailedDesign  bool
-	Implementation  bool
-	IntegrationTest bool
-	SystemTest      bool
-	Maintenance     bool
-	Label           string
+	// Label は、選んだ工程の名前を「、」でつないだものである。
+	Label string
+	// Columns は、Markdown の表の列である。経歴書の職種の工程と、選んだ工程を並べる。
+	Columns []exportProcessColumn
+}
+
+type exportProcessColumn struct {
+	Label string
+	// Rule は、表の見出しの下の行に書く、列の幅に合わせた線である。
+	Rule     string
+	Selected bool
 }
 
 // exportTech は、Markdown が読む技術スタックである。書ける値が1つも無い大分類を nil にする。
@@ -128,7 +132,7 @@ func buildExportModel(r Resume) exportModel {
 		m.Summary = *r.Summary
 	}
 	m.Conditions = buildExportConditions(r.WorkingConditions)
-	m.Skills = buildExportSkills(r.Projects, YearMonth{Year: r.Date.Year, Month: r.Date.Month})
+	m.Skills = buildExportSkills(r.Projects, YearMonth{Year: r.Date.Year, Month: r.Date.Month}, r.Occupation)
 	for _, c := range r.Careers {
 		name := c.CompanyName
 		if c.ContractType == ContractFreelance {
@@ -154,7 +158,7 @@ func buildExportModel(r Resume) exportModel {
 				CompanyPeriodLabel: companyPeriodLabel(key.company, key.client, r.Careers),
 			})
 		}
-		m.CompanySections[i].Projects = append(m.CompanySections[i].Projects, buildExportProject(p))
+		m.CompanySections[i].Projects = append(m.CompanySections[i].Projects, buildExportProject(p, r.Occupation))
 	}
 	for _, c := range r.Certifications {
 		m.Certifications = append(m.Certifications, exportCertification{AcquiredAtLabel: formatExportYearMonth(&c.Date), Name: c.Name})
@@ -171,20 +175,29 @@ func buildExportModel(r Resume) exportModel {
 	return m
 }
 
-func buildExportProject(p Project) exportProject {
+func buildExportProject(p Project, o Occupation) exportProject {
 	return exportProject{
 		PeriodStartLabel: formatExportYearMonth(&p.Period.StartDate),
 		PeriodEndLabel:   formatExportPeriodEnd(p.Period),
 		ProjectLabel:     p.Name + "（" + formatExportPeriod(p.Period) + "）",
 		ProjectName:      p.Name,
 		Overview:         p.Overview,
+		URL:              optionalExportText(p.URL),
 		TeamComp:         p.TeamComp,
+		Scale:            optionalExportText(p.Scale),
 		Role:             p.Role,
 		Achievements:     splitAchievementLines(p.Achievement),
-		Process:          buildExportProcess(p.Process),
+		Process:          buildExportProcess(p, o),
 		Tech:             buildExportTech(p.TechStack),
 		TechSections:     buildExportTechSections(p.TechStack),
 	}
+}
+
+func optionalExportText(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // 並びは、画面の入力欄と同じ順にする。
@@ -295,26 +308,22 @@ func formatExportPeriodEnd(p Period) string {
 	return formatExportYearMonth(p.EndDate)
 }
 
-var exportProcessLabels = [7]string{"要件定義", "基本設計", "詳細設計", "実装・単体テスト", "結合テスト", "総合テスト", "運用・保守"}
-
-func buildExportProcess(p Process) exportProcess {
-	flags := [7]bool{p.Requirements, p.BasicDesign, p.DetailedDesign, p.Implementation, p.IntegrationTest, p.SystemTest, p.Maintenance}
+func buildExportProcess(p Project, o Occupation) exportProcess {
+	var process exportProcess
 	var labels []string
-	for i, on := range flags {
-		if on {
-			labels = append(labels, exportProcessLabels[i])
+	for _, d := range processDefs {
+		selected := isProcessSelected(p, d.code)
+		if selected {
+			labels = append(labels, d.label)
+		}
+		if selected || isOccupationProcess(o, d.code) {
+			process.Columns = append(process.Columns, exportProcessColumn{
+				Label: d.label, Rule: ":" + strings.Repeat("-", 2*utf8.RuneCountInString(d.label)) + ":", Selected: selected,
+			})
 		}
 	}
-	return exportProcess{
-		Requirements:    p.Requirements,
-		BasicDesign:     p.BasicDesign,
-		DetailedDesign:  p.DetailedDesign,
-		Implementation:  p.Implementation,
-		IntegrationTest: p.IntegrationTest,
-		SystemTest:      p.SystemTest,
-		Maintenance:     p.Maintenance,
-		Label:           strings.Join(labels, "、"),
-	}
+	process.Label = strings.Join(labels, "、")
+	return process
 }
 
 // splitAchievementLines は、成果の文を行に分ける。行の区切りは \r\n と \r と \n である。

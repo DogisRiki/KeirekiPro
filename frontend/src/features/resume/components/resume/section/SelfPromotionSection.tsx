@@ -1,5 +1,5 @@
 import { TextField } from "@/components/ui";
-import { InputGuide, LONG_TEXT_MAX_LENGTH, NoEntrySelected, useResumeStore } from "@/features/resume";
+import { InputGuide, LONG_TEXT_MAX_LENGTH, NoEntrySelected, getExamples, useResumeStore } from "@/features/resume";
 
 const DEFAULT_NAME = "新しい自己PR";
 
@@ -8,6 +8,7 @@ export const SelfPromotionSection = () => {
     const activeEntryId = useResumeStore((state) => state.activeEntryId);
     const updateEntry = useResumeStore((state) => state.updateEntry);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const examples = getExamples(useResumeStore((state) => state.resume?.occupation)).selfPromotion;
 
     const currentSelfPromotion = resume?.selfPromotions?.find((s) => s.id === activeEntryId) ?? null;
 
@@ -33,7 +34,7 @@ export const SelfPromotionSection = () => {
                 onChange={(e) => updateEntry("selfPromotions", currentSelfPromotion.id, { title: e.target.value })}
                 onFocus={handleTitleFocus}
                 error={!!errors.title?.length}
-                helperText={<InputGuide errors={errors.title} example="技術的な課題解決能力" />}
+                helperText={<InputGuide errors={errors.title} example={examples.title} />}
                 slotProps={{ inputLabel: { shrink: true }, formHelperText: { sx: { whiteSpace: "pre-line" } } }}
                 sx={{ mb: 4 }}
             />
@@ -49,7 +50,7 @@ export const SelfPromotionSection = () => {
                 helperText={
                     <InputGuide
                         errors={errors.content}
-                        example="常に技術トレンドをキャッチアップし、適切な技術選定と実装を行うことができます。特に、パフォーマンス最適化とスケーラブルなアーキテクチャ設計に強みがあり、前職では機能改善により平均レスポンスタイムを60%削減した実績があります。"
+                        example={examples.content}
                         count={{ value: currentSelfPromotion.content, max: LONG_TEXT_MAX_LENGTH }}
                     />
                 }

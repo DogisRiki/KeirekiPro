@@ -278,6 +278,16 @@ func TestValidate_WorkingConditions(t *testing.T) {
 	))
 }
 
+func TestValidate_Occupation(t *testing.T) {
+	invalid := map[string][]string{"occupation": {MessageOccupationInvalid}}
+	runValidateCases(t, validateUpdateOccupation, []validateCase[updateOccupationRequest]{
+		{name: "未選択", req: updateOccupationRequest{}, want: nil},
+		{name: "決まった値", req: updateOccupationRequest{Occupation: ptr("uiDesigner")}, want: nil},
+		{name: "決まった値でない", req: updateOccupationRequest{Occupation: ptr("developer")}, want: invalid},
+		{name: "空の文字列", req: updateOccupationRequest{Occupation: ptr("")}, want: invalid},
+	})
+}
+
 func TestValidate_Certification(t *testing.T) {
 	base := certificationRequest{
 		Name: ptr("基本情報技術者"),
@@ -476,6 +486,39 @@ func TestValidate_Project(t *testing.T) {
 		validateCase[projectRequest]{name: "techStack_値の無い名前を含む101個", req: withNull, want: map[string][]string{"techStack": {tooMany}}},
 		validateCase[projectRequest]{name: "techStack_51文字", req: stack(47, 51), want: map[string][]string{"techStack": {tooLong}}},
 		validateCase[projectRequest]{name: "techStack_101個で51文字", req: stack(101, 51), want: map[string][]string{"techStack": {tooMany, tooLong}}},
+	)
+	cases = append(cases, optionalTextCases("scale", 100, MessageProjectScaleTooLong, func(s *string) projectRequest {
+		r := base
+		r.Scale = s
+		return r
+	})...)
+	withURL := func(url string) projectRequest {
+		r := base
+		r.URL = &url
+		return r
+	}
+	withProcesses := func(codes ...string) projectRequest {
+		r := base
+		r.AdditionalProcesses = codes
+		return r
+	}
+	const longURL = "https://example.com/"
+	notHTTPS := map[string][]string{"url": {MessageProjectURLNotHTTPS}}
+	invalidProcess := map[string][]string{"additionalProcesses": {MessageProjectProcessInvalid}}
+	cases = append(cases,
+		validateCase[projectRequest]{name: "url_空", req: withURL(""), want: nil},
+		validateCase[projectRequest]{name: "url_空白だけ", req: withURL(" 　"), want: nil},
+		validateCase[projectRequest]{name: "url_https", req: withURL("https://example.com"), want: nil},
+		validateCase[projectRequest]{name: "url_http", req: withURL("http://example.com"), want: notHTTPS},
+		validateCase[projectRequest]{name: "url_javascript", req: withURL("javascript:alert(1)"), want: notHTTPS},
+		validateCase[projectRequest]{name: "url_255文字", req: withURL(longURL + strings.Repeat("a", 255-len(longURL))), want: nil},
+		validateCase[projectRequest]{
+			name: "url_256文字", req: withURL(longURL + strings.Repeat("a", 256-len(longURL))),
+			want: map[string][]string{"url": {MessageProjectURLTooLong}},
+		},
+		validateCase[projectRequest]{name: "additionalProcesses_決まった値", req: withProcesses("release", "construction"), want: nil},
+		validateCase[projectRequest]{name: "additionalProcesses_決まった値でない", req: withProcesses("construction", "x"), want: invalidProcess},
+		validateCase[projectRequest]{name: "additionalProcesses_真偽の値で送る工程", req: withProcesses("requirements"), want: invalidProcess},
 	)
 	runValidateCases(t, validateProject, cases)
 }

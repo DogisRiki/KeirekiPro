@@ -1,7 +1,7 @@
 import { Box } from "@mui/material";
 
 import type { ListSectionName } from "@/features/resume";
-import { ENTRY_GUIDES, getResumeKey, useResumeStore } from "@/features/resume";
+import { ENTRY_LABELS, getResumeKey, useResumeStore } from "@/features/resume";
 
 interface NoEntrySelectedProps {
     section: ListSectionName;
@@ -14,7 +14,7 @@ export const NoEntrySelected = ({ section, message }: NoEntrySelectedProps) => {
 
     return (
         <Box sx={{ p: 2, color: "text.secondary" }}>
-            {isEmpty ? `「${ENTRY_GUIDES[section].label}を追加」を押すと、ここに入力項目が表示されます。` : message}
+            {isEmpty ? `「${ENTRY_LABELS[section]}を追加」を押すと、ここに入力項目が表示されます。` : message}
         </Box>
     );
 };

@@ -1,10 +1,18 @@
 import { TextField } from "@/components/ui";
-import { InputGuide, SUMMARY_ENTRY_ID, SUMMARY_FIELD_ID, SUMMARY_MAX_LENGTH, useResumeStore } from "@/features/resume";
+import {
+    InputGuide,
+    getExamples,
+    SUMMARY_ENTRY_ID,
+    SUMMARY_FIELD_ID,
+    SUMMARY_MAX_LENGTH,
+    useResumeStore,
+} from "@/features/resume";
 
 export const SummarySection = () => {
     const summary = useResumeStore((state) => state.resume?.summary);
     const updateSummary = useResumeStore((state) => state.updateSummary);
     const getEntryErrors = useResumeStore((state) => state.getEntryErrors);
+    const examples = getExamples(useResumeStore((state) => state.resume?.occupation));
 
     if (summary === undefined) {
         return null;
@@ -26,7 +34,7 @@ export const SummarySection = () => {
             helperText={
                 <InputGuide
                     errors={errors.summary}
-                    example="Webアプリケーションの開発に約7年間従事しています。直近の3年間は、ECサイトのマイクロサービス化プロジェクトで、テックリードとして設計、実装、レビューを担当しました。"
+                    example={examples.summary}
                     count={{ value: summary, max: SUMMARY_MAX_LENGTH }}
                 />
             }

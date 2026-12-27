@@ -4,7 +4,7 @@ import { Fragment } from "react";
 
 import { Button } from "@/components/ui";
 import type { ListSectionName } from "@/features/resume";
-import { ENTRY_GUIDES } from "@/features/resume";
+import { ENTRY_LABELS, getEntryExamples, useResumeStore } from "@/features/resume";
 
 interface EmptyEntryGuideProps {
     section: ListSectionName;
@@ -12,7 +12,9 @@ interface EmptyEntryGuideProps {
 }
 
 export const EmptyEntryGuide = ({ section, onAdd }: EmptyEntryGuideProps) => {
-    const { label, examples } = ENTRY_GUIDES[section];
+    const occupation = useResumeStore((state) => state.resume?.occupation);
+    const label = ENTRY_LABELS[section];
+    const examples = getEntryExamples(section, occupation);
 
     return (
         <>

@@ -515,6 +515,114 @@ export const ContractType = {
 } as const;
 
 /**
+ * 職種。
+ */
+export type Occupation = typeof Occupation[keyof typeof Occupation];
+
+
+export const Occupation = {
+  systemEngineer: 'systemEngineer',
+  frontend: 'frontend',
+  backend: 'backend',
+  mobile: 'mobile',
+  embedded: 'embedded',
+  infrastructure: 'infrastructure',
+  sre: 'sre',
+  security: 'security',
+  qa: 'qa',
+  dataEngineer: 'dataEngineer',
+  dataScientist: 'dataScientist',
+  projectManager: 'projectManager',
+  productManager: 'productManager',
+  itConsultant: 'itConsultant',
+  inHouse: 'inHouse',
+  support: 'support',
+  webDesigner: 'webDesigner',
+  uiDesigner: 'uiDesigner',
+} as const;
+
+export interface UpdateResumeOccupationRequest {
+  /** 無いときと null のときは、未選択として保存する。 */
+  occupation?: Occupation | null;
+}
+
+/**
+ * 作業工程のうち、`process` の7つのほかのもの。
+ */
+export type AdditionalProcess = typeof AdditionalProcess[keyof typeof AdditionalProcess];
+
+
+export const AdditionalProcess = {
+  userResearch: 'userResearch',
+  roadmap: 'roadmap',
+  itStrategy: 'itStrategy',
+  currentAnalysis: 'currentAnalysis',
+  concept: 'concept',
+  systemPlanning: 'systemPlanning',
+  planning: 'planning',
+  proposal: 'proposal',
+  projectPlanning: 'projectPlanning',
+  riskAnalysis: 'riskAnalysis',
+  businessDesign: 'businessDesign',
+  issueSetting: 'issueSetting',
+  specification: 'specification',
+  vendorSelection: 'vendorSelection',
+  vendorManagement: 'vendorManagement',
+  informationDesign: 'informationDesign',
+  screenDesign: 'screenDesign',
+  wireframe: 'wireframe',
+  prototype: 'prototype',
+  design: 'design',
+  uiDesign: 'uiDesign',
+  construction: 'construction',
+  operationAutomation: 'operationAutomation',
+  dataPlatformDesign: 'dataPlatformDesign',
+  dataPlatformBuild: 'dataPlatformBuild',
+  dataPipeline: 'dataPipeline',
+  dashboard: 'dashboard',
+  dataQuality: 'dataQuality',
+  dataAnalysis: 'dataAnalysis',
+  featureEngineering: 'featureEngineering',
+  modeling: 'modeling',
+  modelEvaluation: 'modelEvaluation',
+  coding: 'coding',
+  modelDeployment: 'modelDeployment',
+  testPlanning: 'testPlanning',
+  testDesign: 'testDesign',
+  testExecution: 'testExecution',
+  defectManagement: 'defectManagement',
+  testAutomation: 'testAutomation',
+  qualityImprovement: 'qualityImprovement',
+  acceptanceTest: 'acceptanceTest',
+  usabilityTest: 'usabilityTest',
+  verification: 'verification',
+  deviceEvaluation: 'deviceEvaluation',
+  massProduction: 'massProduction',
+  vulnerabilityAssessment: 'vulnerabilityAssessment',
+  securityMeasures: 'securityMeasures',
+  progressManagement: 'progressManagement',
+  qualityManagement: 'qualityManagement',
+  budgetManagement: 'budgetManagement',
+  migration: 'migration',
+  rollout: 'rollout',
+  adoption: 'adoption',
+  release: 'release',
+  monitoring: 'monitoring',
+  logAnalysis: 'logAnalysis',
+  inquiry: 'inquiry',
+  firstResponse: 'firstResponse',
+  incidentResponse: 'incidentResponse',
+  securityIncident: 'securityIncident',
+  routineOperation: 'routineOperation',
+  documentation: 'documentation',
+  securityPolicy: 'securityPolicy',
+  siteOperation: 'siteOperation',
+  effectMeasurement: 'effectMeasurement',
+  operationImprovement: 'operationImprovement',
+  designSystem: 'designSystem',
+} as const;
+
+/**
  * 稼働条件。入力していない項目は書かない。
  */
 export interface WorkingConditions {
@@ -598,7 +706,17 @@ export interface ProjectRequest {
   isActive: boolean;
   name: string;
   overview: string;
+  /**
+     * 公開したサービスなどの URL。https で始まる255字まで。空白だけのときは、入力していない項目として保存する。
+     * 項目が無いとき、更新では今の値を変えない。
+     */
+  url?: string;
   teamComp: string;
+  /**
+     * 規模。100字まで(UTF-16 の単位で数える)。空白だけのときは、入力していない項目として保存する。
+     * 項目が無いとき、更新では今の値を変えない。
+     */
+  scale?: string;
   role: string;
   achievement: string;
   requirements: boolean;
@@ -608,6 +726,8 @@ export interface ProjectRequest {
   integrationTest: boolean;
   systemTest: boolean;
   maintenance: boolean;
+  /** 選択した作業工程のうち、上の7つのほかのもの。項目が無いとき、更新では今の値を変えない。 */
+  additionalProcesses?: AdditionalProcess[];
   frontendLanguages?: NullableStringList | null;
   frontendFrameworks?: NullableStringList | null;
   frontendLibraries?: NullableStringList | null;
@@ -883,6 +1003,9 @@ export interface TechStack {
   tools?: ToolsTechStack;
 }
 
+/**
+ * プロジェクト。`url` と `scale` は、入力していなければ項目ごと書かない。`additionalProcesses` は、空なら項目ごと書かない。
+ */
 export interface ProjectResponse {
   id: string;
   companyName: string;
@@ -891,10 +1014,13 @@ export interface ProjectResponse {
   active: boolean;
   name: string;
   overview: string;
+  url?: string;
   teamComp: string;
+  scale?: string;
   role: string;
   achievement: string;
   process: Process;
+  additionalProcesses?: AdditionalProcess[];
   techStack: TechStack;
 }
 
@@ -926,7 +1052,7 @@ export interface SelfPromotionResponse {
 }
 
 /**
- * 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+ * 職務経歴書の全体。`lastName`・`firstName`・`summary`・`occupation` は null なら項目ごと書かない。
  * `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
  * `careers` などの一覧は空なら項目ごと書かない。
  */
@@ -938,6 +1064,7 @@ export interface ResumeInfoResponse {
   firstName?: string;
   /** 職務要約 */
   summary?: string;
+  occupation?: Occupation;
   workingConditions?: WorkingConditions;
   createdAt: LocalDateTime;
   updatedAt: LocalDateTime;
@@ -969,7 +1096,7 @@ export interface BackupCareer {
 }
 
 /**
- * プロジェクト。`endDate` は null なら項目ごと書かない。
+ * プロジェクト。`endDate`・`url`・`scale` は null なら、`additionalProcesses` は空なら項目ごと書かない。
  */
 export interface BackupProject {
   companyName?: string;
@@ -978,10 +1105,13 @@ export interface BackupProject {
   active?: boolean;
   name?: string;
   overview?: string;
+  url?: string;
   teamComp?: string;
+  scale?: string;
   role?: string;
   achievement?: string;
   process?: Process;
+  additionalProcesses?: AdditionalProcess[];
   techStack?: TechStack;
 }
 
@@ -1011,7 +1141,7 @@ export interface BackupSelfPromotion {
 }
 
 /**
- * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
+ * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`occupation`・`workingConditions`・`pdfSettings` は
  * null なら、一覧は空なら項目ごと書かない。
  */
 export interface BackupResume {
@@ -1021,6 +1151,7 @@ export interface BackupResume {
   firstName?: string;
   /** 職務要約 */
   summary?: string;
+  occupation?: Occupation;
   workingConditions?: WorkingConditions;
   pdfSettings?: PdfSettings;
   careers?: BackupCareer[];

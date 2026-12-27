@@ -2,6 +2,7 @@ package resume
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -139,6 +140,21 @@ func TestBuildRestored_Rules(t *testing.T) {
 		}
 	})
 
+	t.Run("職種とプロジェクトの URL、規模、追加の工程", func(t *testing.T) {
+		r := validRestore()
+		r.Occupation = ptr("sre")
+		p := r.Projects[0]
+		p.URL, p.Scale, p.Additional = ptr("https://example.com"), ptr("200台"), []string{"monitoring", "construction", "monitoring"}
+		got, ok := buildRestored(r, restoreUser)
+		if !ok || got.Occupation != "sre" {
+			t.Fatalf("ok = %v、職種 = %q。want sre", ok, got.Occupation)
+		}
+		g := got.Projects[0]
+		if !reflect.DeepEqual(g.URL, p.URL) || !reflect.DeepEqual(g.Scale, p.Scale) || !slices.Equal(g.AdditionalProcesses, []string{"construction", "monitoring"}) {
+			t.Errorf("プロジェクト = %+v", g)
+		}
+	})
+
 	t.Run("職務要約と PDF の設定", func(t *testing.T) {
 		settings := settingsInput(t, "20.4", "9", "13", "14.5")
 		settings.Layout, settings.CompanyPageBreak = ptr("compact"), ptr(false)
@@ -221,6 +237,11 @@ func TestBuildRestored_Rules(t *testing.T) {
 		{"概要が1000文字のプロジェクト", func(r *rsResume) { r.Projects[0].Overview = ptr(strings.Repeat("概", 1000)) }, true},
 		{"概要が1000文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].Overview = ptr(strings.Repeat("概", 1001)) }, false},
 		{"体制が100文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].TeamComp = ptr(strings.Repeat("名", 101)) }, false},
+		{"決まった値でない職種", func(r *rsResume) { r.Occupation = ptr("developer") }, false},
+		{"https でない URL のプロジェクト", func(r *rsResume) { r.Projects[0].URL = ptr("http://example.com") }, false},
+		{"空白だけの URL のプロジェクト", func(r *rsResume) { r.Projects[0].URL = ptr(" ") }, true},
+		{"規模が100文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].Scale = ptr(strings.Repeat("台", 101)) }, false},
+		{"決まった値でない工程のプロジェクト", func(r *rsResume) { r.Projects[0].Additional = []string{"x"} }, false},
 		{"体制の無いプロジェクト", func(r *rsResume) { r.Projects[0].TeamComp = nil }, false},
 		{"役割の無いプロジェクト", func(r *rsResume) { r.Projects[0].Role = nil }, false},
 		{"役割が1000文字を超えるプロジェクト", func(r *rsResume) { r.Projects[0].Role = ptr(strings.Repeat("役", 1001)) }, false},

@@ -187,15 +187,26 @@ func TestExportModel_Formats(t *testing.T) {
 			{Process{}, ""},
 		}
 		for _, c := range cases {
-			got := buildExportProject(Project{Process: c.in}).Process
-			want := exportProcess{
-				Requirements: c.in.Requirements, BasicDesign: c.in.BasicDesign, DetailedDesign: c.in.DetailedDesign,
-				Implementation: c.in.Implementation, IntegrationTest: c.in.IntegrationTest, SystemTest: c.in.SystemTest,
-				Maintenance: c.in.Maintenance, Label: c.want,
+			if got := buildExportProject(Project{Process: c.in}, "").Process.Label; got != c.want {
+				t.Errorf("工程 %q。期待は %q", got, c.want)
 			}
-			if got != want {
-				t.Errorf("工程 %#v。期待は %#v", got, want)
-			}
+		}
+	})
+
+	t.Run("職種の工程と、職種に無い選んだ工程", func(t *testing.T) {
+		p := Project{Process: Process{SystemTest: true}, AdditionalProcesses: []string{"testDesign", "defectManagement"}}
+		got := buildExportProject(p, "qa").Process
+		want := exportProcess{Label: "総合テスト、テスト設計、不具合管理", Columns: []exportProcessColumn{
+			{"総合テスト", ":----------:", true},
+			{"テスト計画", ":----------:", false},
+			{"テスト設計", ":----------:", true},
+			{"テスト実行", ":----------:", false},
+			{"不具合管理", ":----------:", true},
+			{"テスト自動化", ":------------:", false},
+			{"品質分析・改善", ":--------------:", false},
+		}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("工程 %+v。期待は %+v", got, want)
 		}
 	})
 
@@ -216,7 +227,7 @@ func TestExportModel_Formats(t *testing.T) {
 			{"a\n\u00a0\n\u202f\nb", []string{"a", "b"}},
 		}
 		for _, c := range cases {
-			got := buildExportProject(Project{Achievement: c.in}).Achievements
+			got := buildExportProject(Project{Achievement: c.in}, "").Achievements
 			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("成果 %q を %#v に分けた。期待は %#v", c.in, got, c.want)
 			}
@@ -232,7 +243,7 @@ func TestExportModel_Formats(t *testing.T) {
 		// 前後の空白と制御の字を除くと空か空白だけになる名前は、Markdown には残し、PDF の行には出さない。
 		ts.Infrastructure.Clouds = []*string{ptr("\u0001")}
 		ts.Tools.Editors = []*string{ptr("\u0001　")}
-		p := buildExportProject(Project{TechStack: ts})
+		p := buildExportProject(Project{TechStack: ts}, "")
 		want := &exportTech{
 			Frontend:       &FrontendStacks[string]{Languages: []string{"TypeScript", "Go"}},
 			Infrastructure: &InfrastructureStacks[string]{Clouds: []string{""}},
@@ -248,7 +259,7 @@ func TestExportModel_Formats(t *testing.T) {
 		if !reflect.DeepEqual(p.TechSections, wantSections) {
 			t.Errorf("PDF の技術スタック %#v。期待は %#v", p.TechSections, wantSections)
 		}
-		empty := buildExportProject(Project{})
+		empty := buildExportProject(Project{}, "")
 		if empty.Tech != nil || empty.TechSections != nil {
 			t.Errorf("名前の無い技術スタックが %#v と %#v になった。期待は両方とも値が無いこと", empty.Tech, empty.TechSections)
 		}
@@ -257,7 +268,7 @@ func TestExportModel_Formats(t *testing.T) {
 	t.Run("技術スタックの小分類の並び", func(t *testing.T) {
 		var ts TechStack
 		fillTechStack(reflect.ValueOf(&ts).Elem())
-		p := buildExportProject(Project{TechStack: ts})
+		p := buildExportProject(Project{TechStack: ts}, "")
 		tech := reflect.ValueOf(p.Tech).Elem()
 		for i := range tech.NumField() {
 			cat := tech.Field(i)

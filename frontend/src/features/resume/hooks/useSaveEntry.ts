@@ -7,6 +7,7 @@ import {
     formatDateSafe,
     isSingleEntryId,
     isTempId,
+    OCCUPATION_ENTRY_ID,
     SUMMARY_ENTRY_ID,
     useCreateCareer,
     useCreateCertification,
@@ -17,6 +18,7 @@ import {
     useResumeStore,
     useUpdateCareer,
     useUpdateCertification,
+    useUpdateOccupation,
     useUpdatePortfolio,
     useUpdateProject,
     useUpdateResumeBasic,
@@ -34,22 +36,24 @@ export type SaveEntry = (entryId: string) => Promise<void>;
 const isServerFailure = (error: unknown) => isConnectionError(error) || (isApiError(error) && error.status >= 500);
 
 const serializeSingleEntry = (entryId: string, resume: Resume) => {
-    const { resumeName, date, lastName, firstName, summary, workingConditions } = resume;
+    const { resumeName, date, lastName, firstName, summary, workingConditions, occupation } = resume;
     if (entryId === SUMMARY_ENTRY_ID) return summary;
+    if (entryId === OCCUPATION_ENTRY_ID) return occupation;
     return JSON.stringify(
         entryId === WORKING_CONDITIONS_ENTRY_ID ? workingConditions : [resumeName, date, lastName, firstName],
     );
 };
 
 /**
- * エントリー(基本情報は BASIC_INFO_ENTRY_ID、職務要約は SUMMARY_ENTRY_ID、稼働条件は WORKING_CONDITIONS_ENTRY_ID)を
- * 1つ保存する関数を返す。
+ * エントリー(基本情報は BASIC_INFO_ENTRY_ID、職務要約は SUMMARY_ENTRY_ID、稼働条件は WORKING_CONDITIONS_ENTRY_ID、
+ * 職種は OCCUPATION_ENTRY_ID)を1つ保存する関数を返す。
  * 失敗したときは例外を投げず、resumeStore の saveFailures に理由を書く。ほかの保存が進行中のときは何もしない
  */
 export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }): SaveEntry => {
     const updateBasic = useUpdateResumeBasic(resumeId, options);
     const updateSummary = useUpdateResumeSummary(resumeId, options);
     const updateWorkingConditions = useUpdateWorkingConditions(resumeId, options);
+    const updateOccupation = useUpdateOccupation(resumeId, options);
     const createCareer = useCreateCareer(resumeId, options);
     const updateCareer = useUpdateCareer(resumeId, options);
     const createProject = useCreateProject(resumeId, options);
@@ -77,6 +81,8 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
                 return updateSummary.mutateAsync({ summary: resume.summary });
             case WORKING_CONDITIONS_ENTRY_ID:
                 return updateWorkingConditions.mutateAsync(resume.workingConditions);
+            case OCCUPATION_ENTRY_ID:
+                return updateOccupation.mutateAsync({ occupation: resume.occupation });
             default:
                 return sendBasicInfo(resume);
         }

@@ -62,6 +62,15 @@ func requestView(t *testing.T, v any) map[string]any {
 				}
 				out[key] = list
 			}
+		case []string:
+			out[key] = nil
+			if f != nil {
+				list := make([]any, len(f))
+				for j, s := range f {
+					list[j] = s
+				}
+				out[key] = list
+			}
 		default:
 			t.Fatalf("%s の欄 %s の型 %T を扱えない", rt.Name(), key, f)
 		}
@@ -118,7 +127,7 @@ func screenValue(ft reflect.Type, raw json.RawMessage) bool {
 	case reflect.TypeFor[jsonResumeID]():
 		var id string
 		return s == "null" || json.Unmarshal(raw, &id) == nil && (id == "" || screenID.MatchString(id))
-	case reflect.TypeFor[[]*string]():
+	case reflect.TypeFor[[]*string](), reflect.TypeFor[[]string]():
 		var list []json.RawMessage
 		if json.Unmarshal(raw, &list) != nil || list == nil {
 			return false
@@ -555,6 +564,7 @@ func TestDecodeBody_RequestKeys(t *testing.T) {
 	project := map[string]any{
 		"companyName": "A社", "startDate": "2020-01-01", "endDate": "2023-12-01", "isActive": false,
 		"name": "案件", "overview": "概要", "teamComp": "5名", "role": "開発", "achievement": "成果",
+		"url": "https://example.com", "scale": "200台", "additionalProcesses": []any{"construction"},
 		"requirements": true, "basicDesign": false, "detailedDesign": true, "implementation": false,
 		"integrationTest": true, "systemTest": false, "maintenance": true,
 	}
@@ -593,9 +603,16 @@ func TestDecodeBody_RequestKeys(t *testing.T) {
 			map[string]any{"availableDays": "週3日", "availableFrom": "即日", "workStyle": "リモート", "nearestStation": "渋谷駅", "desiredRate": "60万円"},
 		},
 		{
+			"職種の更新",
+			`{"occupation":"qa"}`,
+			func(b []byte) (any, error) { return decodeBody[updateOccupationRequest](b) },
+			map[string]any{"occupation": "qa"},
+		},
+		{
 			"プロジェクト",
 			`{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":false,"name":"案件","overview":"概要",` +
-				`"teamComp":"5名","role":"開発","achievement":"成果","requirements":true,"basicDesign":false,` +
+				`"url":"https://example.com","teamComp":"5名","scale":"200台","role":"開発","achievement":"成果",` +
+				`"additionalProcesses":["construction"],"requirements":true,"basicDesign":false,` +
 				`"detailedDesign":true,"implementation":false,"integrationTest":true,"systemTest":false,"maintenance":true` +
 				techBody + `}`,
 			func(b []byte) (any, error) { return decodeBody[projectRequest](b) },

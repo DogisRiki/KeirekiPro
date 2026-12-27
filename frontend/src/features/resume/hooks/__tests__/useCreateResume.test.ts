@@ -41,6 +41,7 @@ describe("useCreateResume", () => {
         const mockResume: Resume = {
             id: "new-resume-1",
             resumeName: "新規職務経歴書",
+            occupation: null,
             date: "2024-01-01",
             lastName: null,
             firstName: null,

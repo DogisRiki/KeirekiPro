@@ -34,6 +34,7 @@ type Resume struct {
 	Summary *string
 	// WorkingConditions は、業務委託の案件に応募するときの希望である。
 	WorkingConditions WorkingConditions
+	Occupation        Occupation
 	// PDFSettings は、この経歴書に保存した PDF の設定である。保存した設定が無いとき nil にする。
 	PDFSettings *PDFSettings
 	// CreatedAt と UpdatedAt は、時差を持たない日本の時刻である。
@@ -118,11 +119,16 @@ type Project struct {
 	Period      Period
 	Name        string
 	Overview    string
+	// URL と Scale は、入力していないとき nil にする。
+	URL         *string
 	TeamComp    string
+	Scale       *string
 	Role        string
 	Achievement string
 	Process     Process
-	TechStack   TechStack
+	// AdditionalProcesses は、選んだ工程のうち、Process の7つのほかの工程のコードである。表示する順に並べる。
+	AdditionalProcesses []string
+	TechStack           TechStack
 }
 
 // Certification は、資格の欄の項目である。

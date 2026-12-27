@@ -31,7 +31,7 @@ func TestRenderPDFHTML_Files(t *testing.T) {
 	if err := json.Unmarshal(read("settings.json"), &settings); err != nil {
 		t.Fatal(err)
 	}
-	for _, resumeName := range []string{"full", "empty", "freelance"} {
+	for _, resumeName := range []string{"full", "empty", "freelance", "designer"} {
 		f, ok := readRestoreFile([]byte(`{"resume":` + string(read(resumeName+".resume.json")) + `}`))
 		if !ok || f.Resume == nil {
 			t.Fatalf("%s の経歴書を読めない", resumeName)

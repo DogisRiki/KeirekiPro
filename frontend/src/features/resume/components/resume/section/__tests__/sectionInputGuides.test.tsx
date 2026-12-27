@@ -32,6 +32,30 @@ const filledResume = (): Resume => {
     };
 };
 
+const infrastructureCases: { section: SectionName; id: string | null; examples: string[] }[] = [
+    { section: "summary", id: null, examples: ["インフラエンジニアとして、サーバーとネットワークの設計"] },
+    {
+        section: "project",
+        id: "project-1",
+        examples: [
+            "基幹システムのAWS移行プロジェクト",
+            "オンプレミス環境で稼働している",
+            "インフラエンジニア5名",
+            "サーバー50台、ネットワーク機器20台",
+            "インフラリーダー",
+            "・サーバーの構築を自動化し",
+            "AWS、Windows Server、Zabbix",
+        ],
+    },
+    { section: "certification", id: "certification-1", examples: ["LPIC-1"] },
+    {
+        section: "portfolio",
+        id: "portfolio-1",
+        examples: ["自宅サーバーの監視環境", "自宅サーバーの稼働状況", "Terraform, Prometheus, Grafana"],
+    },
+    { section: "selfPromotion", id: "self-1", examples: ["安定稼働を支える運用改善力", "障害の原因を分析し"] },
+];
+
 const cases: { section: SectionName; id: string | null; label: RegExp; example: string; count?: string }[] = [
     { section: "basicInfo", id: null, label: /^職務経歴書名/, example: "KeirekiPro" },
     { section: "basicInfo", id: null, label: /^姓/, example: "山田" },
@@ -51,7 +75,9 @@ const cases: { section: SectionName; id: string | null; label: RegExp; example: 
         example: "ECサイトのマイクロサービス化プロジェクト",
     },
     { section: "project", id: "project-1", label: /^プロジェクト概要/, example: "導入実績25万店舗", count: "4 / 1000" },
+    { section: "project", id: "project-1", label: /^URL/, example: "https://example.com" },
     { section: "project", id: "project-1", label: /^チーム構成/, example: "8名" },
+    { section: "project", id: "project-1", label: /^規模/, example: "プロジェクト全体20名" },
     { section: "project", id: "project-1", label: /^役割/, example: "テックリード" },
     {
         section: "project",
@@ -113,6 +139,19 @@ describe("入力項目の下の記入例と文字数", () => {
             expect(guide).toHaveTextContent("（例）");
             expect(guide).toHaveTextContent(example);
             expect(guide.textContent?.match(/\d+ \/ (400|1000)$/)?.[0]).toBe(count);
+        },
+    );
+
+    it.each(infrastructureCases)(
+        "職種を選択すると、$section の記入例を、その職種の内容にすること",
+        ({ section, id, examples }) => {
+            const store = useResumeStore.getState();
+            store.setResume({ ...filledResume(), occupation: "infrastructure" });
+            store.setActiveSection(section);
+            store.setActiveEntryId(id);
+            const { container } = renderWithProviders(createCurrentSection(section));
+
+            examples.forEach((example) => expect(container).toHaveTextContent(example));
         },
     );
 });

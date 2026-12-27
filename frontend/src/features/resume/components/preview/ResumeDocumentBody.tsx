@@ -34,10 +34,22 @@ const StandardProject = ({ project }: { project: DocumentProject }) => (
                         <p className="field-text">{project.overview}</p>
                     </div>
                 )}
+                {isFilled(project.url) && (
+                    <div className="field-block">
+                        <span className="field-label">URL：</span>
+                        <p className="field-text">{project.url}</p>
+                    </div>
+                )}
                 {isFilled(project.teamComp) && (
                     <div className="field-block">
                         <span className="field-label">チーム構成：</span>
                         <p className="field-text">{project.teamComp}</p>
+                    </div>
+                )}
+                {isFilled(project.scale) && (
+                    <div className="field-block">
+                        <span className="field-label">規模：</span>
+                        <p className="field-text">{project.scale}</p>
                     </div>
                 )}
                 {isFilled(project.role) && (
@@ -91,10 +103,22 @@ const CompactProject = ({ project }: { project: DocumentProject }) => (
         <td className="compact-content-cell">
             <div className="project-name">{project.name}</div>
             {isFilled(project.overview) && <p>{project.overview}</p>}
+            {isFilled(project.url) && (
+                <p>
+                    <span className="compact-label">URL：</span>
+                    {project.url}
+                </p>
+            )}
             {isFilled(project.teamComp) && (
                 <p>
                     <span className="compact-label">チーム構成：</span>
                     {project.teamComp}
+                </p>
+            )}
+            {isFilled(project.scale) && (
+                <p>
+                    <span className="compact-label">規模：</span>
+                    {project.scale}
                 </p>
             )}
             {isFilled(project.role) && (
@@ -137,10 +161,22 @@ const SimpleProject = ({ project }: { project: DocumentProject }) => (
         </div>
         {isFilled(project.overview) && <p className="simple-project-overview">{project.overview}</p>}
         <dl className="simple-project-fields">
+            {isFilled(project.url) && (
+                <>
+                    <dt>URL</dt>
+                    <dd>{project.url}</dd>
+                </>
+            )}
             {isFilled(project.teamComp) && (
                 <>
                     <dt>チーム構成</dt>
                     <dd>{project.teamComp}</dd>
+                </>
+            )}
+            {isFilled(project.scale) && (
+                <>
+                    <dt>規模</dt>
+                    <dd>{project.scale}</dd>
                 </>
             )}
             {isFilled(project.role) && (

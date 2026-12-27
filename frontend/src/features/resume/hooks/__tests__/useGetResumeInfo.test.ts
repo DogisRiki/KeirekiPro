@@ -22,6 +22,7 @@ describe("useGetResumeInfo", () => {
     const mockResume: Resume = {
         id: "resume-1",
         resumeName: "テスト職務経歴書",
+        occupation: null,
         date: "2024-01-01",
         lastName: "山田",
         firstName: "太郎",
@@ -69,6 +70,7 @@ describe("useGetResumeInfo", () => {
         const responseData = {
             id: mockResume.id,
             resumeName: mockResume.resumeName,
+            occupation: null,
             date: mockResume.date,
             lastName: mockResume.lastName,
             firstName: mockResume.firstName,

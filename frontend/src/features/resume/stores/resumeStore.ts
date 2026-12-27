@@ -1,4 +1,4 @@
-import type { ListSectionName, Resume, SectionName, WorkingConditions } from "@/features/resume";
+import type { ListSectionName, Occupation, Resume, SectionName, WorkingConditions } from "@/features/resume";
 import { isListSection, isTempId } from "@/features/resume";
 import { createStore } from "@/lib/store";
 import { onUserSessionEnd } from "@/stores";
@@ -33,7 +33,10 @@ export const SUMMARY_ENTRY_ID = "__summary__";
 
 export const WORKING_CONDITIONS_ENTRY_ID = "__workingConditions__";
 
-const SINGLE_ENTRY_IDS = [BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, WORKING_CONDITIONS_ENTRY_ID];
+/** 基本情報は姓名がそろうまで保存できないので、職種は別に保存する */
+export const OCCUPATION_ENTRY_ID = "__occupation__";
+
+const SINGLE_ENTRY_IDS = [BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, WORKING_CONDITIONS_ENTRY_ID, OCCUPATION_ENTRY_ID];
 
 export const isSingleEntryId = (entryId: string): boolean => SINGLE_ENTRY_IDS.includes(entryId);
 
@@ -66,7 +69,7 @@ interface ResumeStoreState {
     // 未保存の変更があるかどうか(dirtyEntryIdsが空でないとき真)
     isDirty: boolean;
 
-    // 基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID、稼働条件はWORKING_CONDITIONS_ENTRY_ID
+    // 基本情報はBASIC_INFO_ENTRY_ID、職務要約はSUMMARY_ENTRY_ID、稼働条件はWORKING_CONDITIONS_ENTRY_ID、職種はOCCUPATION_ENTRY_ID
     dirtyEntryIds: Set<string>;
 
     errorsByEntryId: ErrorsByEntryId;
@@ -88,6 +91,7 @@ interface ResumeStoreState {
     updateResume: (patch: Partial<Resume>) => void;
     updateSummary: (summary: string) => void;
     updateWorkingConditions: (patch: Partial<WorkingConditions>) => void;
+    updateOccupation: (occupation: Occupation | null) => void;
     updateResumeFromServer: (patch: Partial<Resume>) => void;
     updateSection: (section: ResumeArrayKeys, data: Resume[ResumeArrayKeys]) => void;
     updateEntry: (
@@ -142,12 +146,13 @@ const mergeUnsavedEntries = (server: Resume, local: Resume | null, dirtyEntryIds
         ];
     };
 
-    const { resumeName, date, lastName, firstName, summary, workingConditions } = local;
+    const { resumeName, date, lastName, firstName, summary, workingConditions, occupation } = local;
     return {
         ...server,
         ...(dirtyEntryIds.has(BASIC_INFO_ENTRY_ID) && { resumeName, date, lastName, firstName }),
         ...(dirtyEntryIds.has(SUMMARY_ENTRY_ID) && { summary }),
         ...(dirtyEntryIds.has(WORKING_CONDITIONS_ENTRY_ID) && { workingConditions }),
+        ...(dirtyEntryIds.has(OCCUPATION_ENTRY_ID) && { occupation }),
         careers: mergeList(server.careers, local.careers),
         projects: mergeList(server.projects, local.projects),
         certifications: mergeList(server.certifications, local.certifications),
@@ -262,6 +267,13 @@ export const useResumeStore = createStore<ResumeStoreState>((set, get) => ({
                 : null,
             ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(WORKING_CONDITIONS_ENTRY_ID)),
             saveFailures: withoutKey(state.saveFailures, WORKING_CONDITIONS_ENTRY_ID),
+        })),
+
+    updateOccupation: (occupation) =>
+        set((state) => ({
+            resume: state.resume ? { ...state.resume, occupation } : null,
+            ...withDirtyEntryIds(new Set(state.dirtyEntryIds).add(OCCUPATION_ENTRY_ID)),
+            saveFailures: withoutKey(state.saveFailures, OCCUPATION_ENTRY_ID),
         })),
 
     // サーバーからのレスポンスで職務経歴書を部分更新（isDirtyは変更しない）

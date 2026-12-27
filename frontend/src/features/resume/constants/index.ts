@@ -1,4 +1,4 @@
-import type { ListSectionName, ProcessMap, SectionInfo, WorkingConditions } from "@/features/resume";
+import type { ListSectionName, SectionInfo, WorkingConditions } from "@/features/resume";
 import {
     BasicInfoSection,
     CareerSection,
@@ -31,16 +31,6 @@ export const WORKING_CONDITION_FIELDS: { name: keyof WorkingConditions; label: s
     { name: "nearestStation", label: "最寄り駅", example: "JR山手線 渋谷駅" },
     { name: "desiredRate", label: "希望単価", example: "月80万円（税別）、応相談" },
 ];
-
-export const processList: ProcessMap = {
-    requirements: "要件定義",
-    basicDesign: "基本設計",
-    detailedDesign: "詳細設計",
-    implementation: "実装・単体テスト",
-    integrationTest: "結合テスト",
-    systemTest: "総合テスト",
-    maintenance: "運用・保守",
-} as const;
 
 export const techStackInfo = [
     {
@@ -126,58 +116,13 @@ export const techStackInfo = [
 export const LONG_TEXT_MAX_LENGTH = 1000;
 export const SUMMARY_MAX_LENGTH = 400;
 
-/** 登録が0件のときに表示する、項目の呼び方と記入例 */
-export const ENTRY_GUIDES: Record<ListSectionName, { label: string; examples: { name: string; value: string }[] }> = {
-    career: {
-        label: "職歴",
-        examples: [
-            { name: "会社名", value: "株式会社ABC" },
-            { name: "入社年月", value: "2020/04" },
-            { name: "退職年月", value: "在職中" },
-        ],
-    },
-    project: {
-        label: "プロジェクト",
-        examples: [
-            { name: "会社名", value: "株式会社ABC" },
-            { name: "プロジェクト名", value: "ECサイトのマイクロサービス化プロジェクト" },
-            { name: "開始年月", value: "2023/04" },
-            { name: "終了年月", value: "2024/03" },
-            { name: "役割", value: "テックリード（設計、実装、レビュー、技術選定を担当）" },
-        ],
-    },
-    certification: {
-        label: "保有資格",
-        examples: [
-            { name: "資格名", value: "基本情報技術者試験" },
-            { name: "取得年月", value: "2020/04" },
-        ],
-    },
-    portfolio: {
-        label: "ポートフォリオ",
-        examples: [
-            { name: "ポートフォリオ名", value: "TaskFlow - タスク管理アプリケーション" },
-            { name: "リンク", value: "https://example.com" },
-            { name: "技術スタック", value: "React, TypeScript, Firebase" },
-        ],
-    },
-    snsPlatform: {
-        label: "SNS",
-        examples: [
-            { name: "プラットフォーム名", value: "GitHub" },
-            { name: "リンク", value: "https://github.com/example" },
-        ],
-    },
-    selfPromotion: {
-        label: "自己PR",
-        examples: [
-            { name: "タイトル", value: "技術的な課題解決能力" },
-            {
-                name: "内容",
-                value: "パフォーマンス最適化とスケーラブルなアーキテクチャ設計に強みがあり、前職では機能改善により平均レスポンスタイムを60%削減した実績があります。",
-            },
-        ],
-    },
+export const ENTRY_LABELS: Record<ListSectionName, string> = {
+    career: "職歴",
+    project: "プロジェクト",
+    certification: "保有資格",
+    portfolio: "ポートフォリオ",
+    snsPlatform: "SNS",
+    selfPromotion: "自己PR",
 };
 
 export const TEMP_ID_PREFIX = "temp_";

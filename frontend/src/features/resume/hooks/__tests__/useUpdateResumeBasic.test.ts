@@ -22,6 +22,7 @@ describe("useUpdateResumeBasic", () => {
     const mockResume: Resume = {
         id: "resume-1",
         resumeName: "更新後職務経歴書",
+        occupation: null,
         date: "2024-01-15",
         lastName: "鈴木",
         firstName: "次郎",

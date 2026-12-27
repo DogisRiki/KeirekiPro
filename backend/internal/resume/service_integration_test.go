@@ -1353,6 +1353,101 @@ func TestService_CareerContractType(t *testing.T) {
 	assertError(t, "会社員への変更", err, errCareerPeriodOverlap("取引先", []string{"株式会社A", "株式会社B"}))
 }
 
+func TestService_UpdateOccupation(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	now := japanTime(2026, time.December, 2, 9, 0, 0, 0)
+	svc := New(Deps{Pool: testPool, Now: fixedNow(now)})
+	id := r.ID.String()
+
+	for _, c := range []struct {
+		name     string
+		userID   uuid.UUID
+		resumeID string
+		body     string
+		want     *auth.Error
+	}{
+		{"読めない本文", userID, id, `{`, errUnreadableInput()},
+		{"決まった値でない", userID, id, `{"occupation":"x"}`, fieldError("occupation", MessageOccupationInvalid)},
+		{"無い経歴書", userID, uuid.NewString(), `{}`, errResumeNotFound()},
+		{"ほかの利用者", insertTestUser(t), id, `{}`, errResumeNotFound()},
+	} {
+		_, err := svc.UpdateOccupation(t.Context(), c.userID, c.resumeID, []byte(c.body))
+		assertError(t, c.name, err, c.want)
+	}
+	assertResume(t, mustFind(t, userID, r.ID), sorted(r))
+
+	want := sorted(r)
+	want.UpdatedAt = now
+	for _, c := range []struct {
+		body       string
+		occupation Occupation
+	}{{`{"occupation":"qa"}`, "qa"}, {`{"occupation":null}`, ""}} {
+		got, err := svc.UpdateOccupation(t.Context(), userID, id, []byte(c.body))
+		if err != nil {
+			t.Fatalf("職種を更新できません: %v", err)
+		}
+		want.Occupation = c.occupation
+		assertResume(t, got, want)
+		assertResume(t, mustFind(t, userID, r.ID), want)
+	}
+}
+
+func TestService_ProjectDetails(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	svc := New(Deps{Pool: testPool})
+	ctx := t.Context()
+	id := r.ID.String()
+
+	fields := projectFields("案件", "2021-02", "", true)
+	fields["url"], fields["scale"], fields["additionalProcesses"] = "https://example.com", "200台", []string{"monitoring", "construction"}
+	got, err := svc.CreateProject(ctx, userID, id, jsonBody(t, fields))
+	if err != nil {
+		t.Fatalf("プロジェクトを足せません: %v", err)
+	}
+	pid := got.Projects[0].ID
+	want := fieldsProject(pid, "案件", Period{StartDate: YearMonth{2021, time.February}, Active: true})
+	want.URL, want.Scale, want.AdditionalProcesses = ptr("https://example.com"), ptr("200台"), []string{"construction", "monitoring"}
+	check := func(name string, got Resume, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, ps := range [][]Project{got.Projects, mustFind(t, userID, r.ID).Projects} {
+			if len(ps) != 1 || !reflect.DeepEqual(ps[0], want) {
+				t.Errorf("%s:\n got: %+v\nwant: %+v", name, ps, want)
+			}
+		}
+	}
+	check("追加", got, nil)
+
+	got, err = svc.UpdateProject(ctx, userID, id, pid.String(), projectBody(t, "案件", "2021-02", "", true))
+	check("項目を送らない更新", got, err)
+
+	fields["url"], fields["scale"], fields["additionalProcesses"] = "", " 　", []string{}
+	want.URL, want.Scale, want.AdditionalProcesses = nil, nil, nil
+	got, err = svc.UpdateProject(ctx, userID, id, pid.String(), jsonBody(t, fields))
+	check("空にする更新", got, err)
+}
+
+// 追加した工程の列を書かないバージョンのアプリが足したプロジェクトも読める。
+func TestService_ProjectWithoutAdditionalProcessesColumn(t *testing.T) {
+	userID := insertTestUser(t)
+	r := emptyResume(userID, "経歴書")
+	saveResume(t, r)
+	if _, err := testPool.Exec(t.Context(), `INSERT INTO projects (id, resume_id, company_name, start_date, is_active, name, overview, team_comp, role, achievement,
+		requirements, basic_design, detailed_design, implementation, integration_test, system_test, maintenance)
+		VALUES ($1, $2, '会社', '2020-01-01', true, '案件', '概要', '5名', '開発', '成果', true, false, false, false, false, false, false)`, uuid.New(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := mustFind(t, userID, r.ID).Projects; len(p) != 1 || p[0].AdditionalProcesses != nil || p[0].URL != nil || p[0].Scale != nil {
+		t.Errorf("プロジェクト = %+v", p)
+	}
+}
+
 // 就業形態の列を書かないバージョンのアプリが足した職歴は、会社員の職歴として読む。
 func TestService_CareerContractTypeDefault(t *testing.T) {
 	userID := insertTestUser(t)

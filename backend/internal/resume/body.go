@@ -74,6 +74,10 @@ type updateWorkingConditionsRequest struct {
 	DesiredRate    *string `json:"desiredRate"`
 }
 
+type updateOccupationRequest struct {
+	Occupation *string `json:"occupation"`
+}
+
 type updateResumeBasicRequest struct {
 	ResumeName *string  `json:"resumeName"`
 	Date       jsonDate `json:"date"`
@@ -102,6 +106,11 @@ type projectRequest struct {
 	TeamComp    *string `json:"teamComp"`
 	Role        *string `json:"role"`
 	Achievement *string `json:"achievement"`
+
+	// 次の3つは、この項目を知らない、読み込み済みの古い画面は送らないので、無くても受け付ける。
+	URL                 *string  `json:"url"`
+	Scale               *string  `json:"scale"`
+	AdditionalProcesses []string `json:"additionalProcesses"`
 
 	Requirements    *bool `json:"requirements"`
 	BasicDesign     *bool `json:"basicDesign"`

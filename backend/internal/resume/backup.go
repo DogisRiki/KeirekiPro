@@ -39,6 +39,7 @@ type bkResume struct {
 	LastName       *string           `json:"lastName,omitempty"`
 	FirstName      *string           `json:"firstName,omitempty"`
 	Summary        *string           `json:"summary,omitempty"`
+	Occupation     Occupation        `json:"occupation,omitempty"`
 	Conditions     bkConditions      `json:"workingConditions,omitzero"`
 	PDFSettings    *PDFSettings      `json:"pdfSettings,omitempty"`
 	Careers        []bkCareer        `json:"careers,omitempty"`
@@ -74,10 +75,13 @@ type bkProject struct {
 	Active      bool        `json:"active"`
 	Name        string      `json:"name"`
 	Overview    string      `json:"overview"`
+	URL         *string     `json:"url,omitempty"`
 	TeamComp    string      `json:"teamComp"`
+	Scale       *string     `json:"scale,omitempty"`
 	Role        string      `json:"role"`
 	Achievement string      `json:"achievement"`
 	Process     bkProcess   `json:"process"`
+	Additional  []string    `json:"additionalProcesses,omitempty"`
 	TechStack   bkTechStack `json:"techStack"`
 }
 
@@ -265,6 +269,7 @@ func newBkResume(r Resume) bkResume {
 		LastName:    r.LastName,
 		FirstName:   r.FirstName,
 		Summary:     r.Summary,
+		Occupation:  r.Occupation,
 		Conditions:  bkConditions(r.WorkingConditions),
 		PDFSettings: r.PDFSettings,
 	}
@@ -288,10 +293,13 @@ func newBkResume(r Resume) bkResume {
 			Active:      p.Period.Active,
 			Name:        p.Name,
 			Overview:    p.Overview,
+			URL:         p.URL,
 			TeamComp:    p.TeamComp,
+			Scale:       p.Scale,
 			Role:        p.Role,
 			Achievement: p.Achievement,
 			Process:     bkProcess(p.Process),
+			Additional:  p.AdditionalProcesses,
 			TechStack: bkTechStack{
 				Frontend:       bkFrontend(p.TechStack.Frontend),
 				Backend:        bkBackend(p.TechStack.Backend),

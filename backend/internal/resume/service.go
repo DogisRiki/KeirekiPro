@@ -111,7 +111,7 @@ func (s *Service) DeleteResume(ctx context.Context, userID uuid.UUID, resumeID s
 	})
 }
 
-// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と職務要約と稼働条件と PDF の設定と6つの欄の項目を写す。
+// CreateResume は、利用者の経歴書を1件作る。要求の本文の resumeId に経歴書の ID があれば、その経歴書の姓と名と職務要約と職種と稼働条件と PDF の設定と6つの欄の項目を写す。
 // 日付は、写して作るときも作った日にする。応募の日付が古いまま残ることを防ぐためである。
 // 確かめる順は、経歴書の数の上限、名前の重なり、コピー元の経歴書があること、コピー元の経歴書が上限の内であること、名前の値の決まりである。
 // 答えの作成と更新の日時は、データベースに書くときに丸める前の今の時刻である。
@@ -184,6 +184,7 @@ func (s *Service) CreateResume(ctx context.Context, userID uuid.UUID, body []byt
 func copyEntries(r *Resume, src Resume) {
 	r.LastName, r.FirstName = src.LastName, src.FirstName
 	r.Summary, r.WorkingConditions, r.PDFSettings = src.Summary, src.WorkingConditions, src.PDFSettings
+	r.Occupation = src.Occupation
 	r.Careers = withNewIDs(src.Careers, func(e *Career) *uuid.UUID { return &e.ID })
 	r.Projects = withNewIDs(src.Projects, func(e *Project) *uuid.UUID { return &e.ID })
 	r.Certifications = withNewIDs(src.Certifications, func(e *Certification) *uuid.UUID { return &e.ID })
@@ -289,6 +290,18 @@ func (s *Service) UpdateWorkingConditions(ctx context.Context, userID uuid.UUID,
 	})
 }
 
+// UpdateOccupation は、利用者の経歴書の職種を書き換え、6つの欄の項目を持つ経歴書を返す。
+func (s *Service) UpdateOccupation(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (Resume, error) {
+	req, e := decodeEntry(body, validateUpdateOccupation)
+	if e != nil {
+		return Resume{}, e
+	}
+	return s.editResume(ctx, userID, resumeID, func(st store, r Resume) error {
+		occupation, _ := parseOccupation(req.Occupation)
+		return st.updateOccupation(ctx, r.ID, occupation)
+	})
+}
+
 func nilIfBlank(s *string) *string {
 	if s == nil || !notBlank(*s) {
 		return nil
@@ -337,7 +350,7 @@ func (s *Service) UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resum
 	return nil
 }
 
-// editResume は、職務要約と稼働条件の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
+// editResume は、職務要約と稼働条件と職種の更新と、6つの欄の項目の追加と更新が使う共通の流れである。1つのトランザクションの中で経歴書の行を利用者の ID と組で
 // 読んで固定し、欄ごとの関数 fn を呼び、fn が誤りを返さなければ経歴書の更新の日時を新しくする。確定したあとで経歴書を読み直して返す。
 // 答えの更新の日時は丸める前の今の時刻であり、作成の日時はデータベースの値である。
 // 経歴書の ID が読めないとき、経歴書が無いとき、ほかの利用者の経歴書のときは、無い経歴書の誤りを返す。
@@ -515,11 +528,24 @@ func (s *Service) DeleteCareer(ctx context.Context, userID uuid.UUID, resumeID, 
 
 // project は、検査を通ったプロジェクトの要求から、ID が id のプロジェクトを作る。期間の決まりに外れれば、400 の誤りを返す。
 // 技術スタックの並びは、要求の値のまま写す。
-func (req projectRequest) project(id uuid.UUID) (Project, *auth.Error) {
+// 要求に URL、規模、追加の工程が無ければ、current の値にする。
+func (req projectRequest) project(id uuid.UUID, current Project) (Project, *auth.Error) {
 	p, e := requestPeriod(req.StartDate, req.EndDate, *req.Active)
 	if e != nil {
 		return Project{}, e
 	}
+	url, scale := current.URL, current.Scale
+	if req.URL != nil {
+		url = nilIfBlank(req.URL)
+	}
+	if req.Scale != nil {
+		scale = nilIfBlank(req.Scale)
+	}
+	codes := req.AdditionalProcesses
+	if codes == nil {
+		codes = current.AdditionalProcesses
+	}
+	additionalProcesses, _ := parseAdditionalProcesses(codes)
 	return Project{
 		ID: id, CompanyName: *req.CompanyName, Period: p,
 		Name: *req.Name, Overview: *req.Overview, TeamComp: *req.TeamComp, Role: *req.Role, Achievement: *req.Achievement,
@@ -528,6 +554,7 @@ func (req projectRequest) project(id uuid.UUID) (Project, *auth.Error) {
 			Implementation: *req.Implementation, IntegrationTest: *req.IntegrationTest, SystemTest: *req.SystemTest,
 			Maintenance: *req.Maintenance,
 		},
+		URL: url, Scale: scale, AdditionalProcesses: additionalProcesses,
 		TechStack: req.techStack(),
 	}, nil
 }
@@ -579,7 +606,7 @@ func (s *Service) CreateProject(ctx context.Context, userID uuid.UUID, resumeID 
 		if e := projectLimit.check(len(r.Projects)); e != nil {
 			return e
 		}
-		p, e := req.project(uuid.New())
+		p, e := req.project(uuid.New(), Project{})
 		if e != nil {
 			return e
 		}
@@ -599,7 +626,8 @@ func (s *Service) UpdateProject(ctx context.Context, userID uuid.UUID, resumeID,
 		if e != nil {
 			return e
 		}
-		p, e := req.project(id)
+		current := r.Projects[slices.IndexFunc(r.Projects, func(p Project) bool { return p.ID == id })]
+		p, e := req.project(id, current)
 		if e != nil {
 			return e
 		}

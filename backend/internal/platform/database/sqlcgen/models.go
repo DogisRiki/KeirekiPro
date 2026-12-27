@@ -240,6 +240,12 @@ type Project struct {
 	SystemTest bool
 	// 運用・保守
 	Maintenance bool
+	// 公開したサービスなどのURL
+	Url pgtype.Text
+	// 規模
+	Scale pgtype.Text
+	// 真偽の列が無い作業工程のコード
+	AdditionalProcesses []string
 }
 
 // プロジェクト技術スタック
@@ -373,6 +379,8 @@ type Resume struct {
 	NearestStation pgtype.Text
 	// 希望単価
 	DesiredRate pgtype.Text
+	// 職種のコード。NULL は未選択
+	Occupation pgtype.Text
 }
 
 // ロール

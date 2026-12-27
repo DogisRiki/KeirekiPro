@@ -89,6 +89,9 @@ const (
 	MessageNearestStationTooLong = "最寄り駅は50文字以内で入力してください。"
 	MessageDesiredRateTooLong    = "希望単価は50文字以内で入力してください。"
 
+	// MessageOccupationInvalid は、職種の値が決まった値でないときの文言である。項目 occupation に付ける。
+	MessageOccupationInvalid = "職種が不正です。"
+
 	// 次の2つは、会社名の文言である。職歴とプロジェクトの入力欄の検査と、会社名の値の決まりで、項目 companyName に付ける。
 	MessageCompanyNameRequired = "会社名は入力必須です。"
 	MessageCompanyNameTooLong  = "会社名は50文字以内で入力してください。"
@@ -116,17 +119,21 @@ const (
 	// 項目 isActive に付ける。
 	MessageProjectActiveRequired = "継続中は入力必須です。"
 
-	// 次の10は、プロジェクトの文言である。プロジェクトの追加と更新の入力欄の検査と、プロジェクトの値の決まりで使う。
+	// 次の14は、プロジェクトの文言である。プロジェクトの追加と更新の入力欄の検査と、プロジェクトの値の決まりで使う。
 	MessageProjectNameRequired        = "プロジェクト名は入力必須です。"
 	MessageProjectNameTooLong         = "プロジェクト名は50文字以内で入力してください。"
 	MessageProjectOverviewRequired    = "プロジェクト概要は入力必須です。"
 	MessageProjectOverviewTooLong     = "プロジェクト概要は1000文字以内で入力してください。"
+	MessageProjectURLNotHTTPS         = "URLはhttps形式で入力してください。"
+	MessageProjectURLTooLong          = "URLは255文字以内で入力してください。"
 	MessageProjectTeamCompRequired    = "チーム構成は入力必須です。"
 	MessageProjectTeamCompTooLong     = "チーム構成は100文字以内で入力してください。"
+	MessageProjectScaleTooLong        = "規模は100文字以内で入力してください。"
 	MessageProjectRoleRequired        = "役割は入力必須です。"
 	MessageProjectRoleTooLong         = "役割は1000文字以内で入力してください。"
 	MessageProjectAchievementRequired = "成果は入力必須です。"
 	MessageProjectAchievementTooLong  = "成果は1000文字以内で入力してください。"
+	MessageProjectProcessInvalid      = "作業工程が不正です。"
 	MessageProjectTechStackTooMany    = "技術スタックの名前は、すべての欄を合わせて100個以内で入力してください。"
 	MessageProjectTechStackTooLong    = "技術スタックの名前は、1つ50文字以内で入力してください。"
 

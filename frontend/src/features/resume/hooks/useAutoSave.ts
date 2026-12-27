@@ -7,6 +7,7 @@ import {
     BASIC_INFO_ENTRY_ID,
     DELETE_ENTRY_MUTATION_KEY,
     isEntryComplete,
+    OCCUPATION_ENTRY_ID,
     SUMMARY_ENTRY_ID,
     useResumeStore,
     WORKING_CONDITIONS_ENTRY_ID,
@@ -99,7 +100,10 @@ export const useAutoSave = ({ enabled, saveEntry }: UseAutoSaveOptions): (() => 
         const previousEntryId = previousEntryIdRef.current;
         previousEntryIdRef.current = selectedEntryId;
         if (previousEntryId === selectedEntryId || previousEntryId === null) return;
-        if (useResumeStore.getState().dirtyEntryIds.has(previousEntryId)) {
+        const { dirtyEntryIds } = useResumeStore.getState();
+        // 職種の入力欄は「基本」のタブにある
+        const isOccupationLeft = previousEntryId === BASIC_INFO_ENTRY_ID && dirtyEntryIds.has(OCCUPATION_ENTRY_ID);
+        if (dirtyEntryIds.has(previousEntryId) || isOccupationLeft) {
             void saveAllRef.current();
         }
     }, [selectedEntryId]);

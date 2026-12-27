@@ -24,6 +24,7 @@ export * from "@/features/resume/components/resume/section/CareerSection";
 export * from "@/features/resume/components/resume/section/CertificationSection";
 export * from "@/features/resume/components/resume/section/InputGuide";
 export * from "@/features/resume/components/resume/section/NoEntrySelected";
+export * from "@/features/resume/components/resume/section/OccupationSelect";
 export * from "@/features/resume/components/resume/section/PortfolioSection";
 export * from "@/features/resume/components/resume/section/ProjectSection";
 export * from "@/features/resume/components/resume/section/SelfPromotionSection";
@@ -54,6 +55,8 @@ export * from "@/features/resume/utils/resumeSort";
 export * from "@/features/resume/utils/techStackSearch";
 
 export * from "@/features/resume/constants";
+export * from "@/features/resume/constants/occupationExamples";
+export * from "@/features/resume/constants/occupations";
 
 export * from "@/features/resume/hooks/career/useCreateCareer";
 export * from "@/features/resume/hooks/career/useDeleteCareer";
@@ -86,6 +89,7 @@ export * from "@/features/resume/hooks/useResumePdfSettings";
 export * from "@/features/resume/hooks/useSaveEntry";
 export * from "@/features/resume/hooks/useSnsPlatformList";
 export * from "@/features/resume/hooks/useTechStackList";
+export * from "@/features/resume/hooks/useUpdateOccupation";
 export * from "@/features/resume/hooks/useUpdateResumeBasic";
 export * from "@/features/resume/hooks/useUpdateResumeSummary";
 export * from "@/features/resume/hooks/useUpdateWorkingConditions";

@@ -111,6 +111,7 @@ erDiagram
         varchar(255) work_style "稼働形態(NULL可)"
         varchar(255) nearest_station "最寄り駅(NULL可)"
         varchar(255) desired_rate "希望単価(NULL可)"
+        varchar(32) occupation "職種(NULL可)"
     }
     careers["careers 職歴"] {
         uuid id PK "識別子"
@@ -179,6 +180,9 @@ erDiagram
         boolean integration_test "結合テスト"
         boolean system_test "総合テスト"
         boolean maintenance "運用・保守"
+        varchar(255) url "URL(NULL可)"
+        varchar(255) scale "規模(NULL可)"
+        text[] additional_processes "追加の工程"
     }
     project_tech_stacks["project_tech_stacks プロジェクト技術スタック"] {
         uuid project_id PK, FK "プロジェクトID"

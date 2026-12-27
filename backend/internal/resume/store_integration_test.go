@@ -51,6 +51,7 @@ func fullResume(userID uuid.UUID) Resume {
 		WorkingConditions: WorkingConditions{
 			AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート希望"), NearestStation: ptr("渋谷駅"), DesiredRate: ptr("月60万円"),
 		},
+		Occupation: "infrastructure",
 		PDFSettings: &PDFSettings{
 			Layout: "simple", CompanyPageBreak: false, FontFamily: "NotoSerifJP",
 			FontSizes:        PDFFontSizes{Title: 20.5, Date: 9, FullName: 13, SectionHeading: 14.5},
@@ -68,6 +69,8 @@ func fullResume(userID uuid.UUID) Resume {
 				Name: "案件1", Overview: "概要", TeamComp: "5名", Role: "リーダー", Achievement: "成果",
 				Process:   Process{Requirements: true, SystemTest: true},
 				TechStack: tech,
+
+				URL: ptr("https://example.com"), Scale: ptr("200台"), AdditionalProcesses: []string{"construction", "monitoring"},
 			},
 			{
 				ID: uuid.New(), CompanyName: "株式会社B", Period: Period{StartDate: YearMonth{2016, time.May}, EndDate: yearMonth(2019, time.December)},

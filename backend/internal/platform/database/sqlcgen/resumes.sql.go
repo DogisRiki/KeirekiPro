@@ -395,7 +395,8 @@ SELECT
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 FROM
     resumes
 WHERE
@@ -427,6 +428,7 @@ func (q *Queries) GetResume(ctx context.Context, arg GetResumeParams) (Resume, e
 		&i.WorkStyle,
 		&i.NearestStation,
 		&i.DesiredRate,
+		&i.Occupation,
 	)
 	return i, err
 }
@@ -447,7 +449,8 @@ SELECT
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 FROM
     resumes
 WHERE
@@ -481,6 +484,7 @@ func (q *Queries) GetResumeForUpdate(ctx context.Context, arg GetResumeForUpdate
 		&i.WorkStyle,
 		&i.NearestStation,
 		&i.DesiredRate,
+		&i.Occupation,
 	)
 	return i, err
 }
@@ -628,32 +632,38 @@ INSERT INTO projects (
     implementation,
     integration_test,
     system_test,
-    maintenance
+    maintenance,
+    url,
+    scale,
+    additional_processes
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
 )
 `
 
 type InsertProjectParams struct {
-	ID              pgtype.UUID
-	ResumeID        pgtype.UUID
-	CompanyName     string
-	StartDate       pgtype.Date
-	EndDate         pgtype.Date
-	IsActive        bool
-	Name            string
-	Overview        string
-	TeamComp        string
-	Role            string
-	Achievement     string
-	Requirements    bool
-	BasicDesign     bool
-	DetailedDesign  bool
-	Implementation  bool
-	IntegrationTest bool
-	SystemTest      bool
-	Maintenance     bool
+	ID                  pgtype.UUID
+	ResumeID            pgtype.UUID
+	CompanyName         string
+	StartDate           pgtype.Date
+	EndDate             pgtype.Date
+	IsActive            bool
+	Name                string
+	Overview            string
+	TeamComp            string
+	Role                string
+	Achievement         string
+	Requirements        bool
+	BasicDesign         bool
+	DetailedDesign      bool
+	Implementation      bool
+	IntegrationTest     bool
+	SystemTest          bool
+	Maintenance         bool
+	Url                 pgtype.Text
+	Scale               pgtype.Text
+	AdditionalProcesses []string
 }
 
 func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) error {
@@ -676,6 +686,9 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) er
 		arg.IntegrationTest,
 		arg.SystemTest,
 		arg.Maintenance,
+		arg.Url,
+		arg.Scale,
+		arg.AdditionalProcesses,
 	)
 	return err
 }
@@ -810,10 +823,11 @@ INSERT INTO resumes (
     available_from,
     work_style,
     nearest_station,
-    desired_rate
+    desired_rate,
+    occupation
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 `
 
@@ -833,6 +847,7 @@ type InsertResumeParams struct {
 	WorkStyle      pgtype.Text
 	NearestStation pgtype.Text
 	DesiredRate    pgtype.Text
+	Occupation     pgtype.Text
 }
 
 func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) error {
@@ -852,6 +867,7 @@ func (q *Queries) InsertResume(ctx context.Context, arg InsertResumeParams) erro
 		arg.WorkStyle,
 		arg.NearestStation,
 		arg.DesiredRate,
+		arg.Occupation,
 	)
 	return err
 }
@@ -1068,6 +1084,9 @@ SELECT
     p.integration_test,
     p.system_test,
     p.maintenance,
+    p.url,
+    p.scale,
+    p.additional_processes,
     to_jsonb(pts) AS tech_stacks
 FROM
     projects p
@@ -1077,24 +1096,27 @@ WHERE
 `
 
 type ListProjectsRow struct {
-	ID              pgtype.UUID
-	CompanyName     string
-	StartDate       pgtype.Date
-	EndDate         pgtype.Date
-	IsActive        bool
-	Name            string
-	Overview        string
-	TeamComp        string
-	Role            string
-	Achievement     string
-	Requirements    bool
-	BasicDesign     bool
-	DetailedDesign  bool
-	Implementation  bool
-	IntegrationTest bool
-	SystemTest      bool
-	Maintenance     bool
-	TechStacks      []byte
+	ID                  pgtype.UUID
+	CompanyName         string
+	StartDate           pgtype.Date
+	EndDate             pgtype.Date
+	IsActive            bool
+	Name                string
+	Overview            string
+	TeamComp            string
+	Role                string
+	Achievement         string
+	Requirements        bool
+	BasicDesign         bool
+	DetailedDesign      bool
+	Implementation      bool
+	IntegrationTest     bool
+	SystemTest          bool
+	Maintenance         bool
+	Url                 pgtype.Text
+	Scale               pgtype.Text
+	AdditionalProcesses []string
+	TechStacks          []byte
 }
 
 // 技術スタックの列は TEXT[] で、要素に NULL を含むことがある。sqlc は TEXT[] の列を Go の []string にするが、[]string は
@@ -1128,6 +1150,9 @@ func (q *Queries) ListProjects(ctx context.Context, resumeID pgtype.UUID) ([]Lis
 			&i.IntegrationTest,
 			&i.SystemTest,
 			&i.Maintenance,
+			&i.Url,
+			&i.Scale,
+			&i.AdditionalProcesses,
 			&i.TechStacks,
 		); err != nil {
 			return nil, err
@@ -1437,31 +1462,37 @@ SET
     implementation = $15,
     integration_test = $16,
     system_test = $17,
-    maintenance = $18
+    maintenance = $18,
+    url = $19,
+    scale = $20,
+    additional_processes = $21
 WHERE
     id = $1
     AND resume_id = $2
 `
 
 type UpdateProjectParams struct {
-	ID              pgtype.UUID
-	ResumeID        pgtype.UUID
-	CompanyName     string
-	StartDate       pgtype.Date
-	EndDate         pgtype.Date
-	IsActive        bool
-	Name            string
-	Overview        string
-	TeamComp        string
-	Role            string
-	Achievement     string
-	Requirements    bool
-	BasicDesign     bool
-	DetailedDesign  bool
-	Implementation  bool
-	IntegrationTest bool
-	SystemTest      bool
-	Maintenance     bool
+	ID                  pgtype.UUID
+	ResumeID            pgtype.UUID
+	CompanyName         string
+	StartDate           pgtype.Date
+	EndDate             pgtype.Date
+	IsActive            bool
+	Name                string
+	Overview            string
+	TeamComp            string
+	Role                string
+	Achievement         string
+	Requirements        bool
+	BasicDesign         bool
+	DetailedDesign      bool
+	Implementation      bool
+	IntegrationTest     bool
+	SystemTest          bool
+	Maintenance         bool
+	Url                 pgtype.Text
+	Scale               pgtype.Text
+	AdditionalProcesses []string
 }
 
 func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (int64, error) {
@@ -1484,6 +1515,9 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (i
 		arg.IntegrationTest,
 		arg.SystemTest,
 		arg.Maintenance,
+		arg.Url,
+		arg.Scale,
+		arg.AdditionalProcesses,
 	)
 	if err != nil {
 		return 0, err
@@ -1591,6 +1625,25 @@ func (q *Queries) UpdateResumeBasic(ctx context.Context, arg UpdateResumeBasicPa
 		arg.FirstName,
 		arg.UpdatedAt,
 	)
+	return err
+}
+
+const updateResumeOccupation = `-- name: UpdateResumeOccupation :exec
+UPDATE
+    resumes
+SET
+    occupation = $2
+WHERE
+    id = $1
+`
+
+type UpdateResumeOccupationParams struct {
+	ID         pgtype.UUID
+	Occupation pgtype.Text
+}
+
+func (q *Queries) UpdateResumeOccupation(ctx context.Context, arg UpdateResumeOccupationParams) error {
+	_, err := q.db.Exec(ctx, updateResumeOccupation, arg.ID, arg.Occupation)
 	return err
 }
 

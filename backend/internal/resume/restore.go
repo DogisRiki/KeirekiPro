@@ -88,6 +88,7 @@ func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 	}
 	r.LastName, r.FirstName = b.fullName(rr.LastName, rr.FirstName)
 	r.Summary = b.optionalText(rr.Summary, summaryMaxLength)
+	r.Occupation = b.occupation(rr.Occupation)
 	r.WorkingConditions = WorkingConditions{
 		AvailableDays:  b.optionalText(rr.Conditions.AvailableDays, workingConditionMaxLength),
 		AvailableFrom:  b.optionalText(rr.Conditions.AvailableFrom, workingConditionMaxLength),
@@ -117,11 +118,15 @@ func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 			Period:      b.period(p.StartDate, p.EndDate, p.Active),
 			Name:        b.text(p.Name, projectNameMaxLength),
 			Overview:    b.text(p.Overview, longTextMaxLength),
+			URL:         b.optionalURL(p.URL),
 			TeamComp:    b.text(p.TeamComp, teamCompMaxLength),
+			Scale:       b.optionalText(p.Scale, scaleMaxLength),
 			Role:        b.text(p.Role, longTextMaxLength),
 			Achievement: b.text(p.Achievement, longTextMaxLength),
 			Process:     Process(p.Process),
 			TechStack:   p.TechStack,
+
+			AdditionalProcesses: b.additionalProcesses(p.Additional),
 		})
 	}
 	for _, c := range rr.Certifications {
@@ -220,7 +225,7 @@ func (b *restoreBuilder) personName(s *string) *string {
 	return &name
 }
 
-// optionalText は、職務要約と稼働条件を確かめる。どちらも、入力欄ができる前に書き出したファイルには無い。
+// optionalText は、職務要約と稼働条件とプロジェクトの規模を確かめる。どれも、入力欄ができる前に書き出したファイルには無い。
 func (b *restoreBuilder) optionalText(s *string, limit int) *string {
 	if s == nil || !notBlank(*s) {
 		return nil
@@ -236,6 +241,30 @@ func (b *restoreBuilder) contractType(s *string) ContractType {
 		b.ok = false
 	}
 	return t
+}
+
+func (b *restoreBuilder) optionalURL(s *string) *string {
+	url := b.optionalText(s, linkMaxLength)
+	if url != nil && !isHTTPSLink(*url) {
+		b.ok = false
+	}
+	return url
+}
+
+func (b *restoreBuilder) occupation(s *string) Occupation {
+	o, ok := parseOccupation(s)
+	if !ok {
+		b.ok = false
+	}
+	return o
+}
+
+func (b *restoreBuilder) additionalProcesses(codes []string) []string {
+	out, ok := parseAdditionalProcesses(codes)
+	if !ok {
+		b.ok = false
+	}
+	return out
 }
 
 func (b *restoreBuilder) pdfSettings(in *exportPDFSettingsInput) *PDFSettings {

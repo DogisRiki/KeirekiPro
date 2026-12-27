@@ -1356,6 +1356,35 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/resumes/{resumeId}/occupation:
+    parameters:
+      - $ref: '#/components/parameters/ResumeId'
+    put:
+      tags: [resumes]
+      operationId: updateResumeOccupation
+      summary: 職種の更新
+      parameters:
+        - $ref: '#/components/parameters/XsrfTokenHeader'
+        - $ref: '#/components/parameters/XsrfTokenCookie'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateResumeOccupationRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ResumeInfoOk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
   /api/resumes/{resumeId}/working-conditions:
     parameters:
       - $ref: '#/components/parameters/ResumeId'
@@ -3733,6 +3762,108 @@ components:
       type: string
       description: 職歴の就業形態。`employee` は会社員、`freelance` は業務委託・フリーランス。
       enum: [employee, freelance]
+    UpdateResumeOccupationRequest:
+      type: object
+      x-go-type: json.RawMessage
+      properties:
+        occupation:
+          description: 無いときと null のときは、未選択として保存する。
+          oneOf:
+            - $ref: '#/components/schemas/Occupation'
+            - type: 'null'
+    Occupation:
+      type: string
+      description: 職種。
+      enum:
+        - systemEngineer
+        - frontend
+        - backend
+        - mobile
+        - embedded
+        - infrastructure
+        - sre
+        - security
+        - qa
+        - dataEngineer
+        - dataScientist
+        - projectManager
+        - productManager
+        - itConsultant
+        - inHouse
+        - support
+        - webDesigner
+        - uiDesigner
+    AdditionalProcess:
+      type: string
+      description: 作業工程のうち、`process` の7つのほかのもの。
+      enum:
+        - userResearch
+        - roadmap
+        - itStrategy
+        - currentAnalysis
+        - concept
+        - systemPlanning
+        - planning
+        - proposal
+        - projectPlanning
+        - riskAnalysis
+        - businessDesign
+        - issueSetting
+        - specification
+        - vendorSelection
+        - vendorManagement
+        - informationDesign
+        - screenDesign
+        - wireframe
+        - prototype
+        - design
+        - uiDesign
+        - construction
+        - operationAutomation
+        - dataPlatformDesign
+        - dataPlatformBuild
+        - dataPipeline
+        - dashboard
+        - dataQuality
+        - dataAnalysis
+        - featureEngineering
+        - modeling
+        - modelEvaluation
+        - coding
+        - modelDeployment
+        - testPlanning
+        - testDesign
+        - testExecution
+        - defectManagement
+        - testAutomation
+        - qualityImprovement
+        - acceptanceTest
+        - usabilityTest
+        - verification
+        - deviceEvaluation
+        - massProduction
+        - vulnerabilityAssessment
+        - securityMeasures
+        - progressManagement
+        - qualityManagement
+        - budgetManagement
+        - migration
+        - rollout
+        - adoption
+        - release
+        - monitoring
+        - logAnalysis
+        - inquiry
+        - firstResponse
+        - incidentResponse
+        - securityIncident
+        - routineOperation
+        - documentation
+        - securityPolicy
+        - siteOperation
+        - effectMeasurement
+        - operationImprovement
+        - designSystem
     WorkingConditions:
       type: object
       description: 稼働条件。入力していない項目は書かない。
@@ -3858,8 +3989,18 @@ components:
           type: string
         overview:
           type: string
+        url:
+          type: string
+          description: |
+            公開したサービスなどの URL。https で始まる255字まで。空白だけのときは、入力していない項目として保存する。
+            項目が無いとき、更新では今の値を変えない。
         teamComp:
           type: string
+        scale:
+          type: string
+          description: |
+            規模。100字まで(UTF-16 の単位で数える)。空白だけのときは、入力していない項目として保存する。
+            項目が無いとき、更新では今の値を変えない。
         role:
           type: string
         achievement:
@@ -3878,6 +4019,11 @@ components:
           type: boolean
         maintenance:
           type: boolean
+        additionalProcesses:
+          type: array
+          description: 選択した作業工程のうち、上の7つのほかのもの。項目が無いとき、更新では今の値を変えない。
+          items:
+            $ref: '#/components/schemas/AdditionalProcess'
         frontendLanguages:
           $ref: '#/components/schemas/NullableStringList'
         frontendFrameworks:
@@ -4091,7 +4237,7 @@ components:
     ResumeInfoResponse:
       type: object
       description: |
-        職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+        職務経歴書の全体。`lastName`・`firstName`・`summary`・`occupation` は null なら項目ごと書かない。
         `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
         `careers` などの一覧は空なら項目ごと書かない。
       required: [id, resumeName, date, createdAt, updatedAt]
@@ -4111,6 +4257,8 @@ components:
         summary:
           type: string
           description: 職務要約
+        occupation:
+          $ref: '#/components/schemas/Occupation'
         workingConditions:
           $ref: '#/components/schemas/WorkingConditions'
         createdAt:
@@ -4163,6 +4311,7 @@ components:
           $ref: '#/components/schemas/ContractType'
     ProjectResponse:
       type: object
+      description: プロジェクト。`url` と `scale` は、入力していなければ項目ごと書かない。`additionalProcesses` は、空なら項目ごと書かない。
       required:
         - id
         - companyName
@@ -4194,7 +4343,11 @@ components:
           type: string
         overview:
           type: string
+        url:
+          type: string
         teamComp:
+          type: string
+        scale:
           type: string
         role:
           type: string
@@ -4202,6 +4355,10 @@ components:
           type: string
         process:
           $ref: '#/components/schemas/Process'
+        additionalProcesses:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdditionalProcess'
         techStack:
           $ref: '#/components/schemas/TechStack'
     Process:
@@ -4437,7 +4594,7 @@ components:
     BackupResume:
       type: object
       description: |
-        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
+        職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`occupation`・`workingConditions`・`pdfSettings` は
         null なら、一覧は空なら項目ごと書かない。
       properties:
         resumeName:
@@ -4452,6 +4609,8 @@ components:
         summary:
           type: string
           description: 職務要約
+        occupation:
+          $ref: '#/components/schemas/Occupation'
         workingConditions:
           $ref: '#/components/schemas/WorkingConditions'
         pdfSettings:
@@ -4498,7 +4657,7 @@ components:
             - $ref: '#/components/schemas/ContractType'
     BackupProject:
       type: object
-      description: プロジェクト。`endDate` は null なら項目ごと書かない。
+      description: プロジェクト。`endDate`・`url`・`scale` は null なら、`additionalProcesses` は空なら項目ごと書かない。
       properties:
         companyName:
           type: string
@@ -4512,7 +4671,11 @@ components:
           type: string
         overview:
           type: string
+        url:
+          type: string
         teamComp:
+          type: string
+        scale:
           type: string
         role:
           type: string
@@ -4520,6 +4683,10 @@ components:
           type: string
         process:
           $ref: '#/components/schemas/Process'
+        additionalProcesses:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdditionalProcess'
         techStack:
           $ref: '#/components/schemas/TechStack'
     BackupCertification:

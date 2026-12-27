@@ -1,5 +1,5 @@
-import type { Career, Project, Resume, TechStack } from "@/features/resume";
-import { WORKING_CONDITION_FIELDS } from "@/features/resume";
+import type { Career, Occupation, ProcessName, Project, Resume, TechStack } from "@/features/resume";
+import { isProcessSelected, processList, WORKING_CONDITION_FIELDS } from "@/features/resume";
 
 /**
  * 書類に表示する値。backend の出力のモデル(backend/internal/resume/exportmodel.go の exportModel)と同じ内容にする
@@ -24,7 +24,9 @@ export interface DocumentProject {
     periodEnd: string;
     name: string;
     overview: string;
+    url: string;
     teamComp: string;
+    scale: string;
     role: string;
     achievements: string[];
     process: string;
@@ -86,16 +88,6 @@ const splitAchievement = (achievement: string): string[] =>
 const normalizeNames = (names: TechNames): string[] => [
     ...new Set((names ?? []).filter((name) => name !== null && !isBlank(name)).map((name) => trimHalfWidth(name!))),
 ];
-
-const PROCESS_LABELS = [
-    ["requirements", "要件定義"],
-    ["basicDesign", "基本設計"],
-    ["detailedDesign", "詳細設計"],
-    ["implementation", "実装・単体テスト"],
-    ["integrationTest", "結合テスト"],
-    ["systemTest", "総合テスト"],
-    ["maintenance", "運用・保守"],
-] as const;
 
 /** 書類に表示する小分類の名前は、入力画面の名前(techStackInfo)と一部が違う */
 const buildTechSections = ({
@@ -196,7 +188,25 @@ const buildTechSections = ({
         .filter(({ lines }) => lines.length > 0);
 };
 
-const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => TechNames[] }[] = [
+type SkillCategory = { label: string; pickNames: (techStack: TechStack) => TechNames[] };
+
+const INFRASTRUCTURE_SKILLS: SkillCategory = {
+    label: "クラウド・インフラ",
+    pickNames: ({ infrastructure }) => [
+        infrastructure?.clouds,
+        infrastructure?.operatingSystems,
+        infrastructure?.virtualizationTools,
+        infrastructure?.containers,
+        infrastructure?.webServers,
+        infrastructure?.networkDevices,
+        infrastructure?.ciCdTools,
+        infrastructure?.iacTools,
+        infrastructure?.monitoringTools,
+        infrastructure?.loggingTools,
+    ],
+};
+
+const SKILL_CATEGORIES: SkillCategory[] = [
     {
         label: "言語",
         pickNames: ({ frontend, backend, mobile }) => [frontend?.languages, backend?.languages, mobile?.languages],
@@ -218,21 +228,7 @@ const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => Te
         label: "データベース",
         pickNames: ({ infrastructure, dataAi }) => [infrastructure?.databases, dataAi?.dataPlatforms],
     },
-    {
-        label: "クラウド・インフラ",
-        pickNames: ({ infrastructure }) => [
-            infrastructure?.clouds,
-            infrastructure?.operatingSystems,
-            infrastructure?.virtualizationTools,
-            infrastructure?.containers,
-            infrastructure?.webServers,
-            infrastructure?.networkDevices,
-            infrastructure?.ciCdTools,
-            infrastructure?.iacTools,
-            infrastructure?.monitoringTools,
-            infrastructure?.loggingTools,
-        ],
-    },
+    INFRASTRUCTURE_SKILLS,
     {
         label: "開発ツール・その他",
         pickNames: ({ frontend, backend, mobile, dataAi, tools }) => [
@@ -263,6 +259,52 @@ const SKILL_CATEGORIES: { label: string; pickNames: (techStack: TechStack) => Te
         ],
     },
 ];
+
+const TEST_TOOLS: SkillCategory = {
+    label: "テストツール",
+    pickNames: ({ frontend, backend, tools }) => [
+        frontend?.testingTools,
+        backend?.testingTools,
+        tools?.testManagementTools,
+    ],
+};
+const DESIGN_TOOLS: SkillCategory = { label: "デザインツール", pickNames: ({ tools }) => [tools?.designTools] };
+const DATA_TOOLS: SkillCategory = {
+    label: "データ分析・AI",
+    pickNames: ({ dataAi }) => [
+        dataAi?.dataPlatforms,
+        dataAi?.biTools,
+        dataAi?.etlTools,
+        dataAi?.machineLearningTools,
+        dataAi?.generativeAiTools,
+    ],
+};
+const MANAGEMENT_TOOLS: SkillCategory = {
+    label: "管理・ドキュメントツール",
+    pickNames: ({ tools }) => [tools?.projectManagements, tools?.documentationTools, tools?.communicationTools],
+};
+
+/** 職種ごとに、スキルの一覧の先頭に表示する分類。書いていない職種は、言語を先頭に表示する */
+const PRIMARY_SKILLS: Partial<Record<Occupation, SkillCategory>> = {
+    infrastructure: INFRASTRUCTURE_SKILLS,
+    sre: INFRASTRUCTURE_SKILLS,
+    security: INFRASTRUCTURE_SKILLS,
+    inHouse: INFRASTRUCTURE_SKILLS,
+    support: INFRASTRUCTURE_SKILLS,
+    qa: TEST_TOOLS,
+    dataEngineer: DATA_TOOLS,
+    dataScientist: DATA_TOOLS,
+    projectManager: MANAGEMENT_TOOLS,
+    productManager: MANAGEMENT_TOOLS,
+    itConsultant: MANAGEMENT_TOOLS,
+    webDesigner: DESIGN_TOOLS,
+    uiDesigner: DESIGN_TOOLS,
+};
+
+const skillCategoriesOf = (occupation: Occupation | null): SkillCategory[] => {
+    const primary = occupation && PRIMARY_SKILLS[occupation];
+    return primary ? [primary, ...SKILL_CATEGORIES.filter((category) => category !== primary)] : SKILL_CATEGORIES;
+};
 
 type MonthRange = [first: number, last: number];
 
@@ -296,10 +338,14 @@ const formatExperience = (months: number): string => {
  * 同じ名前が2つ以上の分類にあれば、先の分類にだけ表示し、すべての分類の期間を合わせて数える。
  * 期間が重なる月は1回だけ数える。分類の中は経験の長い順に並べる
  */
-const buildSkills = (projects: Project[], asOfDate: string): ResumeDocument["skills"] => {
+const buildSkills = (
+    projects: Project[],
+    asOfDate: string,
+    occupation: Occupation | null,
+): ResumeDocument["skills"] => {
     const rangesByName = new Map<string, MonthRange[]>();
 
-    const groups = SKILL_CATEGORIES.map(({ label, pickNames }) => {
+    const groups = skillCategoriesOf(occupation).map(({ label, pickNames }) => {
         const newNames: string[] = [];
         projects.forEach(({ techStack, startDate, endDate }) => {
             const first = toMonthNumber(startDate);
@@ -335,11 +381,14 @@ const buildProject = (project: Project): DocumentProject => ({
     periodEnd: formatPeriodEnd(project),
     name: project.name,
     overview: project.overview,
+    url: project.url,
     teamComp: project.teamComp,
+    scale: project.scale,
     role: project.role,
     achievements: splitAchievement(project.achievement),
-    process: PROCESS_LABELS.filter(([key]) => project.process[key])
-        .map(([, label]) => label)
+    process: (Object.keys(processList) as ProcessName[])
+        .filter((key) => isProcessSelected(project, key))
+        .map((key) => processList[key])
         .join("、"),
     techSections: buildTechSections(project.techStack),
 });
@@ -395,7 +444,7 @@ export const buildResumeDocument = (resume: Resume): ResumeDocument => ({
         label,
         value: resume.workingConditions[name],
     })).filter(({ value }) => !isBlank(value)),
-    skills: buildSkills(resume.projects, resume.date),
+    skills: buildSkills(resume.projects, resume.date, resume.occupation),
     careers: resume.careers.map((career) => ({
         period: formatPeriod(career),
         companyName: career.companyName + (isFreelance(career) ? "（業務委託・フリーランス）" : ""),

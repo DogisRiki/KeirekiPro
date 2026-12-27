@@ -133,6 +133,7 @@ import type {
   SnsPlatformRequest,
   UnauthorizedResponse,
   UpdateResumeBasicRequest,
+  UpdateResumeOccupationRequest,
   UpdateResumePdfSettingsRequest,
   UpdateResumeSummaryRequest,
   UpdateResumeWorkingConditionsRequest
@@ -1034,6 +1035,122 @@ export const useUpdateResumeSummary = <TError = BadRequestResponse | Unauthorize
         TContext
       > => {
       return useMutation(getUpdateResumeSummaryMutationOptions(options), queryClient);
+    }
+    export type updateResumeOccupationResponse200 = {
+  data: ResumeInfoOkResponse
+  status: 200
+}
+
+export type updateResumeOccupationResponse400 = {
+  data: BadRequestResponse
+  status: 400
+}
+
+export type updateResumeOccupationResponse401 = {
+  data: UnauthorizedResponse
+  status: 401
+}
+
+export type updateResumeOccupationResponse403 = {
+  data: ForbiddenResponse
+  status: 403
+}
+
+export type updateResumeOccupationResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateResumeOccupationResponse500 = {
+  data: InternalServerErrorResponse
+  status: 500
+}
+
+export type updateResumeOccupationResponseSuccess = (updateResumeOccupationResponse200) & {
+  headers: Headers;
+};
+export type updateResumeOccupationResponseError = (updateResumeOccupationResponse400 | updateResumeOccupationResponse401 | updateResumeOccupationResponse403 | updateResumeOccupationResponse404 | updateResumeOccupationResponse500) & {
+  headers: Headers;
+};
+
+export const getUpdateResumeOccupationUrl = (resumeId: string,) => {
+
+
+
+
+  return `/api/resumes/${resumeId}/occupation`
+}
+
+/**
+ * @summary 職種の更新
+ * @param resumeId 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+ * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+ */
+export const updateResumeOccupation = async (resumeId: string,
+    updateResumeOccupationRequest: UpdateResumeOccupationRequest, options?: Parameters<typeof protectedFetch>[1]): Promise<updateResumeOccupationResponseSuccess> => {
+
+  return protectedFetch<updateResumeOccupationResponseSuccess>(getUpdateResumeOccupationUrl(resumeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateResumeOccupationRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateResumeOccupationMutationKey = () => ['updateResumeOccupation'] as const;
+
+export const getUpdateResumeOccupationMutationOptions = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeOccupation>>, TError,UpdateResumeOccupationMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateResumeOccupation>>, TError,UpdateResumeOccupationMutationVariables, TContext> => {
+
+const mutationKey = getUpdateResumeOccupationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateResumeOccupation>>, UpdateResumeOccupationMutationVariables> = (props) => {
+          const {resumeId,data} = props ?? {};
+
+          return  updateResumeOccupation(resumeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateResumeOccupationMutationResult = NonNullable<Awaited<ReturnType<typeof updateResumeOccupation>>>
+    export type UpdateResumeOccupationMutationBody = UpdateResumeOccupationRequest
+    export type UpdateResumeOccupationMutationError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse
+    export type UpdateResumeOccupationMutationVariables = {
+/**
+   * 職務経歴書の ID(UUID)。UUID として読めない値・存在しない値・
+   * 他人の職務経歴書は、どれも 404 と「対象の職務経歴書データが存在しません。」を返す。
+   */
+resumeId: string;data: UpdateResumeOccupationRequest}
+
+    /** @summary 職種の更新 */
+export const useUpdateResumeOccupation = <TError = BadRequestResponse | UnauthorizedResponse | ForbiddenResponse | NotFoundResponse | InternalServerErrorResponse,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateResumeOccupation>>, TError,UpdateResumeOccupationMutationVariables, TContext>, request?: SecondParameter<typeof protectedFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateResumeOccupation>>,
+        TError,
+        UpdateResumeOccupationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateResumeOccupationMutationOptions(options), queryClient);
     }
     export type updateResumeWorkingConditionsResponse200 = {
   data: ResumeInfoOkResponse

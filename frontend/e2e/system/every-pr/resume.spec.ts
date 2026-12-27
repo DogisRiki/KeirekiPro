@@ -11,6 +11,9 @@ const RESUME_NAME = "総合テストの職務経歴書";
 const CAREER_START_MONTH = 4;
 const PROJECT_START_MONTH = 5;
 
+/** 職種は、書類に出力しない */
+const OCCUPATION = "QAエンジニア・テストエンジニア";
+
 const resume = {
     lastName: "山田",
     firstName: "太郎",
@@ -19,7 +22,10 @@ const resume = {
     companyName: "総合テスト株式会社",
     projectName: "販売管理システムの刷新",
     projectOverview: "受注から請求までの業務を扱うシステムです。",
+    projectUrl: "https://example.com/sales",
     teamComp: "エンジニア5名",
+    scale: "テストケース800件",
+    process: "テスト設計",
     role: "開発リーダー",
     achievement: "処理時間を半分に短縮しました。",
     selfPromotionTitle: "課題を解決する力",
@@ -61,6 +67,8 @@ const openSection = async (page: Page, name: string): Promise<void> => {
 const fillResume = async (page: Page): Promise<void> => {
     await field(page, "姓").fill(resume.lastName);
     await field(page, "名").fill(resume.firstName);
+    await page.getByRole("combobox", { name: "職種", exact: true }).click();
+    await page.getByRole("option", { name: OCCUPATION, exact: true }).click();
     await expectSaved(page);
 
     await page.getByRole("button", { name: "職務要約を入力", exact: true }).click();
@@ -80,13 +88,19 @@ const fillResume = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: "プロジェクトを入力", exact: true }).click();
     await field(page, "プロジェクト名").fill(resume.projectName);
     await field(page, "プロジェクト概要").fill(resume.projectOverview);
+    await field(page, "URL").fill(resume.projectUrl);
     await field(page, "チーム構成").fill(resume.teamComp);
+    await field(page, "規模").fill(resume.scale);
     await field(page, "役割").fill(resume.role);
     await field(page, "主な成果").fill(resume.achievement);
     await page.getByRole("combobox", { name: "会社名" }).click();
     await page.getByRole("option", { name: resume.companyName, exact: true }).click();
     await pickMonth(page, "プロジェクト開始年月", PROJECT_START_MONTH);
     await page.getByRole("checkbox", { name: "現在も担当中", exact: true }).check();
+    // 作業工程の選択欄は、ラベルと関連付いていないので、名前では探せない
+    await page.getByRole("combobox", { name: /^$/ }).click();
+    await page.getByRole("option", { name: resume.process, exact: true }).click();
+    await page.keyboard.press("Escape");
     await expectSaved(page);
 
     await page.getByRole("button", { name: "自己PRを入力", exact: true }).click();
@@ -101,6 +115,7 @@ const expectResumeShown = async (page: Page): Promise<void> => {
     await expect(field(page, "職務経歴書名")).toHaveValue(RESUME_NAME);
     await expect(field(page, "姓")).toHaveValue(resume.lastName);
     await expect(field(page, "名")).toHaveValue(resume.firstName);
+    await expect(page.getByRole("combobox", { name: "職種", exact: true })).toHaveText(OCCUPATION);
 
     await openSection(page, "職務要約");
     await expect(field(page, "職務要約")).toHaveValue(resume.summary);
@@ -118,7 +133,10 @@ const expectResumeShown = async (page: Page): Promise<void> => {
     await page.getByRole("button", { name: resume.projectName }).first().click();
     await expect(field(page, "プロジェクト名")).toHaveValue(resume.projectName);
     await expect(field(page, "プロジェクト概要")).toHaveValue(resume.projectOverview);
+    await expect(field(page, "URL")).toHaveValue(resume.projectUrl);
     await expect(field(page, "チーム構成")).toHaveValue(resume.teamComp);
+    await expect(field(page, "規模")).toHaveValue(resume.scale);
+    await expect(page.getByRole("combobox", { name: /^$/ })).toHaveText(resume.process);
     await expect(field(page, "役割")).toHaveValue(resume.role);
     await expect(field(page, "主な成果")).toHaveValue(resume.achievement);
     await expect(page.getByRole("combobox", { name: "会社名" })).toHaveValue(resume.companyName);

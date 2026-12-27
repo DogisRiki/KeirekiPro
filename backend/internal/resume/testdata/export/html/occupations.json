@@ -1,0 +1,170 @@
+{
+    "processes": [
+        { "code": "userResearch", "label": "ユーザー調査" },
+        { "code": "roadmap", "label": "ロードマップ策定" },
+        { "code": "itStrategy", "label": "IT戦略立案" },
+        { "code": "currentAnalysis", "label": "現状分析" },
+        { "code": "concept", "label": "構想策定" },
+        { "code": "systemPlanning", "label": "システム企画" },
+        { "code": "planning", "label": "企画" },
+        { "code": "proposal", "label": "提案・見積" },
+        { "code": "projectPlanning", "label": "プロジェクト計画" },
+        { "code": "riskAnalysis", "label": "リスク分析" },
+        { "code": "businessDesign", "label": "業務設計" },
+        { "code": "issueSetting", "label": "課題設定・提案" },
+        { "code": "requirements", "label": "要件定義" },
+        { "code": "specification", "label": "仕様作成" },
+        { "code": "vendorSelection", "label": "ベンダー選定" },
+        { "code": "vendorManagement", "label": "ベンダー管理" },
+        { "code": "informationDesign", "label": "情報設計" },
+        { "code": "screenDesign", "label": "画面構成" },
+        { "code": "wireframe", "label": "ワイヤーフレーム作成" },
+        { "code": "prototype", "label": "プロトタイプ作成" },
+        { "code": "design", "label": "デザイン" },
+        { "code": "uiDesign", "label": "UIデザイン" },
+        { "code": "basicDesign", "label": "基本設計" },
+        { "code": "detailedDesign", "label": "詳細設計" },
+        { "code": "construction", "label": "構築" },
+        { "code": "operationAutomation", "label": "運用の自動化" },
+        { "code": "dataPlatformDesign", "label": "データ基盤設計" },
+        { "code": "dataPlatformBuild", "label": "データ基盤構築" },
+        { "code": "dataPipeline", "label": "データパイプライン開発" },
+        { "code": "dashboard", "label": "BI・ダッシュボード構築" },
+        { "code": "dataQuality", "label": "データ品質管理" },
+        { "code": "dataAnalysis", "label": "データ分析" },
+        { "code": "featureEngineering", "label": "前処理・特徴量作成" },
+        { "code": "modeling", "label": "モデル構築" },
+        { "code": "modelEvaluation", "label": "モデル評価" },
+        { "code": "implementation", "label": "実装・単体テスト" },
+        { "code": "coding", "label": "コーディング" },
+        { "code": "modelDeployment", "label": "本番実装" },
+        { "code": "integrationTest", "label": "結合テスト" },
+        { "code": "systemTest", "label": "総合テスト" },
+        { "code": "testPlanning", "label": "テスト計画" },
+        { "code": "testDesign", "label": "テスト設計" },
+        { "code": "testExecution", "label": "テスト実行" },
+        { "code": "defectManagement", "label": "不具合管理" },
+        { "code": "testAutomation", "label": "テスト自動化" },
+        { "code": "qualityImprovement", "label": "品質分析・改善" },
+        { "code": "acceptanceTest", "label": "受け入れテスト" },
+        { "code": "usabilityTest", "label": "ユーザビリティテスト" },
+        { "code": "verification", "label": "検証" },
+        { "code": "deviceEvaluation", "label": "実機評価" },
+        { "code": "massProduction", "label": "量産対応" },
+        { "code": "vulnerabilityAssessment", "label": "脆弱性診断" },
+        { "code": "securityMeasures", "label": "セキュリティ対策の推進" },
+        { "code": "progressManagement", "label": "進捗・課題管理" },
+        { "code": "qualityManagement", "label": "品質管理" },
+        { "code": "budgetManagement", "label": "予算管理" },
+        { "code": "migration", "label": "移行" },
+        { "code": "rollout", "label": "導入・展開" },
+        { "code": "adoption", "label": "導入・定着支援" },
+        { "code": "release", "label": "リリース" },
+        { "code": "monitoring", "label": "システム監視" },
+        { "code": "logAnalysis", "label": "ログ監視・分析" },
+        { "code": "inquiry", "label": "問い合わせ対応" },
+        { "code": "firstResponse", "label": "一次対応・切り分け" },
+        { "code": "incidentResponse", "label": "障害対応" },
+        { "code": "securityIncident", "label": "インシデント対応" },
+        { "code": "routineOperation", "label": "定常運用" },
+        { "code": "documentation", "label": "手順書・FAQ作成" },
+        { "code": "securityPolicy", "label": "ルール策定・教育" },
+        { "code": "siteOperation", "label": "更新・運用" },
+        { "code": "maintenance", "label": "運用・保守" },
+        { "code": "effectMeasurement", "label": "効果検証・改善" },
+        { "code": "operationImprovement", "label": "運用改善" },
+        { "code": "designSystem", "label": "デザインシステム構築" }
+    ],
+    "occupations": [
+        {
+            "code": "systemEngineer",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "implementation", "integrationTest", "systemTest", "maintenance"],
+            "firstSkillLabel": "言語"
+        },
+        {
+            "code": "frontend",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "implementation", "integrationTest", "systemTest", "maintenance"],
+            "firstSkillLabel": "言語"
+        },
+        {
+            "code": "backend",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "implementation", "integrationTest", "systemTest", "maintenance"],
+            "firstSkillLabel": "言語"
+        },
+        {
+            "code": "mobile",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "implementation", "integrationTest", "systemTest", "release", "maintenance"],
+            "firstSkillLabel": "言語"
+        },
+        {
+            "code": "embedded",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "implementation", "integrationTest", "systemTest", "deviceEvaluation", "massProduction"],
+            "firstSkillLabel": "言語"
+        },
+        {
+            "code": "infrastructure",
+            "processes": ["requirements", "basicDesign", "detailedDesign", "construction", "verification", "migration", "monitoring", "incidentResponse", "maintenance"],
+            "firstSkillLabel": "クラウド・インフラ"
+        },
+        {
+            "code": "sre",
+            "processes": ["basicDesign", "detailedDesign", "construction", "operationAutomation", "verification", "monitoring", "incidentResponse", "maintenance"],
+            "firstSkillLabel": "クラウド・インフラ"
+        },
+        {
+            "code": "security",
+            "processes": ["riskAnalysis", "requirements", "basicDesign", "detailedDesign", "construction", "vulnerabilityAssessment", "securityMeasures", "logAnalysis", "securityIncident", "securityPolicy", "maintenance"],
+            "firstSkillLabel": "クラウド・インフラ"
+        },
+        {
+            "code": "qa",
+            "processes": ["testPlanning", "testDesign", "testExecution", "defectManagement", "testAutomation", "qualityImprovement"],
+            "firstSkillLabel": "テストツール"
+        },
+        {
+            "code": "dataEngineer",
+            "processes": ["requirements", "dataPlatformDesign", "dataPlatformBuild", "dataPipeline", "dashboard", "dataQuality", "maintenance"],
+            "firstSkillLabel": "データ分析・AI"
+        },
+        {
+            "code": "dataScientist",
+            "processes": ["issueSetting", "dataAnalysis", "featureEngineering", "modeling", "modelEvaluation", "modelDeployment", "maintenance", "effectMeasurement"],
+            "firstSkillLabel": "データ分析・AI"
+        },
+        {
+            "code": "projectManager",
+            "processes": ["proposal", "projectPlanning", "requirements", "vendorManagement", "basicDesign", "progressManagement", "qualityManagement", "budgetManagement", "release"],
+            "firstSkillLabel": "管理・ドキュメントツール"
+        },
+        {
+            "code": "productManager",
+            "processes": ["userResearch", "roadmap", "requirements", "specification", "prototype", "release", "effectMeasurement"],
+            "firstSkillLabel": "管理・ドキュメントツール"
+        },
+        {
+            "code": "itConsultant",
+            "processes": ["itStrategy", "currentAnalysis", "concept", "businessDesign", "requirements", "vendorSelection", "progressManagement", "adoption"],
+            "firstSkillLabel": "管理・ドキュメントツール"
+        },
+        {
+            "code": "inHouse",
+            "processes": ["systemPlanning", "requirements", "vendorSelection", "vendorManagement", "basicDesign", "detailedDesign", "implementation", "acceptanceTest", "rollout", "inquiry", "maintenance"],
+            "firstSkillLabel": "クラウド・インフラ"
+        },
+        {
+            "code": "support",
+            "processes": ["monitoring", "inquiry", "firstResponse", "incidentResponse", "routineOperation", "documentation", "operationImprovement"],
+            "firstSkillLabel": "クラウド・インフラ"
+        },
+        {
+            "code": "webDesigner",
+            "processes": ["planning", "screenDesign", "design", "coding", "siteOperation", "effectMeasurement"],
+            "firstSkillLabel": "デザインツール"
+        },
+        {
+            "code": "uiDesigner",
+            "processes": ["userResearch", "requirements", "informationDesign", "wireframe", "prototype", "uiDesign", "usabilityTest", "designSystem"],
+            "firstSkillLabel": "デザインツール"
+        }
+    ]
+}
