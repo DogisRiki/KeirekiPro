@@ -15,9 +15,10 @@ const (
 	snsPlatformNameMaxLength    = 50
 	selfPromotionTitleMaxLength = 50
 	// longTextMaxLength は、概要、役割、成果、技術スタック、自己PR のコンテンツの上限である。
-	longTextMaxLength      = 1000
-	linkMaxLength          = 255
-	techStackNameMaxLength = 50
+	longTextMaxLength         = 1000
+	linkMaxLength             = 255
+	techStackNameMaxLength    = 50
+	workingConditionMaxLength = 50
 )
 
 // techStackMaxNames は、プロジェクト1件の技術スタックの名前の数の上限である。47の小分類を合わせて数える。
@@ -73,10 +74,26 @@ func validateUpdateSummary(r updateSummaryRequest) *auth.Error {
 	return f.Result()
 }
 
+func validateUpdateWorkingConditions(r updateWorkingConditionsRequest) *auth.Error {
+	f := auth.FieldErrors{}
+	checkOptionalText(f, "availableDays", r.AvailableDays, workingConditionMaxLength, MessageAvailableDaysTooLong)
+	checkOptionalText(f, "availableFrom", r.AvailableFrom, workingConditionMaxLength, MessageAvailableFromTooLong)
+	checkOptionalText(f, "workStyle", r.WorkStyle, workingConditionMaxLength, MessageWorkStyleTooLong)
+	checkOptionalText(f, "nearestStation", r.NearestStation, workingConditionMaxLength, MessageNearestStationTooLong)
+	checkOptionalText(f, "desiredRate", r.DesiredRate, workingConditionMaxLength, MessageDesiredRateTooLong)
+	return f.Result()
+}
+
 // 在籍中の欄の項目の名前は、要求の本文の鍵と同じく isActive にする。
 func validateCareer(r careerRequest) *auth.Error {
 	f := auth.FieldErrors{}
-	checkRequiredText(f, "companyName", r.CompanyName, companyNameMaxLength, MessageCompanyNameRequired, MessageCompanyNameTooLong)
+	contractType, ok := parseContractType(r.ContractType, ContractEmployee)
+	f.Check("contractType", ok, MessageContractTypeInvalid)
+	required, tooLong := MessageCompanyNameRequired, MessageCompanyNameTooLong
+	if contractType == ContractFreelance {
+		required, tooLong = MessageClientNameRequired, MessageClientNameTooLong
+	}
+	checkRequiredText(f, "companyName", r.CompanyName, companyNameMaxLength, required, tooLong)
 	checkYearMonth(f, "startDate", r.StartDate, MessageStartDateRequired, MessageStartDateInvalid)
 	checkYearMonth(f, "endDate", r.EndDate, "", MessageEndDateInvalid)
 	f.Check("isActive", r.Active != nil, MessageCareerActiveRequired)

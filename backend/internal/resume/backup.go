@@ -39,6 +39,7 @@ type bkResume struct {
 	LastName       *string           `json:"lastName,omitempty"`
 	FirstName      *string           `json:"firstName,omitempty"`
 	Summary        *string           `json:"summary,omitempty"`
+	Conditions     bkConditions      `json:"workingConditions,omitzero"`
 	PDFSettings    *PDFSettings      `json:"pdfSettings,omitempty"`
 	Careers        []bkCareer        `json:"careers,omitempty"`
 	Projects       []bkProject       `json:"projects,omitempty"`
@@ -48,11 +49,22 @@ type bkResume struct {
 	SelfPromotions []bkSelfPromotion `json:"selfPromotions,omitempty"`
 }
 
+// 欄は WorkingConditions と同じ並びなので、WorkingConditions から型の変換で作る。
+type bkConditions struct {
+	AvailableDays  *string `json:"availableDays,omitempty"`
+	AvailableFrom  *string `json:"availableFrom,omitempty"`
+	WorkStyle      *string `json:"workStyle,omitempty"`
+	NearestStation *string `json:"nearestStation,omitempty"`
+	DesiredRate    *string `json:"desiredRate,omitempty"`
+}
+
+// ContractType は、就業形態を追加する前のファイルと形をそろえるために、会社員の職歴では書かない。
 type bkCareer struct {
-	CompanyName string  `json:"companyName"`
-	StartDate   string  `json:"startDate"`
-	EndDate     *string `json:"endDate,omitempty"`
-	Active      bool    `json:"active"`
+	CompanyName  string       `json:"companyName"`
+	StartDate    string       `json:"startDate"`
+	EndDate      *string      `json:"endDate,omitempty"`
+	Active       bool         `json:"active"`
+	ContractType ContractType `json:"contractType,omitempty"`
 }
 
 type bkProject struct {
@@ -253,15 +265,20 @@ func newBkResume(r Resume) bkResume {
 		LastName:    r.LastName,
 		FirstName:   r.FirstName,
 		Summary:     r.Summary,
+		Conditions:  bkConditions(r.WorkingConditions),
 		PDFSettings: r.PDFSettings,
 	}
 	for _, c := range r.Careers {
-		b.Careers = append(b.Careers, bkCareer{
+		career := bkCareer{
 			CompanyName: c.CompanyName,
 			StartDate:   backupYearMonth(c.Period.StartDate),
 			EndDate:     backupEndDate(c.Period.EndDate),
 			Active:      c.Period.Active,
-		})
+		}
+		if c.ContractType != ContractEmployee {
+			career.ContractType = c.ContractType
+		}
+		b.Careers = append(b.Careers, career)
 	}
 	for _, p := range r.Projects {
 		b.Projects = append(b.Projects, bkProject{

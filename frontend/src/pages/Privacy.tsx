@@ -13,7 +13,7 @@ export const Privacy = () => {
                             プライバシーポリシー
                         </Typography>
                         <Typography variant="body2" color="textSecondary" gutterBottom>
-                            最終更新日: 2026年12月14日
+                            最終更新日: 2026年12月27日
                         </Typography>
                     </Box>
                     <Divider sx={{ my: 3 }} />
@@ -58,7 +58,7 @@ export const Privacy = () => {
                         <Typography component="p" gutterBottom sx={{ mt: 2 }}>
                             <strong>2.3 職務経歴書データ</strong>
                             <br />
-                            ユーザーが入力する職務経歴書の内容（氏名、職歴、プロジェクト経験、資格、ポートフォリオ、SNSリンク、自己PRを含む）を保存します。
+                            ユーザーが入力する職務経歴書の内容（氏名、稼働条件、職歴、プロジェクト経験、資格、ポートフォリオ、SNSリンク、自己PRを含む）を保存します。
                         </Typography>
                         <Typography component="p" gutterBottom sx={{ mt: 2 }}>
                             <strong>2.4 ログ情報</strong>

@@ -8,6 +8,7 @@ import {
     BASIC_INFO_ENTRY_ID,
     DELETE_ENTRY_MUTATION_KEY,
     SUMMARY_ENTRY_ID,
+    WORKING_CONDITIONS_ENTRY_ID,
     TEMP_ID_PREFIX,
     useAutoSave,
     useResumeStore,
@@ -68,7 +69,10 @@ const editCareer = (companyName: string) => act(() => store().updateEntry("caree
 
 const editProject = (name: string) => act(() => store().updateEntry("projects", "project-1", { name }));
 
-const open = (section: "basicInfo" | "summary" | "career" | "project", entryId: string | null = null) =>
+const open = (
+    section: "basicInfo" | "summary" | "workingConditions" | "career" | "project",
+    entryId: string | null = null,
+) =>
     act(() => {
         store().setActiveSection(section);
         if (entryId) store().setActiveEntryId(entryId);
@@ -147,6 +151,18 @@ describe("useAutoSave", () => {
             expect(calls).toHaveLength(1);
         });
 
+        it("稼働条件から別のタブへ移ったら、すべて空にした内容も、移った時点で保存すること", async () => {
+            const { calls, saveEntry } = createSaver();
+            renderAutoSave(saveEntry);
+            open("workingConditions");
+            act(() => store().updateWorkingConditions({ availableDays: "" }));
+
+            open("career");
+            await flushPromises();
+
+            expect(calls).toEqual([WORKING_CONDITIONS_ENTRY_ID]);
+        });
+
         it("5秒以内に同じタブの別のエントリーへ移ったら、移った時点で移動前のエントリーを保存すること", async () => {
             const [career] = cloneResume().careers;
             store().initializeResume(cloneResume({ careers: [career, { ...career, id: "career-2" }] }));
@@ -223,7 +239,14 @@ describe("useAutoSave", () => {
             renderAutoSave(saveEntry);
             act(() =>
                 store().updateSection("careers", [
-                    { id: tempId, companyName: "新しい職歴", startDate: "", endDate: null, active: true },
+                    {
+                        id: tempId,
+                        companyName: "新しい職歴",
+                        startDate: "",
+                        endDate: null,
+                        active: true,
+                        contractType: "employee",
+                    },
                 ]),
             );
             await advance(20_000);

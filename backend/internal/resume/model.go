@@ -32,6 +32,8 @@ type Resume struct {
 	FirstName *string
 	// Summary は職務要約である。データベースの値が NULL のとき nil にする。
 	Summary *string
+	// WorkingConditions は、業務委託の案件に応募するときの希望である。
+	WorkingConditions WorkingConditions
 	// PDFSettings は、この経歴書に保存した PDF の設定である。保存した設定が無いとき nil にする。
 	PDFSettings *PDFSettings
 	// CreatedAt と UpdatedAt は、時差を持たない日本の時刻である。
@@ -62,11 +64,41 @@ type Period struct {
 	Active bool
 }
 
+// WorkingConditions は、稼働条件である。入力していない項目は nil にする。
+type WorkingConditions struct {
+	AvailableDays  *string
+	AvailableFrom  *string
+	WorkStyle      *string
+	NearestStation *string
+	DesiredRate    *string
+}
+
+// ContractType は、職歴の就業形態である。
+// 同じ値を API とデータベースとバックアップのファイルに書くので、値を変更すると、保存済みのデータとファイルを読めなくなる。
+type ContractType string
+
+// 就業形態の値である。
+const (
+	ContractEmployee ContractType = "employee"
+	// ContractFreelance は、業務委託とフリーランスである。
+	ContractFreelance ContractType = "freelance"
+)
+
+// parseContractType は、就業形態の値を読む。値が無いときは absent を返す。知らない値のときは false を返す。
+func parseContractType(s *string, absent ContractType) (ContractType, bool) {
+	if s == nil {
+		return absent, true
+	}
+	t := ContractType(*s)
+	return t, t == ContractEmployee || t == ContractFreelance
+}
+
 // Career は、職歴の欄の項目である。
 type Career struct {
-	ID          uuid.UUID
-	CompanyName string
-	Period      Period
+	ID           uuid.UUID
+	CompanyName  string
+	Period       Period
+	ContractType ContractType
 }
 
 // Process は、プロジェクトの作業の工程である。

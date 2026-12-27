@@ -11,7 +11,14 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 
 import type { Resume } from "@/features/resume";
-import { BASIC_INFO_ENTRY_ID, SUMMARY_ENTRY_ID, TEMP_ID_PREFIX, useResumeStore, useSaveEntry } from "@/features/resume";
+import {
+    BASIC_INFO_ENTRY_ID,
+    SUMMARY_ENTRY_ID,
+    TEMP_ID_PREFIX,
+    useResumeStore,
+    useSaveEntry,
+    WORKING_CONDITIONS_ENTRY_ID,
+} from "@/features/resume";
 import { ApiError, protectedFetch } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores";
 import { createApiResponse, createQueryWrapper, readRequest, resetStoresAndMocks } from "@/test";
@@ -105,7 +112,13 @@ const listCases = [
         key: "careers",
         id: "career-1",
         path: "careers",
-        body: { companyName: "Company A", startDate: "2020-01", endDate: null, isActive: true },
+        body: {
+            companyName: "Company A",
+            startDate: "2020-01",
+            endDate: null,
+            isActive: true,
+            contractType: "employee",
+        },
     },
     { section: "project", key: "projects", id: "project-1", path: "projects", body: projectBody },
     {
@@ -240,6 +253,53 @@ describe("useSaveEntry", () => {
             expect([...store().dirtyEntryIds]).toEqual([SUMMARY_ENTRY_ID]);
         });
 
+        it("稼働条件は、5つの項目をまとめて送り、ほかの未保存の入力を残すこと", async () => {
+            const saved = { availableDays: "週3日", desiredRate: "月60万円" };
+            vi.mocked(protectedFetch).mockResolvedValue(
+                createApiResponse({ ...fullResume(), workingConditions: saved, updatedAt: SAVED_AT }),
+            );
+            const workingConditions = { ...saved, availableFrom: " ", workStyle: "", nearestStation: "" };
+            store().updateResume({ lastName: "入力中" });
+            store().updateWorkingConditions(workingConditions);
+
+            await renderSaveEntry()(WORKING_CONDITIONS_ENTRY_ID);
+
+            expect(readRequest(protectedFetch)).toMatchObject({
+                url: "/api/resumes/resume-1/working-conditions",
+                method: "PUT",
+            });
+            expect(readRequest(protectedFetch).body).toEqual(workingConditions);
+            expect(store().resume).toMatchObject({
+                lastName: "入力中",
+                workingConditions: { ...workingConditions, availableFrom: "" },
+                updatedAt: SAVED_AT,
+            });
+            expect([...store().dirtyEntryIds]).toEqual([BASIC_INFO_ENTRY_ID]);
+        });
+
+        it("稼働条件の保存中に入力した文字は、保存のあとも残し、未保存のままにすること", async () => {
+            store().updateWorkingConditions({ availableDays: "週3日" });
+            const { respond } = holdResponse();
+            const saving = renderSaveEntry()(WORKING_CONDITIONS_ENTRY_ID);
+            await vi.waitFor(() => expect(store().savingEntryId).toBe(WORKING_CONDITIONS_ENTRY_ID));
+
+            store().updateWorkingConditions({ desiredRate: "月60万円" });
+            respond(
+                createApiResponse({
+                    ...fullResume(),
+                    workingConditions: { availableDays: "週3日" },
+                    updatedAt: SAVED_AT,
+                }),
+            );
+            await saving;
+
+            expect(store().resume).toMatchObject({
+                workingConditions: { availableDays: "週3日", desiredRate: "月60万円" },
+                updatedAt: SAVED_AT,
+            });
+            expect([...store().dirtyEntryIds]).toEqual([WORKING_CONDITIONS_ENTRY_ID]);
+        });
+
         it.each(listCases)(
             "$section の既存のエントリーは更新し、保存した時刻を更新して未保存を解除すること",
             async ({ id, path, body }) => {
@@ -348,6 +408,11 @@ describe("useSaveEntry", () => {
             ["職歴", "career-1", (value: string) => store().updateEntry("careers", "career-1", { companyName: value })],
             ["基本情報", BASIC_INFO_ENTRY_ID, (value: string) => store().updateResume({ lastName: value })],
             ["職務要約", SUMMARY_ENTRY_ID, (value: string) => store().updateSummary(value)],
+            [
+                "稼働条件",
+                WORKING_CONDITIONS_ENTRY_ID,
+                (value: string) => store().updateWorkingConditions({ availableDays: value }),
+            ],
         ])(
             "%sを保存中に編集したときは、受け付けられなかった失敗を残さず、通信の失敗は残すこと",
             async (_, entryId, edit) => {
@@ -392,6 +457,17 @@ describe("useSaveEntry", () => {
 
             expect(store().getEntryErrors(SUMMARY_ENTRY_ID)).toEqual(errors);
             expect(store().saveFailures).toEqual({ [SUMMARY_ENTRY_ID]: "rejected" });
+        });
+
+        it("受け付けられなかった稼働条件の理由を、稼働条件の欄に残すこと", async () => {
+            const errors = { desiredRate: ["希望単価は50文字以内で入力してください。"] };
+            vi.mocked(protectedFetch).mockRejectedValue(apiError(400, errors));
+            store().updateWorkingConditions({ desiredRate: "変更後" });
+
+            await renderSaveEntry()(WORKING_CONDITIONS_ENTRY_ID);
+
+            expect(store().getEntryErrors(WORKING_CONDITIONS_ENTRY_ID)).toEqual(errors);
+            expect(store().saveFailures).toEqual({ [WORKING_CONDITIONS_ENTRY_ID]: "rejected" });
         });
 
         it("オフラインのときは、要求を送らずに失敗として残すこと", async () => {

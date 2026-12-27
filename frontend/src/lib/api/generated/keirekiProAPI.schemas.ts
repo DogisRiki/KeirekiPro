@@ -492,6 +492,45 @@ export interface UpdateResumeSummaryRequest {
 }
 
 /**
+ * 稼働条件の5つの項目をまとめて書き換える。項目が無いときと空白だけのときは、入力していない項目として保存する。
+ * どの項目も50字まで(UTF-16 の単位で数える)。
+ */
+export interface UpdateResumeWorkingConditionsRequest {
+  availableDays?: string;
+  availableFrom?: string;
+  workStyle?: string;
+  nearestStation?: string;
+  desiredRate?: string;
+}
+
+/**
+ * 職歴の就業形態。`employee` は会社員、`freelance` は業務委託・フリーランス。
+ */
+export type ContractType = typeof ContractType[keyof typeof ContractType];
+
+
+export const ContractType = {
+  employee: 'employee',
+  freelance: 'freelance',
+} as const;
+
+/**
+ * 稼働条件。入力していない項目は書かない。
+ */
+export interface WorkingConditions {
+  /** 稼働可能日数 */
+  availableDays?: string;
+  /** 稼働開始可能日 */
+  availableFrom?: string;
+  /** 稼働形態 */
+  workStyle?: string;
+  /** 最寄り駅 */
+  nearestStation?: string;
+  /** 希望単価 */
+  desiredRate?: string;
+}
+
+/**
  * 職歴の追加と更新の本文。追加と更新で項目は同じ。
  */
 export interface CareerRequest {
@@ -500,6 +539,8 @@ export interface CareerRequest {
   endDate?: YearMonth | null;
   /** 在籍中か。要求では `isActive`、応答では `active` という名前になる。 */
   isActive: boolean;
+  /** 無いとき、追加では `employee` にし、更新では今の値を変えない。 */
+  contractType?: ContractType;
 }
 
 /**
@@ -748,6 +789,7 @@ export interface CareerResponse {
   startDate: YearMonth;
   endDate: YearMonth | null;
   active: boolean;
+  contractType: ContractType;
 }
 
 /**
@@ -885,6 +927,7 @@ export interface SelfPromotionResponse {
 
 /**
  * 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+ * `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
  * `careers` などの一覧は空なら項目ごと書かない。
  */
 export interface ResumeInfoResponse {
@@ -895,6 +938,7 @@ export interface ResumeInfoResponse {
   firstName?: string;
   /** 職務要約 */
   summary?: string;
+  workingConditions?: WorkingConditions;
   createdAt: LocalDateTime;
   updatedAt: LocalDateTime;
   careers?: CareerResponse[];
@@ -920,6 +964,8 @@ export interface BackupCareer {
   startDate?: YearMonth;
   endDate?: YearMonth;
   active?: boolean;
+  /** バックアップの応答では、`employee` なら項目ごと書かない。復元の要求に無いときは `employee` とする。 */
+  contractType?: ContractType;
 }
 
 /**
@@ -965,7 +1011,7 @@ export interface BackupSelfPromotion {
 }
 
 /**
- * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+ * 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
  * null なら、一覧は空なら項目ごと書かない。
  */
 export interface BackupResume {
@@ -975,6 +1021,7 @@ export interface BackupResume {
   firstName?: string;
   /** 職務要約 */
   summary?: string;
+  workingConditions?: WorkingConditions;
   pdfSettings?: PdfSettings;
   careers?: BackupCareer[];
   projects?: BackupProject[];

@@ -1,4 +1,4 @@
-import type { ListSectionName, ProcessMap, SectionInfo } from "@/features/resume";
+import type { ListSectionName, ProcessMap, SectionInfo, WorkingConditions } from "@/features/resume";
 import {
     BasicInfoSection,
     CareerSection,
@@ -8,11 +8,13 @@ import {
     SelfPromotionSection,
     SnsPlatformSection,
     SummarySection,
+    WorkingConditionsSection,
 } from "@/features/resume";
 
 export const sections: SectionInfo[] = [
     { key: "basicInfo", label: "基本", type: "single", component: BasicInfoSection },
     { key: "summary", label: "職務要約", type: "single", component: SummarySection },
+    { key: "workingConditions", label: "稼働条件", type: "single", component: WorkingConditionsSection },
     { key: "career", label: "職歴", type: "list", component: CareerSection },
     { key: "project", label: "プロジェクト", type: "list", component: ProjectSection },
     { key: "certification", label: "保有資格", type: "list", component: CertificationSection },
@@ -20,6 +22,15 @@ export const sections: SectionInfo[] = [
     { key: "snsPlatform", label: "SNS", type: "list", component: SnsPlatformSection },
     { key: "selfPromotion", label: "自己PR", type: "list", component: SelfPromotionSection },
 ] as const;
+
+/** 入力画面と書類に表示する順に並べる。label は、backend が PDF に表示する項目名と同じにする */
+export const WORKING_CONDITION_FIELDS: { name: keyof WorkingConditions; label: string; example: string }[] = [
+    { name: "availableDays", label: "稼働可能日数", example: "週5日（月140〜180時間）" },
+    { name: "availableFrom", label: "稼働開始可能日", example: "即日、2027年4月1日〜" },
+    { name: "workStyle", label: "稼働形態", example: "フルリモート希望（月1回の出社は可）" },
+    { name: "nearestStation", label: "最寄り駅", example: "JR山手線 渋谷駅" },
+    { name: "desiredRate", label: "希望単価", example: "月80万円（税別）、応相談" },
+];
 
 export const processList: ProcessMap = {
     requirements: "要件定義",

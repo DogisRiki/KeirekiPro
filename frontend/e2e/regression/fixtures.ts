@@ -125,7 +125,8 @@ export const emptyResumeListReply: ApiReply = { status: 200, json: { resumes: []
 
 export const COMPANY_NAME = "比べるテストの会社";
 
-export const resumeDetail = {
+/** backend は、「会社員」の職歴の就業形態をバックアップのファイルに書かない */
+export const resumeBackup = {
     id: RESUME_ID,
     resumeName: RESUME_NAME,
     date: "2026-01-01",
@@ -148,6 +149,11 @@ export const resumeDetail = {
     portfolios: [],
     snsPlatforms: [],
     selfPromotions: [],
+};
+
+export const resumeDetail = {
+    ...resumeBackup,
+    careers: resumeBackup.careers.map((career) => ({ ...career, contractType: "employee" })),
 };
 
 export const resumeReply = (resume: object = resumeDetail): ApiReply => ({ status: 200, json: resume });

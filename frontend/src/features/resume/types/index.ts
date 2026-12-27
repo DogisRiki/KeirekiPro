@@ -1,10 +1,15 @@
 import type React from "react";
 
-import type { TechStack } from "@/lib/api/generated/keirekiProAPI.schemas";
+import type {
+    ContractType,
+    TechStack,
+    WorkingConditions as WorkingConditionsResponse,
+} from "@/lib/api/generated/keirekiProAPI.schemas";
 
 export type SectionName =
     | "basicInfo"
     | "summary"
+    | "workingConditions"
     | "career"
     | "project"
     | "certification"
@@ -12,7 +17,7 @@ export type SectionName =
     | "snsPlatform"
     | "selfPromotion";
 
-export type ListSectionName = Exclude<SectionName, "basicInfo" | "summary">;
+export type ListSectionName = Exclude<SectionName, "basicInfo" | "summary" | "workingConditions">;
 
 export interface SectionInfo {
     key: SectionName;
@@ -48,7 +53,11 @@ export interface Career {
     startDate: string; // yyyy-MM
     endDate: string | null; // yyyy-MM
     active: boolean;
+    contractType: ContractType;
 }
+
+/** 未入力の項目は空文字 */
+export type WorkingConditions = Required<WorkingConditionsResponse>;
 
 export interface Project {
     id: string;
@@ -98,6 +107,7 @@ export interface Resume {
     lastName: string | null;
     firstName: string | null;
     summary: string; // 未入力は空文字
+    workingConditions: WorkingConditions;
     createdAt: string;
     updatedAt: string;
     careers: Career[];
@@ -111,4 +121,4 @@ export interface Resume {
 /**
  * API の答えの形をそのまま使う(分類の中の一覧は null のこともある)
  */
-export type { TechStack };
+export type { ContractType, TechStack };

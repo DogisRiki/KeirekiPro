@@ -7,6 +7,7 @@ import {
     isEntryComplete,
     SUMMARY_ENTRY_ID,
     TEMP_ID_PREFIX,
+    WORKING_CONDITIONS_ENTRY_ID,
 } from "@/features/resume";
 
 import { cloneResume } from "../../components/__tests__/resumeTestData";
@@ -50,6 +51,8 @@ describe("isEntryComplete", () => {
     it.each([
         BASIC_INFO_ENTRY_ID,
         SUMMARY_ENTRY_ID,
+        // 稼働条件は、すべての項目が未入力でも保存する
+        WORKING_CONDITIONS_ENTRY_ID,
         "career-1",
         "project-1",
         "certification-1",
@@ -161,6 +164,12 @@ describe("getSaveStatus", () => {
         const resume = { ...withEntryPatch(entryId, blank), lastName: "", summary: "" };
 
         expect(status([entryId], { resume })).toEqual({ kind: "incomplete", target });
+    });
+
+    it("稼働条件の保存に失敗したときは、対象を「稼働条件」にすること", () => {
+        const saveFailures = { [WORKING_CONDITIONS_ENTRY_ID]: "rejected" } as const;
+
+        expect(status([WORKING_CONDITIONS_ENTRY_ID], { saveFailures })).toEqual({ kind: "failed", target: "稼働条件" });
     });
 
     it("対象の項目が2件以上あるときは、最初の1件の名前に残りの件数を付けること", () => {

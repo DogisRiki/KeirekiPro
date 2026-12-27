@@ -35,7 +35,12 @@ SELECT
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 FROM
     resumes
 WHERE
@@ -54,7 +59,12 @@ SELECT
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 FROM
     resumes
 WHERE
@@ -93,10 +103,15 @@ INSERT INTO resumes (
     created_at,
     updated_at,
     summary,
-    pdf_settings
+    pdf_settings,
+    available_days,
+    available_from,
+    work_style,
+    nearest_station,
+    desired_rate
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 );
 
 -- name: UpdateResumeBasic :exec
@@ -116,6 +131,18 @@ UPDATE
     resumes
 SET
     summary = $2
+WHERE
+    id = $1;
+
+-- name: UpdateResumeWorkingConditions :exec
+UPDATE
+    resumes
+SET
+    available_days = $2,
+    available_from = $3,
+    work_style = $4,
+    nearest_station = $5,
+    desired_rate = $6
 WHERE
     id = $1;
 
@@ -186,7 +213,8 @@ SELECT
     company_name,
     start_date,
     end_date,
-    is_active
+    is_active,
+    contract_type
 FROM
     careers
 WHERE
@@ -207,10 +235,11 @@ INSERT INTO careers (
     company_name,
     start_date,
     end_date,
-    is_active
+    is_active,
+    contract_type
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6
+    $1, $2, $3, $4, $5, $6, $7
 );
 
 -- name: UpdateCareer :execrows
@@ -220,7 +249,8 @@ SET
     company_name = $3,
     start_date = $4,
     end_date = $5,
-    is_active = $6
+    is_active = $6,
+    contract_type = $7
 WHERE
     id = $1
     AND resume_id = $2;

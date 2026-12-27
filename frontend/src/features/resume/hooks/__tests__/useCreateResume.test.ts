@@ -45,6 +45,13 @@ describe("useCreateResume", () => {
             lastName: null,
             firstName: null,
             summary: "要約",
+            workingConditions: {
+                availableDays: "",
+                availableFrom: "",
+                workStyle: "",
+                nearestStation: "",
+                desiredRate: "",
+            },
             createdAt: "2024-01-01T00:00:00.000Z",
             updatedAt: "2024-01-01T00:00:00.000Z",
             careers: [],

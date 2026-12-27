@@ -2,10 +2,10 @@ import { onlineManager } from "@tanstack/react-query";
 
 import type { Resume, ResumeNotFoundHandler } from "@/features/resume";
 import {
-    BASIC_INFO_ENTRY_ID,
     buildPayloadForEntry,
     findListEntry,
     formatDateSafe,
+    isSingleEntryId,
     isTempId,
     SUMMARY_ENTRY_ID,
     useCreateCareer,
@@ -23,6 +23,8 @@ import {
     useUpdateResumeSummary,
     useUpdateSelfPromotion,
     useUpdateSnsPlatform,
+    useUpdateWorkingConditions,
+    WORKING_CONDITIONS_ENTRY_ID,
 } from "@/features/resume";
 import { isAbortError, isApiError } from "@/lib/apiClient";
 import { isConnectionError } from "@/lib/apiErrorHandler";
@@ -31,16 +33,23 @@ export type SaveEntry = (entryId: string) => Promise<void>;
 
 const isServerFailure = (error: unknown) => isConnectionError(error) || (isApiError(error) && error.status >= 500);
 
-const serializeSingleEntry = (entryId: string, { resumeName, date, lastName, firstName, summary }: Resume) =>
-    JSON.stringify(entryId === SUMMARY_ENTRY_ID ? [summary] : [resumeName, date, lastName, firstName]);
+const serializeSingleEntry = (entryId: string, resume: Resume) => {
+    const { resumeName, date, lastName, firstName, summary, workingConditions } = resume;
+    if (entryId === SUMMARY_ENTRY_ID) return summary;
+    return JSON.stringify(
+        entryId === WORKING_CONDITIONS_ENTRY_ID ? workingConditions : [resumeName, date, lastName, firstName],
+    );
+};
 
 /**
- * エントリー(基本情報は BASIC_INFO_ENTRY_ID、職務要約は SUMMARY_ENTRY_ID)を1つ保存する関数を返す。
+ * エントリー(基本情報は BASIC_INFO_ENTRY_ID、職務要約は SUMMARY_ENTRY_ID、稼働条件は WORKING_CONDITIONS_ENTRY_ID)を
+ * 1つ保存する関数を返す。
  * 失敗したときは例外を投げず、resumeStore の saveFailures に理由を書く。ほかの保存が進行中のときは何もしない
  */
 export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: ResumeNotFoundHandler }): SaveEntry => {
     const updateBasic = useUpdateResumeBasic(resumeId, options);
     const updateSummary = useUpdateResumeSummary(resumeId, options);
+    const updateWorkingConditions = useUpdateWorkingConditions(resumeId, options);
     const createCareer = useCreateCareer(resumeId, options);
     const updateCareer = useUpdateCareer(resumeId, options);
     const createProject = useCreateProject(resumeId, options);
@@ -62,8 +71,16 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
             firstName: resume.firstName ?? "",
         });
 
-    const sendSingleEntry = (entryId: string, resume: Resume): Promise<unknown> =>
-        entryId === SUMMARY_ENTRY_ID ? updateSummary.mutateAsync({ summary: resume.summary }) : sendBasicInfo(resume);
+    const sendSingleEntry = (entryId: string, resume: Resume): Promise<unknown> => {
+        switch (entryId) {
+            case SUMMARY_ENTRY_ID:
+                return updateSummary.mutateAsync({ summary: resume.summary });
+            case WORKING_CONDITIONS_ENTRY_ID:
+                return updateWorkingConditions.mutateAsync(resume.workingConditions);
+            default:
+                return sendBasicInfo(resume);
+        }
+    };
 
     const sendListEntry = ({ section, entry }: NonNullable<ReturnType<typeof findListEntry>>): Promise<unknown> => {
         const { id } = entry;
@@ -102,7 +119,7 @@ export const useSaveEntry = (resumeId: string, options?: { onResumeNotFound?: Re
         if (resume?.id !== resumeId || savingEntryId !== null) return;
 
         const location = findListEntry(resume, entryId);
-        if (!location && entryId !== BASIC_INFO_ENTRY_ID && entryId !== SUMMARY_ENTRY_ID) return;
+        if (!location && !isSingleEntryId(entryId)) return;
 
         // オフラインの間は、送った要求が通信の復帰まで終わらず、保存できないことが画面に出ない
         if (!onlineManager.isOnline()) {

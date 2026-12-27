@@ -209,6 +209,24 @@ func (e AnnouncementStatus) Valid() bool {
 	}
 }
 
+// Defines values for ContractType.
+const (
+	Employee  ContractType = "employee"
+	Freelance ContractType = "freelance"
+)
+
+// Valid indicates whether the value is a known member of the ContractType enum.
+func (e ContractType) Valid() bool {
+	switch e {
+	case Employee:
+		return true
+	case Freelance:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmailNotVerifiedErrorResponseKind.
 const (
 	UNVERIFIEDACCOUNTEMAIL EmailNotVerifiedErrorResponseKind = "UNVERIFIED_ACCOUNT_EMAIL"
@@ -807,6 +825,9 @@ type BackupCareer struct {
 	Active      *bool   `json:"active,omitempty"`
 	CompanyName *string `json:"companyName,omitempty"`
 
+	// ContractType バックアップの応答では、`employee` なら項目ごと書かない。復元の要求に無いときは `employee` とする。
+	ContractType *ContractType `json:"contractType,omitempty"`
+
 	// EndDate 年月(`yyyy-MM`)。
 	//
 	// Examples: 2026-11
@@ -863,7 +884,7 @@ type BackupProject struct {
 	TechStack *TechStack `json:"techStack,omitempty"`
 }
 
-// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+// BackupResume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
 // null なら、一覧は空なら項目ごと書かない。
 type BackupResume struct {
 	Careers        *[]BackupCareer        `json:"careers,omitempty"`
@@ -884,6 +905,9 @@ type BackupResume struct {
 
 	// Summary 職務要約
 	Summary *string `json:"summary,omitempty"`
+
+	// WorkingConditions 稼働条件。入力していない項目は書かない。
+	WorkingConditions *WorkingConditions `json:"workingConditions,omitempty"`
 }
 
 // BackupSelfPromotion defines model for BackupSelfPromotion.
@@ -903,10 +927,13 @@ type CareerRequest = json.RawMessage
 
 // CareerResponse 職歴。`endDate` は在籍中なら null として書く。
 type CareerResponse struct {
-	Active      bool               `json:"active"`
-	CompanyName string             `json:"companyName"`
-	EndDate     *YearMonth         `json:"endDate"`
-	Id          openapi_types.UUID `json:"id"`
+	Active      bool   `json:"active"`
+	CompanyName string `json:"companyName"`
+
+	// ContractType 職歴の就業形態。`employee` は会社員、`freelance` は業務委託・フリーランス。
+	ContractType ContractType       `json:"contractType"`
+	EndDate      *YearMonth         `json:"endDate"`
+	Id           openapi_types.UUID `json:"id"`
 
 	// StartDate 年月(`yyyy-MM`)。
 	//
@@ -954,6 +981,9 @@ type CompleteUserRegistrationRequest struct {
 	Token    string `json:"token"`
 	Username string `json:"username"`
 }
+
+// ContractType 職歴の就業形態。`employee` は会社員、`freelance` は業務委託・フリーランス。
+type ContractType string
 
 // CreateResumeRequest defines model for CreateResumeRequest.
 type CreateResumeRequest = json.RawMessage
@@ -1280,7 +1310,7 @@ type ResumeBackup struct {
 	// ExportedAt バックアップした日時(UTC、`Z` 付き。例 `2026-11-07T13:55:54.072661Z`)。復元では使わない。
 	ExportedAt *time.Time `json:"exportedAt,omitempty"`
 
-	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`pdfSettings` は
+	// Resume 職務経歴書の中身(ID と日時を持たない)。バックアップの応答では、`lastName`・`firstName`・`summary`・`workingConditions`・`pdfSettings` は
 	// null なら、一覧は空なら項目ごと書かない。
 	Resume *BackupResume `json:"resume,omitempty"`
 
@@ -1291,6 +1321,7 @@ type ResumeBackup struct {
 }
 
 // ResumeInfoResponse 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoResponse struct {
 	Careers        *[]CareerResponse        `json:"careers,omitempty"`
@@ -1323,6 +1354,9 @@ type ResumeInfoResponse struct {
 	//
 	// Examples: 2026-11-07T22:55:54.072661
 	UpdatedAt LocalDateTime `json:"updatedAt"`
+
+	// WorkingConditions 稼働条件。入力していない項目は書かない。
+	WorkingConditions *WorkingConditions `json:"workingConditions,omitempty"`
 }
 
 // ResumeSummary defines model for ResumeSummary.
@@ -1473,6 +1507,10 @@ type UpdateResumePdfSettingsRequest = json.RawMessage
 // UpdateResumeSummaryRequest defines model for UpdateResumeSummaryRequest.
 type UpdateResumeSummaryRequest = json.RawMessage
 
+// UpdateResumeWorkingConditionsRequest 稼働条件の5つの項目をまとめて書き換える。項目が無いときと空白だけのときは、入力していない項目として保存する。
+// どの項目も50字まで(UTF-16 の単位で数える)。
+type UpdateResumeWorkingConditionsRequest = json.RawMessage
+
 // UpdateUserInfoRequest multipart/form-data の部品。どれも省略できる。
 type UpdateUserInfoRequest struct {
 	// AdminMailOptIn 管理者からの重要な連絡でないメールを受け取るかどうか。`true` か `false` の文字列
@@ -1532,6 +1570,24 @@ type VerifyEmailResponse struct {
 
 // VerifyEmailResult defines model for VerifyEmailResult.
 type VerifyEmailResult string
+
+// WorkingConditions 稼働条件。入力していない項目は書かない。
+type WorkingConditions struct {
+	// AvailableDays 稼働可能日数
+	AvailableDays *string `json:"availableDays,omitempty"`
+
+	// AvailableFrom 稼働開始可能日
+	AvailableFrom *string `json:"availableFrom,omitempty"`
+
+	// DesiredRate 希望単価
+	DesiredRate *string `json:"desiredRate,omitempty"`
+
+	// NearestStation 最寄り駅
+	NearestStation *string `json:"nearestStation,omitempty"`
+
+	// WorkStyle 稼働形態
+	WorkStyle *string `json:"workStyle,omitempty"`
+}
 
 // YearMonth 年月(`yyyy-MM`)。
 //
@@ -1627,10 +1683,12 @@ type NotAcceptable = ErrorResponse
 type NotFound = ErrorResponse
 
 // ResumeInfoCreated 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoCreated = ResumeInfoResponse
 
 // ResumeInfoOk 職務経歴書の全体。`lastName`・`firstName`・`summary` は null なら項目ごと書かない。
+// `workingConditions` は、5つの項目がどれも無ければ項目ごと書かない。
 // `careers` などの一覧は空なら項目ごと書かない。
 type ResumeInfoOk = ResumeInfoResponse
 
@@ -2232,6 +2290,18 @@ type UpdateResumeSummaryParams struct {
 	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
 }
 
+// UpdateResumeWorkingConditionsParams defines parameters for UpdateResumeWorkingConditions.
+type UpdateResumeWorkingConditionsParams struct {
+	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
+	// サーバーは、無いか Cookie と一致しないときに 403 と `{"message":"アクセス権限がありません。"}` を返す
+	// (要求の形の誤りとしての 400 にはしない。そのためこの文書では `required: false` にしている)。
+	XXSRFTOKEN *XsrfTokenHeader `json:"X-XSRF-TOKEN,omitempty"`
+
+	// XSRFTOKEN CSRF のトークン。サーバーが `Set-Cookie: XSRF-TOKEN=<値>; Path=/`(HttpOnly なし)で発行し、
+	// 画面はこの値を `X-XSRF-TOKEN` ヘッダーに写す。
+	XSRFTOKEN *XsrfTokenCookie `form:"XSRF-TOKEN,omitempty" json:"XSRF-TOKEN,omitempty"`
+}
+
 // DeleteUserParams defines parameters for DeleteUser.
 type DeleteUserParams struct {
 	// XXSRFTOKEN Cookie `XSRF-TOKEN` の値をそのまま入れる(CSRF 対策)。`/api/auth/**` 以外の、GET・HEAD・OPTIONS のほかの要求に要る。
@@ -2554,6 +2624,9 @@ type UpdateSnsPlatformJSONRequestBody = SnsPlatformRequest
 // UpdateResumeSummaryJSONRequestBody defines body for UpdateResumeSummary for application/json ContentType.
 type UpdateResumeSummaryJSONRequestBody = UpdateResumeSummaryRequest
 
+// UpdateResumeWorkingConditionsJSONRequestBody defines body for UpdateResumeWorkingConditions for application/json ContentType.
+type UpdateResumeWorkingConditionsJSONRequestBody = UpdateResumeWorkingConditionsRequest
+
 // UpdateUserInfoMultipartRequestBody defines body for UpdateUserInfo for multipart/form-data ContentType.
 type UpdateUserInfoMultipartRequestBody = UpdateUserInfoRequest
 
@@ -2823,6 +2896,9 @@ type ServerInterface interface {
 	// UpdateResumeSummary 職務要約の更新
 	// (PUT /api/resumes/{resumeId}/summary)
 	UpdateResumeSummary(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeSummaryParams)
+	// UpdateResumeWorkingConditions 稼働条件の更新
+	// (PUT /api/resumes/{resumeId}/working-conditions)
+	UpdateResumeWorkingConditions(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeWorkingConditionsParams)
 	// ListSnsPlatformNames SNS の名前の一覧
 	// (GET /api/sns-platforms)
 	ListSnsPlatformNames(w http.ResponseWriter, r *http.Request)
@@ -6611,6 +6687,71 @@ func (siw *ServerInterfaceWrapper) UpdateResumeSummary(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateResumeWorkingConditions operation middleware
+func (siw *ServerInterfaceWrapper) UpdateResumeWorkingConditions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "resumeId" -------------
+	var resumeId ResumeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "resumeId", r.PathValue("resumeId"), &resumeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resumeId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateResumeWorkingConditionsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-XSRF-TOKEN" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-XSRF-TOKEN")]; found {
+		var XXSRFTOKEN XsrfTokenHeader
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-XSRF-TOKEN", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-XSRF-TOKEN", valueList[0], &XXSRFTOKEN, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-XSRF-TOKEN", Err: err})
+			return
+		}
+
+		params.XXSRFTOKEN = &XXSRFTOKEN
+
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("XSRF-TOKEN"); err == nil {
+			var value XsrfTokenCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "XSRF-TOKEN", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "XSRF-TOKEN", Err: err})
+				return
+			}
+			params.XSRFTOKEN = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateResumeWorkingConditions(w, r, resumeId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSnsPlatformNames operation middleware
 func (siw *ServerInterfaceWrapper) ListSnsPlatformNames(w http.ResponseWriter, r *http.Request) {
 
@@ -7723,6 +7864,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}", wrapper.GetResume)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/basic", wrapper.UpdateResumeBasic)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/summary", wrapper.UpdateResumeSummary)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/working-conditions", wrapper.UpdateResumeWorkingConditions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.GetResumePdfSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/resumes/{resumeId}/pdf-settings", wrapper.UpdateResumePdfSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/resumes/{resumeId}/backup", wrapper.BackupResume)
@@ -15192,6 +15334,120 @@ func (response UpdateResumeSummary500JSONResponse) VisitUpdateResumeSummaryRespo
 	return err
 }
 
+type UpdateResumeWorkingConditionsRequestObject struct {
+	ResumeId ResumeId `json:"resumeId"`
+	Params   UpdateResumeWorkingConditionsParams
+	Body     *UpdateResumeWorkingConditionsJSONRequestBody
+}
+
+type UpdateResumeWorkingConditionsResponseObject interface {
+	VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error
+}
+
+type UpdateResumeWorkingConditions200JSONResponse struct{ ResumeInfoOkJSONResponse }
+
+func (response UpdateResumeWorkingConditions200JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ResumeInfoOkJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeWorkingConditions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateResumeWorkingConditions400JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeWorkingConditions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response UpdateResumeWorkingConditions401JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeWorkingConditions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateResumeWorkingConditions403JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeWorkingConditions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateResumeWorkingConditions404JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateResumeWorkingConditions500JSONResponse struct {
+	InternalServerErrorJSONResponse
+}
+
+func (response UpdateResumeWorkingConditions500JSONResponse) VisitUpdateResumeWorkingConditionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSnsPlatformNamesRequestObject struct {
 }
 
@@ -17085,6 +17341,9 @@ type StrictServerInterface interface {
 	// UpdateResumeSummary 職務要約の更新
 	// (PUT /api/resumes/{resumeId}/summary)
 	UpdateResumeSummary(ctx context.Context, request UpdateResumeSummaryRequestObject) (UpdateResumeSummaryResponseObject, error)
+	// UpdateResumeWorkingConditions 稼働条件の更新
+	// (PUT /api/resumes/{resumeId}/working-conditions)
+	UpdateResumeWorkingConditions(ctx context.Context, request UpdateResumeWorkingConditionsRequestObject) (UpdateResumeWorkingConditionsResponseObject, error)
 	// ListSnsPlatformNames SNS の名前の一覧
 	// (GET /api/sns-platforms)
 	ListSnsPlatformNames(ctx context.Context, request ListSnsPlatformNamesRequestObject) (ListSnsPlatformNamesResponseObject, error)
@@ -19587,6 +19846,40 @@ func (sh *strictHandler) UpdateResumeSummary(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateResumeSummaryResponseObject); ok {
 		if err := validResponse.VisitUpdateResumeSummaryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateResumeWorkingConditions operation middleware
+func (sh *strictHandler) UpdateResumeWorkingConditions(w http.ResponseWriter, r *http.Request, resumeId ResumeId, params UpdateResumeWorkingConditionsParams) {
+	var request UpdateResumeWorkingConditionsRequestObject
+
+	request.ResumeId = resumeId
+	request.Params = params
+
+	var body UpdateResumeWorkingConditionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateResumeWorkingConditions(ctx, request.(UpdateResumeWorkingConditionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateResumeWorkingConditions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateResumeWorkingConditionsResponseObject); ok {
+		if err := validResponse.VisitUpdateResumeWorkingConditionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

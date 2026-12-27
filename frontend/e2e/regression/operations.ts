@@ -13,6 +13,7 @@ import {
     providerOnlyUser,
     respond,
     pdfSettings,
+    resumeBackup,
     resumeDetail,
     resumeListReply,
     resumeReply,
@@ -93,7 +94,7 @@ const BACKUP_FILE_NAME = `${RESUME_NAME}_backup.json`;
 
 const PDF_BODY = "%PDF-1.4\n%%EOF\n";
 const MARKDOWN_BODY = `# ${RESUME_NAME}\n`;
-const BACKUP_BODY = JSON.stringify(resumeDetail);
+const BACKUP_BODY = JSON.stringify(resumeBackup);
 
 const editPageReplies = () => ({
     "GET /api/users/me": userReply(),

@@ -9,7 +9,7 @@ import { formatDate } from "@/utils";
 export * from "@/features/resume/utils/pdfPreview";
 
 export const isListSection = (section: SectionName): section is ListSectionName =>
-    section !== "basicInfo" && section !== "summary";
+    section !== "basicInfo" && section !== "summary" && section !== "workingConditions";
 
 export const createCurrentSection = (activeSection: SectionName): ReactElement => {
     const currentSection = sections.find((section) => section.key === activeSection)!;
@@ -95,6 +95,7 @@ export const buildPayloadForEntry = (sectionOrType: SectionName | string, entry:
                 startDate: entry.startDate,
                 endDate: entry.endDate,
                 isActive: entry.active,
+                contractType: entry.contractType,
             };
         case "project": {
             const p = entry as Project;

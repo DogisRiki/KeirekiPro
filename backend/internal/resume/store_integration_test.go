@@ -48,6 +48,9 @@ func fullResume(userID uuid.UUID) Resume {
 		LastName:  ptr("山田"),
 		FirstName: nil,
 		Summary:   ptr("要約\n2行目"),
+		WorkingConditions: WorkingConditions{
+			AvailableDays: ptr("週3日"), AvailableFrom: ptr("即日"), WorkStyle: ptr("リモート希望"), NearestStation: ptr("渋谷駅"), DesiredRate: ptr("月60万円"),
+		},
 		PDFSettings: &PDFSettings{
 			Layout: "simple", CompanyPageBreak: false, FontFamily: "NotoSerifJP",
 			FontSizes:        PDFFontSizes{Title: 20.5, Date: 9, FullName: 13, SectionHeading: 14.5},
@@ -56,8 +59,8 @@ func fullResume(userID uuid.UUID) Resume {
 		CreatedAt: japanTime(2026, time.November, 14, 10, 23, 45, 123456000),
 		UpdatedAt: japanTime(2026, time.November, 15, 11, 0, 0, 0),
 		Careers: []Career{
-			{ID: uuid.New(), CompanyName: "株式会社A", Period: Period{StartDate: YearMonth{2020, time.April}, Active: true}},
-			{ID: uuid.New(), CompanyName: "株式会社B", Period: Period{StartDate: YearMonth{2015, time.April}, EndDate: yearMonth(2020, time.March)}},
+			{ID: uuid.New(), CompanyName: "株式会社A", Period: Period{StartDate: YearMonth{2020, time.April}, Active: true}, ContractType: ContractEmployee},
+			{ID: uuid.New(), CompanyName: "株式会社B", Period: Period{StartDate: YearMonth{2015, time.April}, EndDate: yearMonth(2020, time.March)}, ContractType: ContractEmployee},
 		},
 		Projects: []Project{
 			{
@@ -358,7 +361,7 @@ func TestStore_RoundTrip(t *testing.T) {
 
 	t.Run("項目を足して消す", func(t *testing.T) {
 		want := r
-		added := Career{ID: uuid.New(), CompanyName: "株式会社D", Period: Period{StartDate: YearMonth{2010, time.April}, EndDate: yearMonth(2013, time.March)}}
+		added := Career{ID: uuid.New(), CompanyName: "株式会社D", Period: Period{StartDate: YearMonth{2010, time.April}, EndDate: yearMonth(2013, time.March)}, ContractType: ContractFreelance}
 		want.Careers = append(slicesClone(r.Careers[1:]), added)
 		want.Projects = slicesClone(r.Projects[1:])
 		want.Certifications = slicesClone(r.Certifications[1:])

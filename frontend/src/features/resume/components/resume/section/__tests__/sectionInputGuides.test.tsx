@@ -37,6 +37,11 @@ const cases: { section: SectionName; id: string | null; label: RegExp; example: 
     { section: "basicInfo", id: null, label: /^姓/, example: "山田" },
     { section: "basicInfo", id: null, label: /^名/, example: "太郎" },
     { section: "summary", id: null, label: /^職務要約/, example: "約7年間従事しています", count: "2 / 400" },
+    { section: "workingConditions", id: null, label: /^稼働可能日数/, example: "週5日（月140〜180時間）" },
+    { section: "workingConditions", id: null, label: /^稼働開始可能日/, example: "即日、2027年4月1日〜" },
+    { section: "workingConditions", id: null, label: /^稼働形態/, example: "フルリモート希望（月1回の出社は可）" },
+    { section: "workingConditions", id: null, label: /^最寄り駅/, example: "JR山手線 渋谷駅" },
+    { section: "workingConditions", id: null, label: /^希望単価/, example: "月80万円（税別）、応相談" },
     { section: "career", id: "career-1", label: /^会社名/, example: "株式会社ABC" },
     { section: "project", id: "project-1", label: /^会社名/, example: "株式会社ABC" },
     {

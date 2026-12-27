@@ -32,6 +32,7 @@ export * from "@/features/resume/components/resume/section/SummarySection";
 export * from "@/features/resume/components/resume/section/TechStackField";
 export * from "@/features/resume/components/resume/section/TechStackFieldList";
 export * from "@/features/resume/components/resume/section/TechStackSearchField";
+export * from "@/features/resume/components/resume/section/WorkingConditionsSection";
 export * from "@/features/resume/components/resume/SectionTabs";
 
 export * from "@/features/resume/types";
@@ -87,3 +88,4 @@ export * from "@/features/resume/hooks/useSnsPlatformList";
 export * from "@/features/resume/hooks/useTechStackList";
 export * from "@/features/resume/hooks/useUpdateResumeBasic";
 export * from "@/features/resume/hooks/useUpdateResumeSummary";
+export * from "@/features/resume/hooks/useUpdateWorkingConditions";

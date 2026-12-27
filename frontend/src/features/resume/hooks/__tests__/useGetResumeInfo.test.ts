@@ -26,6 +26,7 @@ describe("useGetResumeInfo", () => {
         lastName: "山田",
         firstName: "太郎",
         summary: "要約",
+        workingConditions: { availableDays: "", availableFrom: "", workStyle: "", nearestStation: "", desiredRate: "" },
         createdAt: "2024-01-01T00:00:00.000Z",
         updatedAt: "2024-01-01T00:00:00.000Z",
         careers: [],
@@ -72,6 +73,13 @@ describe("useGetResumeInfo", () => {
             lastName: mockResume.lastName,
             firstName: mockResume.firstName,
             summary: "要約",
+            workingConditions: {
+                availableDays: "",
+                availableFrom: "",
+                workStyle: "",
+                nearestStation: "",
+                desiredRate: "",
+            },
             createdAt: mockResume.createdAt,
             updatedAt: mockResume.updatedAt,
         };

@@ -1,6 +1,6 @@
 import dayjs from "dayjs";
 
-import type { ListSectionName, Resume, SaveFailure } from "@/features/resume";
+import type { ListSectionName, Resume, SaveFailure, SectionName } from "@/features/resume";
 import {
     BASIC_INFO_ENTRY_ID,
     getResumeKey,
@@ -8,6 +8,7 @@ import {
     isTempId,
     sections,
     SUMMARY_ENTRY_ID,
+    WORKING_CONDITIONS_ENTRY_ID,
 } from "@/features/resume";
 
 type ListEntryLocation = { section: ListSectionName; entry: { id: string } };
@@ -46,6 +47,8 @@ export const isEntryComplete = (resume: Resume, entryId: string): boolean => {
     }
 
     if (entryId === SUMMARY_ENTRY_ID) return isFilled(resume.summary);
+    // どの項目も任意なので、すべて空にした内容も保存する
+    if (entryId === WORKING_CONDITIONS_ENTRY_ID) return true;
 
     const location = findListEntry(resume, entryId);
     if (!location) return false;
@@ -73,8 +76,14 @@ type SaveStatusSource = {
     saveFailures: { [entryId: string]: SaveFailure };
 };
 
+const findSectionKey = (resume: Resume, entryId: string): SectionName | undefined => {
+    if (entryId === SUMMARY_ENTRY_ID) return "summary";
+    if (entryId === WORKING_CONDITIONS_ENTRY_ID) return "workingConditions";
+    return findListEntry(resume, entryId)?.section;
+};
+
 const describeEntries = (resume: Resume, [firstId, ...rest]: string[]): string => {
-    const section = firstId === SUMMARY_ENTRY_ID ? "summary" : findListEntry(resume, firstId)?.section;
+    const section = findSectionKey(resume, firstId);
     const name = sections.find(({ key }) => key === section)?.label ?? "基本情報";
     return rest.length > 0 ? `${name}ほか${rest.length}件` : name;
 };

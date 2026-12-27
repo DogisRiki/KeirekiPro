@@ -87,16 +87,24 @@ func buildRestored(rr *rsResume, userID uuid.UUID) (Resume, bool) {
 		b.ok = false
 	}
 	r.LastName, r.FirstName = b.fullName(rr.LastName, rr.FirstName)
-	r.Summary = b.summary(rr.Summary)
+	r.Summary = b.optionalText(rr.Summary, summaryMaxLength)
+	r.WorkingConditions = WorkingConditions{
+		AvailableDays:  b.optionalText(rr.Conditions.AvailableDays, workingConditionMaxLength),
+		AvailableFrom:  b.optionalText(rr.Conditions.AvailableFrom, workingConditionMaxLength),
+		WorkStyle:      b.optionalText(rr.Conditions.WorkStyle, workingConditionMaxLength),
+		NearestStation: b.optionalText(rr.Conditions.NearestStation, workingConditionMaxLength),
+		DesiredRate:    b.optionalText(rr.Conditions.DesiredRate, workingConditionMaxLength),
+	}
 	r.PDFSettings = b.pdfSettings(rr.PDFSettings)
 	for _, c := range rr.Careers {
 		if c == nil {
 			return Resume{}, false
 		}
 		r.Careers = append(r.Careers, Career{
-			ID:          uuid.New(),
-			CompanyName: b.text(c.CompanyName, companyNameMaxLength),
-			Period:      b.period(c.StartDate, c.EndDate, c.Active),
+			ID:           uuid.New(),
+			CompanyName:  b.text(c.CompanyName, companyNameMaxLength),
+			Period:       b.period(c.StartDate, c.EndDate, c.Active),
+			ContractType: b.contractType(c.ContractType),
 		})
 	}
 	for _, p := range rr.Projects {
@@ -212,13 +220,22 @@ func (b *restoreBuilder) personName(s *string) *string {
 	return &name
 }
 
-// 職務要約の欄ができる前に書き出したファイルには、職務要約が無い。
-func (b *restoreBuilder) summary(s *string) *string {
+// optionalText は、職務要約と稼働条件を確かめる。どちらも、入力欄ができる前に書き出したファイルには無い。
+func (b *restoreBuilder) optionalText(s *string, limit int) *string {
 	if s == nil || !notBlank(*s) {
 		return nil
 	}
-	summary := b.text(s, summaryMaxLength)
-	return &summary
+	v := b.text(s, limit)
+	return &v
+}
+
+// 就業形態の欄ができる前に書き出したファイルには、就業形態が無い。
+func (b *restoreBuilder) contractType(s *string) ContractType {
+	t, ok := parseContractType(s, ContractEmployee)
+	if !ok {
+		b.ok = false
+	}
+	return t
 }
 
 func (b *restoreBuilder) pdfSettings(in *exportPDFSettingsInput) *PDFSettings {

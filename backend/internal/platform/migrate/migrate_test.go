@@ -13,7 +13,7 @@ import (
 	"testing/fstest"
 )
 
-var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"}
+var allVersions = []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}
 
 var scriptsAfterFlyway = []historyFixture{
 	{rank: 8, version: "8", description: "create announcement tables", script: "V8__create_announcement_tables.sql"},
@@ -22,6 +22,7 @@ var scriptsAfterFlyway = []historyFixture{
 	{rank: 11, version: "11", description: "add notice display until time", script: "V11__add_notice_display_until_time.sql"},
 	{rank: 12, version: "12", description: "add resume summary and pdf settings", script: "V12__add_resume_summary_and_pdf_settings.sql"},
 	{rank: 13, version: "13", description: "add ai tool and role master candidates", script: "V13__add_ai_tool_and_role_master_candidates.sql"},
+	{rank: 14, version: "14", description: "add career contract type and working conditions", script: "V14__add_career_contract_type_and_working_conditions.sql"},
 }
 
 // 埋め込んだファイルの始めの V1〜V7 から計算した検査の値と版と説明が、Flyway が書いた値と同じであることを確かめる。

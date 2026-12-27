@@ -14,6 +14,14 @@
 
 ---
 
+{{end}}{{if .Conditions}}
+## 稼働条件
+
+{{range .Conditions}}- {{.Label}}：{{esc .Value}}
+{{end}}
+
+---
+
 {{end}}
 
 {{if .Skills}}

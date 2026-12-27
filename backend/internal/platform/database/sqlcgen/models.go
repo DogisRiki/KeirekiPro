@@ -142,6 +142,8 @@ type Career struct {
 	EndDate pgtype.Date
 	// 在籍中フラグ
 	IsActive bool
+	// 就業形態。employee は会社員、freelance は業務委託・フリーランス
+	ContractType string
 }
 
 // 資格
@@ -361,6 +363,16 @@ type Resume struct {
 	Summary pgtype.Text
 	// PDFの設定。NULL のときは初期値を使う
 	PdfSettings []byte
+	// 稼働可能日数
+	AvailableDays pgtype.Text
+	// 稼働開始可能日
+	AvailableFrom pgtype.Text
+	// 稼働形態
+	WorkStyle pgtype.Text
+	// 最寄り駅
+	NearestStation pgtype.Text
+	// 希望単価
+	DesiredRate pgtype.Text
 }
 
 // ロール

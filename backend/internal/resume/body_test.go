@@ -582,9 +582,15 @@ func TestDecodeBody_RequestKeys(t *testing.T) {
 		},
 		{
 			"職歴",
-			`{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":false}`,
+			`{"companyName":"A社","startDate":"2020-01","endDate":"2023-12","isActive":false,"contractType":"freelance"}`,
 			func(b []byte) (any, error) { return decodeBody[careerRequest](b) },
-			map[string]any{"companyName": "A社", "startDate": "2020-01-01", "endDate": "2023-12-01", "isActive": false},
+			map[string]any{"companyName": "A社", "startDate": "2020-01-01", "endDate": "2023-12-01", "isActive": false, "contractType": "freelance"},
+		},
+		{
+			"稼働条件の更新",
+			`{"availableDays":"週3日","availableFrom":"即日","workStyle":"リモート","nearestStation":"渋谷駅","desiredRate":"60万円"}`,
+			func(b []byte) (any, error) { return decodeBody[updateWorkingConditionsRequest](b) },
+			map[string]any{"availableDays": "週3日", "availableFrom": "即日", "workStyle": "リモート", "nearestStation": "渋谷駅", "desiredRate": "60万円"},
 		},
 		{
 			"プロジェクト",

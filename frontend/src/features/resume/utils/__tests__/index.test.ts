@@ -23,6 +23,7 @@ describe("getEntryText", () => {
                 startDate: "2020-04",
                 endDate: "2023-12",
                 active: false,
+                contractType: "employee",
             };
 
             const result = getEntryText("career", entry);
@@ -39,6 +40,7 @@ describe("getEntryText", () => {
                 startDate: "2020-04",
                 endDate: null,
                 active: true,
+                contractType: "employee",
             };
 
             const result = getEntryText("career", entry);

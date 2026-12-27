@@ -3,6 +3,7 @@ package resume
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -14,6 +15,7 @@ type exportModel struct {
 	AsOfDateLabel   string
 	FullName        string
 	Summary         string
+	Conditions      []exportCondition
 	Skills          []exportSkillGroup
 	Careers         []exportCareer
 	CompanySections []exportCompanySection
@@ -23,13 +25,21 @@ type exportModel struct {
 	SelfPromotions  []exportSelfPromotion
 }
 
+type exportCondition struct {
+	Label string
+	Value string
+}
+
 type exportCareer struct {
 	PeriodLabel string
+	// CompanyName は、業務委託の職歴では、会社名の後ろに freelanceSuffix を付けたものである。
 	CompanyName string
 }
 
 type exportCompanySection struct {
-	CompanyLabel       string
+	CompanyLabel string
+	// Client は、会社が勤務先でなく取引先であることである。
+	Client             bool
 	CompanyPeriodLabel string
 	Projects           []exportProject
 }
@@ -106,6 +116,8 @@ type exportSelfPromotion struct {
 	Content string
 }
 
+const freelanceSuffix = "（業務委託・フリーランス）"
+
 func buildExportModel(r Resume) exportModel {
 	m := exportModel{
 		Title:         exportTitle,
@@ -115,19 +127,31 @@ func buildExportModel(r Resume) exportModel {
 	if r.Summary != nil {
 		m.Summary = *r.Summary
 	}
+	m.Conditions = buildExportConditions(r.WorkingConditions)
 	m.Skills = buildExportSkills(r.Projects, YearMonth{Year: r.Date.Year, Month: r.Date.Month})
 	for _, c := range r.Careers {
-		m.Careers = append(m.Careers, exportCareer{PeriodLabel: formatExportPeriod(c.Period), CompanyName: c.CompanyName})
+		name := c.CompanyName
+		if c.ContractType == ContractFreelance {
+			name += freelanceSuffix
+		}
+		m.Careers = append(m.Careers, exportCareer{PeriodLabel: formatExportPeriod(c.Period), CompanyName: name})
 	}
-	index := map[string]int{}
+	// 会社員として勤めたあとに業務委託で契約した会社は、勤務先と取引先の2つの見出しに分ける。
+	type sectionKey struct {
+		company string
+		client  bool
+	}
+	index := map[sectionKey]int{}
 	for _, p := range r.Projects {
-		i, ok := index[p.CompanyName]
+		key := sectionKey{company: p.CompanyName, client: isClientProject(p, r.Careers)}
+		i, ok := index[key]
 		if !ok {
 			i = len(m.CompanySections)
-			index[p.CompanyName] = i
+			index[key] = i
 			m.CompanySections = append(m.CompanySections, exportCompanySection{
-				CompanyLabel:       p.CompanyName,
-				CompanyPeriodLabel: companyPeriodLabel(p.CompanyName, r.Careers),
+				CompanyLabel:       key.company,
+				Client:             key.client,
+				CompanyPeriodLabel: companyPeriodLabel(key.company, key.client, r.Careers),
 			})
 		}
 		m.CompanySections[i].Projects = append(m.CompanySections[i].Projects, buildExportProject(p))
@@ -163,14 +187,71 @@ func buildExportProject(p Project) exportProject {
 	}
 }
 
-// companyPeriodLabel は、勤務先の名前と同じ名前の最初の職歴の期間を返す。勤務先の名前が空白だけのときと、
-// 同じ名前の職歴が無いときは、空の文字列を返す。
-func companyPeriodLabel(company string, careers []Career) string {
+// buildExportConditions は、入力した稼働条件だけを、画面の入力欄と同じ順に並べる。
+func buildExportConditions(w WorkingConditions) []exportCondition {
+	var conditions []exportCondition
+	for _, c := range []struct {
+		label string
+		value *string
+	}{
+		{"稼働可能日数", w.AvailableDays},
+		{"稼働開始可能日", w.AvailableFrom},
+		{"稼働形態", w.WorkStyle},
+		{"最寄り駅", w.NearestStation},
+		{"希望単価", w.DesiredRate},
+	} {
+		if c.value != nil && notBlank(*c.value) {
+			conditions = append(conditions, exportCondition{Label: c.label, Value: *c.value})
+		}
+	}
+	return conditions
+}
+
+// isClientProject は、プロジェクトの会社が、勤務先でなく業務委託の取引先かを返す。
+// 会社名が同じ職歴があれば、プロジェクトと期間が最も長く重なる職歴の就業形態に合わせる。
+// 会社名が同じ職歴が無ければ、プロジェクトと期間が重なる業務委託の職歴があるかで決める。
+// 職歴に自分の屋号を1件だけ書き、プロジェクトに取引先を書く人がいるためである。
+func isClientProject(p Project, careers []Career) bool {
+	var matched *Career
+	longest := -1
+	overlapsFreelance := false
+	for i, c := range careers {
+		months := sharedMonths(p.Period, c.Period)
+		if c.CompanyName == p.CompanyName && months > longest {
+			matched, longest = &careers[i], months
+		}
+		if c.ContractType == ContractFreelance && months > 0 {
+			overlapsFreelance = true
+		}
+	}
+	if matched != nil {
+		return matched.ContractType == ContractFreelance
+	}
+	return overlapsFreelance
+}
+
+// sharedMonths は、2つの期間が重なる月の数を返す。両端の月を含めて数え、重ならなければ 0 を返す。
+func sharedMonths(a, b Period) int {
+	start := max(monthNumber(a.StartDate), monthNumber(b.StartDate))
+	return max(min(lastMonthNumber(a), lastMonthNumber(b))-start+1, 0)
+}
+
+// 継続中の期間は、扱う年の範囲の最後の月まで続くものとする。
+func lastMonthNumber(p Period) int {
+	if p.EndDate == nil {
+		return monthNumber(YearMonth{Year: maxYear, Month: time.December})
+	}
+	return monthNumber(*p.EndDate)
+}
+
+// companyPeriodLabel は、会社名と、勤務先か取引先かが同じ最初の職歴の期間を返す。会社名が空白だけのときと、
+// 当てはまる職歴が無いときは、空の文字列を返す。
+func companyPeriodLabel(company string, client bool, careers []Career) string {
 	if !notBlank(company) {
 		return ""
 	}
 	for _, c := range careers {
-		if c.CompanyName == company {
+		if c.CompanyName == company && (c.ContractType == ContractFreelance) == client {
 			return formatExportPeriod(c.Period)
 		}
 	}

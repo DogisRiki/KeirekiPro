@@ -130,6 +130,12 @@ func (s store) insertResume(ctx context.Context, r Resume) error {
 
 		Summary:     toText(r.Summary),
 		PdfSettings: pdfSettings,
+
+		AvailableDays:  toText(r.WorkingConditions.AvailableDays),
+		AvailableFrom:  toText(r.WorkingConditions.AvailableFrom),
+		WorkStyle:      toText(r.WorkingConditions.WorkStyle),
+		NearestStation: toText(r.WorkingConditions.NearestStation),
+		DesiredRate:    toText(r.WorkingConditions.DesiredRate),
 	}); err != nil {
 		return fmt.Errorf("経歴書を書けません: %w", err)
 	}
@@ -185,6 +191,20 @@ func (s store) updateSummary(ctx context.Context, resumeID uuid.UUID, summary st
 		ID: toUUID(resumeID), Summary: toText(&summary),
 	}); err != nil {
 		return fmt.Errorf("職務要約を書けません: %w", err)
+	}
+	return nil
+}
+
+func (s store) updateWorkingConditions(ctx context.Context, resumeID uuid.UUID, w WorkingConditions) error {
+	if err := s.q.UpdateResumeWorkingConditions(ctx, sqlcgen.UpdateResumeWorkingConditionsParams{
+		ID:             toUUID(resumeID),
+		AvailableDays:  toText(w.AvailableDays),
+		AvailableFrom:  toText(w.AvailableFrom),
+		WorkStyle:      toText(w.WorkStyle),
+		NearestStation: toText(w.NearestStation),
+		DesiredRate:    toText(w.DesiredRate),
+	}); err != nil {
+		return fmt.Errorf("稼働条件を書けません: %w", err)
 	}
 	return nil
 }
@@ -277,6 +297,7 @@ func (s store) loadEntries(ctx context.Context, r *Resume) error {
 	for _, c := range careers {
 		r.Careers = append(r.Careers, Career{
 			ID: fromUUID(c.ID), CompanyName: c.CompanyName, Period: fromPeriod(c.StartDate, c.EndDate, c.IsActive),
+			ContractType: ContractType(c.ContractType),
 		})
 	}
 
@@ -358,7 +379,7 @@ func (s store) insertCareer(ctx context.Context, resumeID uuid.UUID, c Career) e
 	start, end := toPeriod(c.Period)
 	if err := s.q.InsertCareer(ctx, sqlcgen.InsertCareerParams{
 		ID: toUUID(c.ID), ResumeID: toUUID(resumeID), CompanyName: c.CompanyName,
-		StartDate: start, EndDate: end, IsActive: c.Period.Active,
+		StartDate: start, EndDate: end, IsActive: c.Period.Active, ContractType: string(c.ContractType),
 	}); err != nil {
 		return fmt.Errorf("職歴を書けません: %w", err)
 	}
@@ -370,7 +391,7 @@ func (s store) updateCareer(ctx context.Context, resumeID uuid.UUID, c Career) (
 	start, end := toPeriod(c.Period)
 	n, err := s.q.UpdateCareer(ctx, sqlcgen.UpdateCareerParams{
 		ID: toUUID(c.ID), ResumeID: toUUID(resumeID), CompanyName: c.CompanyName,
-		StartDate: start, EndDate: end, IsActive: c.Period.Active,
+		StartDate: start, EndDate: end, IsActive: c.Period.Active, ContractType: string(c.ContractType),
 	})
 	return found(n, err, "職歴を書き換えられません")
 }
@@ -722,7 +743,14 @@ func fromResumeRow(row sqlcgen.Resume) (Resume, error) {
 		CreatedAt: fromTimestamp(row.CreatedAt),
 		UpdatedAt: fromTimestamp(row.UpdatedAt),
 
-		Summary:     fromText(row.Summary),
+		Summary: fromText(row.Summary),
+		WorkingConditions: WorkingConditions{
+			AvailableDays:  fromText(row.AvailableDays),
+			AvailableFrom:  fromText(row.AvailableFrom),
+			WorkStyle:      fromText(row.WorkStyle),
+			NearestStation: fromText(row.NearestStation),
+			DesiredRate:    fromText(row.DesiredRate),
+		},
 		PDFSettings: settings,
 	}, nil
 }

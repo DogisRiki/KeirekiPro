@@ -66,6 +66,14 @@ type updateSummaryRequest struct {
 	Summary *string `json:"summary"`
 }
 
+type updateWorkingConditionsRequest struct {
+	AvailableDays  *string `json:"availableDays"`
+	AvailableFrom  *string `json:"availableFrom"`
+	WorkStyle      *string `json:"workStyle"`
+	NearestStation *string `json:"nearestStation"`
+	DesiredRate    *string `json:"desiredRate"`
+}
+
 type updateResumeBasicRequest struct {
 	ResumeName *string  `json:"resumeName"`
 	Date       jsonDate `json:"date"`
@@ -79,6 +87,8 @@ type careerRequest struct {
 	EndDate     jsonYearMonth `json:"endDate"`
 	// Active は在籍中である。鍵は isActive で、active の鍵は読み飛ばす。
 	Active *bool `json:"isActive"`
+	// ContractType は就業形態である。この項目を知らない、読み込み済みの古い画面は送らないので、無くても受け付ける。
+	ContractType *string `json:"contractType"`
 }
 
 type projectRequest struct {

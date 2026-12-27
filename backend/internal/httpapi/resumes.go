@@ -27,6 +27,7 @@ type ResumeService interface {
 	CreateResume(ctx context.Context, userID uuid.UUID, body []byte) (resume.Resume, error)
 	UpdateResumeBasic(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
 	UpdateSummary(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
+	UpdateWorkingConditions(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) (resume.Resume, error)
 	GetPDFSettings(ctx context.Context, userID uuid.UUID, resumeID string) (resume.PDFSettings, error)
 	UpdatePDFSettings(ctx context.Context, userID uuid.UUID, resumeID string, body []byte) error
 	ExportResume(ctx context.Context, userID uuid.UUID, resumeID string, format resume.ExportFormat) (resume.Export, error)
@@ -194,6 +195,15 @@ func (h *resumeHandlers) UpdateResumeSummary(
 ) (gen.UpdateResumeSummaryResponseObject, error) {
 	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
 		return h.svc.UpdateSummary(ctx, userID, req.ResumeId, rawBody(req.Body))
+	})
+}
+
+// UpdateResumeWorkingConditions は、経歴書の稼働条件を変え、200 で答える。
+func (h *resumeHandlers) UpdateResumeWorkingConditions(
+	ctx context.Context, req gen.UpdateResumeWorkingConditionsRequestObject,
+) (gen.UpdateResumeWorkingConditionsResponseObject, error) {
+	return h.withResume(ctx, http.StatusOK, func(userID uuid.UUID) (resume.Resume, error) {
+		return h.svc.UpdateWorkingConditions(ctx, userID, req.ResumeId, rawBody(req.Body))
 	})
 }
 
