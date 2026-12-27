@@ -42,14 +42,12 @@ INSERT INTO tech_stack_category_mst (code, main_category, sub_category) VALUES
 
 -- 名前が変わった製品は、過去に使った経験も選択できるように、前の名前と現在の名前の両方を候補にする。
 INSERT INTO tech_stack_mst (id, name, category_code) VALUES
-    -- モバイル / 言語
     (1001, 'Swift', 'MOBILE_LANGUAGE'),
     (1002, 'Objective-C', 'MOBILE_LANGUAGE'),
     (1003, 'Kotlin', 'MOBILE_LANGUAGE'),
     (1004, 'Java', 'MOBILE_LANGUAGE'),
     (1005, 'Dart', 'MOBILE_LANGUAGE'),
 
-    -- モバイル / フレームワーク・ライブラリ
     (1041, 'SwiftUI', 'MOBILE_FRAMEWORK'),
     (1042, 'UIKit', 'MOBILE_FRAMEWORK'),
     (1043, 'Jetpack Compose', 'MOBILE_FRAMEWORK'),
@@ -66,7 +64,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1054, 'Realm', 'MOBILE_FRAMEWORK'),
     (1055, 'Riverpod', 'MOBILE_FRAMEWORK'),
 
-    -- モバイル / 開発・配布ツール
     (1081, 'Xcode', 'MOBILE_DEVELOPMENT_TOOL'),
     (1082, 'Android Studio', 'MOBILE_DEVELOPMENT_TOOL'),
     (1083, 'CocoaPods', 'MOBILE_DEVELOPMENT_TOOL'),
@@ -82,7 +79,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1093, 'XCTest', 'MOBILE_DEVELOPMENT_TOOL'),
     (1094, 'Espresso', 'MOBILE_DEVELOPMENT_TOOL'),
 
-    -- インフラ / 仮想化
     (1121, 'VMware vSphere', 'INFRA_VIRTUALIZATION_TOOL'),
     (1122, 'VMware ESXi', 'INFRA_VIRTUALIZATION_TOOL'),
     (1123, 'VMware vCenter', 'INFRA_VIRTUALIZATION_TOOL'),
@@ -98,7 +94,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1133, 'XenServer', 'INFRA_VIRTUALIZATION_TOOL'),
     (1134, 'Citrix Virtual Apps and Desktops', 'INFRA_VIRTUALIZATION_TOOL'),
 
-    -- インフラ / ネットワーク機器
     (1161, 'Cisco Catalyst', 'INFRA_NETWORK_DEVICE'),
     (1162, 'Cisco Nexus', 'INFRA_NETWORK_DEVICE'),
     (1163, 'Cisco ASA', 'INFRA_NETWORK_DEVICE'),
@@ -115,7 +110,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1174, 'NEC UNIVERGE IX', 'INFRA_NETWORK_DEVICE'),
     (1175, 'アライドテレシス', 'INFRA_NETWORK_DEVICE'),
 
-    -- データ分析・AI / データ基盤
     (1201, 'BigQuery', 'DATA_AI_DATA_PLATFORM'),
     (1202, 'Snowflake', 'DATA_AI_DATA_PLATFORM'),
     (1203, 'Amazon Redshift', 'DATA_AI_DATA_PLATFORM'),
@@ -132,7 +126,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1214, 'Teradata', 'DATA_AI_DATA_PLATFORM'),
     (1215, 'Treasure Data', 'DATA_AI_DATA_PLATFORM'),
 
-    -- データ分析・AI / BI
     (1241, 'Tableau', 'DATA_AI_BI_TOOL'),
     (1242, 'Power BI', 'DATA_AI_BI_TOOL'),
     (1243, 'Looker', 'DATA_AI_BI_TOOL'),
@@ -147,7 +140,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1252, 'Domo', 'DATA_AI_BI_TOOL'),
     (1253, 'MotionBoard', 'DATA_AI_BI_TOOL'),
 
-    -- データ分析・AI / ETL・ワークフロー
     (1281, 'dbt', 'DATA_AI_ETL_TOOL'),
     (1282, 'Apache Airflow', 'DATA_AI_ETL_TOOL'),
     (1283, 'Dagster', 'DATA_AI_ETL_TOOL'),
@@ -163,7 +155,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1293, 'ASTERIA Warp', 'DATA_AI_ETL_TOOL'),
     (1294, 'DataSpider Servista', 'DATA_AI_ETL_TOOL'),
 
-    -- データ分析・AI / 機械学習
     (1321, 'PyTorch', 'DATA_AI_MACHINE_LEARNING_TOOL'),
     (1322, 'TensorFlow', 'DATA_AI_MACHINE_LEARNING_TOOL'),
     (1323, 'Keras', 'DATA_AI_MACHINE_LEARNING_TOOL'),
@@ -181,7 +172,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1335, 'SAS', 'DATA_AI_MACHINE_LEARNING_TOOL'),
     (1336, 'SPSS', 'DATA_AI_MACHINE_LEARNING_TOOL'),
 
-    -- データ分析・AI / 生成AI開発
     (1361, 'OpenAI API', 'DATA_AI_GENERATIVE_AI_TOOL'),
     (1362, 'Claude API', 'DATA_AI_GENERATIVE_AI_TOOL'),
     (1363, 'Gemini API', 'DATA_AI_GENERATIVE_AI_TOOL'),
@@ -198,7 +188,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1374, 'vLLM', 'DATA_AI_GENERATIVE_AI_TOOL'),
     (1375, 'Model Context Protocol (MCP)', 'DATA_AI_GENERATIVE_AI_TOOL'),
 
-    -- 開発支援ツール / テスト管理・自動化
     (1401, 'TestRail', 'TOOLS_TEST_MANAGEMENT'),
     (1402, 'Qase', 'TOOLS_TEST_MANAGEMENT'),
     (1403, 'Zephyr', 'TOOLS_TEST_MANAGEMENT'),
@@ -220,7 +209,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1419, 'Gatling', 'TOOLS_TEST_MANAGEMENT'),
     (1420, 'Locust', 'TOOLS_TEST_MANAGEMENT'),
 
-    -- 開発支援ツール / AIツール
     (1441, 'GitHub Copilot', 'TOOLS_AI'),
     (1442, 'Claude', 'TOOLS_AI'),
     (1443, 'Claude Code', 'TOOLS_AI'),
@@ -242,7 +230,6 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1459, 'Perplexity', 'TOOLS_AI'),
     (1460, 'v0', 'TOOLS_AI'),
 
-    -- 開発支援ツール / デザイン
     (1481, 'Adobe After Effects', 'TOOLS_DESIGN'),
     (1482, 'Adobe Premiere Pro', 'TOOLS_DESIGN'),
     (1483, 'Adobe Premiere', 'TOOLS_DESIGN'),
@@ -255,7 +242,7 @@ INSERT INTO tech_stack_mst (id, name, category_code) VALUES
     (1490, 'Framer', 'TOOLS_DESIGN');
 
 INSERT INTO certification_mst (id, name) VALUES
-    -- JSTQB。日本で試験が実施されている資格だけを候補にする
+    -- 日本で試験が実施されている資格だけを候補にする
     (2401, 'JSTQB認定テスト技術者資格 Foundation Level'),
     (2402, 'JSTQB認定テスト技術者資格 Advanced Level テストマネジメント'),
     (2403, 'JSTQB認定テスト技術者資格 Advanced Level テストアナリスト'),
@@ -276,6 +263,5 @@ INSERT INTO certification_mst (id, name) VALUES
     (2512, 'CCIE Data Center'),
     (2513, 'CCIE Service Provider'),
 
-    -- VMware
     (2601, 'VMware Certified Professional - Data Center Virtualization'),
     (2602, 'VMware Certified Professional - VMware Cloud Foundation Administrator');

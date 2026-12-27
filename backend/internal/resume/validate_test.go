@@ -421,7 +421,6 @@ func TestValidate_Project(t *testing.T) {
 		r.EndDate = v
 		return r
 	})...)
-	// 技術スタックは、使える数と長さの上限ちょうどと、1つ超えた値を、47の小分類のすべてにまたがる並びで確かめる。
 	stack := func(total, length int) projectRequest {
 		r := base
 		v := reflect.ValueOf(&r).Elem()

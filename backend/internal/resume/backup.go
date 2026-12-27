@@ -80,7 +80,6 @@ type bkProcess struct {
 	Maintenance     bool `json:"maintenance"`
 }
 
-// Mobile と DataAI のほかの大分類は、小分類がすべて無くても {} と書く。
 // Mobile と DataAI は、この2つを追加する前のファイルと形をそろえるために、小分類がすべて無ければ書かない。
 type bkTechStack struct {
 	Frontend       bkFrontend       `json:"frontend"`
