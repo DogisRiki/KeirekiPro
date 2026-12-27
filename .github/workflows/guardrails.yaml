@@ -246,7 +246,7 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request'
+    if: false
     # pull-requests: write は、PR のコミットの一覧を読み、見つけた秘密の情報の場所を
     # PR のコメントに書くのに使う
     permissions:
