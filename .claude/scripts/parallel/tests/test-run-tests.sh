@@ -31,7 +31,6 @@ run_test() {
     fi
 }
 
-# 小さいテストのスクリプトは、実行の記録を $D/ran に書く
 setup() {
     D="$TMP_ROOT/$1"
     mkdir -p "$D/running"
