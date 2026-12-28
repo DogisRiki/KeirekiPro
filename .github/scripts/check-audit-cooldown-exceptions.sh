@@ -9,7 +9,6 @@
 #     (record-cooldown-exception.sh が書く)
 #   CI の道具の版: PR の本文の <!-- ci-tool-cooldown-exception data=<base64> --> の記録の JSON
 # 窓は、前回成功した週次監査の実行の created_at から今の時刻までである。
-# 窓の始まりは lib-audit-window.sh の audit_window_start が決める。
 # このスクリプトは記録を書き換えない。
 #
 # 終了コード:

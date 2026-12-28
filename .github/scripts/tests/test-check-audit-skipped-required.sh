@@ -296,7 +296,6 @@ check 0 "前回runより前にマージされたPRは走査しない(境界前�
 check_no_calls "commits/sha200" "境界前のPRのcheck-runsは取得しない"
 
 echo "--- 対象期間: 再実行と失敗した実行 ---"
-# PR 220 は 1/2、PR 221 は 1/6、PR 222 は 1/9 にマージされ、どれも gitleaks がスキップされている
 set_pulls "[$(pull 222 '"2026-01-09T00:00:00Z"' sha222 mrg222),$(pull 221 '"2026-01-06T00:00:00Z"' sha221 mrg221),$(pull 220 '"2026-01-02T00:00:00Z"' sha220 mrg220)]"
 for s in sha220 sha221 sha222; do
     set_checkruns "$s" "$(runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-02T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-02T00:00:00Z")")"

@@ -102,7 +102,6 @@ expected_check_of() {
     esac
 }
 
-# 判定不能の報告と終了。API障害等の外部要因は再実行で解消しうる。
 report_undecidable() {
     local reason="$1"
     {

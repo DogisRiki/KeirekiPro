@@ -33,9 +33,6 @@
 #   止めたチェックと事故で止まったチェックが同じ見え方をする。
 #   この検査は、事故による停止を「記録の無いスキップ」として赤にする。
 #
-# 対象期間の決め方:
-#   始まりは lib-audit-window.sh の audit_window_start が決める。
-#
 # なぜ head.sha を使い merge_commit_sha を使わないのか:
 #   このリポジトリはsquashマージのため、マージコミット側にはPRの必須
 #   チェックのcheck-runsが存在しない。merge_commit_sha を走査すると

@@ -201,8 +201,7 @@ jobs:
           . .github/scripts/lib-audit-steps.sh
           audit_notify weekly
 
-      # 実行の結論。逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
-      # 判定不能と通知の失敗は赤で終わらせる。
+      # 逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
       - name: Conclude
         if: always()
         env:
