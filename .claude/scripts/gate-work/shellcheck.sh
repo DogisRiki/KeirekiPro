@@ -131,7 +131,7 @@ for i in "${!pids[@]}"; do
     wait "${pids[$i]}"
     rc=$?
     [ "$rc" = 0 ] && continue
-    # 1 は、shellcheck の指摘のほかに、docker のコマンドの失敗でも返る。指摘の出力があるときだけ、指摘ありとする
+    # 1 は、shellcheck の指摘のほかに、docker のコマンドの失敗でも返る。
     if [ "$rc" = 1 ] && [ -s "${outs[$i]}" ]; then
         [ "$result" = 2 ] || result=1
     else

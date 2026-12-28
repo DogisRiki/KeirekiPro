@@ -61,7 +61,6 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# 空のリポジトリを作って、その中に移る。決める変数: REPO CALLS
 setup() { # <場合の名前>
     REPO="$WORK/$1/repo"
     export CALLS="$WORK/$1/calls"
@@ -94,13 +93,12 @@ expect_files() { # <期待するファイル。1行に1つ>
     return 1
 }
 
-expect_out() { # <期待する標準出力>
+expect_out() {
     [ "$(cat "$CALLS.out")" = "$1" ] && return 0
     printf '標準出力が違う\n期待:\n%s\n実際:\n%s\n' "$1" "$(cat "$CALLS.out")"
     return 1
 }
 
-# <読み込む側> を渡した呼び出しのどれにも、<読み込まれる側> があるか
 expect_together() { # <読み込む側> <読み込まれる側>
     local f found=0
     for f in "$CALLS"/*; do
@@ -233,7 +231,7 @@ t_rejects_nothing_to_check() {
     [ ! -e "$1" ] || { echo "検査できないのに docker を実行した"; return 1; }
 }
 
-image_of() { # <ファイル>
+image_of() {
     grep -oE 'koalaman/shellcheck:[A-Za-z0-9._@:-]+' "$1" | sort -u
 }
 
