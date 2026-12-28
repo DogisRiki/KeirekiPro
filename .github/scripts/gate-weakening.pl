@@ -396,6 +396,8 @@ sub lists_name {
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
 # 続く行を動かさなくする書き方
 my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
+# 標準入力かヒアドキュメントの内容を、テスト自身の文として実行する書き方
+my $RUNS_INPUT = qr~(?:\A|[;&|({]\s*|\b(?:then|do|else|command|builtin)\s+)(?:(?:\.|source)\s+(?:["']?/(?:dev|proc)/|<\(|[^|;&=<]*<<(?!<))|eval\s.*(?<!<)<<(?!<))~;
 # スクリプトが動かす検査と、検査の対象の名前(パス、スクリプト、検査の道具)ごとの、出てくる数。
 # 画面に出すだけの行は数えない
 sub targets_of {
@@ -462,6 +464,25 @@ sub judge_functions {
 # テストの終わりの、合否を終了コードにする行
 my $VERDICT = qr/\Afinish_\w+|\bexit\s+["']?(?:\$|[1-9])/;
 
+# ヒアドキュメントの内容を、行ごとの簡単な読み方で除く。引用符と注釈を区別しないので、shell_lines の読み方と両方で比べ、
+# どちらかの読み方で見つかった変更を報告する
+sub without_heredocs {
+    my ($text) = @_;
+    my ($out, @wait) = ("");
+    for (split /\r?\n/, $text // "") {
+        if (@wait) {
+            my ($tab, $word) = @{ $wait[0] };
+            my $l = $tab ? s/\A\t+//r : $_;
+            shift @wait if $l eq $word;
+            next;
+        }
+        $out .= "$_\n";
+        next if /\A\s*#/;
+        push @wait, [$1, $3] while /(?<!<)<<(?!<)(-?)\s*(["'\\]?)([A-Za-z_]\w*)/g;
+    }
+    return $out;
+}
+
 # シェルの文を先頭から読み、行ごとに、行の先頭がどこにあるかを返す。"code" はコマンド、"quote" は前の行から続く
 # 引用符か ${ } か (( ))、"body" はヒアドキュメントの内容と終わりの語。
 # 引用符、注釈、ビットシフトの << をヒアドキュメントと誤って読むと、続く行を検査から外してしまうので、読み方を1つに
@@ -480,8 +501,9 @@ sub shell_lines {
         elsif ($s =~ /\G\$\(/gc) { push @stack, $code->(")") }
         elsif ($s =~ /\G\$\{/gc) {
             $s =~ /\G(?:[!#]?(?:\w+|[\@*#?\$!-]))?/gc;
-            # "${x:-'}" の ' は文字で、"${x#'}'}" の ' は引用符である
-            push @stack, { kind => "param", index => 0, quoted => $stack[-1]{kind} ne "code", trims => scalar $s =~ /\G[#%\/^,]/ };
+            # "${x:-'}" の ' は文字で、"${x#'}'}" の ' は引用符である。
+            # quoted が 2 の、引用符か (( )) の中で入れ子にした ${ } では、' の読み方を決めない
+            push @stack, { kind => "param", index => 0, quoted => { code => 0, quote => 1, arith => 2 }->{ $stack[-1]{kind} } // ($stack[-1]{quoted} && 2), trims => scalar $s =~ /\G[#%\/^,]/ };
         }
         elsif ($s =~ /\G(`(?:[^`\\]|\\.)*`)/gcs) { $skip->($1); @{ $stack[-1] }{qw(word start)} = (1, 0) }
         else { return 0 }
@@ -492,6 +514,8 @@ sub shell_lines {
     READ: while (!($done = pos($s) == length $s)) {
         last READ if $s =~ /\G\$(?:\[|\{[ \t\n|])/;
         my $f = $stack[-1];
+        # $${ の2つ目の $ は、${ の始まりではない
+        if ($s =~ /\G\$\$/gc) { @$f{qw(word start)} = (1, 0); next }
         if ($f->{kind} ne "code") {
             next if $s =~ /\G(\\.)/gcs && do { $skip->($1); 1 };
             next if $s =~ /\G\n/gc && push @at, "quote";
@@ -508,12 +532,17 @@ sub shell_lines {
                 elsif ($s =~ /\G\)\)/gc) { pop @stack; @{ $stack[-1] }{qw(word start)} = ($f->{word}, !$f->{word}) }
                 else { $s =~ /\G(?:[^()"'\\\$`\n]+|\$)/gc or last READ }
             } else {
-                if ($s =~ /\G\[/gc) { $f->{index}++ }
+                if ($s =~ /\G(?=\$')/) {
+                    last READ if $f->{index} || $f->{quoted} == 2 || ($f->{quoted} && !$f->{trims});
+                    $s =~ /\G(\$'(?:[^'\\]|\\.)*')/gcs or last READ;
+                    $skip->($1);
+                }
+                elsif ($s =~ /\G\[/gc) { $f->{index}++ }
                 elsif ($f->{index} && $s =~ /\G\]/gc) { $f->{trims} = $s =~ /\G[#%\/^,]/ unless --$f->{index} }
                 elsif ($s =~ /\G\}/gc) { pop @stack; @{ $stack[-1] }{qw(word start)} = (1, 0) }
                 elsif ($s =~ /\G'/gc) {
-                    next if $f->{quoted} && !$f->{trims} && !$f->{index};
-                    last READ if $f->{quoted} && $f->{index};
+                    last READ if $f->{quoted} == 2 || ($f->{quoted} && $f->{index});
+                    next if $f->{quoted} && !$f->{trims};
                     $s =~ /\G([^']*)'/gc or last READ;
                     $skip->($1);
                 }
@@ -663,22 +692,21 @@ sub check_test {
     my ($p, $p_code) = test_lines($base, $path);
     my ($q, $q_code, $stuck) = test_lines($head, $path);
     report("test-removed", $path, "シェルの文として読み取れない書き方が、${stuck}行目か、その前にあります") if $stuck;
-    my @gone;
-    for ([$old, $new], [$p, $q], [$p_code, $q_code]) { @gone = lost([assertions($_->[0])], [assertions($_->[1])]) unless @gone }
+    my @views = ([map { without_heredocs($_) } $old, $new], [$p, $q], [$p_code, $q_code]);
+    my (@gone, @verdict);
+    for ([$old, $new], @views) { @gone = lost([assertions($_->[0])], [assertions($_->[1])]) unless @gone }
     report("test-removed", $path, "今あるテストの確かめが" . @gone . "行、消えるか変わっています: $gone[0]") if @gone;
     my ($f, $g) = map { judge_functions($_) } $old, $new;
     for (sort keys %$f) {
         report("test-removed", $path, "確かめに使う関数 $_ が消えるか変わっています") if ($g->{$_} // "") ne $f->{$_};
     }
-    my @p = code_lines($p);
-    my @q = code_lines($q);
-    my @verdict = grep { /$VERDICT/ } lost(\@p, \@q);
+    for (@views) { @verdict = grep { /$VERDICT/ } lost([code_lines($_->[0])], [code_lines($_->[1])]) unless @verdict }
     report("test-removed", $path, "テストの合否を決める行が消えるか変わっています: $verdict[0]") if @verdict;
     # 試す入力は、繰り返しの一覧、変数、偽のコマンドの中にもあり、確かめの行だけを比べても減ったことが分からない
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
-    for (lost(\@q, \@p)) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || ($path !~ /\.sh\z/ && /<<[~"'\\A-Za-z_]/) || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+    for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
+        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || ($path !~ /\.sh\z/ && /<<[~"'\\A-Za-z_]/) || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 

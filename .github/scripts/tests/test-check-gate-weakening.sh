@@ -462,6 +462,12 @@ finds_exit "配列の番号の中の << のあとで合格にして終わる" "$
 finds_exit "文の間違いがある \$( ) のあとのヒアドキュメントで合格にして終わる" "$UNREADABLE" ': $(fi) <<E'
 finds_exit "\$( ) を閉じる行で終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $': $(cat <<E\nE)'
 finds "終わりの語の無いヒアドキュメントに、残りの確認を入れる" "$UNREADABLE" "sed -i \"3i cat >fake <<'X'\" $T/test-check-size.sh"
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "入れ子の \${ } の中の引用符のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': ${a:-${b:-'"'}'"'}} # '"'"'} <<E'
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "\$\$ のすぐあとの { のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': $${a # } <<E'
+finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
+finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
 finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
 finds_exit "制御文字を含む語のヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<E\001\nE\001'
 finds "tests のフォルダの外にあるテストの確認を動かなくする" "$EARLY" \
