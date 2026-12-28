@@ -1094,17 +1094,20 @@ t_shellcheck_runs_in_outside() {
     printf 'echo gone\n' >"$OUT_DIR/gone.sh"
     git -C "$OUT_DIR" add a.sh gone.sh || return 1
     rm -f "$OUT_DIR/gone.sh"
-    printf 'echo b\n' >"$OUT_DIR/b c.sh"
+    # a.sh を読み込むと、2つのファイルが同じ組に入り、docker の呼び出しが1回になる
+    printf '. ./a.sh\necho b\n' >"$OUT_DIR/b c.sh"
     run_gw "$CLONE" shellcheck
     expect_rc 0 "shellcheck" || return 1
-    # git ls-files は、まだ git に入れていないファイルを先に出す
     expect_docker_args "run
 --rm
 -v
 $OUT_DIR:/mnt
 koalaman/shellcheck:v0.11.0
-b c.sh
-a.sh" "shellcheck" || return 1
+-f
+gcc
+--
+a.sh
+b c.sh" "shellcheck" || return 1
     [ "$(cat "$FAKE_DOCKER_LOG.cwd")" = "$OUT_DIR" ] || { echo "shellcheck の今の場所が外の作業フォルダでない"; return 1; }
     export FAKE_DOCKER_RC=1
     run_gw "$CLONE" shellcheck

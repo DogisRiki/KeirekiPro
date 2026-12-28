@@ -36,17 +36,17 @@ git diff --name-only origin/main...HEAD
    各verifyの手順は、コマンドを `bash .claude/scripts/parallel/run-check.sh <領域> <コマンド>` で呼び、現在の worktree(worktree のセッションでは worktree の最上位)を1回きりのコンテナで検査する。
    変更領域の判定の `git` も、現在の worktree で実行する。
 
-   **シェルスクリプトの検査**: Claude は、次のコマンドで、worktree のすべての `.sh` のファイルを、まとめて shellcheck に渡す。
+   **シェルスクリプトの検査**: Claude は、次のコマンドで、worktree のすべての `.sh` のファイルを shellcheck で検査する。
 
    ```bash
-   cd "$(git rev-parse --show-toplevel)" && git ls-files -z --cached --others --exclude-standard -- '*.sh' | perl -0 -ne 'chomp; print "$_\0" if -f' | xargs -0 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/mnt" koalaman/shellcheck:v0.11.0
+   bash .claude/scripts/gate-work/shellcheck.sh
    ```
 
-   - 終了コードが0なら成功、0でなければ失敗とする。CI のジョブ `shellcheck`(`.github/workflows/guardrails.yaml` の「Lint shell scripts (shellcheck)」)と同じく、info と style の警告も失敗とする
-   - 変更したファイルだけでなく、すべての `.sh` のファイルを渡すのは、CI と同じ判定にするためである。変更したファイルだけを渡すと、shellcheck が `. "$LIB"` で読み込む先のファイルをたどらず、CI だけが警告を出力する
-   - `--others --exclude-standard` は、まだコミットしていない新しい `.sh` のファイルを検査に含める。verify-all はコミットの前に実行されるので、含めないと新しいファイルの問題を見落とす。`perl` は、worktree から削除したファイルを渡さないために使う。削除したファイルを渡すと、shellcheck がファイルを読めずに失敗する
-   - shellcheck のイメージのバージョンは、`guardrails.yaml` のバージョンと同じにする。`guardrails.yaml` のバージョンを変更するときは、このコマンドのバージョンも同じ変更で変更する。バージョンが違うと、ローカルと CI とで、どの書き方をエラーとするかが変わる
-   - このコマンドは `run-check.sh` を使わない。shellcheck は数秒で完了し、compose のサービスも worktree のボリュームも使わないので、同時に実行する数を抑える必要が無いためである
+   - 終了コードが0なら成功、0でなければ失敗とする。1は指摘があったことを、2は検査できなかったことを表す。CI のジョブ `shellcheck`(`.github/workflows/guardrails.yaml` の「Lint shell scripts (shellcheck)」)と同じく、info と style の警告も失敗とする
+   - スクリプトは、時間を短縮するために、ファイルを最大6つの組に分け、組ごとのコンテナで同時に検査する。`. "$LIB"` で読み込む先のファイルを同じ組に加えるので、指摘は CI と同じになる。変更したファイルだけを shellcheck に渡すと、読み込む先のファイルが検査に使われず、CI だけが警告を出力するので、Claude は、このスクリプトの代わりに個別のファイルだけを検査しない
+   - スクリプトは、まだコミットしていない新しい `.sh` のファイルも検査する。verify-all はコミットの前に実行されるためである
+   - `guardrails.yaml` の shellcheck のバージョンを変更するときは、スクリプトの `IMAGE` のバージョンも同じ変更で変更する。バージョンが違うと、ローカルと CI とで指摘が変わる。違うときは `.claude/scripts/gate-work/tests/test-shellcheck.sh` が失敗する
+   - このコマンドは `run-check.sh` を使わない。compose のサービスも worktree のボリュームも使わず、ほかの作業が少ないときは約20秒で完了するので、順番を待つ必要が無いためである
    - Docker に接続できずに失敗したとき(`docker run` が Docker のデーモンに接続できないという文を出力したとき)は、コードを修正しても解消しない。Claude は、その文を所有者に報告し、修正を繰り返さない
 
 3. いずれかがFAILなら修正し、**修正した領域のverifyを最初から**再実行する。
@@ -61,7 +61,7 @@ gate-work 用の worktree で作業しているときは、検査する変更は
 この節の `gate-work.sh` は、`bash .claude/scripts/gate-work/gate-work.sh` を指す。Claude は、`gate-work.sh` を、セッションの worktree の最上位で、単独のコマンドとして呼ぶ。
 
 - 変更領域の判定: `gate-work.sh git status --porcelain` と `gate-work.sh git diff --name-only origin/main...HEAD`
-- シェルスクリプトの検査: `gate-work.sh shellcheck`。このコマンドは、上の「シェルスクリプトの検査」と同じコマンドを、gate-work 用の worktree で実行する。上のコマンドの shellcheck のバージョンを変更するときは、`gate-work.sh` のバージョンも同じ変更で変更する
+- シェルスクリプトの検査: `gate-work.sh shellcheck`。このコマンドは、上の「シェルスクリプトの検査」と同じスクリプトで、gate-work 用の worktree のファイルを検査する
 - 各 verify の `run-check.sh`: `gate-work.sh run .claude/scripts/parallel/run-check.sh <領域> <コマンド>`。たとえば、`/verify-frontend` の `bash .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` は、`gate-work.sh run .claude/scripts/parallel/run-check.sh frontend pnpm run typecheck` になる。`gate-work.sh run` は `run-check.sh` の終了コードをそのまま返すので、Claude は、順番待ちと検査できないときの扱いを、各 verify のとおりに行う
 
 ## Rules
