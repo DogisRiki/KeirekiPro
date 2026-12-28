@@ -165,6 +165,10 @@ SH
     echo 'echo space' >'a/with space.sh'
     echo '. "./with space.sh"' >a/quoted.sh
     printf '. ./with\\ space.sh\n' >a/escaped.sh
+    echo 'echo quote' >"a/it's.sh"
+    echo ". \"./it's.sh\"" >a/apostrophe.sh
+    echo 'source>/dev/null ./same.sh' >a/redirect.sh
+    printf '. ./sa\\\nme.sh\n' >a/split-name.sh
     echo '. ./cycle2.sh' >a/cycle1.sh
     echo '. ./cycle1.sh' >a/cycle2.sh
     git add -A || return 1
@@ -176,6 +180,9 @@ SH
     expect_together a/indented.sh a/same.sh || return 1
     expect_together a/quoted.sh "a/with space.sh" || return 1
     expect_together a/escaped.sh "a/with space.sh" || return 1
+    expect_together a/apostrophe.sh "a/it's.sh" || return 1
+    expect_together a/redirect.sh a/same.sh || return 1
+    expect_together a/split-name.sh a/same.sh || return 1
     expect_together a/cycle1.sh a/cycle2.sh || return 1
     expect_together a/cycle2.sh a/cycle1.sh || return 1
 }

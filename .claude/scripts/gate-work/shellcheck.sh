@@ -53,11 +53,17 @@ for my $f (@files) {
 # 余分に加えても、一度にすべてを渡したときと指摘は変わらない。足りないと指摘が変わる
 my %needs;
 for my $f (@files) {
-    (my $t = $text{$f}) =~ s/\\\r?\n/ /g;
-    # 引用符と \ を除くと、"b c.sh" と b\ c.sh が、どちらもファイルの名前と同じ文字になる
-    $t =~ tr/"'\\//d;
-    my $lines = join "\n", grep { /shellcheck\s.*\bsource=/ || /(?:\A|[\s;&|(){}!`])(?:\.|source)\s+\S/ } split /\n/, $t;
-    $needs{$f} = [ map { @{ $by_name{$_} } } grep { index($lines, $_) >= 0 } keys %by_name ];
+    (my $t = $text{$f}) =~ s/\\\r?\n//g;
+    # . か source が1つの語としてある行。shellcheck source= の指定の行も当たる
+    my $lines = join "\n", map { plain($_) } grep { m{(?<![\w./-])(?:\.|source)(?![\w./-])} } split /\n/, $t;
+    $needs{$f} = [ map { @{ $by_name{$_} } } grep { index($lines, plain($_)) >= 0 } keys %by_name ];
+}
+
+# 引用符と \ と空白を除く。"b c.sh" と b\ c.sh のように、書き方が違っても同じ文字になる
+sub plain {
+    my ($s) = @_;
+    $s =~ s/["'\\\s]//g;
+    return $s;
 }
 
 sub with_needs {
