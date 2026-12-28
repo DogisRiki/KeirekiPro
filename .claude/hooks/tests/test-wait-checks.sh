@@ -377,7 +377,6 @@ t_default_interval() {
 }
 
 t_repeated_failure_waits_long_enough() {
-    # 60秒ごとに5回読んでいたときに、最初に読めなかった時点から終わるまでに待っていた秒数
     local least=240 total=0 s
     echo 1 >"$FIX/view.1.exit"
     run_script_default_interval 42
