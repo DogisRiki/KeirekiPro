@@ -415,7 +415,6 @@ if want sweep; then
     expect_eq "sweep が次の実行で同じ PR について呼び直しても、起票もコメントもせずに0で終わる" "$RC:$(created_count):$(comment_count 100)" 0:1:0
     RUN_ID=5001 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 32 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/32"
     expect_eq "sweep が別の PR について呼べば、同じ Issue にコメントを付ける" "$RC:$(created_count):$(comment_count 100)" 0:1:1
-    # 所有者が知らせの Issue を閉じたあとに、sweep が次の実行で呼び直す
     jq '(.issues[] | select(.number == 100) | .state) = "closed"' "$CAP/state.json" >"$CAP/state.tmp" && mv "$CAP/state.tmp" "$CAP/state.json"
     for n in 31 32; do
         RUN_ID=5002 EDIT="" run_report notify unfixed npm left@1.2.3 red-check "$n" '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/$n"

@@ -196,8 +196,7 @@ record() {
     printf '%s\n' "$line" >>"$GITHUB_STEP_SUMMARY" || fail "GITHUB_STEP_SUMMARY に書けません"
 }
 
-# ラベル claude-auto-fix の、github-actions[bot] が起票した Issue を読む(PR を除く)。使い方: read_issues <open|closed>
-# このスクリプトが使う欄だけを残す
+# 使い方: read_issues <open|closed>
 read_issues() {
     local raw
     raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=${1}&per_page=100") ||

@@ -2,16 +2,12 @@
 # =====================================================================
 # Dependabot が PR を作らない frontend の間接依存の警告について、警告が消える版に
 # 上げる PR を、部品と最初の修正版の組ごとに作る(frontend-vuln-fix.yaml から呼ばれる)
-#   1. pnpm update <名前> で lockfile だけを直す(使っている側の範囲の中で上げる)
-#   2. 脆弱な版が残れば overrides に版の指定を足す(dependency-gate が所有者の承認を求める)
-#   3. それでも残れば PR を作らず、失敗で終える
-#   4. ci.yaml の frontend-test と同じ検査を流し、通らなければ PR を作らず、消せなかった警告を
-#      実行の記録に出して失敗で終える(overrides が、ほかの部品が使う古い版まで置き換えることがある)
+# overrides に足すのを、pnpm update で脆弱な版が残ったときだけにするのは、dependency-gate が所有者の承認を求めるためである。
+# PR を作る前に ci.yaml の frontend-test と同じ検査を流すのは、overrides が、ほかの部品が使う古い版まで置き換えることがあるためである。
 # 同じ組のブランチの PR があるか、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
 # origin にあれば作らない。同じ組のブランチがあっても PR が無ければ、前の実行が PR を作れずに止まったので、
 # 作り直す。PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに
 # 1行に1つの JSON {kind: "npm", group, reason} で書く(claude-auto-fix の dispatch が成果物で読む)。
-# 書くのは failed=1 にする7か所で、run の始めにファイルを空にする。
 # 修正版が公開から72時間経っていないときは、本番で動く部品の high か critical の警告なら minimumReleaseAgeExclude に足して進み、
 # それ以外は経ってからの実行に回す(pnpm-workspace.yaml の minimumReleaseAge の決まり)。
 # 使い方: frontend-vuln-fix.sh run(GH_TOKEN と GITHUB_REPOSITORY が要る)。ほかはテストが呼ぶ

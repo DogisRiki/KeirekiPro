@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # backend の Go の部品と標準ライブラリの脆弱性のうち、make vuln(govulncheck)が呼ばれる箇所を見つけたものを直す PR を作る(go_run)。
-# 部品は go get と go mod tidy で直し、標準ライブラリは go.mod の toolchain と golang のイメージの版を1つの PR で上げる。
 # Dependabot の PR か同じ名前のブランチの PR がある組と、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
 # origin にある組では作らない。同じ名前のブランチがあっても PR が無ければ、前の実行が PR を作れずに止まったので、作り直す。
 # PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに、1行に1つの JSON {kind, group, reason} で書く
-# (claude-auto-fix の dispatch が成果物で読む)。go_run は、始めにファイルを空にする。
-# 書くのは go_run の4か所。組を読む前に止まる2か所は、組が無いので書かない。
+# (claude-auto-fix の dispatch が成果物で読む)。組を読む前に止まるときは、組が無いので書かない。
 # 使い方: backend-vuln-fix.sh go_run(GH_TOKEN と GITHUB_REPOSITORY が要る)。
 # vulncheck go_plan go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。
 set -euo pipefail

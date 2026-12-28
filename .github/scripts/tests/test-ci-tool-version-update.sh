@@ -1007,7 +1007,7 @@ if want open_edit_fail; then
     elif [ "$head" = "$PR_HEAD" ]; then
         fail "$n" "1回目の実行が push していません"
     else
-        # 本文は前の版のまま、ブランチだけが新しい版になった PR を返す
+        # 偽の gh は、push したコミットを prs-node.json に反映しない
         jq -c --arg o "$head" '.[0].headRefOid = $o' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
         rm -f "$G/report.md"
         run_run
@@ -1019,7 +1019,6 @@ if want open_edit_fail; then
             ! grep -qF -- "- [24.23.0](" "$FAKE_DIR/edit-body-7"; then
             fail "$n" "2回目の実行が題名と本文を書き換えていません"
         else
-            # 書き換えたあとの本文を返せば、もう書き換えない
             jq -c --rawfile b "$FAKE_DIR/edit-body-7" '.[0].body = $b' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
             rm -f "$FAKE_DIR/edit-title-7"
             run_run

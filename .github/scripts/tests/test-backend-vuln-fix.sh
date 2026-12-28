@@ -266,7 +266,7 @@ if want go_leftover; then
 echo "go_run: 前の実行が push のあとに PR を作れなかった組"
 left_std=chore/backend-vuln-fix-go-stdlib-1-27-4
 left_mod=chore/backend-vuln-fix-go-golang-org-x-net-v0-38-0
-# main を1つ進めてから、go_run を流し直す。本物の仕事は、毎回 main を取り出し直してから動く
+# 本物の仕事は、毎回 main を取り出し直してから動く
 go_again() {
     git -C "$GO_REPO" switch -q -f main
     git -C "$GO_REPO" branch -q -D "$left_std" "$left_mod" 2>/dev/null
