@@ -60,7 +60,8 @@ case "$*" in
     compose*) exit 0 ;;
 esac
 [ -f "$FAKE_LOADED" ] || exit 1
-sed 's/$/\r/' "$FAKE_LOADED"
+# macOS の sed は、置き換える文字列の \r を r と書き出すので、awk を使う
+awk '{ printf "%s\r\n", $0 }' "$FAKE_LOADED"
 EOS
 chmod +x "$WORK/bin/curl" "$WORK/bin/docker"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く

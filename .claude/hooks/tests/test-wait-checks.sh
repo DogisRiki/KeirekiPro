@@ -137,6 +137,20 @@ run_script() { # [<引数>...]
     ERR=$(cat "$errf")
 }
 
+# 読み直しの間隔を指定せずにスクリプトを動かし、待った秒数を空白でつないで SLEEPS に入れる。実際には待たない
+run_script_default_interval() { # [<引数>...]
+    mkdir -p "$TMP_ROOT/sleep-bin"
+    cat >"$TMP_ROOT/sleep-bin/sleep" <<'SLEEP'
+#!/bin/bash
+echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
+SLEEP
+    chmod +x "$TMP_ROOT/sleep-bin/sleep"
+    local PATH="$TMP_ROOT/sleep-bin:$PATH"
+    unset SHIP_WAIT_INTERVAL
+    run_script "$@"
+    SLEEPS=$(paste -sd ' ' "$FIX/sleeps.txt")
+}
+
 expect_rc() { # <期待する終了コード> <説明>
     [ "$RC" = "$1" ] || die "$2: 終了コードが $RC で、$1 ではない。標準出力: $OUT 標準エラー: $ERR"
 }
@@ -301,8 +315,8 @@ t_repeated_rules_failure_stops() {
     echo 1 >"$FIX/rules.1.exit"
     run_script 42
     expect_rc 1 "必須の検査の設定を続けて読めない"
-    expect_out "PR #42 の状態か必須の検査を続けて5回読めなかった。"
-    expect_count rules 5 "5回で諦める"
+    expect_out "PR #42 の状態か必須の検査を続けて15回読めなかった。"
+    expect_count rules 15 "15回で諦める"
 }
 
 t_beat_written_while_waiting() {
@@ -338,8 +352,8 @@ t_repeated_view_failure_stops() {
     echo 1 >"$FIX/view.1.exit"
     run_script 42
     expect_rc 1 "PR を続けて読めない"
-    expect_out "PR #42 の状態か必須の検査を続けて5回読めなかった。"
-    expect_count view 5 "5回で諦める"
+    expect_out "PR #42 の状態か必須の検査を続けて15回読めなかった。"
+    expect_count view 15 "15回で諦める"
     expect_beat_removed
 }
 
@@ -349,8 +363,26 @@ t_repeated_checks_failure_stops() {
     echo 1 >"$FIX/checks.1.exit"
     run_script 42
     expect_rc 1 "検査を続けて読めない"
-    expect_out "PR #42 の状態か必須の検査を続けて5回読めなかった。"
-    expect_count checks 5 "5回で諦める"
+    expect_out "PR #42 の状態か必須の検査を続けて15回読めなかった。"
+    expect_count checks 15 "15回で諦める"
+}
+
+t_default_interval() {
+    set_state 1 OPEN
+    set_checks 1 a=pending
+    set_checks 3 a=pass
+    run_script_default_interval 42
+    expect_rc 0 "結果がすべて出た"
+    [ "$SLEEPS" = "20 20" ] || die "読み直しの前に待った秒数が「$SLEEPS」で、「20 20」ではない"
+}
+
+t_repeated_failure_waits_long_enough() {
+    local least=240 total=0 s
+    echo 1 >"$FIX/view.1.exit"
+    run_script_default_interval 42
+    expect_rc 1 "PR を続けて読めない"
+    for s in $SLEEPS; do total=$((total + s)); done
+    [ "$total" -ge "$least" ] || die "終わるまでに待った秒数が $total で、$least より短い"
 }
 
 t_bad_argument() {
@@ -373,11 +405,13 @@ run_test "ほかの検査が終わって5分たっても出ない必須の検査
 run_test "必須でない検査が動き出したら、5分を数え直す" t_optional_pending_restarts_clock
 run_test "一覧に出ない必須の検査が変わったら、5分を数え直す" t_missing_change_restarts_clock
 run_test "マージ先のブランチに必須の検査が設定されていなければ終わる" t_no_required_checks_configured
-run_test "必須の検査の設定を続けて5回読めなければ 1 で終わる" t_repeated_rules_failure_stops
+run_test "必須の検査の設定を続けて15回読めなければ 1 で終わる" t_repeated_rules_failure_stops
 run_test "待っている間は心拍のファイルに時刻を書き、終わったら消す" t_beat_written_while_waiting
 run_test "1回読めなくても待ち続ける" t_transient_failure_continues
-run_test "PR を続けて5回読めなければ 1 で終わる" t_repeated_view_failure_stops
-run_test "検査を続けて5回読めなければ 1 で終わる" t_repeated_checks_failure_stops
+run_test "PR を続けて15回読めなければ 1 で終わる" t_repeated_view_failure_stops
+run_test "検査を続けて15回読めなければ 1 で終わる" t_repeated_checks_failure_stops
+run_test "間隔を指定しなければ、20秒ごとに読み直す" t_default_interval
+run_test "続けて読めないとき、最初に読めなかった時点から240秒より前に終わらない" t_repeated_failure_waits_long_enough
 run_test "PR番号でない引数は 64 で終わる" t_bad_argument
 
 printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"

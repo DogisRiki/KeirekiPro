@@ -93,6 +93,9 @@ chmod +x "$WORK/bin/gh"
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 export PATH="$TMP_ROOT/bin:$PATH"
 export FAKE_DOCKER_LOG="$WORK/docker.log"
+# macOS の bash 3.2 に無い組み込みのコマンドを、呼び出す bash でも使えなくする
+echo 'enable -n mapfile readarray 2>/dev/null' >"$TMP_ROOT/bash32.sh"
+export KP_TEST_BASH32="$TMP_ROOT/bash32.sh" BASH_ENV="$TMP_ROOT/bash32.sh"
 
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
@@ -104,6 +107,7 @@ ORIGIN_DIR="$WORK/origin.git"
 GITC=(-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false)
 git init -q "$MAIN_DIR"
 git -C "$MAIN_DIR" checkout -q -B main
+git -C "$MAIN_DIR" config core.quotePath true
 mkdir -p "$MAIN_DIR/src"
 echo seed >"$MAIN_DIR/src/x.txt"
 echo seed >"$MAIN_DIR/seed.txt"
@@ -898,6 +902,36 @@ t_prune_frees_slots_while_kept() {
         || die "ラベルのコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
+t_prune_restores_retaken_slot() {
+    local k_gone real_mv new
+    k_gone=$(fkey_path "$WORK/RepoGone")
+    put_session s-gone "$WORK/RepoGone" "$k_gone" 100
+    put_gone_slots "$k_gone" "$(date +%s)"
+    rm -rf "$STATE/slots/2" "$STATE/slots/3"
+    new=$(printf '{"folder":"%s","folder_key":"%s","kind":"check","session_id":"s-wt","started_at":%s}' \
+        "$WT" "$(fkey "$WT_DIR")" "$(date +%s)")
+    # macOS の mv と同じく -T を断り、枠を動かす直前に、別のセッションが同じ番号の枠を取った形にする mv
+    real_mv=$(command -v mv)
+    mkdir -p "$TMP_ROOT/mvbin"
+    cat >"$TMP_ROOT/mvbin/mv" <<EOF
+#!/bin/bash
+[ "\$1" != -T ] || exit 64
+[ ! -e "$WORK/third.done" ] || exec "$real_mv" "\$@"
+: >"$WORK/third.done"
+printf '%s\n' '$new' >"$STATE/slots/1/owner.json"
+"$real_mv" "\$@"
+rc=\$?
+mkdir "$STATE/slots/1" 2>/dev/null && : >"$WORK/third"
+exit "\$rc"
+EOF
+    rm -f "$WORK/third" "$WORK/third.done"
+    chmod +x "$TMP_ROOT/mvbin/mv"
+    PATH="$TMP_ROOT/mvbin:$PATH" ss "$MAIN_DIR" prune >/dev/null 2>&1 || die "prune の終了コード $?"
+    [ -e "$WORK/third.done" ] || die "前提: 片付けの途中に割り込んでいない"
+    [ "$(cat "$STATE/slots/1/owner.json" 2>/dev/null)" = "$new" ] || die "別のセッションの枠が元の場所に戻っていない: $(ls -A "$STATE/slots")"
+    [ ! -e "$WORK/third" ] || die "確かめている間に、3つ目のセッションが同じ番号の枠を取れた"
+}
+
 t_prune_unreachable_keeps_slots() {
     local k_gone
     k_gone=$(fkey_path "$WORK/RepoGone")
@@ -942,17 +976,26 @@ t_no_docker_in_check_start() {
 
 LOCK="$STATE/records.lock"
 
-# sleep を待たずに終える偽物(錠を待つ150回の試しを、待ち時間なしで流す)
-mkdir -p "$TMP_ROOT/fastsleep"
-printf '#!/bin/bash\nexit 0\n' >"$TMP_ROOT/fastsleep/sleep"
-chmod +x "$TMP_ROOT/fastsleep/sleep"
+# ほかのセッションが持つ錠を、15秒待ったことにする偽物の時計
+cat >"$TMP_ROOT/fastclock.sh" <<'EOS'
+. "$KP_TEST_BASH32"
+sleep() {
+    echo sleep >>"$KP_TEST_SLEEPS"
+    SECONDS=$((SECONDS + 5))
+}
+EOS
+export KP_TEST_SLEEPS="$WORK/sleeps.txt"
+# ほかのセッションが持っている錠を置く。PC が遅くて60秒を過ぎても、持ち主が落ちた古い錠とみなされないように、時刻を1時間先にする
+hold_lock() {
+    mkdir -p "$LOCK"
+    perl -e 'my $t = time + 3600; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$LOCK" || die "錠の時刻を変えられない"
+}
 
 t_lock_held_refused() {
-    local out err rc start
-    # ほかのセッションが持っている錠(60秒より新しい)
-    mkdir -p "$LOCK"
-    start=$SECONDS
-    out=$(PATH="$TMP_ROOT/fastsleep:$PATH" ss "$MAIN_DIR" check-start 42 --session s-me 2>"$WORK/err.txt")
+    local out err rc
+    hold_lock
+    : >"$KP_TEST_SLEEPS"
+    out=$(BASH_ENV="$TMP_ROOT/fastclock.sh" ss "$MAIN_DIR" check-start 42 --session s-me 2>"$WORK/err.txt")
     rc=$?
     err=$(cat "$WORK/err.txt")
     [ "$rc" = 69 ] || die "錠がほかに持たれたままなのに終了コードが69でない: $rc: $out $err"
@@ -960,7 +1003,8 @@ t_lock_held_refused() {
     case "$err" in *'[parallel]'*records.lock*) ;; *) die "標準エラーに [parallel] で始まる錠の理由が無い: $err" ;; esac
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した"
     [ ! -f "$STATE/issues/42.json" ] || die "錠を取れないのに着手の予約を書いた: $(cat "$STATE/issues/42.json")"
-    [ $((SECONDS - start)) -le 20 ] || die "錠を待つのに20秒より長くかかった: $((SECONDS - start))秒"
+    # かかった時間でなく、待った回数で確かめる。時間で確かめると、負荷の高い PC で失敗するためである
+    [ "$(grep -c sleep "$KP_TEST_SLEEPS")" -le 4 ] || die "15秒を過ぎても錠を待ち続けた: $(grep -c sleep "$KP_TEST_SLEEPS") 回待った"
 }
 
 t_lock_stale_broken() {
@@ -972,6 +1016,31 @@ t_lock_stale_broken() {
     [ ! -e "$LOCK" ] || die "check-start が錠を返していない"
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
     [ ! -e "$LOCK" ] || die "check-start が錠を返していない(錠が無かったとき)"
+}
+
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+t_gone_sessions_checked_before_lock() {
+    local real_perl out
+    make_wt3_claimed
+    git -C "$MAIN_DIR" worktree remove "$WT3_DIR" || die "git worktree remove が失敗した"
+    export FAKE_DOCKER_FAIL=1
+    real_perl=$(command -v perl)
+    mkdir -p "$TMP_ROOT/perllock"
+    cat >"$TMP_ROOT/perllock/perl" <<EOF
+#!/bin/bash
+case "\$*" in
+    *"mkdir "*records.lock*) [ -d "$WT3_DIR" ] || git -C "$MAIN_DIR" worktree add -q "$WT3_DIR" feat/extra ;;
+    */sessions/s-3.json*) [ ! -d "$LOCK" ] || echo held >>"$WORK/read-in-lock.txt" ;;
+esac
+exec "$real_perl" "\$@"
+EOF
+    chmod +x "$TMP_ROOT/perllock/perl"
+    rm -f "$WORK/read-in-lock.txt"
+    out=$(PATH="$TMP_ROOT/perllock:$PATH" check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
+    [ -d "$WT3_DIR" ] || die "前提: 錠を取る直前に作業フォルダを作っていない"
+    [ ! -e "$WORK/read-in-lock.txt" ] || die "錠を持ったまま、セッションの記録を1つずつ調べた"
+    [ "$(pj "$out" '$d->{leftovers}[0]{kinds}')" = '["started","branch"]' ] || die "錠を取る直前に作られた作業フォルダの着手を見落とした: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{active_session}{session_id}')" = s-3 ] || die "active_session が s-3 でない: $out"
 }
 
 t_lock_released_on_failure() {
@@ -1309,6 +1378,20 @@ t_takeover_gate() {
     [ "$(issue_fields 42)" = "42|$WT2|feat/wt|s-me|" ] || die "打ち直しで記録が変わった: $(cat "$STATE/issues/42.json")"
 }
 
+t_takeover_lists_japanese_names() {
+    local out
+    make_gate_leftover
+    echo memo >"$GATE/メモ.txt"
+    out=$(ss "$WT2_DIR" takeover 42 --from "$GATE" --session s-me) || die "takeover の終了コード $?: $out"
+    printf '%s' "$out" | grep -qF メモ.txt || die "外の作業フォルダの一覧に日本語のファイル名が出ない: $out"
+    put_issue 43 "$WT" "" s-wt
+    echo memo >"$WT_DIR/メモ.txt"
+    out=$(ss "$WT2_DIR" takeover 43 --from "$WT" --session s-me) || die "takeover の終了コード $?: $out"
+    printf '%s' "$out" | grep -qF メモ.txt || die "写したファイルの一覧に日本語のファイル名が出ない: $out"
+    out=$(ss "$WT2_DIR" takeover 43 --from "$WT2" --session s-me) || die "takeover の終了コード $?: $out"
+    printf '%s' "$out" | grep -qF メモ.txt || die "いまの作業フォルダの一覧に日本語のファイル名が出ない: $out"
+}
+
 t_takeover_gate_same_folder() {
     local out
     make_gate_leftover
@@ -1603,15 +1686,15 @@ t_end_then_check_start_takes_reservation() {
 
 t_claim_lock_held_refused() {
     local before
-    mkdir -p "$LOCK"
-    PATH="$TMP_ROOT/fastsleep:$PATH" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
+    hold_lock
+    BASH_ENV="$TMP_ROOT/fastclock.sh" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 69 ] || die "錠がほかに持たれたままなのに claim の終了コードが69でない: $CLAIM_RC: $CLAIM_ERR"
     case "$CLAIM_ERR" in *'[parallel]'*records.lock*) ;; *) die "標準エラーに [parallel] で始まる錠の理由が無い: $CLAIM_ERR" ;; esac
     [ ! -f "$STATE/issues/42.json" ] || die "錠を取れないのに記録を書いた: $(cat "$STATE/issues/42.json")"
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した"
     put_issue 42 "$WT" "" s-me
     before=$(cat "$STATE/issues/42.json")
-    PATH="$TMP_ROOT/fastsleep:$PATH" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
+    BASH_ENV="$TMP_ROOT/fastclock.sh" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 69 ] || die "錠がほかに持たれたままなのに claim の終了コードが69でない(予約があるとき): $CLAIM_RC"
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "錠を取れないのに記録を書き換えた: $(cat "$STATE/issues/42.json")"
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した(予約があるとき)"
@@ -1622,8 +1705,8 @@ t_takeover_lock() {
     put_session s-old "$WT" "$(fkey "$WT_DIR")" 100
     put_issue 42 "$WT" feat/wt s-old
     before=$(cat "$STATE/issues/42.json")
-    mkdir -p "$LOCK"
-    out=$(PATH="$TMP_ROOT/fastsleep:$PATH" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new 2>"$WORK/err.txt")
+    hold_lock
+    out=$(BASH_ENV="$TMP_ROOT/fastclock.sh" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new 2>"$WORK/err.txt")
     rc=$?
     [ "$rc" = 69 ] || die "錠がほかに持たれたままなのに takeover の終了コードが69でない: $rc: $out $(cat "$WORK/err.txt")"
     grep -q 'records.lock' "$WORK/err.txt" || die "標準エラーに錠の理由が無い: $(cat "$WORK/err.txt")"
@@ -1682,6 +1765,7 @@ run_test "check-start・claim は docker を呼ばない" t_no_docker_in_check_s
 echo "--- 記録の錠"
 run_test "錠がほかに持たれたままなら check-start は終了コード69で終わり、その錠を消さない" t_lock_held_refused
 run_test "60秒より古い錠は壊して取り直し、check-start は錠を返して終わる" t_lock_stale_broken
+run_test "無くなった作業フォルダの記録は錠を取る前に調べ、錠を取る直前に作られた作業フォルダの着手を見落とさない" t_gone_sessions_checked_before_lock
 run_test "錠の中の調べが失敗したら、check-start は終了コード69で終わり、錠を残さない" t_lock_released_on_failure
 
 echo "--- check-start の着手の予約"
@@ -1710,6 +1794,7 @@ run_test "Docker につながらないときは記録が書き換わらずに残
 run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ない" t_prune_kept_not_active
 run_test "Docker につながらず記録が残っているときも、ブランチは check-start の branch_only に出る" t_prune_branch_only_while_kept
 run_test "記録が残っていても、prune は無くなった作業フォルダのラベルのコンテナを消し、その鍵の枠を取り戻す" t_prune_frees_slots_while_kept
+run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_prune_restores_retaken_slot
 run_test "Docker につながらないときと docker rm -f でコンテナを消せないときは、無くなった作業フォルダの鍵の枠を取り戻さない" t_prune_unreachable_keeps_slots
 run_test "記録が残っているときに check-start を呼ぶと、標準エラーに消せなかった名前が出て、標準出力の JSON は正しく読める" t_check_start_reports_kept
 
@@ -1729,6 +1814,7 @@ run_test "takeover は誤った呼び方で何も変えない" t_takeover_usage
 run_test "外の作業フォルダの作りかけは、開いた会話の作業フォルダとセッションを添えて1つだけ出て、開いた会話自身には出ない" t_gate_leftover
 run_test "外の作業フォルダでない作りかけの gate_work_origin は null になる" t_gate_origin_only_for_gate_folder
 run_test "--from が外の作業フォルダのとき、外の作業フォルダを変更ごと移し、いまの作業フォルダはブランチを手放すだけで、コミットとファイルを変えない" t_takeover_gate
+run_test "core.quotePath が true でも、引き継ぎの一覧に日本語のファイル名がそのまま出る" t_takeover_lists_japanese_names
 run_test "--from がいまの作業フォルダから開いた外の作業フォルダのとき、記録だけを書き直す" t_takeover_gate_same_folder
 run_test "外の作業フォルダを移せなければ終了コード1で理由を出し、記録を変えない" t_takeover_gate_failure
 
