@@ -56,8 +56,8 @@
 # 今あるファイルの名前だけでなく、道具が読む名前を広く並べる。
 # 下のフォルダも含める /<dir>/**/<name> の行には、/<dir>/<name> の行も並べる。
 # 直下のファイルを確実に含めるため。
-# frontend/package.json と docker/terraform/Dockerfile は、依存の版を上げる変更を
-# 承認の対象外にするため、ここには載せない(check-escape-hatches.sh が版のほかの変更を見る)
+# frontend/package.json と docker/terraform/Dockerfile と backend/go.mod は、依存の版を上げる変更を
+# 承認の対象外にするため、ここで所有者を付けない(check-escape-hatches.sh が版のほかの変更を見る)
 
 # 秘密の情報の検査(gitleaks)から外す一覧と、検査の規則
 /.gitleaksignore                                @DogisRiki
@@ -106,11 +106,23 @@
 # backend の Go 版の品質ゲート定義とコード生成の設定
 # (合格の基準・検査の外し・カバレッジの除外・変異テストの基準・コード生成の指定)
 /backend/Makefile                               @DogisRiki
+/backend/GNUmakefile                            @DogisRiki
+/backend/makefile                               @DogisRiki
 /backend/.golangci.yml                          @DogisRiki
 /backend/.testcoverage.yml                      @DogisRiki
 /backend/.gremlins.yaml                         @DogisRiki
 /backend/api/oapi-codegen.yaml                  @DogisRiki
 /backend/sqlc.yaml                              @DogisRiki
+# go が、backend/go.mod に書いた道具と依存の代わりに読むファイルと、テストの対象からフォルダを外すファイル
+/go.work                                        @DogisRiki
+/go.work.sum                                    @DogisRiki
+/backend/go.work                                @DogisRiki
+/backend/go.work.sum                            @DogisRiki
+/backend/vendor                                 @DogisRiki
+/backend/vendor/**                              @DogisRiki
+/backend/**/go.mod                              @DogisRiki
+# 所有者を書かない行は、上の /backend/**/go.mod の割り当てを外す。順番を入れ替えない
+/backend/go.mod
 
 # DBマイグレーション(人間ゲート: 承認前にローカルDBで適用を確認する)
 /backend/db/migrations/                         @DogisRiki

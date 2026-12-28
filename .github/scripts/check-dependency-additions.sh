@@ -9,7 +9,8 @@
 #     (pnpm-workspace.yaml / .npmrc / .pnpmfile.cjs / .pnpmfile.mjs)
 #   - backend の Go 版の品質チェックとコード生成の設定
 #     (backend/ の直下の Makefile / .golangci.yml / .testcoverage.yml / .gremlins.yaml /
-#      sqlc.yaml と、backend/api/oapi-codegen.yaml。品質チェックの合格の基準と
+#      sqlc.yaml と、backend/api/oapi-codegen.yaml と、make と go がこれらや go.mod の代わりに読む
+#      GNUmakefile / makefile / go.work / vendor / 下のフォルダの go.mod。品質チェックの合格の基準と
 #      コード生成の指定を、所有者の承認なしに緩められないようにするため。
 #      go.mod / go.sum は依存のバージョン宣言として、下の「判定対象から外したもの」と同じく扱う)
 #   - 開発環境の Node.js と Terraform の版
@@ -72,7 +73,7 @@ if [ -n "$changed_frontend" ]; then
     detected+="[変更された frontend の取得元・防御設定]"$'\n'"$changed_frontend"$'\n'
 fi
 
-changed_go_config=$(pick_changed '^backend/(Makefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$')
+changed_go_config=$(pick_changed '^(backend/(GNUmakefile|[Mm]akefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml|vendor|vendor/.*|.+/go\.mod)|(backend/)?go\.work(\.sum)?)$')
 if [ -n "$changed_go_config" ]; then
     detected+="[変更された backend の Go 版の品質チェックとコード生成の設定]"$'\n'"$changed_go_config"$'\n'
 fi

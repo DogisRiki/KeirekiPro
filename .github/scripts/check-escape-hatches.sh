@@ -12,8 +12,9 @@
 #      frontend のユニットテスト .test. とE2E .spec. と、backend の Go のテスト _test.go が対象)
 #   6. ゲート隣接ファイルの変更(リポジトリ所有者のApproveが無ければ赤。
 #      CODEOWNERSの必須レビューと二重の防御。品質チェックが何を調べるかを決めるファイルと、
-#      Go 版のコード生成の設定を含む。frontend/package.json と docker/terraform/Dockerfile は、
-#      依存の版のほかの欄や行が変わったときだけ赤にする。この2つは CODEOWNERS には載せない。
+#      Go 版のコード生成の設定を含む。frontend/package.json と docker/terraform/Dockerfile と
+#      backend/go.mod は、依存の版のほかの欄や行が変わったときだけ赤にする。この3つは CODEOWNERS の
+#      承認の対象にしない。
 #      ワークフロー、スキル、フックと、それらが呼び出すスクリプトは、一部だけを赤にする。
 #      外部のアクションは、今は使っていない配布元かコミットを足したときに赤にする)
 #   7. 検査から一部を外す注釈の追加と、依存を別の部品に差し替える書き方への変更
@@ -270,6 +271,10 @@ fi
 #     vite.config.ts より先に読む
 #   - oxlint は、調べるファイルに近いフォルダの .oxlintrc.json などを読む。
 #     型の情報を使う oxlint の検査は、調べるファイルに近いフォルダの tsconfig.json を読む
+#   - make は、GNUmakefile と makefile を Makefile より先に読む
+#   - go は、今のフォルダか上のフォルダの go.work と、go.mod の隣の vendor があると、
+#     go.mod に書いた版の代わりに、そこに書いた場所のコードを使う。
+#     下のフォルダに go.mod があると、./... の対象からそのフォルダを外す
 # Go 版の品質チェックとコード生成の設定は、ファイルの名前で完全に一致させる($ で終える)。
 # .testcoverage.yml に除外を足す変更も、ここで所有者の承認を求める
 gate_patterns=(
@@ -296,7 +301,11 @@ gate_patterns=(
     # frontend の API の型と関数を作る道具(orval)の設定。作り直しの検査が、作ったファイルを比べる
     'frontend/orval\.config\.[^/]+$'
     # backend の Go 版の品質チェックとコード生成の設定
-    'backend/(Makefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$'
+    'backend/(GNUmakefile|[Mm]akefile|\.golangci\.yml|\.testcoverage\.yml|\.gremlins\.yaml|api/oapi-codegen\.yaml|sqlc\.yaml)$'
+    '(backend/)?go\.work(\.sum)?$'
+    # シンボリックリンクの vendor は、下のファイルではなく vendor の名前だけが一覧に出る
+    'backend/vendor(/|$)'
+    'backend/.+/go\.mod$'
     # terraform の静的検査(checkov と tflint)の設定と、checkov の既知の指摘の一覧
     'terraform/(.*/)?\.checkov\.ya?ml$'
     'terraform/(.*/)?\.tflint\.hcl$'
@@ -369,6 +378,42 @@ dockerfile_without_versions() {
         '
 }
 
+# backend/go.mod の行を、語に分けた JSON の配列にして、1行に1つずつ出す。
+# ( ) で囲んだ形の行は、( の前の語を先頭に付け、1行で書いた形とそろえる。コメントと空の行は出さない。
+# 字句の分け方は Go の golang.org/x/mod/modfile に合わせてある。
+# シンボリックリンクを読めないものとして扱うのは、git show が中身でなくリンク先のパスを返すためである。
+go_mod_rows() {
+    [[ "$(git ls-tree "$1" -- backend/go.mod)" == 100* ]] || return 1
+    show_at "$1" backend/go.mod | jq -Rrs '
+        def tokens:
+            [match("//.*|\"(\\\\.|[^\"\\\\])*\"|`[^`]*`|[(),\\[\\]{}]|((?!//)[^ \t\r(),\\[\\]{}])+"; "g").string
+             | select(startswith("//") | not)];
+        reduce (split("\n")[] | tokens | select(length > 0)) as $t ({block: null, rows: []};
+            if .block != null then
+                if $t[0] == ")" then .block = null
+                else .rows += [.block + $t] end
+            elif $t[-1] == "(" then .block = $t[:-1]
+            else .rows += [$t] end)
+        | .rows[]
+        | @json
+    '
+}
+
+# backend/go.mod: tool の行は make check が動かす道具を、ignore の行は ./... の対象から外すフォルダを決める。
+# 依存と Go の版の行を除いた残りを比べる。
+# replace の行は、下の go_mod_substitutes が、版だけを上げる変更を分けて調べるので、ここでは除く
+go_mod_settings() {
+    go_mod_rows "$1" | jq -r '
+        select(
+            (length == 2 and .[0] == "go" and (.[1] | test("^[0-9]")))
+            or (length == 2 and .[0] == "toolchain" and (.[1] | test("^go[0-9][0-9a-z.]*$")))
+            or (length == 3 and (.[0] == "require" or .[0] == "exclude") and (.[2] | test("^v[0-9]")))
+            or .[0] == "replace"
+            | not)
+        | @json
+    '
+}
+
 # ワークフローと共通の手順が使う、外部のアクションの一覧(<配布元>@<コミット>)。
 # アクションは、ワークフローに渡した鍵と権限で動き、公開から72時間待つ検査の対象でもないので、
 # 今は使っていない配布元かコミットを足すときは承認を求める。
@@ -402,6 +447,11 @@ if grep -qxF 'docker/terraform/Dockerfile' <<<"$changed_files" &&
     partial_changed dockerfile_without_versions; then
     gate_files="${gate_files:+$gate_files
 }docker/terraform/Dockerfile(FROM の行のイメージの版のほかの行)"
+fi
+if grep -qxF 'backend/go.mod' <<<"$changed_files" &&
+    partial_changed go_mod_settings; then
+    gate_files="${gate_files:+$gate_files
+}backend/go.mod(依存と Go の版のほかの行)"
 fi
 
 if grep -qE '^\.github/(workflows|actions)/' <<<"$changed_files"; then
@@ -485,25 +535,11 @@ package_json_substitutes() {
 # 差し替え先の版を出さないのは、差し替え先を変えずに版だけを上げる変更を、承認なしで通すためである。
 # 差し替え先が同じ名前の部品のときは、版を選ぶだけなので出さない。
 # 差し替える部品の版を出すのは、版を変えると、差し替えの効いていなかった版が差し替わるためである。
-# 字句の分け方は Go の golang.org/x/mod/modfile に合わせてある。
 # 決まった形に当たらない replace の行も、見落とさないように、そのまま出す。
-# シンボリックリンクを読めないものとして扱うのは、git show が中身でなくリンク先のパスを返すためである。
 go_mod_substitutes() {
-    [[ "$(git ls-tree "$1" -- backend/go.mod)" == 100* ]] || return 1
-    show_at "$1" backend/go.mod | jq -Rrs '
-        def tokens:
-            [match("//.*|\"(\\\\.|[^\"\\\\])*\"|`[^`]*`|[(),\\[\\]{}]|((?!//)[^ \t\r(),\\[\\]{}])+"; "g").string
-             | select(startswith("//") | not)];
+    go_mod_rows "$1" | jq -r '
         def unquote: if test("^\"[^\"\\\\]*\"$") then .[1:-1] else . end;
-        reduce (split("\n")[] | tokens | select(length > 0)) as $t ({block: null, rows: []};
-            if .block != null then
-                if $t[0] == ")" then .block = null
-                elif .block == ["replace"] then .rows += [$t]
-                else . end
-            elif $t[-1] == "(" then .block = $t[:-1]
-            elif $t[0] == "replace" then .rows += [$t[1:]]
-            else . end)
-        | .rows[]
+        select(.[0] == "replace") | .[1:]
         | . as $row
         | (if .[1] == "=>" then 1 else 2 end) as $arrow
         | (length - $arrow) as $rest
