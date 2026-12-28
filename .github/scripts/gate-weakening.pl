@@ -495,7 +495,6 @@ sub shell_lines {
     my $code = sub { return { kind => "code", close => $_[0], wait => $_[1] // [], word => 0, start => 1, cases => [], own => !$_[1] } };
     my @stack = $code->("");
     my $skip = sub { push @at, ("quote") x ($_[0] =~ tr/\n//) };
-    # $( ) と ${ } と $(( )) と ` ` を読む。どれでもなければ偽を返す
     my $expansion = sub {
         if ($s =~ /\G\$\(\(/gc) { push @stack, { kind => "arith", depth => 0, word => 1 } }
         elsif ($s =~ /\G\$\(/gc) { push @stack, $code->(")") }
