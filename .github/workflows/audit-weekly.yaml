@@ -52,9 +52,9 @@ name: Audit Weekly
 #   - このワークフロー自体が止まったことの検知(死活)はci.yaml側の
 #     audit-liveness ステップが担う。監査を監視する専用の仕組みは作らない
 #
-# 判定不能・通知失敗の赤は、失敗したrunのre-run(同じrunの再実行)で
-# 再判定する。新規のworkflow_dispatchで流し直すと、skipped-required の
-# 対象期間の下限が「失敗したrunの時刻」になり、未走査の穴が恒久的に残る。
+# 判定不能・通知失敗の赤は、失敗したrunのre-runでも、新規のworkflow_dispatch
+# でもよい。失敗したrunが確認できなかった期間は、次に成功したrunが確認する
+# (lib-audit-window.sh)。
 #
 # 判定の基準と報告の文面は判定スクリプト側、Issueの操作と本文は
 # audit-issue.sh 側が持つ。結果の集約と通知と結論の処理は、canary-verify.yaml と
@@ -63,9 +63,8 @@ name: Audit Weekly
 on:
   schedule:
     # 毎週月曜 00:17 UTC(09:17 JST)。skipped-required の対象期間は
-    # 「前回実行以降」のため、週1回の定期実行で走査の窓が連続する。
+    # 「前回成功した実行以降」のため、週1回の定期実行で走査の窓が連続する。
     - cron: '17 0 * * 1'
-  # 手動検証用。判定不能の赤の再実行には使わない(上記のとおりre-runを使う)
   workflow_dispatch:
 
 # 判定はread系のみ。書き込みは通知のための issues: write だけを加える
@@ -80,7 +79,7 @@ permissions:
   issues: write
 
 concurrency:
-  # 同時に走ると skipped-required の「前回実行以降」の窓の解釈が交錯するため、
+  # 同時に走ると skipped-required の同じ期間を二重に確認して通知するため、
   # 走行中は後発を待たせる。cancel-in-progress を true にすると cancelled の
   # 実行が履歴に残り、赤でも緑でもない結論ができる。
   group: audit-weekly
@@ -202,8 +201,7 @@ jobs:
           . .github/scripts/lib-audit-steps.sh
           audit_notify weekly
 
-      # 実行の結論。逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
-      # 判定不能と通知の失敗は赤で終わらせる(再判定は re-run で行う)。
+      # 逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功する。
       - name: Conclude
         if: always()
         env:
@@ -212,4 +210,4 @@ jobs:
         run: |
           set -uo pipefail
           . .github/scripts/lib-audit-steps.sh
-          audit_conclude 週次監査 "この実行を Re-run で再実行してください" "(新規の手動実行は使わない)"
+          audit_conclude 週次監査 "この実行を Re-run で再実行してください" "(新規の手動実行でもよい)"

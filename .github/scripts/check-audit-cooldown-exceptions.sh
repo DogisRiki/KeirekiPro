@@ -8,7 +8,7 @@
 #     のコメントの <!-- cooldown-exception-data data=<base64> --> の記録の JSON
 #     (record-cooldown-exception.sh が書く)
 #   CI の道具の版: PR の本文の <!-- ci-tool-cooldown-exception data=<base64> --> の記録の JSON
-# 窓は、前の回の週次監査の実行の created_at から今の時刻までである。
+# 窓は、前回成功した週次監査の実行の created_at から今の時刻までである。
 # このスクリプトは記録を書き換えない。
 #
 # 終了コード:
@@ -22,12 +22,6 @@
 #   72時間待たずに入れた版は、決まりから外れたものではない。それでも 1 を返すと、
 #   audit-issue.sh が所有者を担当者にした Issue「週次監査: 逸脱あり」に一覧を載せる。
 #   一覧を所有者に届ける経路を新しく作らずに済む。
-#
-# 窓の決め方(なぜ今の GITHUB_RUN_ID を除くのか):
-#   check-audit-skipped-required.sh と同じく、audit-weekly.yaml の実行の一覧から
-#   今の実行を除いた直近の実行の created_at を窓の始まりにする(無ければ7日前)。
-#   実行の一覧の先頭は今の実行なので、除かないと窓の始まりが今の時刻になり、
-#   一覧がいつも空になる。
 #
 # なぜマージした head の記録だけを数えるのか:
 #   記録のコメントは head ごとに書かれる。前の head の記録の版は、そのあとの
@@ -67,6 +61,8 @@ done
 
 # shellcheck source=.github/scripts/lib-notice-comment.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib-notice-comment.sh"
+# shellcheck source=.github/scripts/lib-audit-window.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
 
 REPO="$GITHUB_REPOSITORY"
 RUN_ID="$GITHUB_RUN_ID"
@@ -78,7 +74,6 @@ if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
     exit 2
 fi
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
-AUDIT_WORKFLOW_FILE="audit-weekly.yaml"
 # 検索の API が返す結果の上限。超えた分は読めない
 SEARCH_LIMIT=1000
 
@@ -96,8 +91,7 @@ report_undecidable() {
         echo ""
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこの実行を re-run(同じ実行の再実行)してください。"
-        echo "新しく手動で実行(workflow_dispatch)すると、窓の始まりが前へ進み、"
-        echo "読めなかった期間の版が一覧から漏れます。"
+        echo "新しく手動で実行(workflow_dispatch)しても、読めなかった期間の版を一覧に載せられます。"
         echo ""
     } >>"$SUMMARY"
     echo "72時間待たずに入れた版の記録を読めませんでした(判定不能): $1" >&2
@@ -128,29 +122,19 @@ JQ_CELLS='
     def cell: tostring | gsub("[\r\n\t]+"; " ") | gsub("\\|"; "\\|");
     def code: "\u0060" + (cell | gsub("\u0060"; "\u0027")) + "\u0060";'
 
-wfruns_json=""
-if ! wfruns_json=$(gh api "repos/${REPO}/actions/workflows/${AUDIT_WORKFLOW_FILE}/runs?per_page=100" 2>/dev/null); then
-    report_undecidable "週次監査の実行の一覧の API に問い合わせられませんでした。"
-fi
-prev_created=""
-if ! prev_created=$(printf '%s' "$wfruns_json" | jq -er --arg rid "$RUN_ID" '
-    if (.workflow_runs | type) == "array"
-       and ([.workflow_runs[] | ((.id? | type) == "number") and ((.created_at? | type) == "string")] | all)
-    then ([.workflow_runs[] | select((.id | tostring) != $rid)]
-          | if length == 0 then "none" else (max_by(.created_at) | .created_at) end)
-    else empty end' 2>/dev/null); then
-    report_undecidable "週次監査の実行の一覧の API の応答を解釈できませんでした。"
-fi
-if [ "$prev_created" = "none" ]; then
-    boundary_epoch=$((NOW_EPOCH - 7 * 86400))
-    boundary=$(date -u -d "@${boundary_epoch}" +%Y-%m-%dT%H:%M:%SZ)
-    window_desc="直近7日間(前の回の週次監査の実行が無い)。${boundary} から"
+window_rc=0
+window=$(audit_window_start "$REPO" "$RUN_ID" "$NOW_EPOCH") || window_rc=$?
+case "$window_rc" in
+0) ;;
+1) report_undecidable "週次監査の実行の一覧の API に問い合わせられませんでした。" ;;
+*) report_undecidable "週次監査の実行の一覧の API の応答を解釈できませんでした。" ;;
+esac
+read -r boundary window_basis <<<"$window"
+boundary_epoch=$(date -u -d "$boundary" +%s)
+if [ "$window_basis" = none ]; then
+    window_desc="最初の週次監査の7日前(成功した週次監査の実行が無い)。${boundary} から"
 else
-    if ! boundary_epoch=$(date -u -d "$prev_created" +%s 2>/dev/null); then
-        report_undecidable "前の回の実行の日時を解釈できません: ${prev_created}"
-    fi
-    boundary="$prev_created"
-    window_desc="前の回の週次監査の実行の始まり(${boundary})から"
+    window_desc="前回成功した週次監査の実行の始まり(${boundary})から"
 fi
 now_iso=$(date -u -d "@${NOW_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
 
