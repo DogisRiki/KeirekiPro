@@ -1061,6 +1061,7 @@ jobs:
         run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-report.sh
 
       # 結果は、最も後ろで結果を出したジョブの outcome にする。edit と verify-check と verify-confirm の ok は途中の結果なので使わない。
+      # verify-check の結果は、ok のほかの値をすべて unfixed として扱う。
       # cooldown-judge は、ジョブが通り、判定が blocked のときだけ結果を出す(ship と fail と、ジョブの失敗は、
       # ship のジョブと JOB_RESULTS に任せる)。
       # どのジョブも結果を出していなければ空にし、record が JOB_RESULTS から決める
@@ -1068,7 +1069,7 @@ jobs:
         id: record
         env:
           JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","regenerate":"${{ needs.regenerate.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-check":"${{ needs.verify-check.result }}","verify-confirm":"${{ needs.verify-confirm.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
-          OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify-confirm.outputs.outcome != 'ok' && needs.verify-confirm.outputs.outcome) || (needs.verify-check.outputs.outcome != 'ok' && needs.verify-check.outputs.outcome) || needs.verify.outputs.outcome || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
+          OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify-confirm.outputs.outcome != 'ok' && needs.verify-confirm.outputs.outcome) || (needs.verify-check.outputs.outcome != '' && needs.verify-check.outputs.outcome != 'ok' && 'unfixed') || needs.verify.outputs.outcome || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
           CAF_HEAD_SHA: ${{ needs.prepare.outputs.base_sha }}
         run: |
           bash .github/scripts/claude-auto-fix-report.sh record "$OUTCOME" "$KIND" "$KEY" "$REASON" "$PR" "$CHECKS" "$DETAIL" \

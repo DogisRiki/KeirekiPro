@@ -889,6 +889,8 @@ EOF
     vm=$(jq -r '.jobs // {} | to_entries[] | .key as $j | .value.steps[]?.run // "" | scan("claude-auto-fix-verify[.]sh (apply|check|confirm)") | "\($j):\(.[0])"' "$TJ" | LC_ALL=C sort | tr '\n' ' ')
     check "claude-auto-fix-verify.sh の apply check confirm を、それぞれ verify、verify-check、verify-confirm のジョブだけが1回ずつ呼ぶ(呼び方: ${vm:-なし})" \
         "$([ "$vm" = "verify-check:check verify-confirm:confirm verify:apply " ] && echo true || echo false)"
+    check "apply check confirm の手順が claude-auto-fix-verify.sh のそれぞれの形を呼ぶ" \
+        "$(if has "$(step_text "$TJ" verify apply)" "claude-auto-fix-verify.sh apply" && has "$(step_text "$TJ" verify-check check)" "claude-auto-fix-verify.sh check" && has "$(step_text "$TJ" verify-confirm confirm)" "claude-auto-fix-verify.sh confirm"; then echo true; else echo false; fi)"
     bad=""
     while IFS=$'\t' read -r j s; do
         [ -n "$s" ] || continue
@@ -1076,6 +1078,7 @@ gone - - - - - skipped - gone
 - ok unfixed - - - skipped - unfixed
 - ok blocked - - - skipped - blocked
 - ok - unfixed - - skipped - unfixed
+- ok - gone - - skipped - unfixed
 - ok - ok unfixed - skipped - unfixed
 - ok - ok - - skipped - -
 - ok - ok ok - skipped - -

@@ -11,7 +11,7 @@
 #   1. 作業のフォルダ(起点のコミットのまま)に Claude の変更 claude.patch を当てる。
 #      claude.patch が空のとき(Dependabot の PR で Claude が何も変えなかったとき)は当てずに進む。
 #      当てたときは、下の派生のファイルのコマンドを動かす前に、claude-auto-fix-guard.sh で起点のコミットからの差を調べ、
-#      通らなければ unfixed にする。Claude が変えた Makefile などを、コマンドが先に読まないようにするためである
+#      通らなければ unfixed にする。ガードがブロックする変更を、コマンドが読まないようにするためである
 #   2. 派生のファイルを次の順で作り直す。派生のファイルとは、Claude が直接書かず、
 #      Claude が変えたファイルからコマンドで作り直すファイルである
 #      - npm の公開日時の判定: 種類が npm のとき、修正版の公開日時を npm のレジストリから読み、
@@ -247,11 +247,11 @@ npm_step() {
     urgent=$(jq -r '.urgent' <<<"$DETAIL")
     published=$(curl -fsS "https://registry.npmjs.org/${name/\//%2F}" | jq -r --arg v "$ver" '.time[$v] // ""') || published=""
     [[ "$published" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]] || stop unfixed "${name} ${ver} の公開日時を読めませんでした"
-    how=$(cd "$TARGET" && bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || fail "decide が失敗しました"
+    how=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || fail "decide が失敗しました"
     case "$how" in
     go) ;;
     exclude)
-        (cd "$TARGET" && bash "$FVF" exclude frontend/pnpm-workspace.yaml "${name}@${ver}") ||
+        (cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" exclude frontend/pnpm-workspace.yaml "${name}@${ver}") ||
             fail "除外の欄に足せません"
         say "${name}@${ver} を除外の欄に足しました"
         ;;
@@ -328,7 +328,7 @@ digest_step() {
         while IFS= read -r line; do
             image=$(from_image "$line")
             [ -n "$image" ] || continue
-            d=$(cd "$TARGET" && bash "$BVF" digest "$image") || stop unfixed "イメージ ${image} の digest を読めませんでした"
+            d=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$BVF" digest "$image") || stop unfixed "イメージ ${image} の digest を読めませんでした"
             [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || stop unfixed "イメージ ${image} の digest の形が違います"
             new="${line/" $image"/" $image@$d"}"
             [ "$new" != "$line" ] || stop unfixed "イメージ ${image} の行に digest を書けませんでした"

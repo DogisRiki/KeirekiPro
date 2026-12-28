@@ -233,7 +233,6 @@ if want ignore_files; then
         "名前が ignore で終わるファイルの変更" ".gitignore"
 fi
 
-# make と go は、名前か場所だけで決まるこれらのファイルを、今ある設定より先に読む
 if want command_config_files; then
     for f in backend/GNUmakefile backend/makefile go.work backend/go.work backend/go.work.sum \
         backend/vendor/modules.txt backend/vendor/example.com/tool/main.go; do
@@ -244,6 +243,12 @@ if want command_config_files; then
         run_guard go-module
         expect_reject "$f を足すと0以外になる" "make か go が読む設定のファイルの変更" "$f"
     done
+    seed
+    mkdir -p backend/internal/x && echo x >backend/internal/x/modules.txt
+    ln -s internal/x backend/vendor
+    commit_head
+    run_guard go-module
+    expect_reject "backend/vendor をシンボリックリンクとして足すと0以外になる" "make か go が読む設定のファイルの変更" "backend/vendor"
     seed
     echo "go.work の説明" >doc/go.work.md
     echo 'package sample' >"$GO_DIR/vendor.go"

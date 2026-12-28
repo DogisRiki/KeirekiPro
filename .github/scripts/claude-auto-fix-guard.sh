@@ -12,10 +12,9 @@
 #      .github/container-scan-suppressions.json か、.claude/ .github/workflows/ .github/scripts/
 #      .github/actions/ の下のファイルを変えた
 #   4. _test.go のファイルで、assert. require. t.Error t.Fatal を含む行を消した
-#   5. make と go のコマンドが読むファイルのうち、自動の修正に変更が要らないものを変えた。
-#      backend/GNUmakefile と backend/makefile(make は backend/Makefile より先に読む)、go.work、
-#      backend/vendor/ の下のファイルと、backend/go.mod の、依存と Go のバージョンのほかの行
-#      (go tool が動かすコマンドを決める tool の行など)である
+#   5. make と go の設定のうち、自動の修正に変更が要らないものを変えた。
+#      backend/GNUmakefile、backend/makefile、go.work、backend/vendor、backend/go.mod の依存と Go のバージョンの
+#      ほかの行(tool の行など)である
 #
 # 見つけた行は標準エラーに出す。種類が codeql のときは、CodeQL の警告の中身が実行の記録に
 # 残らないように、見つけた行もファイルの名前も出さず、件数だけを出す。標準出力には何も出さない。
@@ -161,7 +160,7 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     .claude/* | .github/workflows/* | .github/scripts/* | .github/actions/*)
         add_finding "開発の仕組みのファイルの変更" "$f"
         ;;
-    backend/GNUmakefile | backend/makefile | go.work | go.work.sum | */go.work | */go.work.sum | backend/vendor/*)
+    backend/GNUmakefile | backend/makefile | go.work | go.work.sum | */go.work | */go.work.sum | backend/vendor | backend/vendor/*)
         add_finding "make か go が読む設定のファイルの変更" "$f"
         ;;
     backend/go.mod)

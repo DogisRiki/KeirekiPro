@@ -75,9 +75,13 @@ chmod +x "$BIN/pnpm" "$BIN/go" "$BIN/curl"
 # docs/readme.txt の中身を CAP/seen-<名前> に残す
 FAKE_MODE="$WORK/fake-mode.sh"
 cat >"$FAKE_MODE" <<'EOF'
-fake_mode() {
+# 使い方: record_env <名前>
+record_env() {
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || echo "$1" >>"$CAP/token.calls"
     [ -z "${GITHUB_ENV:-}${GITHUB_PATH:-}${GITHUB_OUTPUT:-}${GITHUB_STATE:-}${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >>"$CAP/runner-env.calls"
+}
+fake_mode() {
+    record_env "$1"
     cat "$CAF_TARGET_DIR/docs/readme.txt" >"$CAP/seen-$1" 2>/dev/null
     echo "CHECK-OUTPUT $1"
     echo "CHECK-ERROR $1" >&2
@@ -126,6 +130,8 @@ FAKE_FVF="$WORK/fake-frontend-vuln-fix.sh"
 cat >"$FAKE_FVF" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$CAP/fvf.calls"
+. "$FAKE_MODE"
+record_env "fvf-$1"
 case "$1" in
 decide) cat "$CAP/decide" ;;
 exclude) printf "minimumReleaseAgeExclude:\n  - '%s'\n" "$3" >>"$2" ;;
@@ -144,6 +150,8 @@ FAKE_BVF="$WORK/fake-backend-vuln-fix.sh"
 cat >"$FAKE_BVF" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$CAP/bvf.calls"
+. "$FAKE_MODE"
+record_env "bvf-$1"
 case "$1" in
 go_bump)
     [ "$(cat "$CAP/bump-mode" 2>/dev/null)" != fail ] || exit 1
@@ -574,6 +582,26 @@ if want clean-env; then
     with_runner_env run_apply dependabot 12 '{}'
     expect_eq "clean-env: make generate を呼ぶ" "$(calls make)" "$T/backend|generate|"
     expect_eq "clean-env: 渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-npm
+    npm_registry
+    echo exclude >"$CAP/decide"
+    claude_change "$ADD_DEP"
+    with_runner_env run_apply npm "$NPM_KEY" "$NPM_DETAIL"
+    expect_eq "clean-env: npm の decide と exclude を呼ぶ" "$(calls fvf | wc -l | tr -d ' ')" 2
+    expect_eq "clean-env: npm の decide と exclude に渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-digest
+    claude_change "sed -i 's/^FROM node:22-alpine@sha256:[0-9a-f]*/FROM node:24-alpine/' docker/frontend/Dockerfile"
+    with_runner_env run_apply container CVE-2026-0001 '{"id":"CVE-2026-0001"}'
+    expect_eq "clean-env: digest を呼ぶ" "$(calls bvf)" "$T|digest node:24-alpine"
+    expect_eq "clean-env: digest に渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-stdlib
+    claude_change "echo '// stdlib' >>backend/internal/app.go"
+    with_runner_env run_apply go-stdlib 1.25.3 '{"version":"1.25.3"}'
+    expect_eq "clean-env: go_bump を呼ぶ" "$(calls bvf)" "$T|go_bump 1.25.3"
+    expect_eq "clean-env: go_bump に渡さない" "$(calls token)$(calls runner-env)" ""
 fi
 
 if want guard-derived; then
