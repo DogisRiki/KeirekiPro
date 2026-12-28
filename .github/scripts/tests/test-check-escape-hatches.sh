@@ -1024,6 +1024,15 @@ for p in \
     frontend/.editorconfig \
     frontend/stryker.config.json \
     frontend/stryker.conf.mjs \
+    backend/GNUmakefile \
+    backend/makefile \
+    go.work \
+    go.work.sum \
+    backend/go.work \
+    backend/go.work.sum \
+    backend/vendor/modules.txt \
+    backend/vendor/example.com/tool/main.go \
+    backend/internal/sample/go.mod \
     terraform/.checkov.yaml \
     terraform/modules/x/.checkov.yml \
     terraform/.tflint.hcl \
@@ -1034,6 +1043,11 @@ for p in \
     run_check 1 "$p の変更は所有者の承認が無ければ失敗する"
     check_summary "$p" "$p がゲート設定ファイルとして報告される"
 done
+
+seed
+ln -s internal backend/vendor
+run_check 1 "backend/vendor をシンボリックリンクとして足す変更は所有者の承認が無ければ失敗する"
+check_summary "backend/vendor" "シンボリックリンクの backend/vendor が報告される"
 
 seed
 touch_path frontend/.oxlintrc.json
@@ -1067,6 +1081,10 @@ for p in \
     frontend/.prettierrc \
     frontend/prettier.config.js \
     backend/.checkov.yaml \
+    backend/vendored/lib.txt \
+    backend/internal/sample/vendor.txt \
+    doc/go.work \
+    doc/go.mod \
     frontend/vitest-setup.ts; do
     seed
     touch_path "$p"
@@ -1373,6 +1391,41 @@ run_check 1 "go.mod を消す変更は承認を求める"
 seed
 gomod_symlink
 run_check 1 "go.mod を、ほかのファイルを指すシンボリックリンクに変える変更は承認を求める"
+
+echo "--- 7d. backend/go.mod の依存と Go の版のほかの行 ---"
+gomod_tools_in_base() {
+    gomod_append '\ntoolchain go1.27.5\n\ntool (\n\texample.com/lib/cmd/lint\n\texample.com/util/cmd/cover\n)\n'
+    commit_as_base
+}
+while IFS='|' read -r want edit name; do
+    seed
+    gomod_tools_in_base
+    gomod_edit "$edit"
+    run_check "$want" "go.mod の${name}は、承認なしで exit $want"
+done <<'EOF'
+1|s#example.com/util/cmd/cover#example.com/app/cmd/cover#|tool の指す先を変える変更
+1|/util.cmd.cover/d|tool を消す変更
+1|$a tool example.com/app/cmd/cover|tool を1行の形で足す変更
+1|s#^module .*#module example.com/util#|module の名前を変える変更
+1|$a ignore ./internal/sample|ignore を足す変更
+1|$s#$#\nignore (\n\t./internal/sample\n)#|ignore を括弧で囲んだ形で足す変更
+1|$a godebug default=go1.21|godebug を足す変更
+1|s#^toolchain .*#toolchain local-tool#|toolchain を版でない名前に変える変更
+1|s#example.com/util v1.0.0#example.com/util main#|依存の版を版でない名前に変える変更
+0|s#^go 1.27.0#go 1.27.1#;s#^toolchain .*#toolchain go1.27.6#|Go の版だけを上げる変更
+0|s#util v1.0.0 // indirect#util v1.1.0#|依存の版を上げてコメントを消す変更
+0|$a require example.com/new v0.0.0-20260101000000-0123456789ab // indirect|依存を足す変更
+0|$a exclude example.com/lib v0.9.0|exclude を足す変更
+0|$a // tool example.com/app/cmd/cover|コメントだけを足す変更
+EOF
+
+seed
+gomod_tools_in_base
+gomod_edit 's#example.com/util/cmd/cover#example.com/app/cmd/cover#'
+run_check 1 "tool の指す先を変える変更は所有者の承認が無ければ失敗する"
+check_summary "backend/go.mod(依存と Go の版のほかの行)" "go.mod がゲート設定ファイルとして報告される"
+approve
+run_check 0 "tool の指す先を変える変更は所有者の承認があれば通る"
 
 echo "--- 変更ファイルの一覧が取れない場合 ---"
 seed

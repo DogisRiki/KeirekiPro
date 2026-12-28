@@ -24,7 +24,7 @@ backend配下を変更するとき常に適用する。backend は Go で書き�
 
 依存のバージョンは `go.mod` に書き、`go.sum` に検査の値を残す。ツール(oapi-codegen、sqlc、go-test-coverage、Gremlins、govulncheck)も `go.mod` の `tool` に書き、`go tool <ツール>` で実行する。
 `go.mod` と `go.sum` のバージョンの変更は人間の承認の対象外で、公開の時刻の検査と脆弱性の検査が代わりにブロックする。
-`go.mod` に、ライブラリを別のライブラリかローカルのフォルダに差し替える `replace` を追加するか、差し替え先を変更するときは、所有者の承認が必要である。`escape-hatch` が、承認されるまで失敗にする。
+`go.mod` に、ライブラリを別のライブラリかローカルのフォルダに差し替える `replace` を追加するか、差し替え先を変更するときは、所有者の承認が必要である。`go.mod` の、依存と Go のバージョンと `exclude` のほかの行(`tool` `ignore` `module` など)を変更するときも、所有者の承認が必要である。`escape-hatch` が、承認されるまで失敗にする。
 
 ## DBスキーマ変更(expand-contract規約)
 
@@ -71,7 +71,7 @@ bash .claude/scripts/parallel/run-check.sh backend make check
 - `make check` は、書式の検査(`fmt-check`)、生成したコードの食い違いの検査(`generate-check`)、静的な検査と依存の向きの検査(`lint`)、テスト(`test`。`-race` を付ける)、カバレッジの下限(`./internal/...` の文の93%)の検査(`coverage`)、ビルド(`build`)を順に実行する
 - すべてのテストだけを実行するときは `make test` を実行する
 - `make check` が失敗したら、修正したあとに、失敗した検査だけを make のターゲットの名前(例 `bash .claude/scripts/parallel/run-check.sh backend make lint`)で再実行する
-- 閾値と検査とコード生成の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` にある。これらはゲート設定ファイルで、CODEOWNERS が保護する。変更が必要なときは、Claude は、ルートの `CLAUDE.md` の「自律動作の境界」に従う
+- 閾値と検査とコード生成の設定は `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` にある。`make` と `go` がこれらや `go.mod` の代わりに読む `GNUmakefile` `makefile` `go.work` `go.work.sum` `vendor`(`go.work` と `go.work.sum` はリポジトリの最上位に置くものも含む)と、フォルダをテストの対象から除外する、下のフォルダの `go.mod` も、同じ扱いにする。これらはゲート設定ファイルで、CODEOWNERS が保護する。変更が必要なときは、Claude は、ルートの `CLAUDE.md` の「自律動作の境界」に従う
 - 作業の途中は、変更したパッケージのテストだけを実行する(例: `bash .claude/scripts/parallel/run-check.sh backend go test -race -count=1 ./internal/platform/pdf/...`)。1つのテストだけを実行するときは `-run '<テスト関数の名前>'` を追加する
 - 結合テストは testcontainers-go で Postgres と Redis を起動するので、`make check` と結合テストを含むテストは時間がかかる
 - `make vuln` は、呼び出される箇所のある脆弱性を検出する。`make mutation-diff BASE=<git の参照>` は変更した箇所のミューテーションテスト(スキルと手順書の「backend のミューテーションテスト」)で、git の履歴が必要なので CI で実行する

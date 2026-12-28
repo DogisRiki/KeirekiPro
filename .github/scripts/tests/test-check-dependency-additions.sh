@@ -177,6 +177,10 @@ check 1 false ".golangci.yml の変更を承認の対象にする" m_go_golangci
 check 1 false ".gremlins.yaml の変更を承認の対象にする" m_go_gremlins
 check 1 false "api/oapi-codegen.yaml の変更を承認の対象にする" m_go_oapi
 check 1 false "sqlc.yaml の変更を承認の対象にする" m_go_sqlc
+for f in backend/GNUmakefile backend/makefile go.work backend/go.work.sum backend/vendor/modules.txt backend/internal/a/go.mod; do
+    m_go_new_file() { mkdir -p "$(dirname "$f")" && echo x >"$f"; }
+    check 1 false "$f の追加を承認の対象にする" m_go_new_file
+done
 check 0 true ".testcoverage.yml の変更は所有者の承認があれば通る" m_go_testcoverage
 check 0 false "go.mod と go.sum の変更は承認の対象にしない" m_go_mod
 check 0 false "Go のコードの変更は承認の対象にしない" m_go_src
