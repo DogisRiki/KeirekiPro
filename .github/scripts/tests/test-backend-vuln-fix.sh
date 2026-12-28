@@ -8,7 +8,7 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=go_stdlib_pr)。
 # 名前は usage go_plan go_module_pr go_stdlib_pr
-# go_not_called go_unfixed go_unresolved go_claude callable。
+# go_not_called go_unfixed go_unresolved go_leftover go_claude callable。
 # =====================================================================
 set -uo pipefail
 
@@ -108,7 +108,17 @@ EOF
 #!/usr/bin/env bash
 echo "gh $*" >>"$GO_LOG"
 if [ "$1 $2" = "pr list" ]; then printf '%s\n' "${STUB_OPEN_TITLES:-}"; fi
-if [ "$1 $2" = "pr create" ] && [ -n "${STUB_PR_FAIL:-}" ]; then exit 1; fi
+if [ "$1 $2" = "pr create" ]; then
+    [ -z "${STUB_PR_FAIL:-}" ] || exit 1
+    echo "$6" >>"$GO_FIX/prs"
+fi
+# PR を作ったブランチの一覧 $GO_FIX/prs から、ブランチの PR の一覧を返す。閉じた PR も返すのは state=all のときだけである
+if [ "$1" = api ]; then
+    [ -z "${STUB_API_FAIL:-}" ] || exit 1
+    b=${2#"repos/o/r/pulls?state=all&head=o:"}
+    [ "$b" != "$2" ] || { echo "知らない取り先: $2" >&2; exit 1; }
+    if grep -qxF "${b%&per_page=1}" "$GO_FIX/prs" 2>/dev/null; then echo '[{"number":1}]'; else echo '[]'; fi
+fi
 EOF
     cat >"$GO_STUB/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -120,7 +130,7 @@ EOF
 }
 go_run() { # go_run を流し、出力を $GO_OUT、終了コードを $GO_RC に入れる
     GO_OUT=$(cd "$GO_REPO" && env PATH="$GO_STUB:$PATH" GO_LOG="$GO_LOG" GO_FIX="$GO_FIX" DIGEST_NEW="$DIGEST_NEW" \
-        VULN_FIX_UNRESOLVED="$GO_UNRESOLVED" bash "$SCRIPT" go_run 2>&1)
+        GITHUB_REPOSITORY=o/r VULN_FIX_UNRESOLVED="$GO_UNRESOLVED" bash "$SCRIPT" go_run 2>&1)
     GO_RC=$?
 }
 branches() { git --git-dir="$GO_ORIGIN" for-each-ref --format='%(refname:short)' refs/heads | tr '\n' ' '; }
@@ -144,7 +154,7 @@ expect_eq "PR の本文に消える脆弱性を書く" "$(grep -cF 'https://pkg.
 expect_eq "直したあとに、toolchain の行の Go で調べ直す" "$(grep -c '^go tool govulncheck -format json ./... (GOTOOLCHAIN=auto)$' "$GO_LOG")" 2
 git -C "$GO_REPO" switch -q -f main # 本物の仕事は、毎回 main を取り出し直してから動く
 go_run
-expect_eq "ブランチがあれば、もう1度は作らない" "$GO_RC:$(prs)" 0:1
+expect_eq "ブランチの PR があれば、もう1度は作らない" "$GO_RC:$(prs)" 0:1
 go_setup go-module-dependabot
 finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Server.ServeConn >"$GO_FIX/net.json"
 STUB_OPEN_TITLES='chore(deps): bump golang.org/x/net from 0.37.0 to 0.38.0 in /backend' go_run
@@ -250,6 +260,36 @@ expect_eq "PR を作れた: 0 で終わり、結果のファイルを空にす�
 go_setup go-unresolved-noread
 go_run # make vuln が失敗したのに、呼ばれる箇所のある脆弱性を読めない(組を読む前に止まる)
 expect_eq "組を読む前に止まれば、1 で終わり、書かない" "$GO_RC:$(unresolved_lines)" 1:0
+fi
+
+if want go_leftover; then
+echo "go_run: 前の実行が push のあとに PR を作れなかった組"
+left_std=chore/backend-vuln-fix-go-stdlib-1-27-4
+left_mod=chore/backend-vuln-fix-go-golang-org-x-net-v0-38-0
+# 本物の仕事は、毎回 main を取り出し直してから動く
+go_again() {
+    git -C "$GO_REPO" switch -q -f main
+    git -C "$GO_REPO" branch -q -D "$left_std" "$left_mod" 2>/dev/null
+    git -C "$GO_REPO" -c user.name=t -c user.email=t@example.test commit -q --allow-empty -m next
+    git -C "$GO_REPO" push -q origin main
+    : >"$GO_LOG"
+    go_run
+}
+parent_is_main() { [ "$(git --git-dir="$GO_ORIGIN" rev-parse "$1^")" = "$(git --git-dir="$GO_ORIGIN" rev-parse main)" ] && echo yes; }
+go_setup go-leftover
+finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Server.ServeConn >"$GO_FIX/net.json"
+finding GO-2026-0001 stdlib v1.27.3 v1.27.4 net/http Serve >"$GO_FIX/stdlib.json"
+STUB_PR_FAIL=1 go_run
+expect_eq "PR を作れなければ、1 で終わり、ブランチが残る" "$GO_RC:$(branches)" "1:$left_mod $left_std main "
+before=$(git --git-dir="$GO_ORIGIN" rev-parse "$left_std" "$left_mod")
+STUB_API_FAIL=1 go_again
+expect_eq "残ったブランチの PR を読めなければ、作らずに 1 で終わる" "$GO_RC:$(prs)" 1:0
+expect_eq "残ったブランチの PR を読めなければ、ブランチを書き換えない" "$(git --git-dir="$GO_ORIGIN" rev-parse "$left_std" "$left_mod")" "$before"
+go_again
+expect_eq "次の実行が、標準ライブラリと部品の PR を作り、0 で終わる" "$GO_RC:$(prs)" 0:2
+expect_eq "残ったブランチを、今の main から作り直す" "$(parent_is_main "$left_std"):$(parent_is_main "$left_mod")" yes:yes
+go_again
+expect_eq "PR を作ったあとの実行では、閉じた PR も数えて、もう1度は作らない" "$GO_RC:$(prs)" 0:0
 fi
 
 if want go_claude; then

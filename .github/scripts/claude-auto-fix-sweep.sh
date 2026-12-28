@@ -6,32 +6,18 @@
 #   環境変数 GITHUB_REPOSITORY(owner/name)・GITHUB_REPOSITORY_OWNER・GH_TOKEN(sweep ジョブの GITHUB_TOKEN)が要る。
 #   期待一覧は CAF_REQUIRED_CHECKS で替えられる(既定は .github/audit/required-checks.json)。
 #
-# 行うこと(Claude を動かさず、コードを checkout しない):
-#   1. 開いている Claude の変更の PR(lib-claude-auto-fix.sh の claude_prs)ごとに、本文の目印
-#      <!-- claude-auto-fix-pr kind=<種類> key=<key> --> から対象を読み、次の順に扱う。
-#      目印が無い PR と、目印の key から作ったブランチ名が PR のブランチと違う PR は扱わない。
-#      a. 対象が消えていれば(target_gone)、消えたことを書いたコメントを付けて PR を閉じ、ブランチを消す
-#      b. 期待一覧で state が active で approval_gated でない検査の、head のコミットの最新の結論を読む。
-#         どれかがまだ動いていれば何もしない。success・skipped・neutral のほかの結論を赤とする。
-#         head のコミットで動いていない検査は数えない(パスの絞り込みで動かない検査がある)。
-#         dependency-review は数える(対象ごとの実行が、直せる検査に絞り込む)。vuln-review は数えない。
-#         審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、実行を起動しても緑にならないためである
-#      c. 赤の検査 X について、マージのコミットを除く最後の2つのコミットが、どちらも
-#         行 `Claude-Auto-Fix-Check: X` を持てば、3回目の赤とみなす。実行を起動せず、PR を閉じて
-#         ブランチを消し、claude-auto-fix-report.sh を notify unfixed の形で、閉じた PR の URL を付けて呼ぶ。
-#         EDIT_OUTCOME は渡さない(鍵の Issue は、Claude が動けた実行だけが閉じる)。record の形は呼ばない
-#      d. そのほかで赤があり、head のコミットについての対象ごとの実行(表示名が
-#         claude-auto-fix <種類> <key> pr#<番号>@<head の SHA の先頭12文字>)が無ければ、
-#         reason=red-check と PR の番号と赤の検査の名前と head の SHA の先頭12文字(入力 head)を入力にして、
-#         対象ごとの実行を、専用のブランチ claude-auto-fix/run で起動する。対象ごとのワークフローは、入力 head で表示名の末尾を作る。
-#         実行は、head のコミットの日時の1時間前より後に作られたものを、このリポジトリの専用のブランチ
-#         claude-auto-fix/run で claude-auto-fix-target.yaml を手で起動した実行だけ数える(own_run)
-#   2. 直近7日にマージされた、種類が container の Claude の変更の PR ごとに、ラベル container-vuln の
-#      Issue に、本番で脆弱性が消えるのは所有者がリリースしたあとであることを書いたコメントを、
-#      目印 <!-- claude-auto-fix-notice kind=merged pr=<番号> --> を付けて1回だけ付ける
-#   3. 開いている知らせの Issue(ラベル claude-auto-fix で github-actions[bot] が起票した Issue)のうち、
-#      目印の状態が unfixed か unavailable の Issue ごとに、対象が消えていれば、消えたことを書いた
-#      コメントを付けて閉じる
+# 数える検査: 期待一覧で state が active で approval_gated でない検査だけを、赤かどうかの判断に使う。
+#   head のコミットで動いていない検査は数えない(パスの絞り込みで動かない検査がある)。
+#   dependency-review は数える(対象ごとの実行が、直せる検査に絞り込む)。vuln-review は数えない。
+#   審査で指摘があったか審査が済まなかった PR を赤にし、指摘は非公開のリポジトリにだけあるので、実行を起動しても緑にならないためである
+#
+# PR を閉じる操作を最後にするのは、次の実行が、開いている PR だけを扱うためである。
+#   途中の操作に失敗すると PR が開いたまま残り、次の実行が同じ操作をもう一度行う。
+#
+# claude-auto-fix-report.sh に EDIT_OUTCOME を渡さないのは、鍵の Issue を、Claude が動けた実行だけが閉じるためである。
+#
+# マージされた container の PR について Issue にコメントを付けるのは、本番で脆弱性が消えるのが、
+#   マージのときでなく、所有者がリリースしたあとだからである。
 #
 # コメントは、決まった文だけで書き、警告の中身を書かない。PR のマージ、警告の却下、Dependabot へのコマンドを
 # 行わない。同じ状態で何度呼んでも、PR と Issue の操作は増えない(コメントは目印で1回だけ付け、閉じた PR と
@@ -93,16 +79,25 @@ pr_detail() {
     jq -ce 'if type == "object" then . else error("x") end' <<<"$json" 2>/dev/null
 }
 
+# 前の実行がブランチだけを消して止まったときと、GitHub がブランチの削除に合わせて PR を閉じたときは、
+# 同じ操作の失敗を失敗とみなさないよう、ブランチが残っているかと PR の状態を読んで決める
 close_pr() {
-    local n="$1" branch="$2"
-    gh api -X PATCH "repos/${REPO}/pulls/${n}" -f state=closed >/dev/null || {
-        err "PR #${n} を閉じられません"
-        return 1
-    }
-    gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" >/dev/null || {
-        err "PR #${n} のブランチを消せません"
-        return 1
-    }
+    local n="$1" branch="$2" left state
+    if ! gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" >/dev/null; then
+        left=$(gh api --paginate --slurp "repos/${REPO}/git/matching-refs/heads/${branch}?per_page=100" |
+            jq -r --arg ref "refs/heads/${branch}" "$_CAF_JQ_PAGES"'pages | any(.[]; .ref? == $ref)' 2>/dev/null)
+        if [ "$left" != false ]; then
+            err "PR #${n} のブランチを消せません"
+            return 1
+        fi
+    fi
+    if ! gh api -X PATCH "repos/${REPO}/pulls/${n}" -f state=closed >/dev/null; then
+        state=$(gh api "repos/${REPO}/pulls/${n}" | jq -r '.state? // ""' 2>/dev/null)
+        if [ "$state" != closed ]; then
+            err "PR #${n} を閉じられません"
+            return 1
+        fi
+    fi
 }
 
 # head のコミットの赤の検査の名前を JSON の配列で出す。まだ動いている検査があれば pending を出す
@@ -200,13 +195,13 @@ sweep_pr() {
         return 1
     }
     if [ "$strike" != "[]" ]; then
-        close_pr "$n" "$branch" || return 1
-        note "PR #${n} の同じ検査の赤が3回続いたため、PR を閉じました"
         env -u EDIT_OUTCOME bash "$HERE/claude-auto-fix-report.sh" notify unfixed "$kind" "$key" red-check "$n" "$red" "$detail" "" "$url" \
             </dev/null || {
             err "PR #${n} の直せなかったことの知らせを書けません"
             return 1
         }
+        close_pr "$n" "$branch" || return 1
+        note "PR #${n} の同じ検査の赤が3回続いたため、PR を閉じました"
         return 0
     fi
 

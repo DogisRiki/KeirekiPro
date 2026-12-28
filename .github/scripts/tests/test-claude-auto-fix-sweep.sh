@@ -14,7 +14,7 @@
 # 確かめる。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=red_check)。
-# 名前は red_check red_check_ref gated_only vuln_review_only pending same_head three_strikes gone_pr merged_container notice_gone fails args。
+# 名前は red_check red_check_ref gated_only vuln_review_only pending same_head three_strikes gone_pr resume merged_container notice_gone fails args。
 # =====================================================================
 set -uo pipefail
 
@@ -136,8 +136,14 @@ PATCH\ repos/o/r/pulls/*)
     op "close-pr $n" ;;
 DELETE\ repos/o/r/git/refs/heads/*)
     b="${p#repos/o/r/git/refs/heads/}"
-    jq --arg b "$b" '.deleted += [$b]' "$ST" >"$ST.tmp" && save
+    jq -e --arg b "$b" '.deleted | index($b) | not' "$ST" >/dev/null || { echo "偽の gh: Reference does not exist (HTTP 422)" >&2; exit 1; }
+    jq --arg b "$b" --arg close "${CLOSE_ON_DELETE:-}" '.deleted += [$b]
+        | if $close == "" then . else (.pulls[] | select(.branch == $b) | .state) = "closed" end' "$ST" >"$ST.tmp" && save
     op "delete-branch $b" ;;
+GET\ repos/o/r/git/matching-refs/heads/*)
+    b="${p#repos/o/r/git/matching-refs/heads/}"
+    # 本物と同じく、渡した名前で始まるブランチをすべて返す
+    jq -c --arg b "$b" '[(.pulls[].branch, $b + "-other") | select(startswith($b))] - .deleted | unique | map({ref: ("refs/heads/" + .)})' "$ST" | wrap ;;
 GET\ repos/o/r/commits/*/check-runs)
     sha="${p#repos/o/r/commits/}"; sha="${sha%/check-runs}"
     jq -c --arg s "$sha" '{total_count: ((.checkruns[$s] // []) | length), check_runs: (.checkruns[$s] // [])}' "$ST" | wrap ;;
@@ -455,9 +461,9 @@ if want three_strikes; then
     checks "$SHA_E" frontend-test:completed:failure
     run_twice
     expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "同じ検査の赤が3回続いたら、PR を閉じてブランチを消す" "$(ops)" \
-        "close-pr 540
-delete-branch fix/claude-auto-fix-frontend-vuln-fix-lodash-4-17-21
+    expect_eq "同じ検査の赤が3回続いたら、ブランチを消して PR を閉じる" "$(ops)" \
+        "delete-branch fix/claude-auto-fix-frontend-vuln-fix-lodash-4-17-21
+close-pr 540
 dispatch claude-auto-fix codeql 50 pr#541@${SHA_E:0:12}"
     expect_eq "3回目の赤では実行を起動しない" "$(dispatched)" "codeql 50"
     expect_eq "閉じた PR の URL を渡して notify unfixed を呼ぶ" "$(jq -c '.args' "$CAP/report.calls")" \
@@ -479,17 +485,65 @@ if want gone_pr; then
     checks "$SHA_C" frontend-test:completed:success
     run_twice
     expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "対象が消えた PR に消えたことを書いたコメントを付けて閉じ、ブランチを消す" "$(ops)" \
+    expect_eq "対象が消えた PR に消えたことを書いたコメントを付け、ブランチを消して PR を閉じる" "$(ops)" \
         "comment 550 <!-- claude-auto-fix-notice kind=gone -->
-close-pr 550
 delete-branch fix/claude-auto-fix-codeql-60
+close-pr 550
 comment 552 <!-- claude-auto-fix-notice kind=gone -->
-close-pr 552
-delete-branch fix/claude-auto-fix-backend-vuln-fix-go-stdlib-1-25-0"
+delete-branch fix/claude-auto-fix-backend-vuln-fix-go-stdlib-1-25-0
+close-pr 552"
     expect_eq "対象が消えた PR では、赤の検査でも実行を起動しない" "$(dispatched)" ""
     body=$(jq -r '.comments["550"][0].body' "$CAP/state.json")
     expect_has "コメントに、対象が消えたことを書く" "$body" "消えています"
     expect_not_has "コメントで所有者に呼びかけない" "$body" "@o "
+    safety
+fi
+
+if want resume; then
+    branch=fix/claude-auto-fix-codeql-77
+    # 同じ検査の赤が3回続いた PR 580 だけがある状態にする
+    strike_pr() {
+        reset
+        add_pr 580 "$branch" "$SHA_C" "$(pr_body codeql 77)"
+        put '.codeql["77"] = "open"'
+        set_commits 580 "[$(commit "$SHA_B" $'fix\n\nClaude-Auto-Fix-Check: frontend-test\n'), $(commit "$SHA_C" $'fix\n\nClaude-Auto-Fix-Check: frontend-test\n')]"
+        checks "$SHA_C" frontend-test:completed:failure
+    }
+    done_ops="delete-branch $branch
+close-pr 580"
+
+    strike_pr
+    touch "$CAP/report-fail"
+    run_sweep
+    expect_eq "知らせを書けない: 1 で終わり、ブランチを消さず、PR を閉じない" "$RC:$(ops)" "1:"
+    rm "$CAP/report-fail"
+    run_sweep
+    expect_eq "知らせを書けない: 次の実行が、知らせを書き直し、ブランチを消して PR を閉じる" "$RC:$(wc -l <"$CAP/report.calls" | tr -d ' '):$(ops)" "0:2:$done_ops"
+
+    strike_pr
+    FAIL_EP="DELETE repos/o/r/git/refs" run_sweep
+    expect_eq "ブランチを消せない: 1 で終わり、PR を閉じない" "$RC:$(ops)" "1:"
+    run_sweep
+    expect_eq "ブランチを消せない: 次の実行が、ブランチを消して PR を閉じる" "$RC:$(ops)" "0:$done_ops"
+
+    strike_pr
+    FAIL_EP="PATCH repos/o/r/pulls/580" run_sweep
+    expect_eq "PR を閉じられない: 1 で終わる" "$RC:$(ops)" "1:delete-branch $branch"
+    run_sweep
+    expect_eq "PR を閉じられない: 次の実行が、ブランチが無くても PR を閉じる" "$RC:$(ops)" "0:$done_ops"
+
+    strike_pr
+    FAIL_EP="PATCH repos/o/r/pulls/580" CLOSE_ON_DELETE=1 run_sweep
+    expect_eq "ブランチを消したときに GitHub が PR を閉じていれば、閉じる操作が失敗しても 0 で終わる" "$RC:$(ops)" "0:delete-branch $branch"
+
+    strike_pr
+    put '.codeql["77"] = "fixed"'
+    FAIL_EP="DELETE repos/o/r/git/refs" run_sweep
+    expect_eq "対象が消えた PR のブランチを消せない: 1 で終わり、PR を閉じない" "$RC:$(ops)" "1:comment 580 <!-- claude-auto-fix-notice kind=gone -->"
+    run_sweep
+    expect_eq "対象が消えた PR のブランチを消せない: 次の実行が、コメントを重ねずに、ブランチを消して PR を閉じる" "$RC:$(ops)" \
+        "0:comment 580 <!-- claude-auto-fix-notice kind=gone -->
+$done_ops"
     safety
 fi
 
