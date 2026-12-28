@@ -6,11 +6,6 @@
 # 直すかどうかの判定はスクリプトが行い、このワークフローはジョブの順番と権限だけを決める。
 # 前のジョブが結果(outcome)を出して止まったときは、あとのジョブを飛ばして report ジョブに進む。
 #
-# ジョブの順番(専用のブランチの実行のとき。ほかのブランチの実行は ref-check ジョブだけが動く):
-#   prepare → regenerate → edit → verify → verify-check → verify-confirm → verify-image(種類が container のとき)
-#     → cooldown-push → cooldown-graph → cooldown-judge(verify の出力 cooldown が true のとき)
-#     → ship → report → cleanup
-#
 # ジョブの間で受け渡す差分は、成果物で渡す。ジョブごとにランナーが違い、$RUNNER_TEMP を共有しないためである。
 #   base-patch    prepare が書いた起点の差分(claude-auto-fix-base.patch)。空のこともある
 #   generated-patch regenerate が orval で作り直した API の呼び出しのコードの差分(claude-auto-fix-generated.patch)。
@@ -21,9 +16,6 @@
 #   go-list       cooldown-graph が書いた、一時のブランチのコミットの Go の部品の一覧
 #   outcome       report が書いた結果のファイル。cleanup はこれだけを残す
 # 各ジョブは、受け取った差分の SHA-256 を prepare と regenerate と verify の出力と比べ、違えば止まる。
-# 起点のコードの作り直し(target/ の checkout、base.patch の確かめと当て、final.patch の確かめと当て)は、
-# regenerate edit verify verify-check verify-confirm verify-image cooldown-push ship が共通の手順
-# .github/actions/claude-auto-fix-base で行う。
 #
 # 秘密の値:
 #   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、GitHub App の秘密鍵は ship と cooldown-push の
@@ -349,11 +341,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Claude の変更を当て、ガードを通し、派生のファイルを作り直して、最後の差分を書く。
-  # 秘密の値を持たず、依存のキャッシュを保存しない。変更したコードの品質チェックは verify-check が、
-  # 対象が消えたかの確認は verify-confirm が、それぞれ別のランナーで行う。
-  # Dependabot の PR(red-check でないとき)は、Claude が何も変えなかったときも、空の変更で動く。
-  # PR が上げた道具の版で、派生のファイル(生成したコードなど)を作り直すだけで直ることがあるためである
   verify:
     needs: [prepare, edit]
     if: (needs.edit.outputs.outcome == 'ok' || (inputs.kind == 'dependabot' && inputs.reason != 'red-check' && needs.edit.outputs.reason == 'no-change')) && github.ref == 'refs/heads/claude-auto-fix/run'
@@ -440,9 +427,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # 最後の差分を当てたコードの品質チェックを動かす。変更したコードを動かすのは、このジョブだけである。
+  # 変更したコードを動かすのは、このジョブだけである。
   # 対象が消えたかの確認は、動かしたコードの影響を受けないように、別のランナーの verify-confirm が行う。
-  # このジョブの出力 outcome は、verify-confirm に進むかどうかだけに使う
   verify-check:
     needs: [prepare, verify]
     if: needs.verify.outputs.outcome == '' && github.ref == 'refs/heads/claude-auto-fix/run'
@@ -458,7 +444,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # 起点のコミットを作り、final.patch の SHA-256 を verify の出力と比べてから当てる(.github/actions/claude-auto-fix-base)
       - name: Rebuild base
         id: base
         uses: $/.github/actions/claude-auto-fix-base
@@ -471,7 +456,7 @@ jobs:
           final: apply
           final-sha256: ${{ needs.verify.outputs.final_sha256 }}
 
-      # 変わった領域のツールだけを入れる。バージョンは、frontend の準備の共通の手順(.github/actions/frontend-setup)と、
+      # バージョンは、frontend の準備の共通の手順(.github/actions/frontend-setup)と、
       # ci.yaml の backend-go のジョブと同じにする
       - name: Install verified Node.js
         id: area_tools_node
@@ -549,7 +534,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # 起点のコミットを作り、final.patch の SHA-256 を verify の出力と比べてから当てる(.github/actions/claude-auto-fix-base)
       - name: Rebuild base
         id: base
         uses: $/.github/actions/claude-auto-fix-base
@@ -710,7 +694,7 @@ jobs:
   # push で動くワークフローは、どれも main への push だけで動くので、一時のブランチへの push で動くワークフローはない
   cooldown-push:
     needs: [prepare, verify, verify-confirm, verify-image]
-    # ship と同じく、verify-confirm ジョブの結果も読み、確かめ終えていない変更を push しない
+    # !cancelled() を書くと暗黙の success() が付かないので、verify-confirm のジョブの結果も読む
     if: "!cancelled() && needs.verify-confirm.result == 'success' && needs.verify-confirm.outputs.outcome == 'ok' && needs.verify.outputs.cooldown == 'true' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -970,8 +954,8 @@ jobs:
     needs: [prepare, verify, verify-confirm, verify-image, cooldown-judge]
     # !cancelled() で verify-image の暗黙の success() を外したので、verify-confirm ジョブの結果も読み、
     # 確かめ終えていない変更を PR にしない。
-    # cooldown の判定が要るときは、cooldown-judge が ship を出し、そのうえでジョブが通ったときだけ動く
-    # (部品の一覧を作れないか送れないか、判定のあとに一時のブランチを消せないと、出力 result が ship でもジョブは失敗する)
+    # cooldown-judge は、部品の一覧を作れないか送れないか、判定のあとに一時のブランチを消せないと、
+    # 出力 result が ship でもジョブが失敗するので、ジョブの結果も読む
     if: "!cancelled() && needs.verify-confirm.result == 'success' && needs.verify-confirm.outputs.outcome == 'ok' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.outputs.result == 'ship') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.result == 'success') && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -62,9 +62,6 @@
 #   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
 #     dispatch_run_branch
 #   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
-#   cooldown のジョブ(cooldown-push と cooldown-graph と cooldown-judge)がそろってから通る場合: target_order target_base target_job_results
-#     target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm target_cooldown_judge
-#     target_cooldown_signature target_cooldown_signature_fail
 # =====================================================================
 set -uo pipefail
 
@@ -871,7 +868,7 @@ if want target_edit; then
 fi
 
 if want target_verify_order; then
-    # 手順の id から段を決め、段が順に並ぶことを確かめる。1行は「ジョブ|段を決める jq の式|段の数」である
+    # 1行は「ジョブ|段の数|段を決める jq の式」である
     bad=""
     while IFS='|' read -r j n f; do
         order=$(jq -r --arg j "$j" "[.jobs[\$j].steps[]?.id // \"\" | $f] | map(tostring) | join(\" \")" "$TJ")
@@ -933,7 +930,6 @@ EOF
 fi
 
 if want target_verify_outputs; then
-    # 使い方: out <出力の名前> [ジョブ]
     out() { jq -r --arg o "$1" --arg j "${2:-verify}" "$JQ_NORM"' .jobs[$j].outputs[$o] | norm' "$TJ"; }
     check "verify の出力 outcome は apply の、verify-check の出力 outcome は check の、verify-confirm の出力 outcome は confirm の手順の出力である" \
         "$([ "$(out outcome)" = steps.apply.outputs.outcome ] && [ "$(out outcome verify-check)" = steps.check.outputs.outcome ] && [ "$(out outcome verify-confirm)" = steps.confirm.outputs.outcome ] && echo true || echo false)"
@@ -1056,7 +1052,8 @@ if want target_report_steps; then
         "$(if has "$(step_text "$TJ" report record)" "claude-auto-fix-report.sh record" && jr=$(step_env "$TJ" report record JOB_RESULTS) && [ -n "$jr" ] && [ "$jr" != null ] && has "$jr" "needs.prepare.result"; then echo true; else echo false; fi)"
     check "upload_outcome の手順が成果物 outcome を、保存の期間7日で上げる" \
         "$(if [ "$(step_with "$TJ" report upload_outcome name)" = outcome ] && [ "$(step_with "$TJ" report upload_outcome retention-days)" = 7 ] && has "$(jq -r ".jobs.report.steps[]? | select(.id == \"upload_outcome\") | .uses // \"\"" "$TJ")" "actions/upload-artifact@"; then echo true; else echo false; fi)"
-    # record に渡す OUTCOME は、最も後ろで結果を出したジョブの outcome である。edit と verify-check と verify-confirm の ok は途中の結果なので渡さず、
+    # verify-check は変更したコードを動かすので、出力の値を信用せず、ok でない値はすべて unfixed にする。
+    # edit と verify-check と verify-confirm の ok は途中の結果なので渡さず、
     # どのジョブも結果を出していなければ空にする(record が JOB_RESULTS から決める)。
     # cooldown-judge の出力 result は、ジョブが通り、blocked のときだけ結果にする(ship は ship に進むこと、fail と
     # ジョブの失敗は、record が JOB_RESULTS から決める)。

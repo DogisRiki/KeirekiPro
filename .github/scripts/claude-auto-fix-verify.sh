@@ -362,13 +362,12 @@ make_work() {
 }
 
 # 使い方: run_guard <コミット>
-# 起点のコミットからそのコミットまでの差を claude-auto-fix-guard.sh で調べ、通らなければ unfixed で止まる
 run_guard() {
     (cd "$TARGET" && CAF_KIND="$KIND" bash "$CAF_VERIFY_DIR/claude-auto-fix-guard.sh" "$BASE" "$1") >&3 2>&3 ||
         stop unfixed "ガードを通りませんでした"
 }
 
-# Claude の変更だけを当てた木をガードで調べる。HEAD を動かさないように、コミットは commit-tree で作る
+# HEAD を動かさないように、コミットは commit-tree で作る
 guard_claude_patch() {
     local tree commit
     tree=$(git -C "$TARGET" write-tree) || fail "Claude の変更を当てた木を作れません"

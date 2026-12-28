@@ -257,7 +257,6 @@ if want command_config_files; then
     expect_pass "名前が似ているだけのファイルを足す変更では0になる"
 fi
 
-# 使い方: seed_go_mod。base に、tool の行がある backend/go.mod を足す
 seed_go_mod() {
     seed
     cat >backend/go.mod <<'EOF'
