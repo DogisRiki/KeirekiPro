@@ -63,12 +63,45 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
     my @shell = grep { $pwsh{$_->[0]} || $posix{$_->[0]} || $cmd{$_->[0]} } @blocks;
     my @out;
 
+    # bash の仲間のコマンドで、丸括弧(コマンド置換も含む)の始めと終わりの位置の組を返す。
+    # 引用符とコメントの中の括弧の文字は、別のシェルを作らないので数えない。
+    # ヒアドキュメント・バッククォート・case・複雑な ${ } があるときと、括弧の数が合わないときは、
+    # 括弧の対応を読み違えて、場所を変えたままにする cd を通すおそれがあるので、空を返して止める側に倒す。
+    sub subshell_ranges {
+        my $s = shift;
+        return if $s =~ /<<|`|\bcase\b|\$\{(?![^(){}"\x27\\]*\})/;
+        my (@open, @ranges);
+        pos($s) = 0;
+        while (pos($s) < length $s) {
+            if (@open && $open[-1] eq "quote") {
+                if ($s =~ /\G"/gc) { pop @open }
+                elsif ($s =~ /\G\$\(/gc) { push @open, pos $s }
+                else { $s =~ /\G(?:\\.|.)/gcs }
+                next;
+            }
+            # 順に、\ の次の1文字、$ 付きの一重引用符、一重引用符、${ }、コメントを読み飛ばす
+            next if $s =~ /\G(?:\\.|\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27|\$\{[^}]*\}|(?<![^\s;&|()<>])#[^\n]*)/gcs;
+            if ($s =~ /\G"/gc) { push @open, "quote" }
+            elsif ($s =~ /\G\(/gc) { push @open, pos $s }
+            elsif ($s =~ /\G\)/gc) {
+                return unless @open;
+                push @ranges, [pop @open, pos $s];
+            }
+            elsif ($s =~ /\G\x27/gc) { return }
+            else { $s =~ /\G./gcs }
+        }
+        return @open ? () : @ranges;
+    }
+
     my $moves = 0;
     for my $b (@shell) {
         my ($l, $s) = @$b;
         next if $pwsh{$l} && $s =~ /finally\s*\{\s*Pop-Location\b/i;
+        my @subshells = $posix{$l} ? subshell_ranges($s) : ();
         while ($s =~ /(^|[;&|({\n])[ \t]*(cd|chdir|set-location|sl|pushd|push-location)(?=[ \t;]|$)/gim) {
             next if $posix{$l} && $1 eq "(";
+            my $at = $-[2];
+            next if grep { $_->[0] <= $at && $at < $_->[1] } @subshells;
             $moves++;
         }
     }
