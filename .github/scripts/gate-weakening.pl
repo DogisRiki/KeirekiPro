@@ -225,18 +225,18 @@ sub in_order {
     return 1;
 }
 
-my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory)\s*:};
+my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory|timeout-minutes|continue-on-error)\s*:};
 
 # ジョブの行を、手順ごとの部分に分けて、並んでいる順に返す。部分は [手順の1行目, 部分の行] である。
-# 始めの部分は、1行目が空で、手順のほかの、ジョブの設定の行を持つ。設定は手順のあとにも書けるので、
-# 字下げが4つの行を設定と読む。手順の中の行は、字下げが4つより多い
+# 始めの部分は、1行目が空で、手順のほかの、ジョブとワークフローの設定の行を持つ。設定は手順のあとにも書けるので、
+# 字下げが4つまでの行を設定と読む。手順の中の行は、字下げが4つより多い
 sub steps_in {
     my ($text) = @_;
     my @part = (["", ""]);
     my $now = $part[0];
     for (split /\r?\n/, $text // "") {
         if (/$STEP/) { push @part, $now = [strip_version(s/\A\s+//r), ""] }
-        elsif (/\A {4}[^\s#-]/) { $now = $part[0] }
+        elsif (/\A {0,4}[^\s#-]/) { $now = $part[0] }
         $now->[1] .= "$_\n";
     }
     return @part;
@@ -346,13 +346,15 @@ sub check_workflow {
                     report("check-changed", $path, "ジョブ $job の今ある手順より前に、手順が足されています: $now->[0]");
                     last;
                 }
-                my @a = map { strip_version($_) } code_lines($s->[$i][1]);
-                my @b = map { strip_version($_) } code_lines($now->[1]);
-                # 同じ名前の手順が増えたときは、足された手順を今ある手順と取り違えないよう、行の順番まで同じかを見る
-                if ($more{$name} > 0 && join("\n", @a) ne join("\n", @b)) {
+                # 同じ名前の手順が増えたときは、足された手順を今ある手順と取り違えないよう、書いたままの行が同じかを見る。
+                # 手順のあとの空行と注釈は、次の手順の前に書いたものかもしれないので比べない
+                my ($was, $is) = map { $_->[1] =~ s/(?:^[ \t]*(?:#[^\n]*)?\n)+\z//mr } $s->[$i], $now;
+                if ($more{$name} > 0 && $was ne $is) {
                     report("check-changed", $path, "ジョブ $job の今ある手順より前に、同じ名前の手順が足されているか、今ある手順が変わっています: $now->[0]");
                     last;
                 }
+                my @a = map { strip_version($_) } code_lines($s->[$i][1]);
+                my @b = map { strip_version($_) } code_lines($now->[1]);
                 my %strict = map { strict_form($_) => 1 } lost(\@a, \@b);
                 my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;
