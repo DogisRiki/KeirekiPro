@@ -96,9 +96,14 @@ check:
 	$(MAKE) build
 
 ## mutation-diff: BASE(git の参照)から変えた箇所の変異テスト。git の履歴が要るので CI でだけ動かす
+# --test-selection=false は、変異ごとに動かすテストを選ぶ機能を切る。この機能は、先にすべてのテストを1つずつ動かして
+# 対応付けを作るので、変異の少ない PR では、対応付けの時間が、選んで縮む時間より長くなるためである。
+# 時間切れの変異は下限の割合に入らないので、そのままだとテストの不足を見逃す。--fail-on=timed-out で、時間切れの変異が
+# 1つでもあれば失敗にする。パッケージのすべてのテストを動かすと、選んで動かすときより長くかかるので、終わるはずの判定が
+# 時間切れにならないように、時間の上限を既定(テストの時間の5倍、最低60秒)より延ばす
 mutation-diff:
 	$(if $(BASE),,$(error BASE に比べる元の git の参照を指定してください。例: make mutation-diff BASE=origin/main))
-	go tool gremlins unleash --config=$(GREMLINS_CONFIG) --diff "$(BASE)" --threshold-efficacy 80 --threshold-mcover 93
+	go tool gremlins unleash --config=$(GREMLINS_CONFIG) --test-selection=false --timeout-coefficient=10 --timeout-min=70s --fail-on=timed-out --diff "$(BASE)" --threshold-efficacy 80 --threshold-mcover 93
 
 ## mutation-full: 全体の変異テスト。JSON の報告を MUTATION_REPORT に書く
 mutation-full:
