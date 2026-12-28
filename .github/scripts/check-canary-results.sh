@@ -211,14 +211,14 @@ for type in $CANARY_TYPES; do
     fi
 
     runs_json=""
-    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" 2>/dev/null); then
+    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
 
     conclusion=""
-    if ! conclusion=$(printf '%s' "$runs_json" | jq -cer --arg name "$expected" '
-        if (.check_runs | type) == "array" then
-            ([.check_runs[]
+    if ! conclusion=$(printf '%s' "$runs_json" | jq -cers --arg name "$expected" '
+        if length > 0 and all(.[]; (.check_runs | type) == "array") then
+            ([.[].check_runs[]
               | select(((.name? | type) == "string") and (.name == $name)
                        and ((.conclusion? | type) == "string")
                        and (.conclusion != "skipped"))]

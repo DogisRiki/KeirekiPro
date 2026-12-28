@@ -379,7 +379,7 @@ ASK_BLOCK='```
 /audit
 ```'
 RERUN_HEADING="## 再実行の方法"
-W_RERUN="失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)は使わない(skipped-required の対象期間に穴が空くため)"
+W_RERUN="失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できる"
 C_RERUN="Re-run と新規の手動実行のどちらでもよい"
 
 # 使い方: check_body_lacks <記録の行> <含まないべき文字列> <説明>

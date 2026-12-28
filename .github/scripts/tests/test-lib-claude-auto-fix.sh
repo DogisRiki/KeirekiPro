@@ -423,6 +423,9 @@ if want target_gone_each; then
     expect_out "dependabot: 期待一覧の必須の検査に赤があれば残っている" false target_gone dependabot 13 "$REQ"
     expect_out "dependabot: 期待一覧の必須の検査がまだ無ければ残っている" false target_gone dependabot 14 "$REQ"
     expect_out "dependabot: 同じ検査は最も新しい結論で見る" true target_gone dependabot 15 "$REQ"
+    fx "repos/owner/repo/pulls/17" "$(pr_of 17 open false)"
+    fx "repos/owner/repo/commits/sha17/check-runs?per_page=100" "$(jq -c '{check_runs: .[:1]}, {check_runs: .[1:]}' <<<"$all_green")"
+    expect_out "dependabot: 検査の一覧が2ページに分かれても、全ページの検査を見る" true target_gone dependabot 17 "$REQ"
 
     expect_rc1 "知らない種類では失敗する" target_gone unknown 1
     expect_rc1 "codeql の key が番号でなければ失敗する" target_gone codeql abc
