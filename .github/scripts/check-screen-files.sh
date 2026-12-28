@@ -14,10 +14,14 @@
 #   ただし、__tests__/ の下のファイルと、名前に .test. か .stories. を含むファイルは数えない。
 #   テストだけを変えた PR では、画面が変わらないためである。
 #   名前を変えたファイルと消したファイルも、変える前の名前で数える。
+#   GitHub が返すファイルの一覧は3,000件までなので、一覧が PR のファイルの数より少なく、一覧に画面のファイルが無いときは、
+#   画面のファイルを変えたものとして扱う。
+#   (上限: https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files)
 #
 # 出力:
-#   標準出力に、画面のファイルを変えたなら true、変えていないなら false を1行だけ書く。
+#   標準出力に、画面のファイルを変えたか、一覧が足りないなら true、変えていないなら false を1行だけ書く。
 #   標準エラーに、数えた画面のファイルを「Screen file: <パス>」の形で1行ずつ書く。
+#   一覧が足りないときは「Incomplete file list: <一覧の件数> of <PR のファイルの数>」を書く。
 #
 # 終了コード:
 #   0 = 判定できた(標準出力に true か false を書いた)
@@ -41,8 +45,8 @@ if [ -z "$REPO" ]; then
     exit 2
 fi
 
-files=$(gh api "repos/${REPO}/pulls/${PR}/files" --paginate --slurp |
-    jq -r '.[][] | .filename, (.previous_filename // empty)')
+pages=$(gh api "repos/${REPO}/pulls/${PR}/files" --paginate --slurp)
+files=$(jq -r '.[][] | .filename, (.previous_filename // empty)' <<<"$pages")
 
 # grep は当たる行が無いと 1 で終わるので、|| true で判定を続ける
 screen=$(grep -E '^frontend/src/((pages|components|routes)/|features/[^/]+/components/)' <<<"$files" |
@@ -52,6 +56,18 @@ if [ -n "$screen" ]; then
     while IFS= read -r f; do
         echo "Screen file: $f" >&2
     done <<<"$screen"
+    echo true
+    exit 0
+fi
+
+listed=$(jq 'map(length) | add // 0' <<<"$pages")
+total=$(gh api "repos/${REPO}/pulls/${PR}" --jq .changed_files)
+if ! [[ "$total" =~ ^[0-9]+$ ]]; then
+    echo "PR のファイルの数を読めません" >&2
+    exit 2
+fi
+if [ "$listed" -lt "$total" ]; then
+    echo "Incomplete file list: ${listed} of ${total}" >&2
     echo true
 else
     echo false

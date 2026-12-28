@@ -64,7 +64,7 @@ jobs:
           if [ "$has_label" = "true" ]; then
             reason="pre-merge-check ラベルが付いています"
           else
-            reason="画面のファイルを変えています"
+            reason="画面のファイルを変えているか、変えたファイルが多く、画面のファイルの有無を確認できません"
           fi
 
           approved=$(bash .github/scripts/check-owner-approval.sh "$PR_NUMBER" "$HEAD_SHA")
