@@ -65,10 +65,13 @@ case_timeout() {
 
 case_parallel() {
     fresh parallel
-    local start
-    start=$(date +%s)
-    printf 'p1\t%s\tsleep 2\np2\t%s\tsleep 2\np3\t%s\tsleep 2\n' "$D/a" "$D/a" "$D/a" >"$D/list.txt"; run --timeout 20
-    [ "$RC" -eq 0 ] && [ $(( $(date +%s) - start )) -lt 5 ]; check "parallel: 写しを同時に流す" $?
+    local n
+    # どの写しも、3つが始まるまで終わらない。1つずつ流すと、上限まで待って打ち切られる
+    for n in 1 2 3; do
+        printf 'p%s\t%s\ttouch started%s; until [ -e started1 ] && [ -e started2 ] && [ -e started3 ]; do sleep 0.1; done\n' \
+            "$n" "$D/a" "$n"
+    done >"$D/list.txt"; run --timeout 60
+    [ "$RC" -eq 0 ]; check "parallel: 写しを同時に流す" $?
 }
 
 case_too_many() {

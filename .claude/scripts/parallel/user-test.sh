@@ -92,7 +92,11 @@ fi
 
 count=$(read_ops count) || exit "$?"
 run="$(date +%s)-$$"
-mapfile -t emails < <(for ((n = 1; n <= count; n++)); do printf 'usertest-%s-%s@example.com\n' "$run" "$n"; done)
+# mapfile は macOS の bash 3.2 に無いので使わない
+emails=()
+for ((n = 1; n <= count; n++)); do
+    emails+=("usertest-$run-$n@example.com")
+done
 dev_accounts_create "${emails[@]}" || fail "テストに使うアカウントを作成できない"
 if [ -f "$ops_dir/seed.sql" ]; then
     dev_psql -q -v "run=$run" <"$ops_dir/seed.sql" >/dev/null || fail "seed.sql を実行できない"

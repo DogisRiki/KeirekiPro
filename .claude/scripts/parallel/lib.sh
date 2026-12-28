@@ -349,6 +349,12 @@ _kp_mkdir_once() {
     perl -e 'mkdir $ARGV[0] or exit 1' -- "$1"
 }
 
+# ディレクトリの名前を変える。変えたあとの名前の空でないディレクトリがあれば、何もせずに終了コード1。
+# mv は、変えたあとの名前のディレクトリがあると、その中に移してしまう。それを防ぐ -T は macOS の mv に無い
+_kp_rename_dir() { # <いまの名前> <変えたあとの名前>
+    perl -e 'rename $ARGV[0], $ARGV[1] or exit 1' -- "$1" "$2"
+}
+
 _kp_write_owner() { # <枠のディレクトリ> <種類> <説明> <作業フォルダ> <鍵> <セッションのID>
     kp_json_write "$1/owner.json" folder="$4" folder_key="$5" kind="$2" command="$3" \
         started_at:="$(date +%s)" session_id="$6"
@@ -401,16 +407,18 @@ _kp_reclaim_one() { # <記録の置き場所> <k>
     trash="$state/slots/.reclaim-$k-$$"
     mv "$dir" "$trash" 2>/dev/null || return 1
     if [ "$(cat "$trash/owner.json" 2>/dev/null)" != "$before" ]; then
-        mv -T "$trash" "$dir" 2>/dev/null
+        _kp_rename_dir "$trash" "$dir"
         return 1
     fi
     rm -rf "$trash"
     return 0
 }
 
-# 取り戻しの錠(取り戻すセッションどうしが同じ枠を同時に調べて消し合わないため)
+# 錠を取る。15秒待っても取れなければ終了コード1。
+# 待ち時間は、試した回数でなく経過した時間で測る。1回ごとに perl と date を起動するので、
+# 回数で測ると、負荷の高い PC では15秒より大幅に長く待つためである
 _kp_lock() {
-    local lock="$1" i=0 mtime
+    local lock="$1" since=$SECONDS mtime
     while ! _kp_mkdir_once "$lock"; do
         mtime=$(_kp_mtime "$lock")
         # 錠を作れなかったあとに持ち主が返したときは、更新時刻が0になる。古い錠とみなして消すと、
@@ -419,8 +427,8 @@ _kp_lock() {
             rm -rf "$lock"
             continue
         fi
-        i=$((i + 1))
-        [ "$i" -le 150 ] || return 1
+        # SECONDS は1秒より短い時間を切り捨てるので、差が15のときは、まだ15秒たっていないことがある
+        [ $((SECONDS - since)) -le 15 ] || return 1
         sleep 0.1
     done
     return 0
@@ -431,6 +439,7 @@ kp_slot_reclaim() {
     local state k lock
     state=$(kp_state_dir) || exit $?
     [ -d "$state/slots" ] || return 0
+    # 取り戻すセッションどうしが、同じ枠を同時に調べて消し合わないための錠
     lock="$state/slots/.reclaim.lock"
     _kp_lock "$lock" || return 1
     for k in $(_kp_slot_numbers "$state"); do

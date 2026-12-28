@@ -62,6 +62,23 @@ exec "$REAL_GIT" "$@"
 EOF
 chmod +x "$WORK/gitbin/git"
 
+# --- 偽物の mv(使うテストだけが PATH の先頭に置く)
+# macOS の mv と同じく -T を断る。枠を動かすときは、先に持ち主の記録を FAKE_MV_OWNER に書き換えて、
+# 取り戻す側が調べたあとに別のセッションが同じ番号の枠を取った形にする
+REAL_MV=$(command -v mv)
+export REAL_MV
+mkdir -p "$WORK/mvbin"
+cat >"$WORK/mvbin/mv" <<'EOF'
+#!/bin/bash
+if [ "$1" = -T ]; then
+    echo "mv: illegal option -- T" >&2
+    exit 64
+fi
+case "$1" in */slots/[0-9]*) printf '%s\n' "$FAKE_MV_OWNER" >"$1/owner.json" ;; esac
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$WORK/mvbin/mv"
+
 # --- 一時的なリポジトリ(大文字を含む名前にして core.ignorecase の分岐を確かめる)
 MAIN_DIR="$WORK/RepoMain"
 WT_DIR="$WORK/RepoWT"
@@ -346,6 +363,42 @@ t_reclaim_old_check() {
         || die "動いているコンテナを確かめていない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
+t_reclaim_restores_retaken() {
+    local got rc
+    slots 1
+    put_owner 1 "$WT" "$(fkey "$WT_DIR")" check "$(($(now) - 300))" s-gone
+    FAKE_MV_OWNER=$(printf '{"command":"x","folder":"%s","folder_key":"%s","kind":"check","session_id":"s-new","started_at":%s}' \
+        "$WT" "$(fkey "$WT_DIR")" "$(now)")
+    export FAKE_MV_OWNER
+    got=$(PATH="$TMP_ROOT/mvbin:$PATH" inside "$MAIN_DIR" 'kp_slot_acquire check x')
+    rc=$?
+    [ "$rc" != 0 ] || die "別のセッションが取った枠と同じ番号を取れた: '$got'"
+    [ "$(cat "$STATE/slots/1/owner.json" 2>/dev/null)" = "$FAKE_MV_OWNER" ] || die "別のセッションの枠が元の場所に戻っていない"
+    [ -z "$(find "$STATE/slots" -name '.reclaim-*')" ] || die "名前を変えた枠が残った: $(ls -A "$STATE/slots")"
+}
+
+# shellcheck disable=SC2016 # inside が、lib.sh を読み込んだサブシェルの中で展開する
+t_lock_waits_by_time() {
+    local out rc sleeps waited
+    mkdir -p "$STATE/slots/.reclaim.lock"
+    # sleep のたびに時計を5秒進める。PC が遅くても、試す回数が減るだけで結果は変わらない
+    out=$(inside "$MAIN_DIR" '
+        n=0 since=$SECONDS
+        sleep() { n=$((n + 1)); SECONDS=$((SECONDS + 5)); }
+        _kp_lock "$(kp_state_dir)/slots/.reclaim.lock"
+        echo "$? $n $((SECONDS - since))"')
+    read -r rc sleeps waited <<<"$out"
+    [ "$rc" = 1 ] || die "錠がほかに持たれたままなのに終了コードが1でない: $out"
+    [ "$sleeps" -le 4 ] || die "15秒を過ぎても待ち続けた: $sleeps 回待った"
+    [ "$waited" -gt 15 ] || die "15秒待たずに諦めた: $waited 秒"
+    [ -d "$STATE/slots/.reclaim.lock" ] || die "ほかのセッションの錠を消した"
+    # 待っている間に返されれば取れる
+    inside "$MAIN_DIR" '
+        lock="$(kp_state_dir)/slots/.reclaim.lock"
+        sleep() { rmdir "$lock"; }
+        _kp_lock "$lock"' || die "待っている間に返された錠を取れない"
+}
+
 t_keep_old_check_running() {
     local got rc
     slots 1
@@ -606,6 +659,8 @@ echo "--- 枠(要件3.2・3.4・1.5)"
 run_test "設定の数の枠が埋まっていれば取れない" t_full_cannot_acquire
 run_test "2つのプロセスが同時に取っても同じ枠を取らない" t_concurrent_acquire
 run_test "動いているコンテナの無い古い check の枠を取り戻す" t_reclaim_old_check
+run_test "取り戻している間に別のセッションが取った枠は、mv に -T が無くても元の場所に戻る" t_reclaim_restores_retaken
+run_test "錠を待つ時間は、試した回数でなく経過した時間で15秒までにする" t_lock_waits_by_time
 run_test "動いているコンテナがある古い check の枠は取り戻さない" t_keep_old_check_running
 run_test "始めて120秒以内の check の枠は取り戻さない" t_keep_young_check
 run_test "持ち主のセッションの記録が残っている ui の枠は取り戻さず docker rm -f を呼ばない" t_keep_ui_with_session

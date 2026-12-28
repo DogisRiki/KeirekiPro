@@ -625,7 +625,10 @@ t_wait_then_run() {
         echo $? >"$rc_file"
     ) &
     pid=$!
-    sleep 3
+    for _ in $(seq 1 300); do
+        { [ -f "$rc_file" ] || grep -q '順番待ち' "$out_file" 2>/dev/null; } && break
+        sleep 0.1
+    done
     [ ! -f "$rc_file" ] || die "空く前に終わった: $(cat "$rc_file") $(cat "$out_file")"
     [ -z "$(run_lines)" ] || die "空く前にコンテナを作った"
     grep -q '^\[parallel\] 順番待ち: 設定の数 1 の枠を、#481(' "$out_file" || die "待ちの知らせが無い: $(cat "$out_file")"
