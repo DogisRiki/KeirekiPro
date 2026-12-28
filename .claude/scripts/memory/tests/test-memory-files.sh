@@ -422,6 +422,49 @@ case_origins_invalid() {
 }
 addcase origins_invalid
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
+case_config_dir() {
+    memfile home.md 'home'
+    memfile MEMORY.md '- [H](home.md)
+'
+    home_before=$(homefiles)
+    cfg="$CASE/cfg"
+    MEMDIR="$cfg/projects/$(encname "$REPO")/memory"
+    memfile a.md 'a'
+    memfile b.md 'b'
+    printf '%s\n' '- [A](a.md)' '- [B](b.md)' '- [消えた](gone.md)' >"$MEMDIR/MEMORY.md"
+    f="$cfg/projects/$(encname "$REPO")/s1.jsonl"
+    logline "$f" "$REPO" 2026-10-20T10:00:00Z dev '覚えて'
+    logline "$f" "$REPO" 2026-10-20T10:01:00Z use t1 Write "$MEMDIR/a.md"
+    export CLAUDE_CONFIG_DIR="$cfg"
+    out=$(perl "$PL" list)
+    check "CLAUDE_CONFIG_DIR があれば、list はその下のメモリだけを出す" \
+        "$?|$(printf '%s' "$out" | pj 'join "|", $d->{memory_dir}, join(",", map { $_->{name} } @{$d->{files}}), scalar @{$d->{dangling}}')" \
+        "0|$MEMDIR|a.md,b.md|1"
+    out=$(perl "$PL" show a.md home.md)
+    check "CLAUDE_CONFIG_DIR があれば、show はその下のメモリファイルだけを読む" \
+        "$?|$(printf '%s' "$out" | pj 'join ",", map { $_->{content} // $_->{result} } @{$d->{files}}')" "0|a,missing"
+    out=$(perl "$PL" origins a.md)
+    check "CLAUDE_CONFIG_DIR があれば、origins はその下のメモリファイルへの書き込みを、その下の会話の記録から見つける" \
+        "$?|$(printf '%s' "$out" | pj 'my $o = $d->{origins}[0]; join "|", $o->{found} ? 1 : 0, map { $_->{text} } @{ $o->{utterances} // [] }')" "0|1|覚えて"
+    perl "$PL" prune-index >/dev/null
+    rc=$?
+    perl "$PL" delete "a.md=$(sha "$MEMDIR/a.md")" >/dev/null
+    check "CLAUDE_CONFIG_DIR があれば、prune-index と delete はその下のメモリだけを変え、ホームの下のメモリを変えない" \
+        "$rc|$?|$([ -e "$MEMDIR/a.md" ] && echo exists)|$(cat "$MEMDIR/MEMORY.md")|$([ "$(homefiles)" = "$home_before" ] && echo same || echo changed)" \
+        "0|0||- [B](b.md)|same"
+    CLAUDE_CONFIG_DIR="$cfg/"
+    out=$(perl "$PL" list)
+    check "CLAUDE_CONFIG_DIR の終わりに / があっても、同じメモリのディレクトリを出す" \
+        "$?|$(printf '%s' "$out" | pj '$d->{memory_dir}')" "0|$MEMDIR"
+    CLAUDE_CONFIG_DIR=''
+    out=$(perl "$PL" list)
+    check "CLAUDE_CONFIG_DIR が空なら、list はホームの下のメモリを出す" \
+        "$?|$(printf '%s' "$out" | pj 'join ",", map { $_->{name} } @{$d->{files}}')" "0|home.md"
+    unset CLAUDE_CONFIG_DIR
+}
+addcase config_dir
+
 # 偽のホームの下のファイルを、場所と SHA-256 の組で名前の順に1行ずつ出す
 homefiles() {
     perl -MFile::Find -MDigest::SHA=sha256_hex -e '
