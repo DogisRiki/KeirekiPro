@@ -219,7 +219,15 @@ cat >"$REPO/CLAUDE.md" <<'EOF'
 @inner-fence-missing.md
 
 ~~~~
-````
+````sh
+
+@info-fence-missing.md
+
+    ````
+
+@indent-fence-missing.md
+
+   `````
 @docs/after-backtick.md
 
 ~~~
@@ -230,13 +238,20 @@ cat >"$REPO/CLAUDE.md" <<'EOF'
 ~~~
 @docs/after-tilde.md
 EOF
-pad CLAUDE.md 200
+pad CLAUDE.md 300
 pad docs/after-backtick.md 20
 pad docs/after-tilde.md 30
 run 1000
-expect_rc 0 "囲みと違う文字の行か、囲みより文字の数が少ない行では、囲みを閉じない"
-expect_line "20 docs/after-backtick.md" "バッククォートの囲みを閉じたあとの @ を読み込みにする"
+expect_rc 0 "違う文字の行、文字の数が少ない行、あとに文字が続く行、前に空白が4つある行では、囲みを閉じない"
+expect_line "20 docs/after-backtick.md" "前に空白が3つあり、囲みより文字の数が多い行で、囲みを閉じる"
 expect_line "30 docs/after-tilde.md" "~ の囲みを閉じたあとの @ を読み込みにする"
+
+seed
+put CLAUDE.md '~~~\n\n@fenced-missing.md\n\n~~~ \t\n@docs/after-space.md\n'
+pad docs/after-space.md 20
+run 1000
+expect_rc 0 "あとに空白のある閉じる行までを、囲みとみなす"
+expect_line "20 docs/after-space.md" "あとに空白とタブのある行で、囲みを閉じる"
 
 seed
 pad CLAUDE.md 100
