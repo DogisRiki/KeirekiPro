@@ -200,7 +200,7 @@ sub before {
     print $json->encode({ hookSpecificOutput => { hookEventName => 'PreToolUse', updatedInput => \%input } });
 }
 
-# $at はコマンドの動くフォルダ(cwd: 今のフォルダ、back: 1つ前、seen: 通ったすべて)、$vars は変数の値
+# $at はコマンドの動くフォルダ(cwd: 今のフォルダ、back: 1つ前、seen: 通ったすべて)
 sub scan {
     my ($command, $powershell, $at, $vars) = @_;
     # parse が目印に使う文字
@@ -386,7 +386,6 @@ sub git_at {
     return ($at, shift @w // '', @w);
 }
 
-# 写す先を %copies に加える。写す先は、-t か -Destination の値か、最後の引数である
 sub copy_to {
     my ($at, @w) = @_;
     my ($to, @from);
@@ -497,7 +496,7 @@ sub parse {
     };
     my $cut = sub { $end->(); $next = 'words'; push @out, @_, {} };
     my $break = $powershell ? qr/[;|&{}]/ : qr/[;|&]/;
-    # 次の文字を打ち消す文字。PowerShell では \ はパスの区切りである
+    # PowerShell では \ はパスの区切りである
     my $escape = $powershell ? qr/`/ : qr/\\/;
     # PowerShell に < の読み込みは無い
     my $redirect = $powershell ? qr/>&\d|>>|>/ : qr/&>>?|<<<|<<-?|[<>]\(|[<>]&(?:\d+-?|-)|<>|>>|>\||>&|[<>]/;
@@ -698,7 +697,7 @@ sub holds_secret {
     };
 }
 
-# {a,b} と {1..3} を、シェルと同じく別々の語に広げる。多すぎるときは、残りを値の分からない部分にする
+# {a,b} を、シェルと同じく別々の語に広げる
 sub braces {
     my @todo = @_;
     my @out;
@@ -712,7 +711,6 @@ sub braces {
     return @out;
 }
 
-# ファイル名の指定(* ? [ ])を正規表現にする
 sub glob_re {
     my ($glob) = @_;
     my $re = '';
