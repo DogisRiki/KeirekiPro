@@ -15,6 +15,9 @@ TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 export WORK
+# macOS の bash 3.2 に無い組み込みのコマンドを、呼び出す bash でも使えなくする
+echo 'enable -n mapfile readarray 2>/dev/null' >"$TMP_ROOT/bash32.sh"
+export BASH_ENV="$TMP_ROOT/bash32.sh"
 
 mkdir "$WORK/bin"
 cat >"$WORK/bin/docker" <<'EOF'

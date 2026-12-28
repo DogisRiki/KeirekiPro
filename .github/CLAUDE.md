@@ -69,14 +69,13 @@ docker run --rm -v "$(pwd -W):/w:ro" -e CI=true -e GITHUB_ACTIONS=true -e GITHUB
 - `apk add` の `git` は、テストの中で git のリポジトリを作るテスト(`test-check-go-release-age.sh` など)のためにインストールする。`git` が無いと、そのテストは環境変数と関係のない理由で失敗し、環境変数で失敗するかを確認できない
 - この形だけで失敗するテストは、テストの最初で `unset` を使い、そのテストが確認しない環境変数を削除する
 
-shellcheck は、CI と同じく、すべての `.sh` を一度に渡す。変更したファイルだけを渡すと、`. "$LIB"` で読み込む先のファイルが検査されず、CI だけが警告を出力する。CI は info と style の警告も失敗にする。
+shellcheck は、次のスクリプトで、すべての `.sh` を検査する。変更したファイルだけを shellcheck に渡すと、`. "$LIB"` で読み込む先のファイルが検査に使われず、CI だけが警告を出力する。CI は info と style の警告も失敗にする。
 
 ```bash
-git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$(pwd -W):/mnt" koalaman/shellcheck:v0.11.0
+bash .claude/scripts/gate-work/shellcheck.sh
 ```
 
-- まだリポジトリに無いファイルを検査するときは、worktree に `-v` で重ねてマウントしない。Docker はマウント先を作るため、worktree に0バイトのファイルが残る。
-  `git archive HEAD | tar -x -C <scratchpad の一時フォルダ>` でコピーした先に置いて実行するか、ファイルを引数で直接渡す
+- スクリプトは、まだコミットしていない `.sh` のファイルも検査する。まだリポジトリに無いファイルを検査するときは、worktree に置いて実行し、`-v` で worktree に重ねてマウントしない。Docker はマウント先を作るため、worktree に0バイトのファイルが残る
 - バックスラッシュを含むテストの JSON は、Write でファイルに書いて標準入力に渡す。Bash のコマンドの文字列では `\\` が `\` になる
 
 ## CI で実行されるスクリプトをローカルで確認する
@@ -111,4 +110,4 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/kp-chec
 - `.github/audit/required-checks.json` か ruleset の本数を変更する PR では、期待一覧を読む3本のテスト
   (`test-check-audit-skipped-required.sh` `test-check-audit-dependabot-stuck.sh` `test-check-canary-results.sh`)を PR の前に実行する
 - 監査が判定不能になったときの「Re-run」は、失敗したときと同じコミットで実行される。原因がコードにあるときは、再実行しても解消しない。
-  そのときは、`check-audit-skipped-required.sh` をローカルで `GITHUB_RUN_ID=<失敗した実行>` として実行し(読み取りだけを行う)、監査が確認できなかった区間を確認してから、新しく workflow_dispatch で実行する
+  そのときは、修正をマージしてから、新しく workflow_dispatch で実行する。週次監査の新しい実行は、最後に成功した実行のあとの期間をすべて確認する

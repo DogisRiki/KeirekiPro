@@ -22,6 +22,29 @@ echo build >>"$FAKE_CALLS"
 cp app.sh "$3" && chmod +x "$3"
 EOS
 chmod +x "$WORK/bin/go"
+# dev-server.sh は Linux のコンテナの中で動くので、GNU の find と sha256sum を使う。
+# macOS のように無い環境では、dev-server.sh の呼び方だけに応じる代わりのコマンドを置く
+if ! find "$WORK" -maxdepth 0 -printf '' >/dev/null 2>&1; then
+    cat >"$WORK/bin/find" <<'EOS'
+#!/usr/bin/perl
+use strict; use warnings; use File::Find (); use Time::HiRes ();
+"@ARGV" eq q{. -type f ! -name *_test.go -printf %p %T@ %s\n} or die "find: 知らない呼び方: @ARGV\n";
+File::Find::find({ no_chdir => 1, wanted => sub {
+    return if !-f $_ || /_test\.go\z/;
+    my @s = Time::HiRes::stat($_);
+    print "$_ $s[9] $s[7]\n";
+} }, ".");
+EOS
+    chmod +x "$WORK/bin/find"
+fi
+if ! command -v sha256sum >/dev/null 2>&1; then
+    cat >"$WORK/bin/sha256sum" <<'EOS'
+#!/usr/bin/perl
+use Digest::SHA;
+print Digest::SHA->new(256)->addfile(*STDIN)->hexdigest, "\n";
+EOS
+    chmod +x "$WORK/bin/sha256sum"
+fi
 PATH="$WORK/bin:$PATH"
 export PATH FAKE_CALLS="$WORK/calls" DEV_SERVER_DIR="$WORK/state" DEV_SERVER_POLL_SECONDS=1
 

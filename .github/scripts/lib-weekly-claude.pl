@@ -14,6 +14,7 @@ use utf8;
 use Cwd qw(abs_path);
 use Encode qw(decode encode);
 use File::Basename qw(dirname);
+use File::Copy qw(copy);
 use File::Temp ();
 use JSON::PP ();
 use POSIX qw(strftime);
@@ -100,6 +101,25 @@ sub command {
 
 sub git_text { return decode('UTF-8', command('git', '-c', 'core.quotePath=false', @_)) }
 sub git_line { my $s = git_text(@_); $s =~ s/\r?\n\z//; return $s }
+
+# 使い方: patch_changes(<差分のファイル>)。差分が変えるファイルごとに [パス, 消すかどうか] を返す。空の差分なら何も返さない。
+# git apply --numstat は名前の変更の先のパスしか出さないので、index の写しに差分を当て、当てる前と後の木を
+# 名前の変更を見分けずに比べる。差分を当てられなければ die する。
+# ファイルをシンボリックリンクに替える変更(状態 T)は、元の内容が無くなるので、消すものとして返す
+sub patch_changes {
+    my ($patch) = @_;
+    return () unless -s $patch;
+    my $dir = File::Temp->newdir;
+    my $index = "$dir/index";
+    copy(git_line('rev-parse', '--git-path', 'index'), $index) or die "index を写せない($!)\n";
+    local $ENV{GIT_INDEX_FILE} = $index;
+    my $before = git_line('write-tree');
+    command('git', 'apply', '--cached', '--binary', $patch);
+    my @fields = split /\0/, git_text('diff', '-z', '--name-status', '--no-renames', $before, git_line('write-tree'));
+    my @changes;
+    while (my ($status, $path) = splice @fields, 0, 2) { push @changes, [ $path, $status =~ m{\A[DT]\z} ] }
+    return @changes;
+}
 
 sub gh_read { return command($^X, $READ_RETRY, 'gh', @_) }
 

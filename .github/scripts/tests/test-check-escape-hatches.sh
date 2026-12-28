@@ -253,6 +253,10 @@ commit_as_base() {
     git add -A && git commit -qm base2
     BASE=$(git rev-parse HEAD)
 }
+commit_as_head() {
+    git add -A && git commit -qm head
+    HEAD_SHA=$(git rev-parse HEAD)
+}
 # frontend/package.json の react の版の欄を、引数の文字に書き換える
 pkg_set_react() { sed -i "s#\"react\": \"\\^19.0.0\"#\"react\": \"$1\"#" frontend/package.json; }
 pkg_set_eslint() { sed -i "s#\"eslint\": \"\\^9.39.4\"#\"eslint\": \"$1\"#" frontend/package.json; }
@@ -528,6 +532,120 @@ run_check 1 "eslint-disable を見つける"
 check_summary "lint の検査を外す注釈の追加" "eslint-disable が報告される"
 check_summary "eslint-disable-next-line no-console" "eslint-disable の行が報告される"
 
+echo "--- 3・4. 拡張子ごとの、検査を外す注釈 ---"
+EXTENSIONS=(ts tsx mts cts js jsx mjs cjs)
+check_reported() {
+    if grep -qF "$1: " "$WORK/summary.md"; then
+        pass "$2"
+    else
+        fail "$2" "Summary に '$1: ' が現れない"
+    fi
+}
+
+seed
+for ext in "${EXTENSIONS[@]}"; do
+    add_line '// @ts-nocheck' "frontend/src/types/nocheck.$ext"
+    add_line '// @ts-ignore' "frontend/src/types/ignore.$ext"
+    add_line '// @ts-expect-error 型が合わない' "frontend/src/types/expect.$ext"
+    add_line '// oxlint-disable-next-line no-console' "frontend/src/lint/oxlint.$ext"
+    add_line '/* eslint-disable */' "frontend/src/lint/eslint.$ext"
+done
+add_line '// @TS-NoCheck' frontend/src/types/upper.ts
+run_check 1 "どの拡張子のファイルでも、検査を外す注釈を見つける"
+for ext in "${EXTENSIONS[@]}"; do
+    for name in types/nocheck types/ignore types/expect lint/oxlint lint/eslint; do
+        check_reported "frontend/src/$name.$ext" "$name.$ext の注釈が報告される"
+    done
+done
+check_reported frontend/src/types/upper.ts "大文字を混ぜた @ts-nocheck が報告される"
+
+echo "--- 4c. カバレッジの集計から外す注釈 ---"
+COVERAGE_IGNORES=(
+    '/* v8 ignore next -- @preserve */'
+    '/* v8  ignore next -- @preserve */'
+    '/* c8 ignore file */'
+    '/* istanbul ignore else */'
+    '/* node:coverage ignore next */'
+    $'/* v8\tignore if */'
+    '/* v8 ignore start */'
+    '// v8 ignore next'
+    $'/* v8\n ignore next -- @preserve */'
+    $'/* node:coverage\n\n   ignore file */'
+    '/* v8　ignore next */'
+    $'/* v8\xc2\xa0ignore next */'
+)
+seed
+add_cases coverage "${COVERAGE_IGNORES[@]}"
+for ext in "${EXTENSIONS[@]}"; do
+    add_line '/* v8 ignore file */' "frontend/src/cover/file.$ext"
+done
+add_line '/* v8 ignore file */' frontend/tools/outside.ts
+add_line '/* v8 ignore file */' "frontend/src/some dir/除外.ts"
+run_check 1 "カバレッジの集計から外す注釈を見つける"
+check_summary "カバレッジの集計から外す注釈の追加" "カバレッジの集計から外す注釈として報告される"
+check_cases found coverage "${COVERAGE_IGNORES[@]}"
+for ext in "${EXTENSIONS[@]}"; do
+    check_reported "frontend/src/cover/file.$ext" "file.$ext の v8 ignore が報告される"
+done
+check_reported frontend/tools/outside.ts "src の外のファイルの v8 ignore が報告される"
+check_reported "frontend/src/some dir/除外.ts" "空白と日本語を含むパスの v8 ignore が報告される"
+
+seed
+add_line $'/* v8\n説明\n ignore next */' frontend/src/app.ts
+commit_as_base
+sed -i '/説明/d' frontend/src/app.ts
+run_check 1 "間の行を消して注釈にする変更を見つける"
+check_reported frontend/src/app.ts "間の行を消してできた注釈が報告される"
+
+seed
+hide_diff "*.ts"
+add_line '/* v8 ignore file */' frontend/src/app.ts
+run_check 1 "差分を出さない指定のファイルでも、カバレッジの注釈を見つける"
+
+seed
+add_line '// v8 のカバレッジを ignore しない' frontend/src/app.ts
+add_line 'export const ignore = "v8";' frontend/src/app.ts
+add_line '/* v8 ignore file */' doc/sample.ts
+run_check 0 "注釈の形でない文と、frontend の外のファイルは通す"
+
+seed
+add_line '/* v8 ignore next */' frontend/src/app.ts
+commit_as_base
+add_line 'export const z = 1;' frontend/src/app.ts
+run_check 0 "前からある注釈のほかの行を足す変更は通す"
+
+seed
+add_line '/* v8 ignore next */' frontend/src/app.ts
+commit_as_base
+sed -i '/v8 ignore/d' frontend/src/app.ts
+run_check 0 "カバレッジの注釈を消す変更は通す"
+
+seed
+add_line '/* v8 ignore next */' frontend/src/removed.ts
+commit_as_base
+git rm -q frontend/src/removed.ts
+run_check 0 "カバレッジの注釈のあるファイルを消す変更は通す"
+
+# 変更に go.mod が無ければ、ls-tree を呼ぶのはこの検査だけである
+mkdir -p "$WORK/bin-ls-tree"
+cat >"$WORK/bin-ls-tree/git" <<STUB
+#!/usr/bin/env bash
+[ "\$1" = "ls-tree" ] && exit 128
+exec "$REAL_GIT" "\$@"
+STUB
+chmod +x "$WORK/bin-ls-tree/git"
+seed
+add_line 'export const z = 1;' frontend/src/app.ts
+commit_as_head
+out=$(PATH="$WORK/bin-ls-tree:$PATH" GITHUB_STEP_SUMMARY=/dev/null \
+    bash "$SCRIPT" "$BASE" "$HEAD_SHA" 2>&1)
+got=$?
+if [ "$got" -eq 1 ] && grep -qF 'カバレッジの集計から外す注釈を調べられませんでした' <<<"$out"; then
+    pass "ファイルを読めないときは止まる"
+else
+    fail "ファイルを読めないときは止まる" "exit $got: $out"
+fi
+
 echo "--- 5. アサーションの削除 ---"
 seed
 drop_ts_assert
@@ -610,6 +728,14 @@ printf 'package sample\n    if a {\n' >"$GO_DIR/plain.go"
 commit_as_base
 printf 'package sample\n' >"$GO_DIR/plain.go"
 run_check 0 "テストでない Go のファイルの if の削除は通す"
+
+for ext in tsx mts mjs js; do
+    seed
+    add_line '  expect(1).toBe(1);' "frontend/e2e/sample.spec.$ext"
+    commit_as_base
+    echo '// 空' >"frontend/e2e/sample.spec.$ext"
+    run_check 1 "spec.$ext のアサーションの削除を見つける"
+done
 
 echo "--- 6. ゲート設定ファイルの変更 ---"
 seed
