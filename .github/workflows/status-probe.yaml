@@ -1,0 +1,31 @@
+name: Status Probe
+
+# GitHub Actions のトークンで書き込んだコミットのステータスを、ruleset が必須の検査として受け付けるかを確認する。
+# この PR はマージしない。確認のあとに閉じる。
+# アクションを使わない。lockfile に記録の無いアクションを使うワークフローは起動しないためである。
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  probe:
+    name: status-probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Write commit statuses with the GitHub Actions token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$REPO/statuses/$SHA" -f state=success -f context=checks-ran \
+              -f description='probe: GitHub Actions token, success' -f target_url="$RUN_URL" --jq '.creator.login'
+          gh api "repos/$REPO/statuses/$SHA" -f state=failure -f context=gate-weakening \
+              -f description='probe: GitHub Actions token, failure' -f target_url="$RUN_URL" --jq '.creator.login'
