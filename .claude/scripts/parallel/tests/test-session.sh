@@ -921,7 +921,6 @@ t_prune_restores_retaken_slot() {
 printf '%s\n' '$new' >"$STATE/slots/1/owner.json"
 "$real_mv" "\$@"
 rc=\$?
-# 3つ目のセッションが、同じ番号の枠を取ろうとする
 mkdir "$STATE/slots/1" 2>/dev/null && : >"$WORK/third"
 exit "\$rc"
 EOF
@@ -977,8 +976,7 @@ t_no_docker_in_check_start() {
 
 LOCK="$STATE/records.lock"
 
-# ほかのセッションが持つ錠を、15秒待ったことにする偽物の時計。sleep のたびに時計を5秒進める。
-# 待った回数を KP_TEST_SLEEPS のファイルの行の数で数える
+# ほかのセッションが持つ錠を、15秒待ったことにする偽物の時計
 cat >"$TMP_ROOT/fastclock.sh" <<'EOS'
 . "$KP_TEST_BASH32"
 sleep() {
@@ -1023,7 +1021,6 @@ t_lock_stale_broken() {
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_gone_sessions_checked_before_lock() {
     local real_perl out
-    # s-3 の作業フォルダ WT3 は、check-start が無くなった記録を調べる間は無く、錠を取る直前に作られる
     make_wt3_claimed
     git -C "$MAIN_DIR" worktree remove "$WT3_DIR" || die "git worktree remove が失敗した"
     export FAKE_DOCKER_FAIL=1

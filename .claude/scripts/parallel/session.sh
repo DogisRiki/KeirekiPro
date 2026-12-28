@@ -310,8 +310,6 @@ _kp_ss_remove_folder_containers() { # <鍵>
     }
 }
 
-# 鍵の作業フォルダが持つ枠を、種類によらず取り戻す。
-# lib.sh の取り戻しと同じ錠を使う。
 _kp_ss_reclaim_key_slots() { # <記録の置き場所> <鍵>
     local state="$1" key="$2" k dir before lock
     [ -d "$state/slots" ] || return 0
@@ -878,7 +876,6 @@ _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <
     _kp_ss_unlock
 }
 
-# コミットしていない変更と git の管理外のファイルの一覧を出す。
 # core.quotePath が初期値の true だと、git が日本語のファイル名を8進の記号で出すので、false にする
 _kp_ss_status_list() { # <作業フォルダ>
     git -C "$1" -c core.quotePath=false status --porcelain --untracked-files=all 2>/dev/null

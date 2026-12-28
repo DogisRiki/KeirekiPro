@@ -403,7 +403,7 @@ t_reclaim_without_owner() {
 t_lock_waits_by_time() {
     local out rc sleeps waited
     mkdir -p "$STATE/slots/.reclaim.lock"
-    # sleep のたびに時計を5秒進める。PC が遅くても、試す回数が減るだけで結果は変わらない
+    # PC が遅くても、試す回数が減るだけで結果は変わらない
     out=$(inside "$MAIN_DIR" '
         n=0 since=$SECONDS
         sleep() { n=$((n + 1)); SECONDS=$((SECONDS + 5)); }
@@ -414,7 +414,6 @@ t_lock_waits_by_time() {
     [ "$sleeps" -le 4 ] || die "15秒を過ぎても待ち続けた: $sleeps 回待った"
     [ "$waited" -gt 15 ] || die "15秒待たずに諦めた: $waited 秒"
     [ -d "$STATE/slots/.reclaim.lock" ] || die "ほかのセッションの錠を消した"
-    # 60秒より古い錠を消せないときも、15秒で諦める
     perl -e 'my $t = time - 120; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$STATE/slots/.reclaim.lock" || die "錠の時刻を古くできない"
     inside "$MAIN_DIR" '
         n=0
@@ -423,7 +422,6 @@ t_lock_waits_by_time() {
         _kp_lock "$(kp_state_dir)/slots/.reclaim.lock"'
     rc=$?
     [ "$rc" = 1 ] || die "古い錠を消せないときに、諦めずに試し続けた: $rc"
-    # 待っている間に返されれば取れる
     inside "$MAIN_DIR" '
         lock="$(kp_state_dir)/slots/.reclaim.lock"
         rmdir "$lock" && mkdir "$lock"
