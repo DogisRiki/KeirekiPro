@@ -118,7 +118,7 @@ sub project_name {
     return $name;
 }
 
-# Claude Code がメモリと会話の記録を置く projects/ の場所を返す。作らない
+# projects/ は、Claude Code がメモリと会話の記録を置く場所である
 sub projects_dir {
     my $base = $ENV{CLAUDE_CONFIG_DIR} // '';
     if ($base eq '') {
@@ -131,7 +131,6 @@ sub projects_dir {
     return "$base/projects";
 }
 
-# このリポジトリのメモリのディレクトリを返す。作らない
 sub memory_dir { return projects_dir() . '/' . project_name(main_worktree()) . '/memory'; }
 
 # 名前がメモリファイルの名前の決まりに合うかを返す。名前はバイトの列で受ける
