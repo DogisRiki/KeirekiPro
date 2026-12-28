@@ -226,10 +226,9 @@ sub write_patch {
 
 sub patch_files {
     my ($patch) = @_;
-    return () unless -s $patch;
-    my @files = map { (split /\t/, $_, 3)[2] } split /\0/, git_text('apply', '--numstat', '-z', $patch);
+    my @files = map { $_->[0] } patch_changes($patch);
     my @other = grep { !defined || $_ !~ $TEST_FILE } @files;
-    die "差分がテストのほかのファイルを変えている\n" if @other || !@files;
+    die "差分がテストのほかのファイルを変えている\n" if @other || (!@files && -s $patch);
     return @files;
 }
 
