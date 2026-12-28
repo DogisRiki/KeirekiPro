@@ -159,7 +159,6 @@ if want codeql_annotation; then
     expect_reject "足した codeql[ の行で0以外になる" "frontend/src/app.ts" "codeql[js/xss]"
 fi
 
-# codeql[ のほかの、検査から外す注釈。どれも足した行にあれば0以外になる
 if want other_annotations; then
     for token in 'lgtm[js/xss]' 'istanbul ignore next' 'v8 ignore next' 'c8 ignore next' \
         'nosemgrep'; do

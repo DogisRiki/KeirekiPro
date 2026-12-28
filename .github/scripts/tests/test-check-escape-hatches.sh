@@ -534,7 +534,6 @@ check_summary "eslint-disable-next-line no-console" "eslint-disable の行が報
 
 echo "--- 3・4. 拡張子ごとの、検査を外す注釈 ---"
 EXTENSIONS=(ts tsx mts cts js jsx mjs cjs)
-# 使い方: check_reported <ファイル> <説明>
 check_reported() {
     if grep -qF "$1: " "$WORK/summary.md"; then
         pass "$2"
@@ -627,7 +626,7 @@ commit_as_base
 git rm -q frontend/src/removed.ts
 run_check 0 "カバレッジの注釈のあるファイルを消す変更は通す"
 
-# git ls-tree だけを失敗させる。変更に go.mod が無ければ、ls-tree を呼ぶのはこの検査だけである
+# 変更に go.mod が無ければ、ls-tree を呼ぶのはこの検査だけである
 mkdir -p "$WORK/bin-ls-tree"
 cat >"$WORK/bin-ls-tree/git" <<STUB
 #!/usr/bin/env bash

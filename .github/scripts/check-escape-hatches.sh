@@ -200,7 +200,7 @@ added_coverage_ignores() {
                 $joined{$start} = 1 if $count == 0;
             }
             next unless %added || %joined;
-            # ファイルを消したときは、head に中身が無い
+            # 消したファイルを git show に渡すと、失敗して検査の全体が止まる
             next if git("ls-tree", $ENV{HEAD_SHA}, "--", ":(literal)$file") eq "";
 
             my $source = git("show", "$ENV{HEAD_SHA}:$file");
