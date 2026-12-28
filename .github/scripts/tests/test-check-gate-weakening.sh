@@ -278,14 +278,16 @@ finds() {
     run_change diff "$3"
     judge "$1" 1 "$2"
 }
-# テストの2行目のあとに、文と、exit 0 と、E だけの行を追加する。文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
-# 使い方: finds_exit <場合の名前> <出るはずの理由> <文>
-finds_exit() {
+# テストの2行目のあとに、文を追加する。使い方: finds_added <場合の名前> <出るはずの理由> <文>
+finds_added() {
     # shellcheck disable=SC2034 # run_change の eval が読む
     ADDED=$3
     # shellcheck disable=SC2016 # 変数は、run_change の eval が展開する
-    finds "$1" "$2" 'printf "%s\nexit 0\nE\n" "$ADDED" >added; sed -i "2r added" $T/test-check-size.sh; rm added'
+    finds "$1" "$2" 'printf "%s\n" "$ADDED" >added; sed -i "2r added" $T/test-check-size.sh; rm added'
 }
+# 文のあとに、exit 0 と、E だけの行も追加する。文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
+# 使い方: finds_exit <場合の名前> <出るはずの理由> <文>
+finds_exit() { finds_added "$1" "$2" "$3"$'\nexit 0\nE'; }
 # 使い方: passes <場合の名前> <変更のコマンド>
 passes() {
     want "$1" || return 0
@@ -466,6 +468,15 @@ finds "終わりの語の無いヒアドキュメントに、残りの確認を�
 finds_exit "入れ子の \${ } の中の引用符のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': ${a:-${b:-'"'}'"'}} # '"'"'} <<E'
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 finds_exit "\$\$ のすぐあとの { のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': $${a # } <<E'
+finds_exit "if のすぐあとに書いた計算式の << のあとで合格にして終わる" "$EARLY" 'if((1<<E)); then :; fi'
+finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" "$EARLY" $': "\n<<E" ; exit 0; : "\n"'
+for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
+    ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0'; do
+    finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
+done
+for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do'; do
+    finds_added "$line で続く行を動かなくする" "$EARLY" "$line"
+done
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
 finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
@@ -524,6 +535,10 @@ passes "字下げした終わりの語のヒアドキュメントと \$( ) の�
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"
 passes "ヒアドキュメントの形の文字列があるテストの後半で、偽のコマンドに exit 0 を書く" \
     "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
+passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
+    "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
+passes "確認する文の引用符の中に、exit 0 と if false を書く" \
+    "printf '%s\n' 'expect_deny \"true; if false; then exit 0; fi\"' >>.claude/hooks/tests/test-guard-main.sh"
 passes "ふつうの新しいワークフローを足す" \
     "printf 'name: N\n\"on\": push\njobs:\n  a:\n    name: Other\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 passes "禁止する操作を足す" "sed -i 's/\"Bash(rm -rf \*)\"/&, \"Bash(x)\"/' .claude/settings.json"
