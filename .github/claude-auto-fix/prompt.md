@@ -11,7 +11,7 @@
 2. ゲートの設定のファイルを変えないでください。ゲートの設定のファイルは、品質チェックが何を調べるかを決めるファイルで、次のものです。
    - `.github/` `.claude/` の下のすべてのファイルと、`.gitleaksignore` `.gitleaks.toml` `.editorconfig`
    - frontend の下の、次の名前のファイル: `.oxlintrc.json` `.oxlintrc.jsonc` `oxlint.config.ts` `oxlint.config.mts` `.eslintignore` `.oxfmtrc.json` `.oxfmtrc.jsonc` `oxfmt.config.ts` `oxfmt.config.mts` `.prettierignore` `orval.config.*` `vite.config.*` `vitest.config.*` `vitest.workspace.*` `playwright.config.*` `tsconfig*.json` `stryker.conf*` と、`package.json` の依存のバージョンと `packageManager` のほかの項目
-   - backend の `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` と、`GNUmakefile` `makefile` `go.work` `vendor`、下のフォルダの `go.mod`、`go.mod` の依存と Go のバージョンのほかの行。リポジトリの最上位の `go.work`
+   - backend の `Makefile` `.golangci.yml` `.testcoverage.yml` `.gremlins.yaml` `api/oapi-codegen.yaml` `sqlc.yaml` と、`GNUmakefile` `makefile` `go.work` `go.work.sum` `vendor`、下のフォルダの `go.mod`、`go.mod` の依存と Go のバージョンのほかの行。リポジトリの最上位の `go.work` と `go.work.sum`
    - terraform の `.checkov.yaml` `.tflint.hcl` `.checkov.baseline`
 3. 見かけの合格を作らないでください。テストを飛ばす変更(skip にする変更)、アサーションを消す変更、カバレッジと lint の対象から外す変更、脆弱性の抑制を足す変更、CodeQL の注釈(`codeql[...]` のコメントや `//nolint` などの検査を外す注釈)を足す変更をしないでください。
 4. `frontend/pnpm-workspace.yaml` の `minimumReleaseAgeExclude` を変えないでください。除外の項目に足すかどうかは、あとの検査が修正されたバージョンの公開日時から決めます。
