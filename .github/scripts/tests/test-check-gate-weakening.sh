@@ -88,6 +88,51 @@ jobs:
       - name: Update
         run: bash update.sh
 Y
+cat >.github/workflows/same-name-last.yaml <<'Y'
+name: Same Name Last
+jobs:
+  last:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: |
+          bash b.sh
+          npm ci
+          bash a.sh
+      - name: Check
+        run: |
+          npm ci
+          bash b.sh
+    timeout-minutes: 10
+  end:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: bash f.sh
+env:
+  LANG: C
+Y
+cat >.github/workflows/same-name-middle.yaml <<'Y'
+name: Same Name Middle
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore
+        uses: actions/cache@1111111111111111111111111111111111111111 # v1
+  middle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: bash c.sh
+      - name: Check
+        run: bash d.sh
+      - name: Report
+        run: bash report.sh
+      - name: Check
+        run: bash e.sh
+      - run: bash loose.sh || true
+Y
 cat >.github/workflows/release.yaml <<'Y'
 name: Release
 jobs:
@@ -188,6 +233,8 @@ BASE=$(git rev-parse HEAD)
 export GATE_BASE_REF="$BASE"
 
 W=.github/workflows/ci.yaml
+L=.github/workflows/same-name-last.yaml
+M=.github/workflows/same-name-middle.yaml
 S=.github/scripts/check-size.sh
 R=.github/scripts/run-all.sh
 T=.github/scripts/tests
@@ -250,6 +297,18 @@ stops "今ある手順の動かし方を変える行を足す" check-changed "se
 stops "緩める書き方と同じ文字を含む、検査を動かす行を消す" check-removed "sed -i '/GITHUB_PATH/d' $W"
 stops "失敗を無視する行を、検査ごと消す" check-removed "sed -i '/known.sh/d' $W"
 stops "テストの手順の前に手順を足す" check-changed "sed -i 's/^      - name: Run tests/      - name: Clean\n        run: rm app.test.js\n&/' $W"
+stops "最後の2つが同じ名前の手順の間に、別の名前の手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Clean\n        run: bash clean.sh/' $L"
+stops "同じ名前の手順の間に、同じ名前で違うコマンドの手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: bash clean.sh/' $L"
+stops "同じ名前の手順の間に、次の手順の行の一部だけの、同じ名前の手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          npm ci/' $L"
+stops "同じ名前の手順の間に、次の手順と行の順番だけが違う、同じ名前の手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          bash b.sh\n          npm ci/' $L"
+stops "同じ名前の手順の間に、次の手順に時間の上限だけを加えた、同じ名前の手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        timeout-minutes: 1\n        run: |\n          npm ci\n          bash b.sh/' $L"
+stops "同じ名前の手順と同じ中身の手順を、別の名前の手順より前に足す" check-changed "sed -i 's/^      - name: Report/      - name: Check\n        run: bash e.sh\n&/' $M"
+stops "同じ名前の手順の前に、使うアクションのコミットだけが違う、同じ名前の手順を足す" check-changed "sed -i 's/^      - name: Restore/&\n        uses: actions\/cache@$(printf '2%.0s' {1..40}) # v2\n&/' $M"
+stops "同じ名前の手順の間に、次の手順の行の一部だけの手順を足し、次の手順の名前を変える" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          npm ci/; /^          bash a.sh/,/timeout-minutes/ { /^      - name: Check\$/ s/Check/Check again/ }' $L"
+stops "同じ名前の手順の間に、行の順番だけが違う手順を足し、次の手順の名前を変える" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          bash b.sh\n          npm ci/; /^          bash a.sh/,/timeout-minutes/ { /^      - name: Check\$/ s/Check/Check again/ }' $L"
+stops "最後の手順の行を、そのあとに足した手順に移す" check-changed \
+    "perl -0pi -e 's/(npm ci\n)(          bash b.sh\n)/\$1      - name: Late\n        run: |\n\$2/' $L"
+stops "失敗を無視する手順の前に、失敗を無視しない同じ手順を足す" check-changed "sed -i 's/^      - run: bash loose.sh.*/      - run: bash loose.sh\n&/' $M"
 stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
 stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
 stops "スクリプトの始めで合格にして終わる" check-loosened "sed -i '3i exit 0' $S"
@@ -368,6 +427,13 @@ echo "検査を弱めない変更を通す:"
 passes "アプリのコードだけを変える" "echo '// x' >>backend/main.go"
 passes "検査のジョブと手順を足す" \
     "printf '      - name: More\n        run: bash more.sh\n  extra:\n    steps:\n      - name: X\n        run: bash x.sh\n' >>$W"
+passes "最後の2つが同じ名前のジョブの最後に、別の名前の手順を足す" "sed -i 's/^    timeout-minutes: 10/      - name: More\n        run: bash more.sh\n&/' $L"
+passes "最後の2つが同じ名前のジョブの最後に、同じ名前の手順を足す" "sed -i 's/^    timeout-minutes: 10/      - name: Check\n        run: bash more.sh\n&/' $L"
+passes "最後の2つが同じ名前のジョブの最後に、名前に番号の付いた手順を足す" "sed -i 's/^    timeout-minutes: 10/      - name: Check #2\n        run: bash more.sh\n&/' $L"
+passes "途中に同じ名前の手順があるジョブの最後に、手順を足す" "printf '      - name: More\n        run: bash more.sh\n' >>$M"
+passes "ジョブの最後に、時間の上限から書き始めた手順を足す" "printf '      - timeout-minutes: 5\n        run: bash more.sh\n' >>$M"
+passes "ワークフローの設定が続くジョブの最後に、同じ名前の手順を足す" "sed -i 's/^        run: bash f.sh/&\n      - name: Check\n        run: bash more.sh/' $L"
+passes "手順の1行目から、失敗を無視する書き方だけを外す" "sed -i 's/loose.sh || true/loose.sh/' $M"
 passes "検査の対象のフォルダを足す" "sed -i \"s/^              - 'app.*/&\n              - 'lib\/**'/\" $W"
 passes "アクションと道具の版を上げる" "sed -i 's/@1\{40\} # v1/@$(printf '2%.0s' {1..40}) # v2/; s/26.1.0/26.2.0/' $W"
 passes "時間の上限を変える" "sed -i 's/timeout-minutes: 10/timeout-minutes: 20/' $W"

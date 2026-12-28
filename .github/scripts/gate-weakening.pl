@@ -225,35 +225,25 @@ sub in_order {
     return 1;
 }
 
-my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory)\s*:};
+my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory|timeout-minutes|continue-on-error)\s*:};
 
-# ジョブの手順の名前を、steps_in と同じ付け方で、並んでいる順に返す
-sub step_names_in {
-    my ($text) = @_;
-    my (@out, %n);
-    for (split /\r?\n/, $text // "") {
-        next unless /$STEP/;
-        my $name = strip_version(s/\A\s+//r);
-        push @out, $n{$name}++ ? "$name #" . ($n{$name} - 1) : $name;
-    }
-    return @out;
-}
-
-# ジョブの行を、手順ごとの部分に分ける。名前は、手順の1行目の name か uses か、その行そのものである。
-# 最初の手順より前の部分の名前は空にする
+# ジョブの行を、手順ごとの部分に分けて、並んでいる順に返す。部分は [手順の1行目, 部分の行] である。
+# 始めの部分は、1行目が空で、手順のほかの、ジョブとワークフローの設定の行を持つ。設定は手順のあとにも書けるので、
+# 字下げが4つまでの行を設定と読む。手順の中の行は、字下げが4つより多い
 sub steps_in {
     my ($text) = @_;
-    my (%part, %n);
-    my $name = "";
+    my @part = (["", ""]);
+    my $now = $part[0];
     for (split /\r?\n/, $text // "") {
-        if (/$STEP/) {
-            $name = strip_version(s/\A\s+//r);
-            $name .= " #$n{$name}" if $n{$name}++;
-        }
-        $part{$name} .= "$_\n";
+        if (/$STEP/) { push @part, $now = [strip_version(s/\A\s+//r), ""] }
+        elsif (/\A {0,4}[^\s#-]/) { $now = $part[0] }
+        $now->[1] .= "$_\n";
     }
-    return \%part;
+    return @part;
 }
+
+# 手順を見分ける名前。手順の1行目から、注釈と、検査を飛ばすか外す書き方を除いたもの
+sub step_name { my ($part) = @_; return strict_form((code_lines($part->[0]))[0] // "") }
 
 # 今ある手順の中に足されても、検査を弱めない行。キャッシュと手順の名前と時間の上限の指定と、引用符で囲んだ
 # 一覧の項目に当たる。「!」で始まる項目は、検査の対象から外す書き方なので当てない
@@ -315,6 +305,14 @@ sub tightened {
     return $rest ne $l && grep({ $_ eq $rest } @$come) ? 1 : 0;
 }
 
+# 前にだけある行のうち、検査を弱めない変更で無くなったものを除いた行
+sub gone_lines {
+    my ($old, $new) = @_;
+    my @come = lost($new, $old);
+    my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost($old, $new);
+    return grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
+}
+
 sub check_workflow {
     my ($path) = @_;
     my ($p, $q) = map { jobs_of(content($_, $path)) } $base, $head;
@@ -335,8 +333,7 @@ sub check_workflow {
         my @new = map { strip_version($_) } code_lines($q->{$job});
         if (!defined $q->{$job}) { report("check-removed", $path, "ジョブ $job が消えています"); next }
         my @come = lost(\@new, \@old);
-        my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost(\@old, \@new);
-        @gone = grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
+        my @gone = gone_lines(\@old, \@new);
         if ($path =~ $SERVICE) {
             my ($guard) = grep { /$GUARD/ } @gone;
             report("check-loosened", $path, "ジョブ $job の、動く条件を決める行が消えるか変わっています: $guard") if defined $guard;
@@ -345,18 +342,33 @@ sub check_workflow {
         report("check-removed", $path, "ジョブ $job から行が消えています: $gone[0]") if @gone;
         report("check-removed", $path, "ジョブ $job の行の順番が変わっています") if !@gone && $path !~ $SERVICE && !in_order(\@old, \@new);
         if (@old && !@gone && $path !~ $SERVICE) {
-            my ($s, $t) = (steps_in($p->{$job}), steps_in($q->{$job}));
-            for my $step (sort keys %$s) {
-                my @a = map { strip_version($_) } code_lines($s->{$step});
-                my @b = map { strip_version($_) } code_lines($t->{$step});
+            my ($s, $t) = map { [steps_in($_->{$job})] } $p, $q;
+            my %more;
+            $more{step_name($_)}++ for @$t;
+            $more{step_name($_)}-- for @$s;
+            for my $i (0 .. $#$s) {
+                my $now = $t->[$i] // ["", ""];
+                my $name = step_name($s->[$i]);
+                if (step_name($now) ne $name) {
+                    report("check-changed", $path, "ジョブ $job の今ある手順より前に、手順が足されています: $now->[0]");
+                    last;
+                }
+                # 同じ名前の手順が増えたときは、足された手順を今ある手順と取り違えないよう、書いたままの行が同じかを見る。
+                # 手順のあとの空行と注釈は、次の手順の前に書いたものかもしれないので比べない
+                my ($was, $is) = map { $_->[1] =~ s/(?:^[ \t]*(?:#[^\n]*)?\n)+\z//mr } $s->[$i], $now;
+                if ($more{$name} > 0 && $was ne $is) {
+                    report("check-changed", $path, "ジョブ $job の今ある手順より前に、同じ名前の手順が足されているか、今ある手順が変わっています: $now->[0]");
+                    last;
+                }
+                my @a = map { strip_version($_) } code_lines($s->[$i][1]);
+                my @b = map { strip_version($_) } code_lines($now->[1]);
+                # ジョブの全体では行が残っていても、別の手順に移っていれば、今ある手順は弱まっている
+                my @moved = gone_lines(\@a, \@b);
+                report("check-changed", $path, "ジョブ $job の今ある手順から、行が別の手順に移っています: $moved[0]") if @moved;
+                report("check-changed", $path, "ジョブ $job の今ある手順の中で、行の順番が変わっています: $now->[0]") if !@moved && !in_order(\@a, \@b);
                 my %strict = map { strict_form($_) => 1 } lost(\@a, \@b);
                 my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;
-            }
-            my ($last) = grep { $s->{$_} } reverse step_names_in($q->{$job});
-            for my $step (step_names_in($q->{$job})) {
-                last if $step eq ($last // "");
-                report("check-changed", $path, "ジョブ $job の今ある手順より前に、手順が足されています: $step") unless $s->{$step};
             }
         }
         for (@come) {
