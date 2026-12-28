@@ -7,8 +7,9 @@
 #   3. それでも残れば PR を作らず、失敗で終える
 #   4. ci.yaml の frontend-test と同じ検査を流し、通らなければ PR を作らず、消せなかった警告を
 #      実行の記録に出して失敗で終える(overrides が、ほかの部品が使う古い版まで置き換えることがある)
-# 同じ組のブランチか、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
-# origin にあれば作らない。PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに
+# 同じ組のブランチの PR があるか、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
+# origin にあれば作らない。同じ組のブランチがあっても PR が無ければ、前の実行が PR を作れずに止まったので、
+# 作り直す。PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに
 # 1行に1つの JSON {kind: "npm", group, reason} で書く(claude-auto-fix の dispatch が成果物で読む)。
 # 書くのは failed=1 にする7か所で、run の始めにファイルを空にする。
 # 修正版が公開から72時間経っていないときは、本番で動く部品の high か critical の警告なら minimumReleaseAgeExclude に足して進み、
@@ -143,7 +144,7 @@ unresolved() {
 }
 
 run() {
-    local alerts group name ver branch claude_branch published how range title failed=0
+    local alerts group name ver branch claude_branch left published how range title failed=0
     [ -z "${VULN_FIX_UNRESOLVED:-}" ] || : >"$VULN_FIX_UNRESOLVED"
     alerts=$(mktemp)
     gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/dependabot/alerts?state=open&ecosystem=npm&per_page=100" >"$alerts"
@@ -158,8 +159,10 @@ run() {
         git switch -q -f --detach origin/main
         if git ls-remote --exit-code --heads origin "$claude_branch" >/dev/null; then
             echo "::notice::${name} ${ver}: Claude の変更のブランチ ${claude_branch} があるので作りません。"; continue; fi
-        if git ls-remote --exit-code --heads origin "$branch" >/dev/null || ! still_vulnerable "$name" "$group"; then
-            echo "::notice::${name} ${ver}: ブランチ ${branch} があるか、main に脆弱な版が無いので作りません。"; continue; fi
+        if ! left=$(vuln_fix_leftover "$branch"); then
+            echo "::error::${name} ${ver}: ブランチ ${branch} とその PR があるかを読めませんでした。"; failed=1; continue; fi
+        if [ "$left" = pr ] || ! still_vulnerable "$name" "$group"; then
+            echo "::notice::${name} ${ver}: ブランチ ${branch} の PR があるか、main に脆弱な版が無いので作りません。"; continue; fi
         published=$(curl -fsS "https://registry.npmjs.org/${name/\//%2F}" | jq -r --arg v "$ver" '.time[$v] // ""') || published=""
         if [ -z "$published" ]; then echo "::error::${name} ${ver} の公開日時を読めませんでした。"
             unresolved "$group" "公開日時を読めなかった"; failed=1; continue; fi
@@ -189,7 +192,7 @@ Reason:
 BREAKING CHANGE: N/A
 Related: N/A
 Refs: N/A"
-        git push -q -u origin "$branch" </dev/null ||
+        git push -q -u --force-with-lease="refs/heads/${branch}:${left}" origin "$branch" </dev/null ||
             { unresolved "$group" "ブランチを push できなかった"; failed=1; continue; }
         gh pr create --base main --head "$branch" --title "$title" \
             --body "$(pr_body "$group" "$name" "$ver" "$how")" </dev/null ||

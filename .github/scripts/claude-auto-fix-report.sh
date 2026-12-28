@@ -9,7 +9,7 @@
 #   checks      reason が red-check のときの赤の検査の名前の JSON の配列。空でもよい
 #   detail      対象の詳しい中身の JSON のオブジェクト。空でもよい
 #   理由の種類  止まった理由の種類(英小文字と数字とハイフン)。空でもよい
-#   PR の URL   outcome が pr のときは作った PR の URL。sweep から呼ぶときは閉じた PR の URL。
+#   PR の URL   outcome が pr のときは作った PR の URL。sweep から呼ぶときは、このあと閉じる PR の URL。
 #               このリポジトリの PR の URL だけを受け付ける
 #
 # record の形:
@@ -39,7 +39,8 @@
 #     コメントを、目印 <!-- claude-auto-fix-notice kind=unfixed run=<実行の ID> --> を付けて書く。
 #     ほかの種類では、同じ key の知らせの Issue が開いていればコメントを付け、目印の状態を unfixed にする。
 #     開いていなければ起票する。reason が red-check のときは、赤の検査を直せなかった PR の URL を書く。
-#     PR の URL を渡されたとき(sweep が閉じた PR)は、その URL を書く
+#     PR の URL を渡されたとき(sweep が閉じる PR)は、その URL を書き、目印に欄 pr=<PR の番号> を入れる。
+#     sweep は、PR を閉じ終えるまで1時間ごとに呼び直すので、同じ欄 pr の目印があれば、別の実行でも書かない
 #   - key: 鍵の Issue が開いていなければ、「Claude を動かす鍵を取り替えてください」を起票する
 #   - unavailable blocked: 同じ key の知らせの Issue が開いていれば何もしない。開いていなければ、
 #     直近4日の同じ key の実行の結果(lib-claude-auto-fix.sh の recent_outcomes)にこの実行の結果を足し、
@@ -220,13 +221,6 @@ thread() {
         fail "Issue #${1} のコメントの形が違います"
 }
 
-# github-actions[bot] が書いた本文かコメントに、目印があるか。使い方: has_marker <目印> <thread の出力>
-has_marker() {
-    jq -e --arg m "$1" --arg bot "$CAF_BOT_LOGIN" \
-        'any(.[]; (.user.login? // "") == $bot and ((.body // "") | type) == "string" and ((.body // "") | contains($m)))' \
-        >/dev/null <<<"$2"
-}
-
 # 同じ key の開いている知らせの Issue の番号を、小さい順に書く
 notice_numbers() {
     jq -r --arg mark "claude-auto-fix-issue key=${KIND}:${KEY} " \
@@ -324,12 +318,13 @@ notice_body() {
 }
 
 notify_unfixed() {
-    local n list marker title
+    local n list marker title told once="run=${RUN_ID}"
     local -a fields
+    [ -z "$PR_URL" ] || once="pr=${PR}"
     unfixed_text "$W/text"
     if [ "$KIND" = container ]; then
         n=$(container_issue)
-        notice_post "$n" "<!-- claude-auto-fix-notice kind=unfixed run=${RUN_ID} -->" "$W/text" yes >&2 ||
+        notice_post "$n" "<!-- claude-auto-fix-notice kind=unfixed ${once} -->" "$W/text" yes >&2 ||
             fail "ラベル container-vuln の Issue #${n} にコメントできません"
         return 0
     fi
@@ -338,6 +333,7 @@ notify_unfixed() {
     if [ "$KIND" = dependabot ] && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
         fields+=("main=${GITHUB_SHA}")
     fi
+    [ -z "$PR_URL" ] || fields+=("$once")
     marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
 
@@ -346,8 +342,9 @@ notify_unfixed() {
     n="${n%%$'\n'*}"
     if [ -n "$n" ]; then
         list=$(thread "$n")
-        if has_marker "$marker" "$list"; then
-            echo "claude-auto-fix-report: Issue #${n} には、この実行の知らせが既にあります" >&2
+        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$once" <<<"$list") || fail "Issue #${n} の目印を読めません"
+        if [ -n "$told" ]; then
+            echo "claude-auto-fix-report: Issue #${n} には、同じ知らせが既にあります" >&2
             return 0
         fi
         ledger_comment "$n" "$W/body" >&2 || fail "知らせの Issue #${n} にコメントできません"

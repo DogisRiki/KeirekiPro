@@ -218,6 +218,7 @@ cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$FAKE_LOG"
 case "$1 $2" in
+    "api repos/owner/repo/pulls?state=all&head=owner:chore/"*) [ -z "${FAKE_PULLS_FAIL:-}" ] || exit 1; echo "${FAKE_PULLS:-[]}" ;;
     "api "*) cat "$FAKE_ALERTS" ;;
     "auth setup-git") ;;
     "pr create") [ -z "${FAKE_PR_FAIL:-}" ] || exit 1 ;;
@@ -228,7 +229,9 @@ cat >"$WORK/bin/git" <<'EOF'
 #!/usr/bin/env bash
 echo "git $*" >>"$FAKE_LOG"
 case "$1" in
-    ls-remote) for b in ${FAKE_REMOTE_BRANCHES:-}; do [ "$b" != "$5" ] || exit 0; done; exit 2 ;;
+    ls-remote) for b in ${FAKE_REMOTE_BRANCHES:-}; do
+                   if [ "$b" = "${5#refs/heads/}" ]; then printf '%s\trefs/heads/%s\n' "$FAKE_SHA" "$b"; exit 0; fi
+               done; exit 2 ;;
     diff) case " $* " in
               *" --name-only "*) echo frontend/pnpm-lock.yaml ;;
               *" HEAD~1 "*) exit 0 ;;
@@ -261,6 +264,7 @@ printf "lockfileVersion: '9.0'\n\npackages:\n\n  qs@6.14.0:\n    resolution: {in
 printf "lockfileVersion: '9.0'\n\npackages:\n\n  qs@6.16.1:\n    resolution: {integrity: sha512-b}\n" >"$WORK/lock-fixed.yaml"
 run_group=$(bash "$SCRIPT" plan "$WORK/run-alerts.json" | jq -cS '.[0]')
 
+LEFT_SHA=$(printf 'a%.0s' $(seq 40))
 # run_case <場合の名前> [<環境変数>=<値> ...]。終わり方を RC に、場合のフォルダを RD に入れる
 run_case() {
     RD="$WORK/run-$1"; shift
@@ -268,7 +272,7 @@ run_case() {
     cp "$WORK/lock-old.yaml" "$RD/frontend/pnpm-lock.yaml"
     printf 'minimumReleaseAge: 4320\n' >"$RD/frontend/pnpm-workspace.yaml"
     printf 'stale\n' >"$RD/unresolved.jsonl"
-    (cd "$RD" && env PATH="$WORK/bin:$PATH" GITHUB_REPOSITORY=owner/repo GH_TOKEN=dummy \
+    (cd "$RD" && env PATH="$WORK/bin:$PATH" GITHUB_REPOSITORY=owner/repo GH_TOKEN=dummy FAKE_SHA="$LEFT_SHA" \
         FAKE_LOG="$RD/calls.log" FAKE_ALERTS="$WORK/run-alerts.json" FAKE_LOCK_FIXED="$WORK/lock-fixed.yaml" \
         VULN_FIX_UNRESOLVED="$RD/unresolved.jsonl" "$@" bash "$SCRIPT" run >"$RD/out.txt" 2>&1)
     RC=$?
@@ -318,8 +322,15 @@ expect_eq "Claude の変更のブランチがある: PR を作らない" "$(grep
 expect_eq "Claude の変更のブランチがある: lockfile を直さない" "$(grep -c '^pnpm ' "$RD/calls.log")" 0
 expect_eq "Claude の変更のブランチがある: 結果のファイルに書かない" "$(wc -c <"$RD/unresolved.jsonl" | tr -d ' ')" 0
 
-run_case chore FAKE_UPDATE_FIX=1 FAKE_REMOTE_BRANCHES=chore/frontend-vuln-fix-qs-6-16-1
-expect_eq "同じ組の vuln-fix のブランチがある: PR を作らない" "$(grep -c '^gh pr create' "$RD/calls.log")" 0
+run_case chore FAKE_UPDATE_FIX=1 FAKE_REMOTE_BRANCHES=chore/frontend-vuln-fix-qs-6-16-1 'FAKE_PULLS=[{"number":1,"state":"closed"}]'
+expect_eq "同じ組の vuln-fix のブランチの PR がある: PR を作らず、0 で終わる" "$RC:$(grep -c '^gh pr create' "$RD/calls.log")" 0:0
+run_case leftover FAKE_UPDATE_FIX=1 FAKE_REMOTE_BRANCHES=chore/frontend-vuln-fix-qs-6-16-1
+expect_eq "同じ組の vuln-fix のブランチだけがあり PR が無い: PR を作り、0 で終わる" "$RC:$(grep -c '^gh pr create' "$RD/calls.log")" 0:1
+expect_eq "同じ組の vuln-fix のブランチだけがあり PR が無い: 残ったコミットのときだけブランチを置き換える" \
+    "$(grep '^git push' "$RD/calls.log")" \
+    "git push -q -u --force-with-lease=refs/heads/chore/frontend-vuln-fix-qs-6-16-1:$LEFT_SHA origin chore/frontend-vuln-fix-qs-6-16-1"
+run_case unread FAKE_UPDATE_FIX=1 FAKE_REMOTE_BRANCHES=chore/frontend-vuln-fix-qs-6-16-1 FAKE_PULLS_FAIL=1
+expect_eq "残ったブランチの PR を読めない: PR を作らず、1 で終わる" "$RC:$(grep -c -e '^gh pr create' -e '^git push' "$RD/calls.log")" 1:0
 
 run_case noenv FAKE_UPDATE_FIX=1 FAKE_CURL_FAIL=1 VULN_FIX_UNRESOLVED=
 expect_eq "VULN_FIX_UNRESOLVED が無い: 1 で終わる(書かずに今と同じに動く)" "$RC" 1
