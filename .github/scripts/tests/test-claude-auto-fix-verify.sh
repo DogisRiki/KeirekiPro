@@ -14,8 +14,8 @@
 # 名前は ok areas plain cooldown-base cooldown-rename npm-wait npm-exclude npm-go npm-unreadable
 # pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail codegen-base codegen-inputs codegen-fail codegen-none
 # empty-none go-stdlib go-bump-fail digest digest-fail
-# guard guard-derived noapply filters globs usage
-# check-areas check-nongo check-all check-fail check-none check-restore check-codeql check-usage
+# guard guard-first guard-derived clean-env noapply filters globs usage
+# check-areas check-nongo check-all check-fail check-none check-restore check-clean-env check-codeql check-usage
 # confirm-npm confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
 # =====================================================================
 set -uo pipefail
@@ -69,14 +69,19 @@ EOF
 chmod +x "$BIN/pnpm" "$BIN/go" "$BIN/curl"
 
 # --- 偽の品質チェックが共に使う fake_mode <名前>。標準出力と標準エラーに1行ずつ書き、
-# GitHub のトークンを受け取ったら CAP/token.calls に名前を残し、CAP/mode-<名前> の中身で動き方を選ぶ。
+# GitHub のトークンを受け取ったら CAP/token.calls に、ランナーのファイルの場所を受け取ったら CAP/runner-env.calls に名前を残し、CAP/mode-<名前> の中身で動き方を選ぶ。
 # fail は 1 で終わり、kill は自分を KILL のシグナルで止め、touch は作業のフォルダの追跡するファイルを変えて
 # 追跡しないファイルと無視するファイルを作る。そのほかは 0 で終わる。呼ばれたときの作業のフォルダの
 # docs/readme.txt の中身を CAP/seen-<名前> に残す
 FAKE_MODE="$WORK/fake-mode.sh"
 cat >"$FAKE_MODE" <<'EOF'
-fake_mode() {
+# 使い方: record_env <名前>
+record_env() {
     [ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] || echo "$1" >>"$CAP/token.calls"
+    [ -z "${GITHUB_ENV:-}${GITHUB_PATH:-}${GITHUB_OUTPUT:-}${GITHUB_STATE:-}${GITHUB_STEP_SUMMARY:-}" ] || echo "$1" >>"$CAP/runner-env.calls"
+}
+fake_mode() {
+    record_env "$1"
     cat "$CAF_TARGET_DIR/docs/readme.txt" >"$CAP/seen-$1" 2>/dev/null
     echo "CHECK-OUTPUT $1"
     echo "CHECK-ERROR $1" >&2
@@ -125,6 +130,8 @@ FAKE_FVF="$WORK/fake-frontend-vuln-fix.sh"
 cat >"$FAKE_FVF" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$CAP/fvf.calls"
+. "$FAKE_MODE"
+record_env "fvf-$1"
 case "$1" in
 decide) cat "$CAP/decide" ;;
 exclude) printf "minimumReleaseAgeExclude:\n  - '%s'\n" "$3" >>"$2" ;;
@@ -143,6 +150,8 @@ FAKE_BVF="$WORK/fake-backend-vuln-fix.sh"
 cat >"$FAKE_BVF" <<'EOF'
 #!/usr/bin/env bash
 printf '%s|%s\n' "$PWD" "$*" >>"$CAP/bvf.calls"
+. "$FAKE_MODE"
+record_env "bvf-$1"
 case "$1" in
 go_bump)
     [ "$(cat "$CAP/bump-mode" 2>/dev/null)" != fail ] || exit 1
@@ -542,6 +551,59 @@ if want guard; then
     fi
 fi
 
+if want guard-first; then
+    echo "[guard-first] Claude の変更がガードを通らないときは、派生のファイルのコマンドを1つも呼ばずに unfixed になる"
+    n=0
+    for change in "printf 'generate:\n\techo changed\n' >backend/Makefile" \
+        "printf 'generate:\n\techo changed\n' >backend/GNUmakefile" \
+        "printf '\ntool example.com/app/internal/oapi-codegen\n' >>backend/go.mod"; do
+        n=$((n + 1))
+        new_case "guard-first-$n"
+        echo write >"$CAP/mode-make-generate"
+        claude_change "mkdir -p backend/api && echo 'openapi: 3.0.0' >backend/api/openapi.yaml; $ADD_DEP; $change"
+        run_apply dependabot 12 '{}'
+        expect_outcome "guard-first: [$change]" unfixed
+        expect_eq "guard-first: [$change] でコマンドを呼ばない" "$(calls make)$(calls go)$(calls pnpm)$(calls bvf)$(calls fvf)" ""
+        expect_eq "guard-first: [$change] で HEAD は起点のコミットのまま" "$(git -C "$T" rev-parse HEAD)" "$BASE"
+    done
+fi
+
+# 使い方: with_runner_env <コマンド>...。GitHub のランナーが手順に渡す環境変数を付けて動かす
+with_runner_env() {
+    GH_TOKEN=T GITHUB_TOKEN=T GITHUB_ENV="$CAP/gh-env" GITHUB_PATH="$CAP/gh-path" GITHUB_OUTPUT="$CAP/gh-output" \
+        GITHUB_STATE="$CAP/gh-state" GITHUB_STEP_SUMMARY="$CAP/gh-summary" "$@"
+}
+
+if want clean-env; then
+    echo "[clean-env] 派生のファイルを作り直すコマンドに、GitHub のトークンとランナーのファイルの場所を渡さない"
+    new_case clean-env
+    echo write >"$CAP/mode-make-generate"
+    claude_change "mkdir -p backend/api && echo 'openapi: 3.0.0' >backend/api/openapi.yaml"
+    with_runner_env run_apply dependabot 12 '{}'
+    expect_eq "clean-env: make generate を呼ぶ" "$(calls make)" "$T/backend|generate|"
+    expect_eq "clean-env: 渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-npm
+    npm_registry
+    echo exclude >"$CAP/decide"
+    claude_change "$ADD_DEP"
+    with_runner_env run_apply npm "$NPM_KEY" "$NPM_DETAIL"
+    expect_eq "clean-env: npm の decide と exclude を呼ぶ" "$(calls fvf | wc -l | tr -d ' ')" 2
+    expect_eq "clean-env: npm の decide と exclude に渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-digest
+    claude_change "sed -i 's/^FROM node:22-alpine@sha256:[0-9a-f]*/FROM node:24-alpine/' docker/frontend/Dockerfile"
+    with_runner_env run_apply container CVE-2026-0001 '{"id":"CVE-2026-0001"}'
+    expect_eq "clean-env: digest を呼ぶ" "$(calls bvf)" "$T|digest node:24-alpine"
+    expect_eq "clean-env: digest に渡さない" "$(calls token)$(calls runner-env)" ""
+
+    new_case clean-env-stdlib
+    claude_change "echo '// stdlib' >>backend/internal/app.go"
+    with_runner_env run_apply go-stdlib 1.25.3 '{"version":"1.25.3"}'
+    expect_eq "clean-env: go_bump を呼ぶ" "$(calls bvf)" "$T|go_bump 1.25.3"
+    expect_eq "clean-env: go_bump に渡さない" "$(calls token)$(calls runner-env)" ""
+fi
+
 if want guard-derived; then
     echo "[guard-derived] 派生のファイルを作り直したあとの差にもガードを掛ける"
     new_case guard-derived
@@ -752,6 +814,15 @@ if want check-restore; then
     expect_eq "check-restore: 追跡しないファイルと無視するファイルを消す" \
         "$(git -C "$T" status --porcelain --ignored)" ""
     expect_eq "check-restore: 品質チェックの前にも、最後の差分の木に戻す" "$(cat "$CAP/seen-frontend_test" 2>/dev/null)" readme
+fi
+
+if want check-clean-env; then
+    echo "[check-clean-env] 3つの領域の品質チェックに、GitHub のトークンとランナーのファイルの場所を渡さない"
+    all_areas_case check-clean-env
+    with_runner_env run_mode check dependabot 12 '{}'
+    expect_mode "check-clean-env: 通れば ok" ok
+    expect_eq "check-clean-env: 品質チェックを5つ呼ぶ" "$(cat "$CAP"/fvf.calls "$CAP"/make.calls "$CAP"/docker.calls | wc -l | tr -d ' ')" 5
+    expect_eq "check-clean-env: 渡さない" "$(calls token)$(calls runner-env)" ""
 fi
 
 if want check-codeql; then

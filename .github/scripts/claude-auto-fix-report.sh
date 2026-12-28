@@ -23,7 +23,7 @@
 #   名前が cooldown- で始まるジョブのときは、理由の種類が空でなくても <ジョブの名前>-<failure|cancelled> にする。
 #   理由の種類には、その前に通った edit の理由(changed)が入っていて、72時間の検査が判定できなかったことを表さないためである。
 #     prepare → unavailable / regenerate(orval で API の呼び出しのコードを作り直せなかった)→ unfixed /
-#     edit → unavailable / verify verify-image → unfixed /
+#     edit → unavailable / verify verify-check verify-confirm verify-image → unfixed /
 #     cooldown-push cooldown-graph cooldown-judge → unavailable / ship → unavailable /
 #     そのほかのジョブ → unavailable
 #   止まったジョブも無いときは、結果を unavailable、理由の種類を no-outcome にする。結果のファイルが
@@ -145,12 +145,12 @@ target_urls() {
 # 止まったジョブが無ければ何も書かない
 job_outcome() {
     jq -r '
-        ["prepare", "regenerate", "edit", "verify", "verify-image", "cooldown-push",
+        ["prepare", "regenerate", "edit", "verify", "verify-check", "verify-confirm", "verify-image", "cooldown-push",
          "cooldown-graph", "cooldown-judge", "ship"] as $order
         | [to_entries[] | select(.value == "failure" or .value == "cancelled")
             | . as $e | . + {i: (($order | indices($e.key))[0] // 999)}]
         | sort_by(.i, .key) | first // empty
-        | (if .key == "regenerate" or .key == "verify" or .key == "verify-image" then "unfixed" else "unavailable" end) + " "
+        | (if .key == "regenerate" or (.key | test("^verify(-|$)")) then "unfixed" else "unavailable" end) + " "
             + (if .key | test("^[a-z0-9]+(-[a-z0-9]+)*$") then .key else "job" end) + "-" + .value' <<<"$JOBS"
 }
 

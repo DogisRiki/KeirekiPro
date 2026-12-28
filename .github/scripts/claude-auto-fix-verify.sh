@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の verify ジョブで、Claude の変更を確かめるスクリプト
+# claude-auto-fix の verify、verify-check、verify-confirm の3つのジョブで、Claude の変更を確かめるスクリプト
 #
 # 使い方: claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>
-#   起点のコミットは、verify ジョブが作業のフォルダに作り直した起点のコードのコミットである。
-#   verify ジョブは、apply、check、confirm の順に、同じ作業のフォルダで呼ぶ。
+#   起点のコミットは、呼ぶジョブが作業のフォルダに作り直した起点のコードのコミットである。
+#   apply は verify ジョブが、check は verify-check ジョブが、confirm は verify-confirm ジョブが、この順に呼ぶ。
+#   変更したコードのテストとスクリプトは check だけが動かすので、check と confirm を同じランナーで動かさない。
 #
 # apply の形:
 #   1. 作業のフォルダ(起点のコミットのまま)に Claude の変更 claude.patch を当てる。
-#      claude.patch が空のとき(Dependabot の PR で Claude が何も変えなかったとき)は当てずに進む
+#      claude.patch が空のとき(Dependabot の PR で Claude が何も変えなかったとき)は当てずに進む。
+#      当てたときは、下の派生のファイルのコマンドを動かす前に、claude-auto-fix-guard.sh で起点のコミットからの差を調べ、
+#      通らなければ unfixed にする。ガードがブロックする変更を、コマンドが読まないようにするためである
 #   2. 派生のファイルを次の順で作り直す。派生のファイルとは、Claude が直接書かず、
 #      Claude が変えたファイルからコマンドで作り直すファイルである
 #      - npm の公開日時の判定: 種類が npm のとき、修正版の公開日時を npm のレジストリから読み、
@@ -48,7 +51,7 @@
 #
 # check の形:
 #   起点のコミットから最後の差分の木までに変わったパスから、apply と同じ見分け方で領域を決め直し、
-#   領域ごとに次の品質チェックを、GH_TOKEN と GITHUB_TOKEN を外して流す。e2e-test は流さない。
+#   領域ごとに次の品質チェックを、CAF_CLEAN_ENV で環境変数を外して流す。e2e-test は流さない。
 #     frontend        作業のフォルダで frontend-vuln-fix.sh frontend_test
 #     backend_go      backend で make check と make mutation-diff BASE=origin/main
 #     dockerfile      変わって残っている Dockerfile ごとに、ci.yaml の docker-smoke と同じ文脈で docker build。
@@ -126,6 +129,11 @@ CAF_AREA_FILTERS=(
 # backend の make generate が読む入力のパスの形(拡張正規表現)。backend/Makefile の generate が読む、
 # 道具の版(go.mod の tool)、仕様書と oapi-codegen の設定(api/)、sqlc の設定と SQL(db/queries と db/migrations)である
 CAF_CODEGEN_INPUTS='^backend/(go\.mod|sqlc\.yaml|api/.+|db/(queries|migrations)/.+)$'
+
+# 作業のフォルダのコマンドを動かすときに、環境変数から外すもの。GitHub のトークンと、
+# 書き込むとあとの手順の環境変数、PATH、出力、記録に反映されるファイルの場所である
+CAF_CLEAN_ENV=(env -u GH_TOKEN -u GITHUB_TOKEN -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_OUTPUT -u GITHUB_STATE
+    -u GITHUB_STEP_SUMMARY)
 
 # 使い方: caf_glob_regex <glob>
 # paths-filter(picomatch、dot: true)の glob を、パス全体に当てる拡張正規表現にする。
@@ -222,11 +230,11 @@ path_changed() {
 }
 
 # 使い方: run_tool <説明> <フォルダ> <コマンド>...
-# 作業のフォルダの中のフォルダでコマンドを動かし、出力を $W/tool.log と説明の文の出力先に書く
+# 作業のフォルダの中のフォルダで、CAF_CLEAN_ENV で環境変数を外してコマンドを動かし、出力を $W/tool.log と説明の文の出力先に書く
 run_tool() {
     local what="$1" dir="$2" rc=0
     shift 2
-    (cd "$dir" && "$@" </dev/null) >"$W/tool.log" 2>&1 || rc=$?
+    (cd "$dir" && "${CAF_CLEAN_ENV[@]}" "$@" </dev/null) >"$W/tool.log" 2>&1 || rc=$?
     cat "$W/tool.log" >&3
     [ "$rc" -eq 0 ] || say "${what} が ${rc} で終わりました"
     return "$rc"
@@ -239,11 +247,11 @@ npm_step() {
     urgent=$(jq -r '.urgent' <<<"$DETAIL")
     published=$(curl -fsS "https://registry.npmjs.org/${name/\//%2F}" | jq -r --arg v "$ver" '.time[$v] // ""') || published=""
     [[ "$published" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]] || stop unfixed "${name} ${ver} の公開日時を読めませんでした"
-    how=$(cd "$TARGET" && bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || fail "decide が失敗しました"
+    how=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || fail "decide が失敗しました"
     case "$how" in
     go) ;;
     exclude)
-        (cd "$TARGET" && bash "$FVF" exclude frontend/pnpm-workspace.yaml "${name}@${ver}") ||
+        (cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" exclude frontend/pnpm-workspace.yaml "${name}@${ver}") ||
             fail "除外の欄に足せません"
         say "${name}@${ver} を除外の欄に足しました"
         ;;
@@ -320,7 +328,7 @@ digest_step() {
         while IFS= read -r line; do
             image=$(from_image "$line")
             [ -n "$image" ] || continue
-            d=$(cd "$TARGET" && bash "$BVF" digest "$image") || stop unfixed "イメージ ${image} の digest を読めませんでした"
+            d=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$BVF" digest "$image") || stop unfixed "イメージ ${image} の digest を読めませんでした"
             [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || stop unfixed "イメージ ${image} の digest の形が違います"
             new="${line/" $image"/" $image@$d"}"
             [ "$new" != "$line" ] || stop unfixed "イメージ ${image} の行に digest を書けませんでした"
@@ -353,6 +361,22 @@ make_work() {
     trap 'rm -rf -- "$W"' EXIT
 }
 
+# 使い方: run_guard <コミット>
+run_guard() {
+    (cd "$TARGET" && CAF_KIND="$KIND" bash "$CAF_VERIFY_DIR/claude-auto-fix-guard.sh" "$BASE" "$1") >&3 2>&3 ||
+        stop unfixed "ガードを通りませんでした"
+}
+
+# HEAD を動かさないように、コミットは commit-tree で作る
+guard_claude_patch() {
+    local tree commit
+    tree=$(git -C "$TARGET" write-tree) || fail "Claude の変更を当てた木を作れません"
+    commit=$(git -C "$TARGET" -c user.name=claude-auto-fix -c user.email=claude-auto-fix@users.noreply.github.com \
+        -c commit.gpgsign=false commit-tree -p "$BASE" -m "claude-auto-fix: claude.patch" "$tree") ||
+        fail "Claude の変更を当てたコミットを作れません"
+    run_guard "$commit"
+}
+
 apply_mode() {
     rm -f -- "$FINAL_PATCH"
     make_work
@@ -360,6 +384,7 @@ apply_mode() {
     if [ -s "$CLAUDE_PATCH" ]; then
         git -C "$TARGET" apply --index --binary --whitespace=nowarn "$CLAUDE_PATCH" 2>&3 ||
             stop unfixed "Claude の変更を起点のコードに当てられませんでした"
+        guard_claude_patch
     else
         say "Claude の変更は空です。派生のファイルだけを作り直します"
     fi
@@ -381,8 +406,7 @@ apply_mode() {
     local head
     head=$(git -C "$TARGET" rev-parse HEAD) || fail "作り直したあとのコミットを読めません"
 
-    (cd "$TARGET" && CAF_KIND="$KIND" bash "$CAF_VERIFY_DIR/claude-auto-fix-guard.sh" "$BASE" "$head") >&3 2>&3 ||
-        stop unfixed "ガードを通りませんでした"
+    run_guard "$head"
 
     git -C "$TARGET" diff --binary --no-ext-diff --no-textconv --no-color "$BASE" "$head" >"$W/final.patch" ||
         fail "最後の差分を書けません"
@@ -415,13 +439,13 @@ restore_tree() {
 }
 
 # 使い方: run_check <説明> <フォルダ> <コマンド>...
-# 品質チェックを、GitHub のトークンを外して動かし、出力を説明の文の出力先に書く。
+# 品質チェックを、CAF_CLEAN_ENV で環境変数を外して動かし、出力を説明の文の出力先に書く。
 # 0 以外(シグナルでの打ち切りを含む)で終われば unfixed で止まる
 run_check() {
     local what="$1" dir="$2" rc=0
     shift 2
     say "${what} を流します"
-    (cd "$dir" && exec env -u GH_TOKEN -u GITHUB_TOKEN "$@" </dev/null) >&3 2>&3 || rc=$?
+    (cd "$dir" && exec "${CAF_CLEAN_ENV[@]}" "$@" </dev/null) >&3 2>&3 || rc=$?
     [ "$rc" -eq 0 ] || stop unfixed "${what} が ${rc} で終わりました"
 }
 
@@ -508,7 +532,7 @@ confirm_npm() {
 
 # 使い方: go_plan_file。govulncheck の結果から go_plan の結果を $W/plan.json に書く
 go_plan_file() {
-    (cd "$TARGET" && bash "$BVF" vulncheck "$W/vulncheck.json") 2>&3 >&3 || stop unfixed "govulncheck が失敗しました"
+    (cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$BVF" vulncheck "$W/vulncheck.json") 2>&3 >&3 || stop unfixed "govulncheck が失敗しました"
     (cd "$TARGET" && bash "$BVF" go_plan "$W/vulncheck.json") >"$W/plan.json" 2>&3 ||
         stop unfixed "govulncheck の結果をまとめられませんでした"
 }

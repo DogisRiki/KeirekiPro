@@ -20,8 +20,10 @@
 # ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
 #   prepare ジョブ: prepare(claude-auto-fix-prepare.sh を呼ぶ)、upload_trivy(成果物 trivy-results を上げる)
 #   edit ジョブ: download_trivy、base(起点のコードを作り直す共通の手順を呼ぶ)、materials、run_claude
-#   verify ジョブ: alert(最初の手順)、base、rebuild_tools_<名前>(作り直しの道具)、apply、
-#     area_tools_<名前>(変わった領域の道具)、check、codeql_<名前>(codeql_init codeql_build codeql_analyze など)、confirm
+#   verify ジョブ: base、rebuild_tools_<名前>(作り直しの道具)、claude_patch、empty_claude_patch、apply、upload_final
+#   verify-check ジョブ: base(final.patch も当てる)、area_tools_<名前>(変わった領域の道具)、check
+#   verify-confirm ジョブ: alert(最初の手順)、base(final.patch も当てる)、confirm_tools_go、
+#     codeql_<名前>(codeql_init codeql_build codeql_analyze など)、confirm
 #   verify-image ジョブ: base(final.patch も当てる)、scan_check
 #     イメージは docker buildx build で、作業のフォルダの最上位から見た -f のパスと -t の名前で組み立て、
 #     trivy image でその名前を調べて -o のファイルに結果を書く。scan_check は、2つの結果のファイルごとに
@@ -60,9 +62,6 @@
 #   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
 #     dispatch_run_branch
 #   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
-#   cooldown のジョブ(cooldown-push と cooldown-graph と cooldown-judge)がそろってから通る場合: target_order target_base target_job_results
-#     target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm target_cooldown_judge
-#     target_cooldown_signature target_cooldown_signature_fail
 # =====================================================================
 set -uo pipefail
 
@@ -465,8 +464,8 @@ scan_run() {
     run_step verify-image scan_check "$sd" "inputs.key=CVE-2099-0001" "runner.temp=$sd/rt" "github.workspace=$sd" >/dev/null 2>&1
 }
 
-TARGET_JOBS='["prepare","regenerate","edit","verify","verify-image","cooldown-push","cooldown-graph","cooldown-judge","ship","report","cleanup"]'
-RESULT_JOBS=(prepare regenerate edit verify verify-image cooldown-push cooldown-graph cooldown-judge ship)
+TARGET_JOBS='["prepare","regenerate","edit","verify","verify-check","verify-confirm","verify-image","cooldown-push","cooldown-graph","cooldown-judge","ship","report","cleanup"]'
+RESULT_JOBS=(prepare regenerate edit verify verify-check verify-confirm verify-image cooldown-push cooldown-graph cooldown-judge ship)
 # 専用のブランチの実行だけで動くジョブの if が、括弧の外の && の項として持つ条件(正規化した形)
 RUN_REF="github.ref=='refs/heads/claude-auto-fix/run'"
 
@@ -505,7 +504,9 @@ if want target_permissions; then
         '{"contents":"read","security-events":"read","actions":"read","pull-requests":"read","issues":"read","vulnerability-alerts":"read"}')"
     check "edit に書き込みの権限が無い" \
         "$(jq '(.jobs.edit.permissions // {"x":"write"}) | [.[] | select(. != "read")] | length == 0' "$TJ")"
-    check "verify の権限" "$(yes_if perm_is "$TJ" verify '{"contents":"read","security-events":"read"}')"
+    check "verify の権限" "$(yes_if perm_is "$TJ" verify '{"contents":"read"}')"
+    check "verify-check の権限" "$(yes_if perm_is "$TJ" verify-check '{"contents":"read"}')"
+    check "verify-confirm の権限" "$(yes_if perm_is "$TJ" verify-confirm '{"contents":"read","security-events":"read"}')"
     check "verify-image の権限" "$(yes_if perm_is "$TJ" verify-image '{"contents":"read"}')"
     check "ship の権限" "$(yes_if perm_is "$TJ" ship '{"contents":"read"}')"
     check "report の権限" "$(yes_if perm_is "$TJ" report \
@@ -560,10 +561,14 @@ if want target_secrets; then
     n_cg=$(token_count "$(job_text "$TJ" cooldown-graph)")
     check "verify-image と ship と cooldown-push と cooldown-graph に GITHUB_TOKEN を渡さない(verify-image $n_vi、ship $n_sj、cooldown-push $n_cj、cooldown-graph $n_cg)" \
         "$([ "$n_vi" = 0 ] && [ "$n_sj" = 0 ] && [ "$n_cj" = 0 ] && [ "$n_cg" = 0 ] && echo true || echo false)"
+    n_vf=$(token_count "$(job_text "$TJ" verify)")
+    n_vc=$(token_count "$(job_text "$TJ" verify-check)")
+    check "verify と verify-check に GITHUB_TOKEN と秘密の値を渡さない(verify $n_vf、verify-check $n_vc)" \
+        "$([ "$n_vf" = 0 ] && [ "$n_vc" = 0 ] && ! has "$(job_text "$TJ" verify)$(job_text "$TJ" verify-check)" "secrets" && echo true || echo false)"
     check "ワークフローとジョブの env に秘密の値とトークンが無い" \
         "$(jq '[.env, (.jobs // {} | .[] | .env)] | tojson | test("secrets|github\\.token") | not' "$TJ")"
-    check "prepare regenerate edit verify verify-image ship の checkout が persist-credentials: false である" \
-        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-image", .ship) | .steps[]?
+    check "prepare regenerate edit verify verify-check verify-confirm verify-image ship の checkout が persist-credentials: false である" \
+        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-check", ."verify-confirm", ."verify-image", .ship) | .steps[]?
             | select((.uses // "") | startswith("actions/checkout@"))] as $c
             | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
     # cooldown-push の checkout は、共通の手順の中にだけある(target_base_action が確かめる)
@@ -574,22 +579,24 @@ if want target_secrets; then
 fi
 
 if want target_order; then
-    check "ジョブは ref-check と、prepare から cleanup までの12である" \
+    check "ジョブは ref-check と、prepare から cleanup までの14である" \
         "$(jq --argjson j "$TARGET_JOBS" '(.jobs // {} | keys | sort) == ($j + ["ref-check"] | sort)' "$TJ")"
     check "regenerate は prepare のあと" "$(yes_if needs_has "$TJ" regenerate prepare)"
     check "edit は prepare と regenerate のあと" "$(yes_if needs_has "$TJ" edit prepare regenerate)"
     check "verify は edit のあと" "$(yes_if needs_has "$TJ" verify prepare edit)"
-    check "verify-image は verify のあと" "$(yes_if needs_has "$TJ" verify-image prepare verify)"
-    check "cooldown-push は verify と verify-image のあと" "$(yes_if needs_has "$TJ" cooldown-push prepare verify verify-image)"
+    check "verify-check は verify のあと" "$(yes_if needs_has "$TJ" verify-check prepare verify)"
+    check "verify-confirm は verify-check のあと" "$(yes_if needs_has "$TJ" verify-confirm prepare verify verify-check)"
+    check "verify-image は verify-confirm のあと" "$(yes_if needs_has "$TJ" verify-image prepare verify verify-confirm)"
+    check "cooldown-push は verify-confirm と verify-image のあと" "$(yes_if needs_has "$TJ" cooldown-push prepare verify verify-confirm verify-image)"
     check "cooldown-graph は cooldown-push のあと" "$(yes_if needs_has "$TJ" cooldown-graph prepare cooldown-push)"
     check "cooldown-judge は cooldown-push と cooldown-graph のあと" "$(yes_if needs_has "$TJ" cooldown-judge prepare cooldown-push cooldown-graph)"
-    check "ship は verify と verify-image と cooldown-judge のあと" \
-        "$(yes_if needs_has "$TJ" ship prepare verify verify-image cooldown-judge)"
+    check "ship は verify-confirm と verify-image と cooldown-judge のあと" \
+        "$(yes_if needs_has "$TJ" ship prepare verify verify-confirm verify-image cooldown-judge)"
     check "report は prepare から ship までのすべてのあと" "$(yes_if needs_has "$TJ" report "${RESULT_JOBS[@]}")"
     check "cleanup は report のあと" "$(yes_if needs_has "$TJ" cleanup report)"
     i=$(job_if "$TJ" cooldown-push)
-    check "cooldown-push は、verify が ok で cooldown が true で、verify-image が通ったか飛ばされたときだけ動く" \
-        "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify.outputs.outcome=='ok'" && conj_has "$i" "needs.verify.outputs.cooldown=='true'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'"; then echo true; else echo false; fi)"
+    check "cooldown-push は、verify-confirm が ok で cooldown が true で、verify-image が通ったか飛ばされたときだけ動く" \
+        "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify-confirm.outputs.outcome=='ok'" && conj_has "$i" "needs.verify.outputs.cooldown=='true'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'"; then echo true; else echo false; fi)"
     for j in cooldown-graph cooldown-judge; do
         check "$j は cooldown-push が通ったときに動く" \
             "$(yes_if conj_has "$(job_if "$TJ" "$j")" "needs.cooldown-push.result=='success'")"
@@ -598,8 +605,8 @@ if want target_order; then
     check "cooldown-judge の if が cooldown-graph の結果を読まない" \
         "$(if has "$(job_if "$TJ" cooldown-judge)" cooldown-graph; then echo false; else echo true; fi)"
     i=$(job_if "$TJ" ship)
-    check "ship は、verify が ok で、verify-image が通ったか飛ばされ、cooldown が要らないか cooldown-judge が ship を出したときだけ動く" \
-        "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify.outputs.outcome=='ok'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'" && conj_has_or "$i" "needs.verify.outputs.cooldown!='true'" "needs.cooldown-judge.outputs.result=='ship'"; then echo true; else echo false; fi)"
+    check "ship は、verify-confirm が ok で、verify-image が通ったか飛ばされ、cooldown が要らないか cooldown-judge が ship を出したときだけ動く" \
+        "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify-confirm.outputs.outcome=='ok'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'" && conj_has_or "$i" "needs.verify.outputs.cooldown!='true'" "needs.cooldown-judge.outputs.result=='ship'"; then echo true; else echo false; fi)"
     bad=""
     for j in cooldown-push cooldown-graph cooldown-judge; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
     check "cooldown の3つのジョブの if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
@@ -641,29 +648,32 @@ key auth-failed dependabot trigger false
 EOF
     check "verify は edit が ok のときと、red-check でない種類 dependabot で Claude の変更が空のときだけ動く(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
+    check "verify-check は、verify が結果を出さなかったとき(最後の差分を書けたとき)だけ動く" \
+        "$(yes_if conj_is "$(job_if "$TJ" verify-check)" "needs.verify.outputs.outcome==''" "$RUN_REF")"
+    check "verify-confirm は、verify-check が ok を出したときだけ動く" \
+        "$(yes_if conj_is "$(job_if "$TJ" verify-confirm)" "needs.verify-check.outputs.outcome=='ok'" "$RUN_REF")"
     i=$(job_if "$TJ" verify-image)
-    check "verify-image は種類が container で verify が ok を出したときだけ動く" \
-        "$(if conj_has "$i" "inputs.kind=='container'" && conj_has "$i" "needs.verify.outputs.outcome=='ok'"; then echo true; else echo false; fi)"
-    check "ship は verify が ok を出したときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify.outputs.outcome=='ok'")"
-    # verify の check の手順が ok を出したあとに、CodeQL の手順か confirm の手順が失敗するか、ジョブが打ち切られると、
-    # verify の出力 outcome は ok のまま残る。ship の if は !cancelled() を持つので、ジョブの結果も別に読む
-    check "ship は verify ジョブが通ったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify.result=='success'")"
+    check "verify-image は種類が container で verify-confirm が ok を出したときだけ動く" \
+        "$(if conj_has "$i" "inputs.kind=='container'" && conj_has "$i" "needs.verify-confirm.outputs.outcome=='ok'"; then echo true; else echo false; fi)"
+    check "ship は verify-confirm が ok を出したときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify-confirm.outputs.outcome=='ok'")"
+    # ship の if は !cancelled() を持ち、暗黙の success() が無いので、ジョブの結果も別に読む
+    check "ship は verify-confirm ジョブが通ったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify-confirm.result=='success'")"
     # cooldown-judge は、出力 result が ship でも、ブランチを消せないか部品の一覧を作れないか送れないと失敗する
     check "ship は、cooldown が要らないか cooldown-judge ジョブが通ったときだけ動く" \
         "$(yes_if conj_has_or "$(job_if "$TJ" ship)" "needs.verify.outputs.cooldown!='true'" "needs.cooldown-judge.result=='success'")"
     bad=""
-    for j in regenerate edit verify verify-image; do
+    for j in regenerate edit verify verify-check verify-confirm verify-image; do
         case "$(job_if "$TJ" "$j")" in *"()"*) bad="$bad $j" ;; esac
     done
-    check "regenerate edit verify verify-image の if は状態の関数を使わず、前のジョブがすべて通ったときだけ動く(外れ:${bad:- なし})" \
+    check "regenerate edit verify verify-check verify-confirm verify-image の if は状態の関数を使わず、前のジョブがすべて通ったときだけ動く(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     bad=""
-    for j in regenerate edit verify verify-image ship; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
-    check "regenerate edit verify verify-image ship の if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
+    for j in regenerate edit verify verify-check verify-confirm verify-image ship; do job_if_ok "$(job_if "$TJ" "$j")" || bad="$bad $j"; done
+    check "regenerate edit verify verify-check verify-confirm verify-image ship の if が always() と failure() を使わず、括弧の外に || が無く、cancelled() を !cancelled() の && の項としてだけ使う(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     check "report の if が always() と github.ref == 'refs/heads/claude-auto-fix/run' を && でつないだ形である(if: $(job_if "$TJ" report))" \
         "$(yes_if conj_is "$(job_if "$TJ" report)" "always()" "$RUN_REF")"
-    check "report は prepare regenerate edit verify verify-image ship のあと" "$(yes_if needs_has "$TJ" report prepare regenerate edit verify verify-image ship)"
+    check "report は prepare regenerate edit verify verify-check verify-confirm verify-image ship のあと" "$(yes_if needs_has "$TJ" report prepare regenerate edit verify verify-check verify-confirm verify-image ship)"
 fi
 
 if want target_base; then
@@ -686,7 +696,7 @@ if want target_base; then
     check "共通の手順の rebuild の手順が、入力 commit と final に決めていない値を受けると失敗する(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     # jb は「ジョブ:base のあとに動く手順の id:渡す入力 commit:渡す入力 final」
-    for jb in regenerate:make:false:none edit:materials:false:none verify:apply:true:none verify-image:scan_check:false:apply cooldown-push:push:false:apply ship:ship:true:download; do
+    for jb in regenerate:make:false:none edit:materials:false:none verify:apply:true:none verify-check:check:true:apply verify-confirm:confirm:true:apply verify-image:scan_check:false:apply cooldown-push:push:false:apply ship:ship:true:download; do
         IFS=: read -r j s cm fn <<<"$jb"
         bi=$(step_idx "$TJ" "$j" base)
         si=$(step_idx "$TJ" "$j" "$s")
@@ -784,12 +794,13 @@ if want target_regenerate; then
         "$(if [ "$(step_idx "$TJ" regenerate upload_generated)" -gt "$(step_idx "$TJ" regenerate make)" ] &&
             jq -e --arg p "$GP" '(.uses | startswith("actions/upload-artifact@")) and .with.name == "generated-patch"
                 and (.with.path | gsub("\\s"; "")) == ("${{runner.temp}}" + $p) and .with["if-no-files-found"] == "error"' <<<"${ug:-{\}}" >/dev/null; then echo true; else echo false; fi)"
-    check "regenerate は make の手順の前に Node.js と pnpm を入れ、Node.js の版は verify の作り直しの道具と同じである" \
+    check "regenerate は make の手順の前に Node.js と pnpm を入れ、Node.js の版は verify の作り直しの道具と verify-check の道具と同じである" \
         "$(if [ "$(step_idx "$TJ" regenerate tools_node)" -ge 0 ] && [ "$(step_idx "$TJ" regenerate tools_pnpm)" -ge 0 ] &&
             [ "$(step_idx "$TJ" regenerate tools_node)" -lt "$(step_idx "$TJ" regenerate make)" ] &&
             [ "$(step_idx "$TJ" regenerate tools_pnpm)" -lt "$(step_idx "$TJ" regenerate make)" ] &&
             [ -n "$(step_with "$TJ" regenerate tools_node node-version)" ] &&
-            [ "$(step_with "$TJ" regenerate tools_node node-version)" = "$(step_with "$TJ" verify rebuild_tools_node node-version)" ]; then echo true; else echo false; fi)"
+            [ "$(step_with "$TJ" regenerate tools_node node-version)" = "$(step_with "$TJ" verify rebuild_tools_node node-version)" ] &&
+            [ "$(step_with "$TJ" regenerate tools_node node-version)" = "$(step_with "$TJ" verify-check area_tools_node node-version)" ]; then echo true; else echo false; fi)"
     dg=$(step_text "$TJ" edit download_generated)
     check "edit の download_generated の手順が、成果物 generated-patch を RUNNER_TEMP に取り出す" \
         "$(if jq -e '(.uses | startswith("actions/download-artifact@")) and .with.name == "generated-patch"
@@ -857,32 +868,51 @@ if want target_edit; then
 fi
 
 if want target_verify_order; then
-    # 手順の id から段を決め、段が順に並ぶことを確かめる
-    order=$(jq -r '[.jobs.verify.steps[]?.id // ""
-        | if . == "alert" then 0 elif startswith("rebuild_tools") then 1 elif . == "apply" then 2
-          elif startswith("area_tools") then 3 elif . == "check" then 4 elif startswith("codeql_") then 5
-          elif . == "confirm" then 6 else empty end] | map(tostring) | join(" ")' "$TJ")
-    check "手順が alert、作り直しの道具、apply、変わった領域の道具、check、CodeQL、confirm の順に並ぶ(段: $order)" \
-        "$(jq -n --arg o "$order" '($o | split(" ") | map(select(. != "") | tonumber)) as $a
-            | ($a | length) > 0 and $a == ($a | sort) and ([range(0; 7)] - $a | length) == 0')"
+    # 1行は「ジョブ|段の数|段を決める jq の式」である
     bad=""
-    while IFS= read -r s; do
+    while IFS='|' read -r j n f; do
+        order=$(jq -r --arg j "$j" "[.jobs[\$j].steps[]?.id // \"\" | $f] | map(tostring) | join(\" \")" "$TJ")
+        jq -ne --arg o "$order" --argjson n "$n" '($o | split(" ") | map(select(. != "") | tonumber)) as $a
+            | ($a | length) > 0 and $a == ($a | sort) and ([range(0; $n)] - $a | length) == 0' >/dev/null || bad="$bad $j($order)"
+    done <<'EOF'
+verify|4|if . == "base" then 0 elif startswith("rebuild_tools") then 1 elif . == "apply" then 2 elif . == "upload_final" then 3 else empty end
+verify-check|3|if . == "base" then 0 elif startswith("area_tools") then 1 elif . == "check" then 2 else empty end
+verify-confirm|5|if . == "alert" then 0 elif . == "base" then 1 elif startswith("confirm_tools") then 2 elif startswith("codeql_") then 3 elif . == "confirm" then 4 else empty end
+EOF
+    check "3つのジョブの手順が、決めた段の順に並ぶ(外れ:${bad:- なし})" "$([ -z "$bad" ] && echo true || echo false)"
+    check "check の手順は verify-check の最後の手順である" \
+        "$(jq '.jobs."verify-check".steps // [] | (length > 0) and (last | .id == "check")' "$TJ")"
+    # check が動かすコードの影響を、apply と confirm が受けないように、3つを別のランナーで動かす
+    vm=$(jq -r '.jobs // {} | to_entries[] | .key as $j | .value.steps[]?.run // "" | scan("claude-auto-fix-verify[.]sh (apply|check|confirm)") | "\($j):\(.[0])"' "$TJ" | LC_ALL=C sort | tr '\n' ' ')
+    check "claude-auto-fix-verify.sh の apply check confirm を、それぞれ verify、verify-check、verify-confirm のジョブだけが1回ずつ呼ぶ(呼び方: ${vm:-なし})" \
+        "$([ "$vm" = "verify-check:check verify-confirm:confirm verify:apply " ] && echo true || echo false)"
+    check "apply check confirm の手順が claude-auto-fix-verify.sh のそれぞれの形を呼ぶ" \
+        "$(if has "$(step_text "$TJ" verify apply)" "claude-auto-fix-verify.sh apply" && has "$(step_text "$TJ" verify-check check)" "claude-auto-fix-verify.sh check" && has "$(step_text "$TJ" verify-confirm confirm)" "claude-auto-fix-verify.sh confirm"; then echo true; else echo false; fi)"
+    bad=""
+    while IFS=$'\t' read -r j s; do
         [ -n "$s" ] || continue
-        i=$(step_if "$TJ" verify "$s")
+        i=$(step_if "$TJ" "$j" "$s")
         case "$s" in
-        area_tools*) p="steps.apply.outputs.outcome==''" ;;
-        codeql_*) p="steps.check.outputs.outcome=='ok'" ;;
+        area_tools_node | area_tools_pnpm) p="contains(needs.verify.outputs.areas,'frontend')" ;;
+        area_tools*) p="contains(needs.verify.outputs.areas,'backend_go')" ;;
+        codeql_*) p="inputs.kind=='codeql'" ;;
         esac
         if [ "$i" != "$p" ] && [ "${i#"$p"&&}" = "$i" ]; then bad="$bad $s"; continue; fi
         no_top_or "$i" || { bad="$bad $s"; continue; }
         case "$i" in *'always()'* | *'cancelled()'* | *'failure()'*) bad="$bad $s" ;; esac
-        case "$s" in codeql_*) has "$i" "inputs.kind=='codeql'" || bad="$bad $s" ;; esac
-    done < <(jq -r '.jobs.verify.steps[]?.id // "" | select(startswith("area_tools") or startswith("codeql_"))' "$TJ")
-    check "変わった領域の道具は apply が通ったときだけ、CodeQL は check が ok で種類が codeql のときだけ動く(外れ:${bad:- なし})" \
+    done < <(jq -r '.jobs // {} | to_entries[] | .key as $j | .value.steps[]?.id // "" | select(startswith("area_tools") or startswith("codeql_")) | "\($j)\t\(.)"' "$TJ")
+    check "変わった領域の道具は領域が変わったときだけ、CodeQL は種類が codeql のときだけ動く(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
-    check "check は apply が通ったときだけ動く" "$([ "$(step_if "$TJ" verify check)" = "steps.apply.outputs.outcome==''" ] && echo true || echo false)"
-    check "confirm は check が ok を出したときだけ動く" "$([ "$(step_if "$TJ" verify confirm)" = "steps.check.outputs.outcome=='ok'" ] && echo true || echo false)"
-    check "alert は種類が codeql のときだけ動く" "$([ "$(step_if "$TJ" verify alert)" = "inputs.kind=='codeql'" ] && echo true || echo false)"
+    gi=$(jq -r '.jobs."verify-confirm".steps[]? | select(.id == "confirm_tools_go") | .if // "true"' "$TJ")
+    bad=""
+    for k in npm go-stdlib go-module codeql container dependabot; do
+        case "$k" in go-* | codeql) w=true ;; *) w=false ;; esac
+        [ "$(subst_expr "\${{ $gi }}" "inputs.kind=$k")" = "$w" ] || bad="$bad $k"
+    done
+    check "verify-confirm は、種類が go-stdlib と go-module と codeql のときだけ Go を入れる(外れ:${bad:- なし})" "$([ -z "$bad" ] && echo true || echo false)"
+    check "check と confirm は if を持たず、前の手順が通ればいつも動く" \
+        "$([ "$(step_idx "$TJ" verify-check check)" -ge 0 ] && [ -z "$(step_if "$TJ" verify-check check)" ] && [ "$(step_idx "$TJ" verify-confirm confirm)" -ge 0 ] && [ -z "$(step_if "$TJ" verify-confirm confirm)" ] && echo true || echo false)"
+    check "alert は種類が codeql のときだけ動く" "$([ "$(step_if "$TJ" verify-confirm alert)" = "inputs.kind=='codeql'" ] && echo true || echo false)"
     check "apply は if を持たず、いつも動く" "$([ "$(step_idx "$TJ" verify apply)" -ge 0 ] && [ -z "$(step_if "$TJ" verify apply)" ] && echo true || echo false)"
     check "Claude の変更の成果物は、edit が ok を出したときだけ取り出す" \
         "$(if [ "$(step_if "$TJ" verify claude_patch)" = "needs.edit.outputs.outcome=='ok'" ] && [ "$(step_with "$TJ" verify claude_patch name)" = claude-patch ]; then echo true; else echo false; fi)"
@@ -895,62 +925,69 @@ if want target_verify_order; then
             [ -f "$ed/rt/claude-auto-fix-claude.patch" ] && [ ! -s "$ed/rt/claude-auto-fix-claude.patch" ] &&
             [ "$(step_idx "$TJ" verify empty_claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ] &&
             [ "$(step_idx "$TJ" verify claude_patch)" -lt "$(step_idx "$TJ" verify apply)" ]; then echo true; else echo false; fi)"
-    check "apply check confirm の手順が claude-auto-fix-verify.sh のそれぞれの形を呼ぶ" \
-        "$(if has "$(step_text "$TJ" verify apply)" "claude-auto-fix-verify.sh apply" && has "$(step_text "$TJ" verify check)" "claude-auto-fix-verify.sh check" && has "$(step_text "$TJ" verify confirm)" "claude-auto-fix-verify.sh confirm"; then echo true; else echo false; fi)"
+    check "最後の差分の成果物は、apply が最後の差分を書いたときだけ上げる" \
+        "$(if [ "$(step_if "$TJ" verify upload_final)" = "steps.apply.outputs.outcome==''" ] && [ "$(step_with "$TJ" verify upload_final name)" = final-patch ]; then echo true; else echo false; fi)"
 fi
 
 if want target_verify_outputs; then
-    out() { jq -r --arg o "$1" "$JQ_NORM"' .jobs.verify.outputs[$o] | norm' "$TJ"; }
-    check "出力 outcome は、最後に動いた形の outcome である" \
-        "$([ "$(out outcome)" = "steps.confirm.outputs.outcome||steps.check.outputs.outcome||steps.apply.outputs.outcome" ] && echo true || echo false)"
+    out() { jq -r --arg o "$1" --arg j "${2:-verify}" "$JQ_NORM"' .jobs[$j].outputs[$o] | norm' "$TJ"; }
+    check "verify の出力 outcome は apply の、verify-check の出力 outcome は check の、verify-confirm の出力 outcome は confirm の手順の出力である" \
+        "$([ "$(out outcome)" = steps.apply.outputs.outcome ] && [ "$(out outcome verify-check)" = steps.check.outputs.outcome ] && [ "$(out outcome verify-confirm)" = steps.confirm.outputs.outcome ] && echo true || echo false)"
+    check "出力 areas は apply の手順の出力である" "$([ "$(out areas)" = "steps.apply.outputs.areas" ] && echo true || echo false)"
+    # check が動かすコードの影響を、outcome のほかの値でほかのジョブに渡さないためである
+    check "verify-check の出力は outcome だけである" "$(jq '.jobs."verify-check".outputs // {} | keys == ["outcome"]' "$TJ")"
     check "出力 cooldown は apply の手順の出力である" "$([ "$(out cooldown)" = "steps.apply.outputs.cooldown" ] && echo true || echo false)"
     check "出力 final_sha256 は apply の手順の出力 sha256 である" "$([ "$(out final_sha256)" = "steps.apply.outputs.sha256" ] && echo true || echo false)"
 fi
 
 if want target_verify_codeql; then
-    al=$(step_text "$TJ" verify alert)
-    check "alert は verify ジョブの最初の手順である" "$([ "$(step_idx "$TJ" verify alert)" = 0 ] && echo true || echo false)"
+    al=$(step_text "$TJ" verify-confirm alert)
+    check "alert は verify-confirm ジョブの最初の手順である" "$([ "$(step_idx "$TJ" verify-confirm alert)" = 0 ] && echo true || echo false)"
     ad=$(stub_tree alert bin/gh)
     echo '{"number":7,"state":"open","rule":{"id":"R0"},"most_recent_instance":{"category":"C0","location":{"path":"P0"}}}' >"$ad/gh_json"
-    run_step verify alert "$ad" inputs.key=7 inputs.kind=codeql github.token=TOKEN0 "runner.temp=$ad/rt" "github.workspace=$ad" >/dev/null 2>&1
+    run_step verify-confirm alert "$ad" inputs.key=7 inputs.kind=codeql github.token=TOKEN0 "runner.temp=$ad/rt" "github.workspace=$ad" >/dev/null 2>&1
     e=$?
     check "alert が、入力 key の警告の rule_id と path と category を \$RUNNER_TEMP/codeql-alert.json に書く" \
         "$(if [ "$e" -eq 0 ] && grep -q 'code-scanning/alerts/7\( \|$\)' <(cut -f3 "$ad/stub_log") && [ "$(cut -f6 "$ad/stub_log" | sort -u)" = TOKEN0 ] &&
             jq -e '{rule_id, path, category} == {"rule_id":"R0","path":"P0","category":"C0"}' "$ad/rt/codeql-alert.json" >/dev/null 2>&1 &&
             [ "$(find "$ad/rt" -type f | wc -l)" -eq 1 ]; then echo true; else echo false; fi)"
-    vj=$(job_text "$TJ" verify)
+    vj=$(job_text "$TJ" verify-confirm)
     n_vj=$(token_count "$vj")
     n_al=$(token_count "$al")
-    check "verify ジョブでは GITHUB_TOKEN を alert の手順にだけ渡す(ジョブ $n_vj、手順 $n_al)" \
+    check "verify-confirm ジョブでは GITHUB_TOKEN を alert の手順にだけ渡す(ジョブ $n_vj、手順 $n_al)" \
         "$([ "$n_al" -gt 0 ] && [ "$n_vj" = "$n_al" ] && echo true || echo false)"
     cq_init=$(jq -r 'first(.jobs[]?.steps[]? | .uses // "" | select(startswith("github/codeql-action/init@"))) // "none"' "$CJ")
     cq_an=$(jq -r 'first(.jobs[]?.steps[]? | .uses // "" | select(startswith("github/codeql-action/analyze@"))) // "none"' "$CJ")
     check "codeql_init が codeql.yaml と同じ版の init に source-root: target を渡す" \
-        "$(if [ "$(step_with "$TJ" verify codeql_init source-root)" = target ] && [ "$(jq -r ".jobs.verify.steps[]? | select(.id == \"codeql_init\") | .uses" "$TJ")" = "$cq_init" ]; then echo true; else echo false; fi)"
+        "$(if [ "$(step_with "$TJ" verify-confirm codeql_init source-root)" = target ] && [ "$(jq -r ".jobs[\"verify-confirm\"].steps[]? | select(.id == \"codeql_init\") | .uses" "$TJ")" = "$cq_init" ]; then echo true; else echo false; fi)"
     check "codeql_build が working-directory: target で動く" \
-        "$([ "$(jq -r '.jobs.verify.steps[]? | select(.id == "codeql_build") | ."working-directory" // ""' "$TJ")" = target ] && echo true || echo false)"
-    sarif=$(step_with "$TJ" verify codeql_analyze output)
+        "$([ "$(jq -r '.jobs."verify-confirm".steps[]? | select(.id == "codeql_build") | ."working-directory" // ""' "$TJ")" = target ] && echo true || echo false)"
+    sarif=$(step_with "$TJ" verify-confirm codeql_analyze output)
     # checkout_path は ${{ }} の後ろに文字が続くため、正規化せずに空白だけを除いて比べる
-    cpath=$(jq -r '.jobs.verify.steps[]? | select(.id == "codeql_analyze") | .with.checkout_path // "" | gsub("\\s+"; "")' "$TJ")
+    cpath=$(jq -r '.jobs."verify-confirm".steps[]? | select(.id == "codeql_analyze") | .with.checkout_path // "" | gsub("\\s+"; "")' "$TJ")
     check "codeql_analyze が codeql.yaml と同じ版の analyze に checkout_path: target のパスを渡し、上げずに SARIF を書く" \
-        "$(if [ "$cpath" = "\${{github.workspace}}/target" ] && [ "$(step_with "$TJ" verify codeql_analyze upload)" = never ] && [ "$(step_with "$TJ" verify codeql_analyze upload-database)" = false ] && has "$sarif" "codeql-sarif" && [ "$(jq -r ".jobs.verify.steps[]? | select(.id == \"codeql_analyze\") | .uses" "$TJ")" = "$cq_an" ]; then echo true; else echo false; fi)"
+        "$(if [ "$cpath" = "\${{github.workspace}}/target" ] && [ "$(step_with "$TJ" verify-confirm codeql_analyze upload)" = never ] && [ "$(step_with "$TJ" verify-confirm codeql_analyze upload-database)" = false ] && has "$sarif" "codeql-sarif" && [ "$(jq -r ".jobs[\"verify-confirm\"].steps[]? | select(.id == \"codeql_analyze\") | .uses" "$TJ")" = "$cq_an" ]; then echo true; else echo false; fi)"
     check "init、ビルド、analyze の順に並ぶ" \
-        "$(if [ "$(step_idx "$TJ" verify codeql_init)" -ge 0 ] && [ "$(step_idx "$TJ" verify codeql_build)" -gt "$(step_idx "$TJ" verify codeql_init)" ] && [ "$(step_idx "$TJ" verify codeql_analyze)" -gt "$(step_idx "$TJ" verify codeql_build)" ]; then echo true; else echo false; fi)"
+        "$(if [ "$(step_idx "$TJ" verify-confirm codeql_init)" -ge 0 ] && [ "$(step_idx "$TJ" verify-confirm codeql_build)" -gt "$(step_idx "$TJ" verify-confirm codeql_init)" ] && [ "$(step_idx "$TJ" verify-confirm codeql_analyze)" -gt "$(step_idx "$TJ" verify-confirm codeql_build)" ]; then echo true; else echo false; fi)"
     check "confirm に CODEQL_SARIF_DIR として analyze の出力のフォルダを渡す" \
-        "$([ -n "$sarif" ] && [ "$(step_env "$TJ" verify confirm CODEQL_SARIF_DIR)" = "$sarif" ] && echo true || echo false)"
+        "$([ -n "$sarif" ] && [ "$(step_env "$TJ" verify-confirm confirm CODEQL_SARIF_DIR)" = "$sarif" ] && echo true || echo false)"
 fi
 
 if want target_verify_checkout; then
     # target/ の checkout は、base の手順が呼ぶ共通の手順の中にある(target_base_action が確かめる)
-    check "verify ジョブは target/ を自分で checkout せず、base の手順で共通の手順を呼ぶ" \
-        "$(if [ "$(jq '[.jobs.verify.steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] | length' "$TJ")" = 0 ] && [ "$(jq -r 'first(.jobs.verify.steps[]? | select(.id == "base")) // {} | .uses // ""' "$TJ")" = '$/.github/actions/claude-auto-fix-base' ]; then echo true; else echo false; fi)"
-    check "base、apply の順に並ぶ" \
-        "$(if [ "$(step_idx "$TJ" verify base)" -ge 0 ] && [ "$(step_idx "$TJ" verify apply)" -gt "$(step_idx "$TJ" verify base)" ]; then echo true; else echo false; fi)"
-    check "依存のキャッシュを保存しない" \
-        "$(jq '[.jobs.verify.steps[]? | select(
-            (.uses // "" | test("^actions/cache(/save)?@"))
-            or ((.uses // "" | startswith("actions/setup-go@")) and ((.with.cache | tostring) != "false"))
-            or ((.with.cache // false | tostring) as $c | $c != "false" and $c != ""))] | length == 0' "$TJ")"
+    for j in verify verify-check verify-confirm; do
+        check "$j ジョブは target/ を自分で checkout せず、base の手順で共通の手順を呼ぶ" \
+            "$(if [ "$(jq --arg j "$j" '[.jobs[$j].steps[]? | select((.uses // "" | startswith("actions/checkout@")) and .with.path == "target")] | length' "$TJ")" = 0 ] && [ "$(jq -r --arg j "$j" 'first(.jobs[$j].steps[]? | select(.id == "base")) // {} | .uses // ""' "$TJ")" = '$/.github/actions/claude-auto-fix-base' ]; then echo true; else echo false; fi)"
+        check "$j ジョブは依存のキャッシュを保存しない" \
+            "$(jq --arg j "$j" '[.jobs[$j].steps[]? | select(
+                (.uses // "" | test("^actions/cache(/save)?@"))
+                or ((.uses // "" | startswith("actions/setup-go@")) and ((.with.cache | tostring) != "false"))
+                or ((.with.cache // false | tostring) as $c | $c != "false" and $c != ""))] | length == 0' "$TJ")"
+    done
+    for j in verify-check verify-confirm; do
+        check "$j の base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当てる(外れ:$(final_bad "$j"))" \
+            "$([ -z "$(final_bad "$j")" ] && echo true || echo false)"
+    done
 fi
 
 if want target_verify_image; then
@@ -1015,41 +1052,47 @@ if want target_report_steps; then
         "$(if has "$(step_text "$TJ" report record)" "claude-auto-fix-report.sh record" && jr=$(step_env "$TJ" report record JOB_RESULTS) && [ -n "$jr" ] && [ "$jr" != null ] && has "$jr" "needs.prepare.result"; then echo true; else echo false; fi)"
     check "upload_outcome の手順が成果物 outcome を、保存の期間7日で上げる" \
         "$(if [ "$(step_with "$TJ" report upload_outcome name)" = outcome ] && [ "$(step_with "$TJ" report upload_outcome retention-days)" = 7 ] && has "$(jq -r ".jobs.report.steps[]? | select(.id == \"upload_outcome\") | .uses // \"\"" "$TJ")" "actions/upload-artifact@"; then echo true; else echo false; fi)"
-    # record に渡す OUTCOME は、最も後ろで結果を出したジョブの outcome である。edit と verify の ok は途中の結果なので渡さず、
+    # verify-check は変更したコードを動かすので、出力の値を信用せず、ok でない値はすべて unfixed にする。
+    # edit と verify-check と verify-confirm の ok は途中の結果なので渡さず、
     # どのジョブも結果を出していなければ空にする(record が JOB_RESULTS から決める)。
     # cooldown-judge の出力 result は、ジョブが通り、blocked のときだけ結果にする(ship は ship に進むこと、fail と
     # ジョブの失敗は、record が JOB_RESULTS から決める)。
-    # 1行は「prepare edit verify cooldown-judge の出力 result cooldown-judge のジョブの結果 ship 期待」で、- は空を表す
+    # 1行は「prepare edit verify verify-check verify-confirm cooldown-judge の出力 result cooldown-judge のジョブの結果 ship 期待」で、- は空を表す
     oe=$(jq -r '.jobs.report.steps[]? | select(.id == "record") | .env.OUTCOME // ""' "$TJ")
     bad=""
-    while read -r p e v c cj s want_o; do
+    while read -r p e v vc vf c cj s want_o; do
         [ -n "$p" ] || continue
         got=$(subst_expr "$oe" "needs.prepare.outputs.outcome=${p#-}" "needs.edit.outputs.outcome=${e#-}" \
-            "needs.verify.outputs.outcome=${v#-}" "needs.cooldown-judge.outputs.result=${c#-}" \
+            "needs.verify.outputs.outcome=${v#-}" "needs.verify-check.outputs.outcome=${vc#-}" \
+            "needs.verify-confirm.outputs.outcome=${vf#-}" "needs.cooldown-judge.outputs.result=${c#-}" \
             "needs.cooldown-judge.result=${cj#-}" "needs.ship.outputs.outcome=${s#-}") || got="式を読めない"
-        [ "$got" = "${want_o#-}" ] || bad="$bad $p,$e,$v,$c,$cj,$s=>${got:-空}"
+        [ "$got" = "${want_o#-}" ] || bad="$bad $p,$e,$v,$vc,$vf,$c,$cj,$s=>${got:-空}"
     done <<'EOF'
-gone - - - skipped - gone
-- unavailable - - skipped - unavailable
-- key - - skipped - key
-- unfixed - - skipped - unfixed
-- ok unfixed - skipped - unfixed
-- ok blocked - skipped - blocked
-- ok ok - skipped - -
-- ok ok - skipped pr pr
-- ok ok - skipped skipped skipped
-- ok ok - skipped unfixed unfixed
-- ok - - - - -
-- - - - - - -
-- ok ok blocked success - blocked
-- ok ok blocked failure - -
-- ok ok blocked cancelled - -
-- ok ok ship success pr pr
-- ok ok ship success - -
-- ok ok ship failure - -
-- ok ok fail failure - -
+gone - - - - - skipped - gone
+- unavailable - - - - skipped - unavailable
+- key - - - - skipped - key
+- unfixed - - - - skipped - unfixed
+- ok unfixed - - - skipped - unfixed
+- ok blocked - - - skipped - blocked
+- ok - unfixed - - skipped - unfixed
+- ok - gone - - skipped - unfixed
+- ok - ok unfixed - skipped - unfixed
+- ok - ok - - skipped - -
+- ok - ok ok - skipped - -
+- ok - ok ok - skipped pr pr
+- ok - ok ok - skipped skipped skipped
+- ok - ok ok - skipped unfixed unfixed
+- ok - - - - - - -
+- - - - - - - - -
+- ok - ok ok blocked success - blocked
+- ok - ok ok blocked failure - -
+- ok - ok ok blocked cancelled - -
+- ok - ok ok ship success pr pr
+- ok - ok ok ship success - -
+- ok - ok ok ship failure - -
+- ok - ok ok fail failure - -
 EOF
-    check "record の手順の OUTCOME が、最も後ろで結果を出したジョブの outcome で、edit と verify の ok と cooldown-judge の ship と fail を渡さない(外れ:${bad:- なし})" \
+    check "record の手順の OUTCOME が、最も後ろで結果を出したジョブの outcome で、edit と verify-check と verify-confirm の ok と cooldown-judge の ship と fail を渡さない(外れ:${bad:- なし})" \
         "$([ -n "$oe" ] && [ "$oe" != null ] && [ -z "$bad" ] && echo true || echo false)"
     rd=$(stub_tree report .github/scripts/claude-auto-fix-report.sh)
     run_step report notify "$rd" needs.edit.outputs.outcome=EO0 steps.record.outputs.result=RR0 steps.record.outputs.cause=RC0 inputs.kind=codeql inputs.key=KEY0 \
@@ -1094,16 +1137,16 @@ if want target_cleanup; then
 fi
 
 if want target_timeouts; then
-    check "打ち切りは prepare 45、regenerate 20、edit 40、verify 120、verify-image 60、ship 15、report 15、cleanup 10 分である" \
-        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-image", .ship, .report, .cleanup) | ."timeout-minutes" | tostring]
-            == ["45","20","40","120","60","15","15","10"]' "$TJ")"
+    check "打ち切りは prepare 45、regenerate 20、edit 40、verify 45、verify-check 120、verify-confirm 60、verify-image 60、ship 15、report 15、cleanup 10 分である" \
+        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-check", ."verify-confirm", ."verify-image", .ship, .report, .cleanup) | ."timeout-minutes" | tostring]
+            == ["45","20","40","45","120","60","60","15","15","10"]' "$TJ")"
 fi
 
 if want target_cooldown_push_if; then
     check "cooldown-push の if が verify の出力 cooldown を読む" \
         "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify.outputs.cooldown=='true'")"
-    check "cooldown-push は verify ジョブが通ったときだけ動く" \
-        "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify.result=='success'")"
+    check "cooldown-push は verify-confirm ジョブが通ったときだけ動く" \
+        "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify-confirm.result=='success'")"
     # 一時のブランチの名前は fix/claude-auto-fix-cooldown-<kind>-<key のスラグ> で、出力 branch に同じ名前を出す
     patch_run cooldown-push push final.patch '' inputs.kind=go-module inputs.key=golang.org/x/net@V0.1
     e=$?
@@ -1337,10 +1380,11 @@ if want target_cache; then
     # ジョブの名前(空ならすべてのジョブ)の、uses が2つ目の引数で始まる手順の配列
     JQ_ST='def st(j; p): [(if j == "" then (.jobs // {} | .[]) else .jobs[j] end) | .steps[]? | select((.uses // "") | startswith(p))];'
     cache_check() { check "$1" "$(jq "$JQ_ST $2" "$TJ" 2>/dev/null || echo false)"; }
-    cache_check "verify ジョブの setup-go のすべての手順に cache: false が渡される" \
-        '(st("verify"; "actions/setup-go@") | length) > 0 and all(st(""; "actions/setup-go@")[]; (.with.cache | tostring) == "false")'
-    cache_check "verify ジョブの golangci-lint-action に skip-cache: true が渡される" \
-        '(st("verify"; "golangci/golangci-lint-action@") | length) > 0
+    cache_check "verify と verify-check と verify-confirm の setup-go のすべての手順に cache: false が渡される" \
+        '(st("verify"; "actions/setup-go@") | length) > 0 and (st("verify-check"; "actions/setup-go@") | length) > 0
+            and (st("verify-confirm"; "actions/setup-go@") | length) > 0 and all(st(""; "actions/setup-go@")[]; (.with.cache | tostring) == "false")'
+    cache_check "verify-check ジョブの golangci-lint-action に skip-cache: true が渡される" \
+        '(st("verify-check"; "golangci/golangci-lint-action@") | length) > 0
             and all(st(""; "golangci/golangci-lint-action@")[]; (.with["skip-cache"] | tostring) == "true")'
     cache_check "pnpm/action-setup にキャッシュの入力が無い" \
         '(st(""; "pnpm/action-setup@") | length) > 0

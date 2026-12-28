@@ -243,6 +243,96 @@ if want ignore_files; then
         "名前が ignore で終わるファイルの変更" ".gitignore"
 fi
 
+if want command_config_files; then
+    for f in backend/GNUmakefile backend/makefile go.work backend/go.work backend/go.work.sum \
+        backend/vendor/modules.txt backend/vendor/example.com/tool/main.go; do
+        seed
+        mkdir -p "$(dirname "$f")"
+        echo "x" >"$f"
+        commit_head
+        run_guard go-module
+        expect_reject "$f を足すと0以外になる" "make か go が読む設定のファイルの変更" "$f"
+    done
+    seed
+    mkdir -p backend/internal/x && echo x >backend/internal/x/modules.txt
+    ln -s internal/x backend/vendor
+    commit_head
+    run_guard go-module
+    expect_reject "backend/vendor をシンボリックリンクとして足すと0以外になる" "make か go が読む設定のファイルの変更" "backend/vendor"
+    seed
+    echo "go.work の説明" >doc/go.work.md
+    echo 'package sample' >"$GO_DIR/vendor.go"
+    commit_head
+    run_guard go-module
+    expect_pass "名前が似ているだけのファイルを足す変更では0になる"
+fi
+
+seed_go_mod() {
+    seed
+    cat >backend/go.mod <<'EOF'
+module example.com/app
+
+go 1.27.0
+
+toolchain go1.27.5
+
+tool (
+	example.com/lint/cmd/lint
+	example.com/vuln/cmd/govulncheck
+)
+
+require example.com/one v1.0.0
+
+require (
+	example.com/lint v1.2.0
+	example.com/vuln v1.1.0 // indirect
+)
+EOF
+    git add -A
+    git commit -qm go-mod
+    BASE=$(git rev-parse HEAD)
+}
+
+if want go_mod_versions_ok; then
+    seed_go_mod
+    sed -i -e 's/^go 1.27.0$/go 1.27.1/' -e 's/^toolchain .*/toolchain go1.27.6/' -e 's/one v1.0.0/one v1.0.1/' \
+        -e 's/lint v1.2.0/lint v1.3.0 \/\/ indirect/' backend/go.mod
+    printf '\nrequire (\n\texample.com/new v0.0.0-20260101000000-0123456789ab // indirect\n)\n' >>backend/go.mod
+    commit_head
+    run_guard go-module
+    expect_pass "backend/go.mod の依存と Go のバージョンだけを変える変更では0になる"
+fi
+
+if want go_mod_settings; then
+    while IFS= read -r edit; do
+        seed_go_mod
+        case "$edit" in
+        s/* | /*) sed -i "$edit" backend/go.mod ;;
+        *) printf '%b' "$edit" >>backend/go.mod ;;
+        esac
+        if git diff --quiet; then ng "backend/go.mod が変わっていない: $edit"; continue; fi
+        commit_head
+        run_guard go-module
+        expect_reject "backend/go.mod の依存と Go のバージョンのほかの行を変えると0以外になる($edit)" \
+            "backend/go.mod の、依存と Go のバージョンのほかの行の変更"
+    done <<'EOF'
+s/example.com.vuln.cmd.govulncheck/example.com\/app\/internal\/govulncheck/
+/govulncheck/d
+tool example.com/app/internal/other\n
+tool v1other\n
+tool "example.com/app/internal/other"\n
+tool(\nexample.com/app/internal/other\n)\n
+tool (\n\texample.com/app/internal/other // indirect\n)\n
+replace example.com/vuln => ./internal/vuln\n
+godebug default=go1.21\n
+EOF
+    seed_go_mod
+    rm backend/go.mod
+    commit_head
+    run_guard go-module
+    expect_reject "backend/go.mod を消すと0以外になる" "backend/go.mod の、依存と Go のバージョンのほかの行の変更"
+fi
+
 if want ignore_in_middle_ok; then
     seed
     echo "export const ignored = 1;" >frontend/src/ignoreList.ts

@@ -768,6 +768,9 @@ if want job-results; then
     expect_job "edit で止まる" '{"prepare":"success","regenerate":"success","edit":"failure","verify":"skipped"}' unavailable edit-failure
     expect_job "edit が取り消される" '{"prepare":"success","edit":"cancelled"}' unavailable edit-cancelled
     expect_job "verify で止まる" '{"prepare":"success","edit":"success","verify":"failure","ship":"skipped"}' unfixed verify-failure
+    expect_job "verify-check で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-check":"failure","verify-confirm":"skipped"}' unfixed verify-check-failure
+    expect_job "verify-confirm が打ち切られる" '{"verify":"success","verify-check":"success","verify-confirm":"cancelled","ship":"skipped"}' unfixed verify-confirm-cancelled
+    expect_job "verify-check と verify-image で止まれば先のジョブで決める" '{"verify-image":"failure","verify-check":"failure"}' unfixed verify-check-failure
     expect_job "verify-image で止まる" '{"prepare":"success","edit":"success","verify":"success","verify-image":"failure"}' unfixed verify-image-failure
     expect_job "verify が取り消される" '{"verify":"cancelled"}' unfixed verify-cancelled
     for j in cooldown-push cooldown-graph cooldown-judge; do

@@ -12,6 +12,9 @@
 #      .github/container-scan-suppressions.json か、.claude/ .github/workflows/ .github/scripts/
 #      .github/actions/ の下のファイルを変えた
 #   4. _test.go のファイルで、assert. require. t.Error t.Fatal を含む行を消した
+#   5. make と go の設定のうち、自動の修正に変更が要らないものを変えた。
+#      backend/GNUmakefile、backend/makefile、go.work、backend/vendor、backend/go.mod の依存と Go のバージョンの
+#      ほかの行(tool の行など)である
 #
 # 見つけた行は標準エラーに出す。種類が codeql のときは、CodeQL の警告の中身が実行の記録に
 # 残らないように、見つけた行もファイルの名前も出さず、件数だけを出す。標準出力には何も出さない。
@@ -86,6 +89,24 @@ diff_lines() {
     '
 }
 
+# 使い方: go_mod_settings <コミット>
+# backend/go.mod から、依存と Go のバージョンの行(go toolchain require と、その ( ) の中の「<名前> <バージョン>」の形の行)、
+# コメント、空の行を除いた残りを出す。決まった形に当たらない行は、見落とさないように、そのまま出す
+go_mod_settings() {
+    git show "$1:backend/go.mod" | awk '
+        { sub(/\r$/, "") }
+        !/["`]/ { sub(/\/\/.*/, "") }
+        { gsub(/[ \t]+/, " "); sub(/^ /, ""); sub(/ $/, "") }
+        $0 == "" || $0 == ")" || $0 == "require (" { next }
+        /["`(),]/ { print; next }
+        NF == 2 && $1 == "go" && $2 ~ /^[0-9]/ { next }
+        NF == 2 && $1 == "toolchain" && $2 ~ /^go[0-9]/ { next }
+        NF == 3 && $1 == "require" && $3 ~ /^v[0-9]/ { next }
+        NF == 2 && $1 !~ /^(module|tool|replace|exclude|retract|godebug|ignore|require|go|toolchain)$/ && $2 ~ /^v[0-9]/ { next }
+        { print }
+    '
+}
+
 ANNOTATION_PATTERN='codeql\[|lgtm|nosemgrep|(istanbul|[cv]8|node:coverage)[[:space:]]+ignore'
 GO_ASSERTIONS=(
     'assert.'
@@ -130,6 +151,16 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     case "$f" in
     .claude/* | .github/workflows/* | .github/scripts/* | .github/actions/*)
         add_finding "開発の仕組みのファイルの変更" "$f"
+        ;;
+    backend/GNUmakefile | backend/makefile | go.work | go.work.sum | */go.work | */go.work.sum | backend/vendor | backend/vendor/*)
+        add_finding "make か go が読む設定のファイルの変更" "$f"
+        ;;
+    backend/go.mod)
+        if ! before=$(go_mod_settings "$MERGE_BASE" 2>/dev/null) || ! after=$(go_mod_settings "$HEAD_SHA" 2>/dev/null); then
+            add_finding "backend/go.mod の、依存と Go のバージョンのほかの行の変更" "$f を読めませんでした"
+        elif [ "$before" != "$after" ]; then
+            add_finding "backend/go.mod の、依存と Go のバージョンのほかの行の変更" "$f"
+        fi
         ;;
     esac
 

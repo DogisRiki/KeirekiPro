@@ -6,11 +6,6 @@
 # 直すかどうかの判定はスクリプトが行い、このワークフローはジョブの順番と権限だけを決める。
 # 前のジョブが結果(outcome)を出して止まったときは、あとのジョブを飛ばして report ジョブに進む。
 #
-# ジョブの順番(専用のブランチの実行のとき。ほかのブランチの実行は ref-check ジョブだけが動く):
-#   prepare → regenerate → edit → verify → verify-image(種類が container のとき)
-#     → cooldown-push → cooldown-graph → cooldown-judge(verify の出力 cooldown が true のとき)
-#     → ship → report → cleanup
-#
 # ジョブの間で受け渡す差分は、成果物で渡す。ジョブごとにランナーが違い、$RUNNER_TEMP を共有しないためである。
 #   base-patch    prepare が書いた起点の差分(claude-auto-fix-base.patch)。空のこともある
 #   generated-patch regenerate が orval で作り直した API の呼び出しのコードの差分(claude-auto-fix-generated.patch)。
@@ -21,15 +16,14 @@
 #   go-list       cooldown-graph が書いた、一時のブランチのコミットの Go の部品の一覧
 #   outcome       report が書いた結果のファイル。cleanup はこれだけを残す
 # 各ジョブは、受け取った差分の SHA-256 を prepare と regenerate と verify の出力と比べ、違えば止まる。
-# 起点のコードの作り直し(target/ の checkout、base.patch の確かめと当て、final.patch の確かめと当て)は、
-# regenerate edit verify verify-image cooldown-push ship が共通の手順 .github/actions/claude-auto-fix-base で行う。
 #
 # 秘密の値:
 #   CLAUDE_CODE_OAUTH_TOKEN は edit の run_claude の手順にだけ、GitHub App の秘密鍵は ship と cooldown-push の
 #   app_token の手順にだけ渡す。app_token の手順が作る期限の短い鍵は、ship の手順と push の手順にだけ渡す。
 #   部品のコードを動かすジョブ(regenerate)と、Claude の変更を当てたコードを動かすか調べるジョブ
-#   (verify、verify-image、cooldown-graph)と、Claude を動かす手順には、
-#   GITHUB_TOKEN を渡さない。checkout は、すべて persist-credentials: false にする。
+#   (verify、verify-check、verify-confirm、verify-image、cooldown-graph)と、Claude を動かす手順には、
+#   GITHUB_TOKEN を渡さない。例外は、変更を当てる前に動く、verify-confirm の alert の手順だけである。
+#   checkout は、すべて persist-credentials: false にする。
 #   cooldown-push は、一時のブランチを GitHub App の鍵で push する。GitHub は、.github/workflows/ のファイルを変えるコミットを
 #   GITHUB_TOKEN で push させないためである(cooldown-push は Claude を動かさず、Claude の変更を当てたコードも動かさない)。
 #
@@ -347,38 +341,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Claude の変更を当て、派生のファイルを作り直し、変えた領域の品質チェックと、対象が消えたかを確かめる。
-  # 秘密の値を持たず、依存のキャッシュを保存しない。GITHUB_TOKEN は、Claude の変更を当てる前の alert の手順にだけ渡す。
-  # Dependabot の PR(red-check でないとき)は、Claude が何も変えなかったときも、空の変更で動く。
-  # PR が上げた道具の版で、派生のファイル(生成したコードなど)を作り直すだけで直ることがあるためである
   verify:
     needs: [prepare, edit]
     if: (needs.edit.outputs.outcome == 'ok' || (inputs.kind == 'dependabot' && inputs.reason != 'red-check' && needs.edit.outputs.reason == 'no-change')) && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 45
     permissions:
       contents: read
-      security-events: read
     outputs:
-      outcome: ${{ steps.confirm.outputs.outcome || steps.check.outputs.outcome || steps.apply.outputs.outcome }}
+      outcome: ${{ steps.apply.outputs.outcome }}
       cooldown: ${{ steps.apply.outputs.cooldown }}
       final_sha256: ${{ steps.apply.outputs.sha256 }}
       areas: ${{ steps.apply.outputs.areas }}
     steps:
-      # 種類が codeql のとき、警告の規則の ID とファイルのパスと category を書く。
-      # codeql_lang の手順と、claude-auto-fix-verify.sh confirm がこのファイルを読む
-      - name: Read CodeQL alert
-        id: alert
-        if: inputs.kind == 'codeql'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KEY: ${{ inputs.key }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts/$KEY" \
-            --jq '{rule_id: .rule.id, path: .most_recent_instance.location.path, category: .most_recent_instance.category}' \
-            >"$RUNNER_TEMP/codeql-alert.json"
-
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -442,7 +417,6 @@ jobs:
           START: ${{ steps.base.outputs.start }}
         run: bash .github/scripts/claude-auto-fix-verify.sh apply "$KIND" "$KEY" "$DETAIL" "$START" >>"$GITHUB_OUTPUT"
 
-      # 最後の差分は、Claude が変えたコードを動かす check の手順の前に上げる
       - name: Upload final patch
         id: upload_final
         if: steps.apply.outputs.outcome == ''
@@ -453,11 +427,54 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # 変わった領域の道具だけを入れる。Go は作り直したあとの go.mod の版で入れ直す。
-      # 版は ci.yaml の backend-go のジョブと同じにする
-      - name: Set up Go for changed backend
+  # 変更したコードを動かすのは、このジョブだけである。
+  # 対象が消えたかの確認は、動かしたコードの影響を受けないように、別のランナーの verify-confirm が行う。
+  verify-check:
+    needs: [prepare, verify]
+    if: needs.verify.outputs.outcome == '' && github.ref == 'refs/heads/claude-auto-fix/run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      outcome: ${{ steps.check.outputs.outcome }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rebuild base
+        id: base
+        uses: $/.github/actions/claude-auto-fix-base
+        with:
+          reason: ${{ inputs.reason }}
+          base-sha: ${{ needs.prepare.outputs.base_sha }}
+          main-sha: ${{ needs.prepare.outputs.main_sha }}
+          base-sha256: ${{ needs.prepare.outputs.base_sha256 }}
+          commit: 'true'
+          final: apply
+          final-sha256: ${{ needs.verify.outputs.final_sha256 }}
+
+      # バージョンは、frontend の準備の共通の手順(.github/actions/frontend-setup)と、
+      # ci.yaml の backend-go のジョブと同じにする
+      - name: Install verified Node.js
+        id: area_tools_node
+        if: contains(needs.verify.outputs.areas, 'frontend')
+        uses: $/.github/actions/verified-node
+        with:
+          node-version: '26.15.1'
+
+      - name: Set up pnpm
+        id: area_tools_pnpm
+        if: contains(needs.verify.outputs.areas, 'frontend')
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: target/frontend/package.json
+
+      - name: Set up Go
         id: area_tools_go
-        if: steps.apply.outputs.outcome == '' && contains(steps.apply.outputs.areas, 'backend_go')
+        if: contains(needs.verify.outputs.areas, 'backend_go')
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: target/backend/go.mod
@@ -465,16 +482,18 @@ jobs:
 
       - name: Install golangci-lint
         id: area_tools_golangci
-        if: steps.apply.outputs.outcome == '' && contains(steps.apply.outputs.areas, 'backend_go')
+        if: contains(needs.verify.outputs.areas, 'backend_go')
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
           install-only: true
           skip-cache: true
 
+      - name: Test verify script
+        run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-verify.sh
+
       - name: Check changed areas
         id: check
-        if: steps.apply.outputs.outcome == ''
         env:
           KIND: ${{ inputs.kind }}
           KEY: ${{ inputs.key }}
@@ -482,11 +501,68 @@ jobs:
           START: ${{ steps.base.outputs.start }}
         run: bash .github/scripts/claude-auto-fix-verify.sh check "$KIND" "$KEY" "$DETAIL" "$START" >>"$GITHUB_OUTPUT"
 
+  # 対象が消えたかを確かめる。verify-check のコードが変更したファイルと環境変数を引き継がないように、
+  # 新しいランナーで、main のスクリプトと、SHA-256 を verify の出力と比べた final.patch から始める。
+  # 変更したコードのテストとスクリプトを、このジョブで動かさない
+  verify-confirm:
+    needs: [prepare, verify, verify-check]
+    if: needs.verify-check.outputs.outcome == 'ok' && github.ref == 'refs/heads/claude-auto-fix/run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      security-events: read
+    outputs:
+      outcome: ${{ steps.confirm.outputs.outcome }}
+    steps:
+      # 種類が codeql のとき、警告の規則の ID とファイルのパスと category を書く。
+      # codeql_lang の手順と、claude-auto-fix-verify.sh confirm がこのファイルを読む
+      - name: Read CodeQL alert
+        id: alert
+        if: inputs.kind == 'codeql'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ inputs.key }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/code-scanning/alerts/$KEY" \
+            --jq '{rule_id: .rule.id, path: .most_recent_instance.location.path, category: .most_recent_instance.category}' \
+            >"$RUNNER_TEMP/codeql-alert.json"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rebuild base
+        id: base
+        uses: $/.github/actions/claude-auto-fix-base
+        with:
+          reason: ${{ inputs.reason }}
+          base-sha: ${{ needs.prepare.outputs.base_sha }}
+          main-sha: ${{ needs.prepare.outputs.main_sha }}
+          base-sha256: ${{ needs.prepare.outputs.base_sha256 }}
+          commit: 'true'
+          final: apply
+          final-sha256: ${{ needs.verify.outputs.final_sha256 }}
+
+      # govulncheck と CodeQL のビルドが使う
+      - name: Set up Go
+        id: confirm_tools_go
+        if: inputs.kind == 'go-stdlib' || inputs.kind == 'go-module' || inputs.kind == 'codeql'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: target/backend/go.mod
+          cache: false
+
+      - name: Test verify script
+        run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-verify.sh
+
       # 種類が codeql のとき、codeql.yaml の analyze ジョブと同じ版で、target/ のコードを診断する。
       # 言語は警告の category(/language:<言語>)から選び、ビルドのしかたは .github/codeql/languages.tsv から読む
       - name: Select CodeQL language
         id: codeql_lang
-        if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql'
+        if: inputs.kind == 'codeql'
         run: |
           set -euo pipefail
           category=$(jq -r '.category // ""' "$RUNNER_TEMP/codeql-alert.json")
@@ -502,7 +578,7 @@ jobs:
 
       - name: Initialize CodeQL
         id: codeql_init
-        if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql'
+        if: inputs.kind == 'codeql'
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         # この実行が保存したキャッシュをほかのワークフローの実行に読ませないため、診断のデータベースのキャッシュと
         # TRAP のキャッシュを読み書きしない。入力 dependency-caching は、渡さなければキャッシュを使わない
@@ -518,7 +594,7 @@ jobs:
       # claude-auto-fix-verify.sh と同じ記録のファイルに書く
       - name: Build for CodeQL
         id: codeql_build
-        if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql' && steps.codeql_lang.outputs.build_mode == 'manual'
+        if: inputs.kind == 'codeql' && steps.codeql_lang.outputs.build_mode == 'manual'
         working-directory: target
         env:
           BUILD_COMMAND: ${{ steps.codeql_lang.outputs.build_command }}
@@ -526,7 +602,7 @@ jobs:
 
       - name: Perform CodeQL analysis
         id: codeql_analyze
-        if: steps.check.outputs.outcome == 'ok' && inputs.kind == 'codeql'
+        if: inputs.kind == 'codeql'
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         env:
           CODEQL_OVERLAY_DATABASE_MODE: none
@@ -539,7 +615,6 @@ jobs:
 
       - name: Confirm target is gone
         id: confirm
-        if: steps.check.outputs.outcome == 'ok'
         env:
           KIND: ${{ inputs.kind }}
           KEY: ${{ inputs.key }}
@@ -552,8 +627,8 @@ jobs:
   # 種類が container のとき、最後の差分を当てたコードから prepare と同じ組み立て方でイメージを作り、
   # 入力 key の脆弱性が消えたかを確かめる。秘密の値を持たない
   verify-image:
-    needs: [prepare, verify]
-    if: inputs.kind == 'container' && needs.verify.outputs.outcome == 'ok' && github.ref == 'refs/heads/claude-auto-fix/run'
+    needs: [prepare, verify, verify-confirm]
+    if: inputs.kind == 'container' && needs.verify-confirm.outputs.outcome == 'ok' && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     permissions:
@@ -618,9 +693,9 @@ jobs:
   # 一時のブランチに、起点のコードに final.patch を当てたコミットを GitHub App の鍵で push する。
   # push で動くワークフローは、どれも main への push だけで動くので、一時のブランチへの push で動くワークフローはない
   cooldown-push:
-    needs: [prepare, verify, verify-image]
-    # ship と同じく、verify ジョブの結果も読み、確かめ終えていない変更を push しない
-    if: "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.outcome == 'ok' && needs.verify.outputs.cooldown == 'true' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && github.ref == 'refs/heads/claude-auto-fix/run'"
+    needs: [prepare, verify, verify-confirm, verify-image]
+    # !cancelled() を書くと暗黙の success() が付かないので、verify-confirm のジョブの結果も読む
+    if: "!cancelled() && needs.verify-confirm.result == 'success' && needs.verify-confirm.outputs.outcome == 'ok' && needs.verify.outputs.cooldown == 'true' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -876,13 +951,12 @@ jobs:
 
   # 確かめた最後の差分をコミットして push し、PR を作る。ship の手順には、GitHub App の期限の短い鍵だけを渡す
   ship:
-    needs: [prepare, verify, verify-image, cooldown-judge]
-    # verify の check の手順が ok を出したあとに CodeQL か confirm の手順が失敗するか、verify ジョブが打ち切られると、
-    # verify の出力 outcome は ok のまま残る。!cancelled() で verify-image の暗黙の success() を外したので、
-    # verify ジョブの結果も読み、確かめ終えていない変更を PR にしない。
-    # cooldown の判定が要るときは、cooldown-judge が ship を出し、そのうえでジョブが通ったときだけ動く
-    # (部品の一覧を作れないか送れないか、判定のあとに一時のブランチを消せないと、出力 result が ship でもジョブは失敗する)
-    if: "!cancelled() && needs.verify.result == 'success' && needs.verify.outputs.outcome == 'ok' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.outputs.result == 'ship') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.result == 'success') && github.ref == 'refs/heads/claude-auto-fix/run'"
+    needs: [prepare, verify, verify-confirm, verify-image, cooldown-judge]
+    # !cancelled() で verify-image の暗黙の success() を外したので、verify-confirm ジョブの結果も読み、
+    # 確かめ終えていない変更を PR にしない。
+    # cooldown-judge は、部品の一覧を作れないか送れないか、判定のあとに一時のブランチを消せないと、
+    # 出力 result が ship でもジョブが失敗するので、ジョブの結果も読む
+    if: "!cancelled() && needs.verify-confirm.result == 'success' && needs.verify-confirm.outputs.outcome == 'ok' && (needs.verify-image.result == 'success' || needs.verify-image.result == 'skipped') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.outputs.result == 'ship') && (needs.verify.outputs.cooldown != 'true' || needs.cooldown-judge.result == 'success') && github.ref == 'refs/heads/claude-auto-fix/run'"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -943,7 +1017,7 @@ jobs:
 
   # 結果のファイルを書いて上げ、所有者に Issue で知らせる。前のジョブがどう終わっても動く
   report:
-    needs: [prepare, regenerate, edit, verify, verify-image, cooldown-push, cooldown-graph, cooldown-judge, ship]
+    needs: [prepare, regenerate, edit, verify, verify-check, verify-confirm, verify-image, cooldown-push, cooldown-graph, cooldown-judge, ship]
     if: always() && github.ref == 'refs/heads/claude-auto-fix/run'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -970,15 +1044,16 @@ jobs:
       - name: Test report script
         run: bash .github/scripts/tests/test-lib-claude-auto-fix.sh && bash .github/scripts/tests/test-claude-auto-fix-report.sh
 
-      # 結果は、最も後ろで結果を出したジョブの outcome にする。edit と verify の ok は途中の結果なので使わない。
+      # 結果は、最も後ろで結果を出したジョブの outcome にする。edit と verify-check と verify-confirm の ok は途中の結果なので使わない。
+      # verify-check の結果は、ok のほかの値をすべて unfixed として扱う。
       # cooldown-judge は、ジョブが通り、判定が blocked のときだけ結果を出す(ship と fail と、ジョブの失敗は、
       # ship のジョブと JOB_RESULTS に任せる)。
       # どのジョブも結果を出していなければ空にし、record が JOB_RESULTS から決める
       - name: Record outcome
         id: record
         env:
-          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","regenerate":"${{ needs.regenerate.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
-          OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify.outputs.outcome != 'ok' && needs.verify.outputs.outcome) || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
+          JOB_RESULTS: '{"prepare":"${{ needs.prepare.result }}","regenerate":"${{ needs.regenerate.result }}","edit":"${{ needs.edit.result }}","verify":"${{ needs.verify.result }}","verify-check":"${{ needs.verify-check.result }}","verify-confirm":"${{ needs.verify-confirm.result }}","verify-image":"${{ needs.verify-image.result }}","cooldown-push":"${{ needs.cooldown-push.result }}","cooldown-graph":"${{ needs.cooldown-graph.result }}","cooldown-judge":"${{ needs.cooldown-judge.result }}","ship":"${{ needs.ship.result }}"}'
+          OUTCOME: ${{ needs.ship.outputs.outcome || (needs.cooldown-judge.result == 'success' && needs.cooldown-judge.outputs.result == 'blocked' && 'blocked') || (needs.verify-confirm.outputs.outcome != 'ok' && needs.verify-confirm.outputs.outcome) || (needs.verify-check.outputs.outcome != '' && needs.verify-check.outputs.outcome != 'ok' && 'unfixed') || needs.verify.outputs.outcome || (needs.edit.outputs.outcome != 'ok' && needs.edit.outputs.outcome) || needs.prepare.outputs.outcome }}
           CAF_HEAD_SHA: ${{ needs.prepare.outputs.base_sha }}
         run: |
           bash .github/scripts/claude-auto-fix-report.sh record "$OUTCOME" "$KIND" "$KEY" "$REASON" "$PR" "$CHECKS" "$DETAIL" \
