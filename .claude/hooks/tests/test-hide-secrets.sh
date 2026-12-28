@@ -192,6 +192,14 @@ Bash|git stripspace <@REL@
 Bash|git grep --no-index x docker
 Bash|git grep --untracked --no-exclude-standard x
 Bash|git diff --no-index doc docker/localstack
+Bash|git diff /etc/hosts @REL@
+Bash|git diff /etc docker/localstack
+Bash|git add -f @REL@; git diff --cached
+Bash|git add --pathspec-from-file=@REL@
+Bash|git check-attr --stdin text <@REL@
+Bash|D=$(mktemp -d); cp @REL@ "$D/copy"; cat "$D"/*
+Bash|cat {$PWD/@REL@,doc/safe.txt}
+Bash|cat {doc/safe.txt,{x,$PWD/docker/localstack}/.env.local}
 Bash|diff -r doc docker/localstack
 Bash|dd if=@REL@
 Bash|sed 'r @REL@' doc/safe.txt
@@ -216,7 +224,9 @@ PowerShell|1 | ForEach-Object {gc docker\localstack\.env.local}
 PowerShell|gci docker\localstack\.env.local | gc
 PowerShell|Copy-Item docker\localstack\.env.local doc\c.txt; gc doc\c.txt
 PowerShell|[IO.File]::ReadAllText('docker/localstack/.env.local')
+PowerShell|<# x #> Get-Content docker\localstack\.env.local
 CASES
+stops PowerShell $'$x = @\'\nit\'s\n\'@\nGet-Content docker\\localstack\\.env.local; echo \'x\''
 stops Bash $'cat <<E\n$(cat docker/localstack/.env.local)\nE'
 stops Bash $'cat <<-E\n\t`cat docker/localstack/.env.local`\n\tE'
 stops Bash $'bash <<\'E\'\ncat docker/localstack/.env.local\nE'
@@ -265,6 +275,12 @@ Bash|if [[ -f "$PWD/@REL@" ]]; then echo ok; fi
 Bash|(cd doc && grep -rn x .); cd doc && grep -rn x .
 Bash|cp @REL@ doc/copy && ls doc && cat doc/safe.txt
 Bash|docker compose --env-file .env up -d localstack
+Bash|docker compose --env-file @REL@ up -d
+Bash|git diff HEAD -- docker
+Bash|git diff "$BASE" docker
+Bash|git add docker doc/safe.txt
+Bash|grep -rn --exclude={.env.local,x} x docker
+PowerShell|<# Get-Content docker\localstack\.env.local #> Get-Date
 Bash|docker compose config --services
 Bash|echo "$(case x in x) cat doc/safe.txt;; esac)" "@REL@"
 Bash|xargs echo <doc/safe.txt

@@ -45,7 +45,7 @@ my %LOUD = (
     du => qr/\A--files0-from/,
 );
 # 渡したファイルの中身を出さない git のサブコマンド
-my $GIT_QUIET = qr/(?:add|check-attr|check-ignore|checkout|clean|diff|grep|log|ls-files|ls-tree|mv|reset|restore|rev-parse|rm|show|stash|status|switch|update-index)/;
+my $GIT_QUIET = qr/(?:add|check-attr|check-ignore|checkout|clean|grep|log|ls-files|ls-tree|mv|reset|restore|rev-parse|rm|show|stash|status|switch|update-index)/;
 # git に、管理していないファイルも読ませるオプション
 my $GIT_ALL = qr/\A--no-(?:index|exclude-standard)\z/;
 my $COPIES = qr/(?:cp|mv|ln|copy-item|move-item)/;
@@ -292,10 +292,13 @@ sub check {
         scan(join(' ', @w[$i + 1 .. $#w]), 1, inside($at), {}) if defined $i;
     }
     if ($name =~ /\A(?:docker(?:-compose)?|podman)\z/) {
+        my ($compose, @sub) = docker_sub(@w);
+        # コンテナを起動するだけの compose のサブコマンドは、値を出さない
+        return if $compose && @sub && $sub[0] =~ /\A(?:build|create|down|ps|pull|restart|rm|start|stop|up)\z/;
         for my $arg (@w[1 .. $#w], @read, @code) {
             stop("$name に渡した $REL の中身が、コンテナから出る。") if grep { names_env_file($_) } pieces($arg, 1);
         }
-        stop("localstack のコンテナの環境変数が出る。") if shows_container_env(@w);
+        stop("localstack のコンテナの環境変数が出る。") if shows_container_env($compose, @sub);
     }
 
     my (@args, @options);
@@ -310,7 +313,11 @@ sub check {
         ($at, my $sub, @args) = git_at($at, @w[1 .. $#w]);
         @args = ((grep { !/\A-./ } @args), @read);
         $git_all = grep { $_ =~ $GIT_ALL } @options;
-        $loud = $git_all || $sub !~ /\A$GIT_QUIET\z/;
+        # 管理していないファイルも、-f で add すれば git diff に出る
+        $git_all ||= grep { /\A(?:-\w*f|--force\z)/ } @options if $sub eq 'add';
+        # リポジトリの外のパスを渡した git diff は、--no-index と同じに動く
+        $git_all ||= grep { m{\A(?:[/~]|\.\.(?:/|\z)|\0/|[A-Za-z]:[/\\])} } @args if $sub eq 'diff';
+        $loud = $git_all || $sub !~ /\A$GIT_QUIET\z/ || @read || grep { /\A--pathspec-from-file/ } @options;
         # 1つ目は探す文字である
         push @args, '.' if $git_all && $sub eq 'grep' && @args < 2;
     }
@@ -409,7 +416,7 @@ sub find_skips {
     return 0;
 }
 
-sub is_env_file { my $re = glob_re($_[0]); return '.env.local' =~ /\A$re\z/ }
+sub is_env_file { return scalar grep { my $re = glob_re($_); '.env.local' =~ /\A$re\z/ } braces($_[0]) }
 
 # コンテナの中のパスは外のパスと違うので、ファイルの名前だけで判定する。
 # .* だけの語は、正規表現として書かれることが多いので除く
@@ -418,16 +425,21 @@ sub names_env_file {
     return $name =~ /\A\0?\./ && (() = $name =~ /\w/g) > 1 && is_env_file($name);
 }
 
-# compose.yaml は、.env.local の値を localstack のコンテナの環境変数にする
-sub shows_container_env {
-    my ($name, @w) = @_;
-    my @sub = @w;
-    my $compose = $name =~ /compose/;
+# compose かと、全体のオプションを除いたサブコマンドから後ろの語
+sub docker_sub {
+    my ($name, @sub) = @_;
+    my $compose = $name =~ /compose/ ? 1 : 0;
     while (@sub && $sub[0] =~ /\A(?:-.*|compose|container)\z/s) {
         my $word = shift @sub;
         $compose = 1 if $word eq 'compose';
         shift @sub if $word =~ /\A(?:-[fpcHl]|--(?:file|env-file|profile|project-name|project-directory|config|context|host|log-level|parallel|progress|ansi))\z/;
     }
+    return ($compose, @sub);
+}
+
+# compose.yaml は、.env.local の値を localstack のコンテナの環境変数にする
+sub shows_container_env {
+    my ($compose, @sub) = @_;
     return 0 unless @sub;
     return !grep { /\A(?:-q|--(?:quiet|services|images|profiles|volumes|networks|no-env-resolution))\z/ } @sub
         if $compose && $sub[0] =~ /\A(?:config|convert)\z/;
@@ -467,6 +479,8 @@ sub parse {
     my $break = $powershell ? qr/[;|&{}]/ : qr/[;|&]/;
     # 次の文字を打ち消す文字。PowerShell では \ はパスの区切りである
     my $escape = $powershell ? qr/`/ : qr/\\/;
+    # PowerShell に < の読み込みは無い
+    my $redirect = $powershell ? qr/>&\d|>>|>/ : qr/&>>?|<<<|<<-?|[<>]\(|[<>]&(?:\d+-?|-)|<>|>>|>\||>&|[<>]/;
     while (pos($$c) < length $$c) {
         if ($$c =~ /\G$escape\r?\n/gc) { next }
         elsif ($$c =~ /\G\n/gc) {
@@ -479,8 +493,13 @@ sub parse {
                 quoted_text(\$body, 0, $seg, '') unless $plain;
             }
         }
+        elsif ($powershell && $$c =~ /\G<#.*?#>/gcs) { $end->() }
+        elsif ($powershell && $$c =~ /\G@(["'])[^\S\n]*\n(.*?)\n\1@/gcs) {
+            my ($quote, $body) = ($1, $2);
+            $add->($quote eq '"' ? quoted_text(\$body, 1, $out[-1], '') : $body);
+        }
         elsif ($$c =~ /\G[^\S\n]+/gc || !defined $word && $$c =~ /\G#[^\n]*/gc) { $end->() }
-        elsif ($$c =~ /\G(&>>?|<<<|<<-?|[<>]\(|[<>]&(?:\d+-?|-)|<>|>>|>\||>&|[<>])/gc) {
+        elsif ($$c =~ /\G($redirect)/gc) {
             my $op = $1;
             undef $word if defined $word && $word =~ /\A(?:\d+|\*)\z/;
             $end->();
@@ -613,9 +632,9 @@ sub pieces {
 sub found {
     my ($word, $at, $under) = @_;
     my @out;
-    for my $cwd ($under ? $at->{cwd} : @{ $at->{seen} }) {
-        my $path = resolve($word, $cwd);
-        my ($last) = $path =~ /\{/ ? '*' : $path =~ m{([^/]*)\z};
+    my @words = braces($word);
+    for my $path (map { my $cwd = $_; map { resolve($_, $cwd) } @words } $under ? $at->{cwd} : @{ $at->{seen} }) {
+        my ($last) = $path =~ m{([^/]*)\z};
         # 名前が合うときだけ、パスの全体を比べる。* の多い語をパスの全体と比べると、時間がかかるためである
         $path = "\0/$last" if ($path =~ tr/\0*//) > 8;
         my ($name, $re) = map { my $glob = glob_re($_); $FOLD ? qr/\A$glob\z/is : qr/\A$glob\z/s } $last, $path;
@@ -624,7 +643,11 @@ sub found {
         for my $file (@files, keys %copies) {
             my ($head, $rest) = ($file, '');
             while (1) {
-                if ($head eq $path || !$vague && $head =~ s{.*/}{}sr =~ $name && ($head eq '' ? '/' : $head) =~ $re) { push @out, [$head, $rest]; last }
+                # 写した先のパスにも値の分からない部分があるときは、同じ値とみなす
+                if ($head eq $path || (!$vague || $head =~ /\0/ && $last ne "\0") && $head =~ s{.*/}{}sr =~ $name && ($head eq '' ? '/' : $head) =~ $re) {
+                    push @out, [$head, $rest];
+                    last;
+                }
                 last unless $under && $head =~ s{(/[^/]+)\z}{};
                 $rest = $1 . $rest;
             }
@@ -649,7 +672,21 @@ sub holds_secret {
     };
 }
 
-# ファイル名の指定(* ? [ ] { })を正規表現にする
+# {a,b} と {1..3} を、シェルと同じく別々の語に広げる。多すぎるときは、残りを値の分からない部分にする
+sub braces {
+    my @todo = @_;
+    my @out;
+    while (defined(my $word = shift @todo)) {
+        my ($head, $body, $tail) = $word =~ /\n/ ? () : $word =~ /\A(.*?)\{([^{}]*(?:,|\.\.)[^{}]*)\}(.*)\z/;
+        if (!defined $body) { push @out, $word }
+        elsif (@todo + @out > 100) { push @todo, "$head\0$tail" }
+        elsif ($body !~ /,/) { push @todo, "$head*$tail" }
+        else { push @todo, map { "$head$_$tail" } split /,/, $body, -1 }
+    }
+    return @out;
+}
+
+# ファイル名の指定(* ? [ ])を正規表現にする
 sub glob_re {
     my ($glob) = @_;
     my $re = '';
@@ -663,16 +700,6 @@ sub glob_re {
             my ($not, $set, $text) = ($1 ? '^' : '', $2, "[$1$2]");
             $set =~ s/(\[:\w+:\])|([\\\[\]^])/$1 \/\/ "\\$2"/ge;
             $re .= eval { qr/[$not$set]/ } ? "(?!/)[$not$set]" : quotemeta $text;
-        }
-        elsif ($glob =~ /\G\{((?:[^{}]++|(\{(?:[^{}]++|(?2))*\}))*)\}/gc) {
-            my $body = $1;
-            my @choice;
-            while ($body =~ /\G((?:[^{},]++|(\{(?:[^{}]++|(?2))*\}))*)(,|\z)/g) {
-                push @choice, $1;
-                last if $3 eq '';
-            }
-            $re .= @choice > 1 ? '(?:' . join('|', map { glob_re($_) } @choice) . ')'
-                : $body =~ /\.\./ ? '[^/]*' : '\{' . glob_re($body) . '\}';
         }
         else { $glob =~ /\G(.)/gcs; $re .= quotemeta $1 }
     }
