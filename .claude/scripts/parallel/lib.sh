@@ -349,10 +349,23 @@ _kp_mkdir_once() {
     perl -e 'mkdir $ARGV[0] or exit 1' -- "$1"
 }
 
-# ディレクトリの名前を変える。変えたあとの名前の空でないディレクトリがあれば、何もせずに終了コード1。
-# mv は、変えたあとの名前のディレクトリがあると、その中に移してしまう。それを防ぐ -T は macOS の mv に無い
-_kp_rename_dir() { # <いまの名前> <変えたあとの名前>
-    perl -e 'rename $ARGV[0], $ARGV[1] or exit 1' -- "$1" "$2"
+# 枠を消す。持ち主の記録が <調べたときの中身> から変わっていれば、枠を残して終了コード1。
+# 消してよいのは、持ち主の記録の名前を変えられたプロセスだけにする(返す側と取り戻す側が同時に消しても、成功するのは1つだけになる)。
+# 枠のディレクトリは最後まで残す。先に動かすと、中身を確かめる間に、別のセッションが同じ番号の枠を取れてしまうためである
+_kp_remove_slot() { # <枠のディレクトリ> <調べたときの中身。持ち主の記録が無い枠なら空>
+    local owner="$1/owner.json" taken="$1/owner.json.taken.$$"
+    if [ -z "$2" ] && [ ! -f "$owner" ]; then
+        # 途中で落ちたプロセスが残した一時ファイルを消す。rmdir は、その間に持ち主の記録が書かれていれば失敗する
+        rm -f "$owner".*
+        rmdir "$1" 2>/dev/null
+        return
+    fi
+    mv "$owner" "$taken" 2>/dev/null || return 1
+    if [ "$(cat "$taken" 2>/dev/null)" != "$2" ]; then
+        mv "$taken" "$owner" 2>/dev/null
+        return 1
+    fi
+    rm -rf "$1"
 }
 
 _kp_write_owner() { # <枠のディレクトリ> <種類> <説明> <作業フォルダ> <鍵> <セッションのID>
@@ -366,7 +379,7 @@ _kp_write_owner() { # <枠のディレクトリ> <種類> <説明> <作業フォ
 #       ui の枠のコンテナを docker rm -f で消せなければ取り戻さない。
 # 取り戻したら終了コード0。
 _kp_reclaim_one() { # <記録の置き場所> <k>
-    local state="$1" k="$2" dir owner kind started sid now ids before trash
+    local state="$1" k="$2" dir owner kind started sid now ids before
     dir="$state/slots/$k"
     owner="$dir/owner.json"
     [ -d "$dir" ] || return 1
@@ -403,15 +416,7 @@ _kp_reclaim_one() { # <記録の置き場所> <k>
             [ -z "$ids" ] || return 1
             ;;
     esac
-    # 名前を変えてから中身を確かめる(確かめている間に持ち主が返し、別のセッションが取り直した枠を消さないため)
-    trash="$state/slots/.reclaim-$k-$$"
-    mv "$dir" "$trash" 2>/dev/null || return 1
-    if [ "$(cat "$trash/owner.json" 2>/dev/null)" != "$before" ]; then
-        _kp_rename_dir "$trash" "$dir"
-        return 1
-    fi
-    rm -rf "$trash"
-    return 0
+    _kp_remove_slot "$dir" "$before"
 }
 
 # 錠を取る。15秒待っても取れなければ終了コード1。
@@ -424,8 +429,8 @@ _kp_lock() {
         # 錠を作れなかったあとに持ち主が返したときは、更新時刻が0になる。古い錠とみなして消すと、
         # その間に別のプロセスが取り直した錠を消してしまうので、消さずに待って取り直す
         if [ "$mtime" != 0 ] && [ $(($(date +%s) - mtime)) -gt 60 ]; then
-            rm -rf "$lock"
-            continue
+            # 消せないときに待ち続けないよう、下の待ち時間の判定に進む
+            rm -rf "$lock" 2>/dev/null && continue
         fi
         # SECONDS は1秒より短い時間を切り捨てるので、差が15のときは、まだ15秒たっていないことがある
         [ $((SECONDS - since)) -le 15 ] || return 1
@@ -499,13 +504,14 @@ kp_slot_acquire() {
 
 # 枠を返す: 持ち主の作業フォルダがいまの作業フォルダのときだけ消す。消したら終了コード0。
 kp_slot_release() {
-    local k="$1" state key owner
+    local k="$1" state key owner before
     state=$(kp_state_dir) || exit $?
     key=$(kp_folder_key) || exit $?
     owner="$state/slots/$k/owner.json"
     [ -f "$owner" ] || return 1
+    before=$(cat "$owner" 2>/dev/null)
     [ "$(kp_json_get "$owner" folder_key)" = "$key" ] || return 1
-    rm -rf "$state/slots/$k"
+    _kp_remove_slot "$state/slots/$k" "$before"
 }
 
 # 枠の持ち主の一覧: 埋まっている枠ごとに1行、タブ区切りで

@@ -916,12 +916,21 @@ t_prune_restores_retaken_slot() {
     cat >"$TMP_ROOT/mvbin/mv" <<EOF
 #!/bin/bash
 [ "\$1" != -T ] || exit 64
-case "\$1" in */slots/[0-9]*) printf '%s\n' '$new' >"\$1/owner.json" ;; esac
-exec "$real_mv" "\$@"
+[ ! -e "$WORK/third.done" ] || exec "$real_mv" "\$@"
+: >"$WORK/third.done"
+printf '%s\n' '$new' >"$STATE/slots/1/owner.json"
+"$real_mv" "\$@"
+rc=\$?
+# 3つ目のセッションが、同じ番号の枠を取ろうとする
+mkdir "$STATE/slots/1" 2>/dev/null && : >"$WORK/third"
+exit "\$rc"
 EOF
+    rm -f "$WORK/third" "$WORK/third.done"
     chmod +x "$TMP_ROOT/mvbin/mv"
     PATH="$TMP_ROOT/mvbin:$PATH" ss "$MAIN_DIR" prune >/dev/null 2>&1 || die "prune の終了コード $?"
+    [ -e "$WORK/third.done" ] || die "前提: 片付けの途中に割り込んでいない"
     [ "$(cat "$STATE/slots/1/owner.json" 2>/dev/null)" = "$new" ] || die "別のセッションの枠が元の場所に戻っていない: $(ls -A "$STATE/slots")"
+    [ ! -e "$WORK/third" ] || die "確かめている間に、3つ目のセッションが同じ番号の枠を取れた"
 }
 
 t_prune_unreachable_keeps_slots() {
@@ -978,11 +987,15 @@ sleep() {
 }
 EOS
 export KP_TEST_SLEEPS="$WORK/sleeps.txt"
+# ほかのセッションが持っている錠を置く。PC が遅くて60秒を過ぎても、持ち主が落ちた古い錠とみなされないように、時刻を1時間先にする
+hold_lock() {
+    mkdir -p "$LOCK"
+    perl -e 'my $t = time + 3600; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$LOCK" || die "錠の時刻を変えられない"
+}
 
 t_lock_held_refused() {
     local out err rc
-    # ほかのセッションが持っている錠(60秒より新しい)
-    mkdir -p "$LOCK"
+    hold_lock
     : >"$KP_TEST_SLEEPS"
     out=$(BASH_ENV="$TMP_ROOT/fastclock.sh" ss "$MAIN_DIR" check-start 42 --session s-me 2>"$WORK/err.txt")
     rc=$?
@@ -1676,7 +1689,7 @@ t_end_then_check_start_takes_reservation() {
 
 t_claim_lock_held_refused() {
     local before
-    mkdir -p "$LOCK"
+    hold_lock
     BASH_ENV="$TMP_ROOT/fastclock.sh" claim_rc "$WT_DIR" 42 --branch feat/wt --session s-me
     [ "$CLAIM_RC" = 69 ] || die "錠がほかに持たれたままなのに claim の終了コードが69でない: $CLAIM_RC: $CLAIM_ERR"
     case "$CLAIM_ERR" in *'[parallel]'*records.lock*) ;; *) die "標準エラーに [parallel] で始まる錠の理由が無い: $CLAIM_ERR" ;; esac
@@ -1695,7 +1708,7 @@ t_takeover_lock() {
     put_session s-old "$WT" "$(fkey "$WT_DIR")" 100
     put_issue 42 "$WT" feat/wt s-old
     before=$(cat "$STATE/issues/42.json")
-    mkdir -p "$LOCK"
+    hold_lock
     out=$(BASH_ENV="$TMP_ROOT/fastclock.sh" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new 2>"$WORK/err.txt")
     rc=$?
     [ "$rc" = 69 ] || die "錠がほかに持たれたままなのに takeover の終了コードが69でない: $rc: $out $(cat "$WORK/err.txt")"
@@ -1784,7 +1797,7 @@ run_test "Docker につながらないときは記録が書き換わらずに残
 run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ない" t_prune_kept_not_active
 run_test "Docker につながらず記録が残っているときも、ブランチは check-start の branch_only に出る" t_prune_branch_only_while_kept
 run_test "記録が残っていても、prune は無くなった作業フォルダのラベルのコンテナを消し、その鍵の枠を取り戻す" t_prune_frees_slots_while_kept
-run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても元の場所に戻る" t_prune_restores_retaken_slot
+run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_prune_restores_retaken_slot
 run_test "Docker につながらないときと docker rm -f でコンテナを消せないときは、無くなった作業フォルダの鍵の枠を取り戻さない" t_prune_unreachable_keeps_slots
 run_test "記録が残っているときに check-start を呼ぶと、標準エラーに消せなかった名前が出て、標準出力の JSON は正しく読める" t_check_start_reports_kept
 

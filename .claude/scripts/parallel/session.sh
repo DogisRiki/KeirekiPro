@@ -311,22 +311,17 @@ _kp_ss_remove_folder_containers() { # <鍵>
 }
 
 # 鍵の作業フォルダが持つ枠を、種類によらず取り戻す。
-# lib.sh の取り戻しと同じ錠を使い、名前を変えてから持ち主を確かめる(確かめている間に取り直された枠を消さないため)。
+# lib.sh の取り戻しと同じ錠を使う。
 _kp_ss_reclaim_key_slots() { # <記録の置き場所> <鍵>
-    local state="$1" key="$2" k dir trash lock
+    local state="$1" key="$2" k dir before lock
     [ -d "$state/slots" ] || return 0
     lock="$state/slots/.reclaim.lock"
     _kp_lock "$lock" || return 1
     for k in $(_kp_slot_numbers "$state"); do
         dir="$state/slots/$k"
+        before=$(cat "$dir/owner.json" 2>/dev/null)
         [ "$(kp_json_get "$dir/owner.json" folder_key 2>/dev/null)" = "$key" ] || continue
-        trash="$state/slots/.reclaim-$k-$$"
-        mv "$dir" "$trash" 2>/dev/null || continue
-        if [ "$(kp_json_get "$trash/owner.json" folder_key 2>/dev/null)" != "$key" ]; then
-            _kp_rename_dir "$trash" "$dir"
-            continue
-        fi
-        rm -rf "$trash"
+        _kp_remove_slot "$dir" "$before" || continue
         printf '[parallel] 片付け: 作業フォルダが無くなった枠 %s を取り戻した\n' "$k"
     done
     rmdir "$lock" 2>/dev/null

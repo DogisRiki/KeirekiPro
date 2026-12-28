@@ -63,8 +63,9 @@ EOF
 chmod +x "$WORK/gitbin/git"
 
 # --- 偽物の mv(使うテストだけが PATH の先頭に置く)
-# macOS の mv と同じく -T を断る。枠を動かすときは、先に持ち主の記録を FAKE_MV_OWNER に書き換えて、
-# 取り戻す側が調べたあとに別のセッションが同じ番号の枠を取った形にする
+# macOS の mv と同じく -T を断る。はじめの1回だけ、次の2つを割り込ませる。
+#   動かす前: 枠1の持ち主の記録を FAKE_MV_OWNER に書き換える(取り戻す側が調べたあとに、別のセッションが枠1を取った形)
+#   動かした後: 3つ目のセッションとして枠1を取り、取れたら FAKE_MV_THIRD のファイルを作る
 REAL_MV=$(command -v mv)
 export REAL_MV
 mkdir -p "$WORK/mvbin"
@@ -74,8 +75,15 @@ if [ "$1" = -T ]; then
     echo "mv: illegal option -- T" >&2
     exit 64
 fi
-case "$1" in */slots/[0-9]*) printf '%s\n' "$FAKE_MV_OWNER" >"$1/owner.json" ;; esac
-exec "$REAL_MV" "$@"
+if [ -z "${FAKE_MV_OWNER:-}" ] || [ -e "$FAKE_MV_THIRD.done" ]; then
+    exec "$REAL_MV" "$@"
+fi
+: >"$FAKE_MV_THIRD.done"
+printf '%s\n' "$FAKE_MV_OWNER" >"$FAKE_MV_SLOT/owner.json"
+"$REAL_MV" "$@"
+rc=$?
+mkdir "$FAKE_MV_SLOT" 2>/dev/null && : >"$FAKE_MV_THIRD"
+exit "$rc"
 EOF
 chmod +x "$WORK/mvbin/mv"
 
@@ -369,12 +377,26 @@ t_reclaim_restores_retaken() {
     put_owner 1 "$WT" "$(fkey "$WT_DIR")" check "$(($(now) - 300))" s-gone
     FAKE_MV_OWNER=$(printf '{"command":"x","folder":"%s","folder_key":"%s","kind":"check","session_id":"s-new","started_at":%s}' \
         "$WT" "$(fkey "$WT_DIR")" "$(now)")
-    export FAKE_MV_OWNER
+    export FAKE_MV_OWNER FAKE_MV_SLOT="$STATE/slots/1" FAKE_MV_THIRD="$WORK/third"
+    rm -f "$WORK/third" "$WORK/third.done"
     got=$(PATH="$TMP_ROOT/mvbin:$PATH" inside "$MAIN_DIR" 'kp_slot_acquire check x')
     rc=$?
     [ "$rc" != 0 ] || die "別のセッションが取った枠と同じ番号を取れた: '$got'"
     [ "$(cat "$STATE/slots/1/owner.json" 2>/dev/null)" = "$FAKE_MV_OWNER" ] || die "別のセッションの枠が元の場所に戻っていない"
-    [ -z "$(find "$STATE/slots" -name '.reclaim-*')" ] || die "名前を変えた枠が残った: $(ls -A "$STATE/slots")"
+    [ -e "$WORK/third.done" ] || die "前提: 取り戻す途中に割り込んでいない"
+    [ ! -e "$WORK/third" ] || die "確かめている間に、3つ目のセッションが同じ番号の枠を取れた"
+    [ "$(ls -A "$STATE/slots/1")" = owner.json ] || die "枠に持ち主の記録のほかのファイルが残った: $(ls -A "$STATE/slots/1")"
+}
+
+t_reclaim_without_owner() {
+    local got
+    slots 1
+    # 枠を取った直後に落ちて、持ち主の記録が無く、書きかけの一時ファイルが残った枠
+    mkdir -p "$STATE/slots/1"
+    echo x >"$STATE/slots/1/owner.json.tmp.1"
+    perl -e 'my $t = time - 300; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$STATE/slots/1" || die "枠の時刻を古くできない"
+    got=$(inside "$MAIN_DIR" 'kp_slot_acquire check x') || die "取れない: 終了コード $?"
+    [ "$got" = 1 ] || die "番号: '$got'"
 }
 
 # shellcheck disable=SC2016 # inside が、lib.sh を読み込んだサブシェルの中で展開する
@@ -392,9 +414,19 @@ t_lock_waits_by_time() {
     [ "$sleeps" -le 4 ] || die "15秒を過ぎても待ち続けた: $sleeps 回待った"
     [ "$waited" -gt 15 ] || die "15秒待たずに諦めた: $waited 秒"
     [ -d "$STATE/slots/.reclaim.lock" ] || die "ほかのセッションの錠を消した"
+    # 60秒より古い錠を消せないときも、15秒で諦める
+    perl -e 'my $t = time - 120; utime $t, $t, $ARGV[0] or die "utime: $!\n"' "$STATE/slots/.reclaim.lock" || die "錠の時刻を古くできない"
+    inside "$MAIN_DIR" '
+        n=0
+        rm() { n=$((n + 1)); [ "$n" -le 20 ] || exit 9; return 1; }
+        sleep() { SECONDS=$((SECONDS + 5)); }
+        _kp_lock "$(kp_state_dir)/slots/.reclaim.lock"'
+    rc=$?
+    [ "$rc" = 1 ] || die "古い錠を消せないときに、諦めずに試し続けた: $rc"
     # 待っている間に返されれば取れる
     inside "$MAIN_DIR" '
         lock="$(kp_state_dir)/slots/.reclaim.lock"
+        rmdir "$lock" && mkdir "$lock"
         sleep() { rmdir "$lock"; }
         _kp_lock "$lock"' || die "待っている間に返された錠を取れない"
 }
@@ -659,7 +691,8 @@ echo "--- 枠(要件3.2・3.4・1.5)"
 run_test "設定の数の枠が埋まっていれば取れない" t_full_cannot_acquire
 run_test "2つのプロセスが同時に取っても同じ枠を取らない" t_concurrent_acquire
 run_test "動いているコンテナの無い古い check の枠を取り戻す" t_reclaim_old_check
-run_test "取り戻している間に別のセッションが取った枠は、mv に -T が無くても元の場所に戻る" t_reclaim_restores_retaken
+run_test "取り戻している間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_reclaim_restores_retaken
+run_test "持ち主の記録が無い古い枠を取り戻す" t_reclaim_without_owner
 run_test "錠を待つ時間は、試した回数でなく経過した時間で15秒までにする" t_lock_waits_by_time
 run_test "動いているコンテナがある古い check の枠は取り戻さない" t_keep_old_check_running
 run_test "始めて120秒以内の check の枠は取り戻さない" t_keep_young_check
