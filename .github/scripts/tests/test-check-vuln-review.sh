@@ -80,7 +80,6 @@ comments_by() {
     ' "$login" "$type" "$@" >"$WORK/pages"
 }
 
-# 使い方: ci_comments <本文>…   CI の GitHub App が書いたコメントにする
 ci_comments() { comments_by "keirekipro-ci[bot]" Bot "$@"; }
 
 git init -q --bare -b main origin.git || exit 1
@@ -179,7 +178,6 @@ if want claimed_elsewhere; then
     start_pr
     add_check
     good=$(review)
-    # コミットのメッセージに、コードに合う記録を書いても、コメントでなければ読まない
     git commit -q --allow-empty -m "脆弱性の審査を済ませました
 $good"
     git push -q -f origin "HEAD:refs/pull/$PR/head"

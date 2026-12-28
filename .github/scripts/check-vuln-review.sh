@@ -88,7 +88,6 @@ git fetch --no-tags --quiet origin \
 git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null || unable "git fetch"
 MAIN=$(git rev-parse --verify --quiet "refs/vuln-review/main^{commit}") || unable "git fetch"
 
-# PR のコメントから CI の記録を集めて判定し、答えを RESULT に入れる
 judge() {
     local pages rc=0
     pages=$(gh api --paginate "repos/{owner}/{repo}/issues/${PR}/comments?per_page=100" 2>/dev/null) || unable "gh api"
