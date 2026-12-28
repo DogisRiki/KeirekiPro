@@ -305,6 +305,14 @@ sub tightened {
     return $rest ne $l && grep({ $_ eq $rest } @$come) ? 1 : 0;
 }
 
+# 前にだけある行のうち、検査を弱めない変更で無くなったものを除いた行
+sub gone_lines {
+    my ($old, $new) = @_;
+    my @come = lost($new, $old);
+    my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost($old, $new);
+    return grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
+}
+
 sub check_workflow {
     my ($path) = @_;
     my ($p, $q) = map { jobs_of(content($_, $path)) } $base, $head;
@@ -325,8 +333,7 @@ sub check_workflow {
         my @new = map { strip_version($_) } code_lines($q->{$job});
         if (!defined $q->{$job}) { report("check-removed", $path, "ジョブ $job が消えています"); next }
         my @come = lost(\@new, \@old);
-        my @gone = grep { !tightened($_, \@come) && !/\A(?:cache[\w-]*|name|timeout-minutes|restore-keys):/ } lost(\@old, \@new);
-        @gone = grep { my $k = version_key($_); !(defined $k && grep { (version_key($_) // "") eq $k } @come) } @gone;
+        my @gone = gone_lines(\@old, \@new);
         if ($path =~ $SERVICE) {
             my ($guard) = grep { /$GUARD/ } @gone;
             report("check-loosened", $path, "ジョブ $job の、動く条件を決める行が消えるか変わっています: $guard") if defined $guard;
@@ -355,6 +362,10 @@ sub check_workflow {
                 }
                 my @a = map { strip_version($_) } code_lines($s->[$i][1]);
                 my @b = map { strip_version($_) } code_lines($now->[1]);
+                # ジョブの全体では行が残っていても、別の手順に移っていれば、今ある手順は弱まっている
+                my @moved = gone_lines(\@a, \@b);
+                report("check-changed", $path, "ジョブ $job の今ある手順から、行が別の手順に移っています: $moved[0]") if @moved;
+                report("check-changed", $path, "ジョブ $job の今ある手順の中で、行の順番が変わっています: $now->[0]") if !@moved && !in_order(\@a, \@b);
                 my %strict = map { strict_form($_) => 1 } lost(\@a, \@b);
                 my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;

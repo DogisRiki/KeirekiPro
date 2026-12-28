@@ -304,6 +304,10 @@ stops "同じ名前の手順の間に、次の手順と行の順番だけが違�
 stops "同じ名前の手順の間に、次の手順に時間の上限だけを加えた、同じ名前の手順を足す" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        timeout-minutes: 1\n        run: |\n          npm ci\n          bash b.sh/' $L"
 stops "同じ名前の手順と同じ中身の手順を、別の名前の手順より前に足す" check-changed "sed -i 's/^      - name: Report/      - name: Check\n        run: bash e.sh\n&/' $M"
 stops "同じ名前の手順の前に、使うアクションのコミットだけが違う、同じ名前の手順を足す" check-changed "sed -i 's/^      - name: Restore/&\n        uses: actions\/cache@$(printf '2%.0s' {1..40}) # v2\n&/' $M"
+stops "同じ名前の手順の間に、次の手順の行の一部だけの手順を足し、次の手順の名前を変える" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          npm ci/; /^          bash a.sh/,/timeout-minutes/ { /^      - name: Check\$/ s/Check/Check again/ }' $L"
+stops "同じ名前の手順の間に、行の順番だけが違う手順を足し、次の手順の名前を変える" check-changed "sed -i 's/^          bash a.sh/&\n      - name: Check\n        run: |\n          bash b.sh\n          npm ci/; /^          bash a.sh/,/timeout-minutes/ { /^      - name: Check\$/ s/Check/Check again/ }' $L"
+stops "最後の手順の行を、そのあとに足した手順に移す" check-changed \
+    "perl -0pi -e 's/(npm ci\n)(          bash b.sh\n)/\$1      - name: Late\n        run: |\n\$2/' $L"
 stops "失敗を無視する手順の前に、失敗を無視しない同じ手順を足す" check-changed "sed -i 's/^      - run: bash loose.sh.*/      - run: bash loose.sh\n&/' $M"
 stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
 stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
