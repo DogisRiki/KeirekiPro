@@ -8,4 +8,4 @@
 # 非商用利用は無料枠(Hobby)の対象で費用はかからないが、
 # LOCALSTACK_AUTH_TOKEN を docker/localstack/.env.local に設定しないと
 # 起動時に exit 55 で終了する。取得手順は初期セットアップ手順を参照。
-FROM localstack/localstack:2026.12.0@sha256:f059040ff2411b452c1970e7f2ec4cb6e790e3db1b983031f8776018d770042e
+FROM localstack/localstack:2026.12.2@sha256:349da56192e867d06d2abb12738922be402bbd2d547f96e352ea6520bd1a51e3
