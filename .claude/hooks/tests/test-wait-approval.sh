@@ -100,6 +100,20 @@ run_script() { # [<引数>...]
     ERR=$(cat "$errf")
 }
 
+# 読み直しの間隔を指定せずにスクリプトを動かし、待った秒数を空白でつないで SLEEPS に入れる。実際には待たない
+run_script_default_interval() { # [<引数>...]
+    mkdir -p "$TMP_ROOT/sleep-bin"
+    cat >"$TMP_ROOT/sleep-bin/sleep" <<'SLEEP'
+#!/bin/bash
+echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
+SLEEP
+    chmod +x "$TMP_ROOT/sleep-bin/sleep"
+    local PATH="$TMP_ROOT/sleep-bin:$PATH"
+    unset SHIP_WAIT_INTERVAL
+    run_script "$@"
+    SLEEPS=$(paste -sd ' ' "$FIX/sleeps.txt")
+}
+
 expect_rc() { # <期待する終了コード> <説明>
     [ "$RC" = "$1" ] || die "$2: 終了コードが $RC で、$1 ではない。標準出力: $OUT 標準エラー: $ERR"
 }
@@ -218,6 +232,14 @@ t_repeated_failure_stops() {
     expect_beat_removed
 }
 
+t_default_interval() {
+    set_pr 1 OPEN
+    set_pr 3 MERGED
+    run_script_default_interval 42
+    expect_rc 0 "マージされた"
+    [ "$SLEEPS" = "60 60" ] || die "読み直しの前に待った秒数が「$SLEEPS」で、「60 60」ではない"
+}
+
 t_vuln_operated() {
     set_pr 1 OPEN
     echo "T1 -" >"$FIX/vuln.1"
@@ -272,6 +294,7 @@ run_test "コメントが付いたら終わる" t_comment
 run_test "head が変わったら終わる" t_head_changed
 run_test "1回読めなくても待ち続ける" t_transient_failure_continues
 run_test "続けて5回読めなければ 1 で終わる" t_repeated_failure_stops
+run_test "間隔を指定しなければ、60秒ごとに読み直す" t_default_interval
 run_test "--vuln を付けると、指摘の Issue が操作されたら終わる" t_vuln_operated
 run_test "--vuln を付けると、審査の結果が新しくなったら終わる" t_vuln_new_result
 run_test "--vuln を付けて、指摘の Issue を続けて読めなければ 1 で終わる" t_vuln_unreadable
