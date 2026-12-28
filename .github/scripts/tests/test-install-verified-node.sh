@@ -142,4 +142,35 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
+# 終了コード 22 は、curl が HTTP 503 を受けたときと同じ失敗である。
+# 鍵をすべて読めれば、次に取る SHASUMS256.txt.asc で止まる
+REAL_CURL=$(command -v curl)
+mkdir -p "$WORK/offline/bin"
+cat >"$WORK/offline/bin/curl" <<SH
+#!/bin/sh
+for a; do case "\$a" in http://* | https://*) echo "\$a" >>"$WORK/offline/urls"; exit 22 ;; esac; done
+exec "$REAL_CURL" "\$@"
+SH
+chmod +x "$WORK/offline/bin/curl"
+: >"$WORK/offline/urls"
+: >"$WORK/offline/github_path"
+(
+    unset GNUPGHOME NODE_KEYS_BASE TRUSTED_SIGNERS_FILE
+    PATH="$WORK/offline/bin:$PATH" NODE_DIST_BASE="file://$WORK/offline/none" \
+        GITHUB_PATH="$WORK/offline/github_path" bash "$SCRIPT" "$VERSION" >/dev/null 2>"$WORK/offline/err"
+)
+RC=$?
+expect_fail offline "公開鍵をネットワークから取らずに読む" "取れませんでした: file://$WORK/offline/none/v${VERSION}/SHASUMS256.txt.asc"
+expect_eq "公開鍵のために外の URL を読まない" "$(cat "$WORK/offline/urls")" ""
+
+# 鍵のファイルの名前と中身の主鍵の指紋が違うと、その署名者が署名した版だけが失敗し、鍵を足したときには気づけない
+SIGNATURE_DIR="$(cd "$(dirname "$0")/../../.." && pwd)/.claude/scripts/ci-tool-signature"
+listed=$(jq -r '.node.fingerprints[]' "$SIGNATURE_DIR/trusted-signers.json" | sort)
+stored=$(for f in "$SIGNATURE_DIR"/node-keys/*; do
+    echo "$(basename "$f") $(gpg --batch --show-keys --with-colons "$f" 2>/dev/null |
+        awk -F: '$1 == "pub" || $1 == "sec" { p = $1; next } p && $1 == "fpr" { print p, $10; p = "" }' | tr '\n' ' ')"
+done | sed 's/ $//' | sort)
+expect_eq "一覧の署名者ごとに、その主鍵だけを持つ公開鍵のファイルがある" "$stored" \
+    "$(while read -r fpr; do echo "${fpr}.asc pub ${fpr}"; done <<<"$listed")"
+
 finish_tests
