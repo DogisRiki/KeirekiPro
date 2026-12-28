@@ -45,7 +45,7 @@ my %LOUD = (
     du => qr/\A--files0-from/,
 );
 # 渡したファイルの中身を出さない git のサブコマンド
-my $GIT_QUIET = qr/(?:add|check-attr|check-ignore|checkout|clean|grep|log|ls-files|ls-tree|mv|reset|restore|rev-parse|rm|show|stash|status|switch|update-index)/;
+my $GIT_QUIET = qr/(?:add|check-attr|check-ignore|checkout|clean|grep|log|ls-files|ls-tree|mv|reset|restore|rev-parse|rm|show|stash|status|switch)/;
 # git に、管理していないファイルも読ませるオプション
 my $GIT_ALL = qr/\A--no-(?:index|exclude-standard)\z/;
 my $COPIES = qr/(?:cp|mv|ln|copy-item|move-item)/;
@@ -53,7 +53,7 @@ my $SCREEN = qr{\A/(?:dev/(?:stdout|stderr|tty|fd/\d+)|proc/[^/]+/fd/\d+)\z};
 # 引数の1語の中に、ファイルを読む文を書けるコマンド
 my $INLINE = qr/(?:sed|[gm]?awk|cmd|wsl|watch|script|su)/;
 # xargs と find -exec が、中身を出すコマンドを動かす
-my $FEEDS = qr/(?:\bxargs|\s-(?:exec|execdir|ok|okdir))\s(?:.*[\s\/'"])?$SHOWS(?![\w.-])/s;
+my $FEEDS = qr/(?:\bxargs|\s-(?:exec|execdir|ok|okdir))\s(?:.*[\s\/'"])?(?:$SHOWS(?![\w.-])|cp\s.*\/(?:dev|proc)\/)/s;
 my $PS_FEEDS = qr/\|\s*(?:%|foreach-object|gc|cat|type|get-content|sls|select-string)(?![\w-])/i;
 
 # 同じコマンドの中で .env.local を写した先
@@ -236,15 +236,16 @@ sub check {
     my ($top, $at, $vars, $seg) = @_;
     my $powershell = $top->{powershell};
     my $words = $seg->{words} // [];
-    $vars->{$1} = fill($words->[2], $at, $vars)
-        if $powershell && @$words > 2 && $words->[1] eq '=' && $words->[0] =~ /\A\x03(\w+)\x02\z/;
+    if ($powershell && join('', @$words[0 .. ($#$words > 2 ? 2 : $#$words)]) =~ /\A\x03(\w+)\x02=(.+)/s) {
+        $vars->{$1} = fill($2, $at, $vars);
+    }
     my @w = map { fill($_, $at, $vars) } @$words;
     my @read = map { fill($_, $at, $vars) } @{ $seg->{read} };
     my @code = (@{ $seg->{here} // [] }, map { fill($_, $at, $vars) } @{ $seg->{text} });
     my $run = 0;
     while (@w) {
         # xargs は、標準入力のファイルの中身を、動かすコマンドの引数にする
-        if ($w[0] =~ m{\A(?:.*/)?xargs\z}) { refuse($_, $at) for @read }
+        if ($w[0] =~ m{\A(?:.*/)?xargs\z}) { refuse($_, $at) for @read, map { /\A(?:-a|--arg-file=)(.+)/s ? $1 : () } @w }
         if ($w[0] =~ /\A(\w+)=(.*)\z/s) { $vars->{$1} = $2 }
         elsif ($w[0] =~ m{\A(?:(?:.*/)?$RUNS|export|declare|typeset|local|readonly)\z}) { $run = 1 }
         # 動かすコマンドの名前の前にある、オプションとその値(-n 1、5s、{})を飛ばす
@@ -273,7 +274,10 @@ sub check {
         scan($_, 0, inside($at), { %$vars }) for (defined $i && defined $w[$i + 1] ? $w[$i + 1] : ()), @code;
         return;
     }
-    if ($name eq 'eval') { return scan(join(' ', @w[1 .. $#w]), 0, $at, $vars) }
+    if ($name eq 'eval') {
+        refuse($_, $at) for @read;
+        return scan(join(' ', @w[1 .. $#w]), 0, $at, $vars);
+    }
     if ($name eq 'trap') { return scan($w[1] // '', 0, inside($at), { %$vars }) }
     if ($name eq 'find') {
         return unless feeds($top);
@@ -288,6 +292,7 @@ sub check {
     }
     if ($name =~ /\A(?:perl|python[\d.]*|py|node|ruby|pwsh|powershell)\z/) {
         stop("$name のコードが $REL を読む。") if grep { /\.env\.local(?!\.)/ } @w, @code;
+        stop("$name のコードが $REL の写しを読む。") if %copies && grep { found($_, $at, 0) } map { pieces($_, 1) } @w, @code;
         my ($i) = $name =~ /\Ap(?:wsh|owershell)\z/ ? grep { $w[$_] =~ /\A-c/i } 1 .. $#w : ();
         scan(join(' ', @w[$i + 1 .. $#w]), 1, inside($at), {}) if defined $i;
     }
@@ -315,8 +320,14 @@ sub check {
         $git_all = grep { $_ =~ $GIT_ALL } @options;
         # 管理していないファイルも、-f で add すれば git diff に出る
         $git_all ||= grep { /\A(?:-\w*f|--force\z)/ } @options if $sub eq 'add';
+        # git stash -a は、管理していないファイルも入れる
+        if ($sub eq 'stash' && grep { /\A(?:-a|--all)\z/ } @options) { ($git_all, @args) = (1, '.') }
         # リポジトリの外のパスを渡した git diff は、--no-index と同じに動く
-        $git_all ||= grep { m{\A(?:[/~]|\.\.(?:/|\z)|\0/|[A-Za-z]:[/\\])} } @args if $sub eq 'diff';
+        if ($sub eq 'diff') {
+            my $top = value('0top', undef, $at, {});
+            $git_all ||= grep { index(lc(resolve($_, $at->{cwd}) . '/'), lc "$top/") != 0 }
+                grep { m{\A(?:[/~]|\.\.(?:/|\z)|\0/|[A-Za-z]:[/\\])} } @args;
+        }
         $loud = $git_all || $sub !~ /\A$GIT_QUIET\z/ || @read || grep { /\A--pathspec-from-file/ } @options;
         # 1つ目は探す文字である
         push @args, '.' if $git_all && $sub eq 'grep' && @args < 2;
@@ -337,7 +348,7 @@ sub check {
         && feeds($top)) {
         refuse($_, $at) for @args;
     }
-    copy_to($at, @args, map { /\A--?\w[\w-]*[=:](.+)\z/s ? $1 : () } @options) if $name =~ /\A$COPIES\z/;
+    copy_to($at, @w[1 .. $#w]) if $name =~ /\A$COPIES\z/;
 
     my $walks = $powershell && $top->{text} =~ /\s-r(?:ec(?:urse)?)?\b/i
         && $top->{text} =~ /(?<![\w-])(?:gc|get-content|sls|select-string)(?![\w-])/i
@@ -353,7 +364,7 @@ sub check {
 
 sub feeds {
     my ($top) = @_;
-    return $top->{feeds} //= $top->{text} =~ ($top->{powershell} ? $PS_FEEDS : $FEEDS) ? 1 : 0;
+    return $top->{feeds} //= $top->{text} =~ $FEEDS || $top->{powershell} && $top->{text} =~ $PS_FEEDS ? 1 : 0;
 }
 
 sub refuse {
@@ -375,20 +386,27 @@ sub git_at {
     return ($at, shift @w // '', @w);
 }
 
-# どの引数が写す先かはオプションで変わるので、写す元のほかの引数をすべて写す先とみなす
+# 写す先を %copies に加える。写す先は、-t か -Destination の値か、最後の引数である
 sub copy_to {
-    my ($at, @args) = @_;
-    for my $from (@args) {
+    my ($at, @w) = @_;
+    my ($to, @from);
+    while (@w) {
+        my $word = shift @w;
+        if ($word =~ /\A(?:-\w*t|--target-directory|-dest\w*)\z/i) { $to = shift @w }
+        elsif ($word =~ /\A(?:-t|--target-directory=|-dest\w*:)(.+)\z/is) { $to = $1 }
+        elsif ($word =~ /\A-(?:literal)?path:(.+)\z/is) { push @from, $1 }
+        elsif ($word !~ /\A-./) { push @from, $word }
+    }
+    $to //= @from > 1 ? pop @from : '.';
+    $to = resolve($to, $at->{cwd});
+    for my $from (@from) {
         my @rest = map { [$_->[0] . $_->[1], $_->[1]] } found($from, $at, 1);
         push @rest, [resolve($from, $at->{cwd}), ''] if holds_secret($from, $at->{cwd});
-        next unless @rest;
-        for my $to (map { resolve($_, $at->{cwd}) } grep { $_ ne $from } @args) {
-            stop("$from を画面に写すコマンドである。") if $to =~ $SCREEN;
-            for (@rest) {
-                my ($file, $rest) = @$_;
-                my ($base) = substr($file, 0, length($file) - length $rest) =~ m{([^/]*)\z};
-                $copies{$_} = 1 for "$to$rest", "$to/$base$rest";
-            }
+        stop("$from を画面に写すコマンドである。") if @rest && $to =~ $SCREEN;
+        for (@rest) {
+            my ($file, $rest) = @$_;
+            my ($base) = substr($file, 0, length($file) - length $rest) =~ m{([^/]*)\z};
+            $copies{$_} = 1 for "$to$rest", "$to/$base$rest";
         }
     }
 }
@@ -445,7 +463,9 @@ sub shows_container_env {
         if $compose && $sub[0] =~ /\A(?:config|convert)\z/;
     return 0 unless grep { /localstack/i } @sub;
     my $text = join ' ', @sub;
-    return $text !~ /\s(?:-f|--format)[\s=]/ || $text =~ /\.Env|json|\.Config\s*\}|\{\s*\.\s*\}/ if grep { $_ eq 'inspect' } @sub[0 .. ($#sub > 0 ? 1 : 0)];
+    return 0 if $sub[0] =~ /\A(?:image|network|volume)\z/;
+    # 書式が、環境変数か、全体(. と .Config)を出すか
+    return $text !~ /\s(?:-f|--format)[\s=]/ || $text =~ /Env|[\s\{(]\.(?:Config)?\s*[\})|]|(?:-f|--format)[\s=]json(?:\s|\z)/ if grep { $_ eq 'inspect' } @sub[0 .. ($#sub > 0 ? 1 : 0)];
     return $sub[0] =~ /\A(?:exec|run)\z/ && $text =~ /(?<![\w.-])(?:env|printenv|environ)(?![\w.=-])|(?<![\w.-])(?:set|export(?:\s+-p)?)\s*(?:[;|&]|\z)/;
 }
 
@@ -487,8 +507,8 @@ sub parse {
             $cut->();
             for (splice @here) {
                 my ($seg, $mark, $tabs, $plain) = @$_;
-                next unless $$c =~ /\G(.*?)^$tabs\Q$mark\E\r?(?:\n|\z)/gcms;
-                my $body = $1;
+                # 終わりの行が無いときは、シェルと同じく最後までを文とみなし、続きもコマンドとして読む
+                my $body = $$c =~ /\G(.*?)^$tabs\Q$mark\E\r?(?:\n|\z)/gcms ? $1 : substr $$c, pos $$c;
                 push @{ $seg->{here} }, $body;
                 quoted_text(\$body, 0, $seg, '') unless $plain;
             }
@@ -543,15 +563,20 @@ sub parse {
 # 二重引用符とヒアドキュメントの中のように、$ とバッククォートだけが効く文。
 # 終わりの文字 $stop が無ければ undef を返し、読んだ位置を戻す
 sub quoted_text {
-    my ($c, $powershell, $seg, $stop) = @_;
+    my ($c, $powershell, $seg, $stop, $quotes) = @_;
     my $from = pos($$c) //= 0;
-    my $escaped = $powershell ? qr/`(.)/s : qr/\\([\$`"\\\n])/;
+    my $escaped = $powershell ? qr/`(.)/s : $quotes ? qr/\\(.)/s : qr/\\([\$`"\\\n])/;
     my $text = '';
     while (pos($$c) < length $$c) {
         if ($stop ne '' && $$c =~ /\G\Q$stop\E/gc) { return $text }
+        elsif ($quotes && $$c =~ /\G($quotes)/gc) {
+            my $quote = $1;
+            if ($quote eq '"') { $text .= quoted_text($c, $powershell, $seg, '"') // '' }
+            elsif ($$c =~ /\G([^']*)'/gc) { $text .= $1 }
+        }
         elsif ($$c =~ /\G$escaped/gc) { $text .= $1 eq "\n" ? '' : $1 }
         elsif ($$c =~ /\G[\$`]/) { $text .= expansion($c, $powershell, $seg, "\x01") }
-        else { $$c =~ /\G([^\$`\\"}]+|.)/gcs; $text .= $1 }
+        else { $$c =~ /\G([^\$`\\"'}]+|.)/gcs; $text .= $1 }
     }
     # 閉じない引用符が入れ子になると、読み直しの回数が2倍ずつ増える
     return $text if $stop eq '' || ++$rereads > 8;
@@ -582,7 +607,8 @@ sub expansion {
         || $$c =~ /\G\$([A-Za-z_]\w*)/gc;
     if ($$c =~ /\G\$\{(?:(\w+):?[-=])?/gc) {
         my $name = $1;
-        my $value = quoted_text($c, $powershell, $seg, '}') // return "\0";
+        # 引用符の中の ${x:-it's} の ' は、ふつうの文字である
+        my $value = quoted_text($c, $powershell, $seg, '}', defined $name && $mark eq "\x01" ? qr/"/ : qr/["']/) // return "\0";
         return "\0" unless defined $name;
         $value =~ tr/"'//d;
         return "$mark$name\x04$value\x02";

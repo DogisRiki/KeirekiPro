@@ -192,6 +192,15 @@ Bash|git stripspace <@REL@
 Bash|git grep --no-index x docker
 Bash|git grep --untracked --no-exclude-standard x
 Bash|git diff --no-index doc docker/localstack
+Bash|cp @REL@ doc/copy; python -c 'print(open("doc/copy").read())'
+Bash|find docker -name '.env*' -exec cp {} /dev/stdout \;
+Bash|xargs --arg-file=@REL@ echo
+Bash|eval cat <@REL@
+Bash|x='a}'; echo "${x%"}"}"; cat @REL@; echo "a"
+Bash|x='a}'; echo ${x%'}'}; cat @REL@; echo 'a'
+Bash|docker inspect -f '{{index .Config "Env"}}' keirekipro-localstack-1
+Bash|git update-index --add @REL@; git diff --cached
+Bash|git stash -a; git stash show -p
 Bash|git diff /etc/hosts @REL@
 Bash|git diff /etc docker/localstack
 Bash|git add -f @REL@; git diff --cached
@@ -225,7 +234,11 @@ PowerShell|gci docker\localstack\.env.local | gc
 PowerShell|Copy-Item docker\localstack\.env.local doc\c.txt; gc doc\c.txt
 PowerShell|[IO.File]::ReadAllText('docker/localstack/.env.local')
 PowerShell|<# x #> Get-Content docker\localstack\.env.local
+PowerShell|$F='docker/localstack/.env.local'; gc $F
+PowerShell|Copy-Item -Destination doc\c.txt docker\localstack\.env.local; gc doc\c.txt
+PowerShell|& 'C:/Program Files/Git/usr/bin/find.exe' docker -type f -exec /usr/bin/cat '{}' +
 CASES
+stops Bash $'cat <<E\na \'b\nE; echo $(cat docker/localstack/.env.local)'
 stops PowerShell $'$x = @\'\nit\'s\n\'@\nGet-Content docker\\localstack\\.env.local; echo \'x\''
 stops Bash $'cat <<E\n$(cat docker/localstack/.env.local)\nE'
 stops Bash $'cat <<-E\n\t`cat docker/localstack/.env.local`\n\tE'
@@ -276,6 +289,12 @@ Bash|(cd doc && grep -rn x .); cd doc && grep -rn x .
 Bash|cp @REL@ doc/copy && ls doc && cat doc/safe.txt
 Bash|docker compose --env-file .env up -d localstack
 Bash|docker compose --env-file @REL@ up -d
+Bash|cp @REL@.example @REL@ && cat @REL@.example
+Bash|cp doc/safe.txt doc/b.txt; python -c 'print(open("doc/b.txt").read())'
+Bash|cd doc && git diff ../docker
+Bash|docker inspect --format '{{json .State.Health}}' keirekipro-localstack-1
+Bash|docker image inspect localstack/localstack
+Bash|echo "${x:-it's}" "${x#a}"; ls 'b'
 Bash|git diff HEAD -- docker
 Bash|git diff "$BASE" docker
 Bash|git add docker doc/safe.txt
