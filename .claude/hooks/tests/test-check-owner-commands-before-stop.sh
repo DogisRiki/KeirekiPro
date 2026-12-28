@@ -75,6 +75,35 @@ expect "bash の入れ子の丸括弧の途中の cd を通す" 0 "" "$(block ba
 expect "bash のコマンド置換の途中の cd を通す" 0 "" "$(block bash "echo \"(\$(git fetch && cd frontend && pwd)\"")"
 expect "引用符とコメントの中の括弧があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( echo \")\" ')' \\) \"\${HOME}\" # )
   cd frontend )")"
+expect "case を含む名前・バッククォート・\${ }・計算式があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( git switch fix/case && cd frontend && echo \"\`echo \")\"\`\" \${x#(} \"\${y:-\")\"}\" \$((1 << 2)) )")"
+expect "丸括弧の中のヒアドキュメントのあとの cd を通す" 0 "" "$(block bash "(
+  cat <<'EOF'
+don't )
+EOF
+  cd frontend
+)")"
+expect "コマンド置換のすぐあとの # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "( echo \$(date)#1 )
+cd frontend
+echo \$(date)#\$(
+  date
+)")"
+expect "\\ の付いた空白のすぐあとの # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "( echo \\ #1 )
+cd frontend
+echo \\ #\$(
+  date
+)")"
+expect "行の終わりの \\ のあとのコメントを語と読み違えずに cd を止める" 2 "$MOVE" "$(block bash "echo \\
+#(
+cd frontend
+echo \\
+#)")"
+expect "計算式の中の # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "echo \$((16 #(1
+))
+cd frontend
+echo \$((16 #1)
+))")"
+expect "case の選択肢の中の cd を止める" 2 "$MOVE" "$(block bash "( date ); case \$x in a)
+cd frontend ;; esac; ( date )")"
 expect "閉じた丸括弧のあとの cd を止める" 2 "$MOVE" "$(block bash '( git fetch ) && cd frontend && ( git status )')"
 expect "丸括弧の中と外の両方にある cd を止める" 2 "$MOVE" "$(block bash '( git fetch && cd frontend ); cd backend')"
 expect "二重引用符の中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash 'echo "("; cd frontend; echo ")"')"

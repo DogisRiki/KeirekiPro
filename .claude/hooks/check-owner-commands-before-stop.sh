@@ -63,34 +63,79 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
     my @shell = grep { $pwsh{$_->[0]} || $posix{$_->[0]} || $cmd{$_->[0]} } @blocks;
     my @out;
 
-    # bash の仲間のコマンドで、丸括弧(コマンド置換も含む)の始めと終わりの位置の組を返す。
-    # 引用符とコメントの中の括弧の文字は、別のシェルを作らないので数えない。
-    # ヒアドキュメント・バッククォート・case・複雑な ${ } があるときと、括弧の数が合わないときは、
-    # 括弧の対応を読み違えて、場所を変えたままにする cd を通すおそれがあるので、空を返して止める側に倒す。
+    # bash の仲間のコマンドで、別のシェルで動く部分(丸括弧・コマンド置換・バッククォート)の始めと終わりの位置の組を返す。
+    # 引用符・コメント・ヒアドキュメント・${ } の中の括弧の文字は、別のシェルを作らないので数えない。
+    # 括弧の対応を判断できないときは、場所を変えたままにする cd を通さないように、空を返して止める側に倒す。
     sub subshell_ranges {
         my $s = shift;
-        return if $s =~ /<<|`|\bcase\b|\$\{(?![^(){}"\x27\\]*\})/;
-        my (@open, @ranges);
+        # case の選択肢の閉じ括弧は、開き括弧と組にならない。
+        # $$ のすぐあとの括弧と引用符は、シェルによって読み方が変わる。
+        # 行の終わりの \ で語や # の前の空白がつながる形は、前の行と合わせないと読めない
+        return if $s =~ /(?<![^\s;&|(){}])case\s|\$\$[({\x27"]|\S\\\n|\\\n#/;
+        # @open の要素は [種類, 始めの位置, コマンド置換か]、@heredocs の要素は [終わりの行の正規表現, 開いている数]
+        my (@open, @heredocs, @ranges);
         pos($s) = 0;
         while (pos($s) < length $s) {
-            if (@open && $open[-1] eq "quote") {
-                if ($s =~ /\G"/gc) { pop @open }
-                elsif ($s =~ /\G\$\(/gc) { push @open, pos $s }
-                else { $s =~ /\G(?:\\.|.)/gcs }
+            my $at = pos $s;
+            my $in = @open ? $open[-1][0] : "";
+            # \ の付いた文字のすぐあとの # は、語の途中なのでコメントを始めない
+            next if $s =~ /\G\\.#*/gcs;
+            if ($s =~ /\G`(?:\\.|[^`\\])*`/gcs) { push @ranges, [$at, pos $s]; next }
+            return if $s =~ /\G`/gc;
+            # 計算式の中では << と # がヒアドキュメントとコメントにならないので、まとめて読み飛ばす。
+            # 中に括弧か改行がある (( は、計算式か入れ子の丸括弧かを見分けられない
+            next if $s =~ /\G\$\(\([^()\n]*\)\)#*/gc;
+            return if $s =~ /\G\$\(\(/;
+            if ($s =~ /\G\$\(/gc) { push @open, ["paren", pos $s, 1]; next }
+            if ($s =~ /\G\$\{/gc) { push @open, ["brace"]; next }
+            if ($s =~ /\G"/gc) {
+                if ($in eq "quote") { pop @open } else { push @open, ["quote"] }
                 next;
             }
-            # 順に、\ の次の1文字、$ 付きの一重引用符、一重引用符、${ }、コメントを読み飛ばす
-            next if $s =~ /\G(?:\\.|\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27|\$\{[^}]*\}|(?<![^\s;&|()<>])#[^\n]*)/gcs;
-            if ($s =~ /\G"/gc) { push @open, "quote" }
-            elsif ($s =~ /\G\(/gc) { push @open, pos $s }
-            elsif ($s =~ /\G\)/gc) {
-                return unless @open;
-                push @ranges, [pop @open, pos $s];
+            if ($in eq "quote") { $s =~ /\G./gcs; next }
+            # 二重引用符の中の ${ } では、一重引用符が引用になるかが演算子で変わる
+            return if $in eq "brace" && $s =~ /\G\$?\x27/ && grep { $_->[0] eq "quote" } @open;
+            next if $s =~ /\G(?:\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27)/gcs;
+            return if $s =~ /\G\x27/gc;
+            if ($in eq "brace") {
+                if ($s =~ /\G\}/gc) { pop @open } else { $s =~ /\G./gcs }
+                next;
             }
-            elsif ($s =~ /\G\x27/gc) { return }
-            else { $s =~ /\G./gcs }
+            next if $s =~ /\G\(\([^()\n]*\)\)/gc;
+            return if $s =~ /\G\(\(/;
+            if ($s =~ /\G#/) {
+                my $before = $at ? substr($s, $at - 1, 1) : "\n";
+                # 閉じ括弧のすぐあとの # は、括弧の種類によってコメントかどうかが変わる
+                return if $before eq ")";
+                if ($before =~ /[\s;&|(<>]/) { $s =~ /\G[^\n]*/gc } else { $s =~ /\G#/gc }
+                next;
+            }
+            next if $s =~ /\G<<</gc;
+            if ($s =~ /\G<<(-?)[ \t]*(?:\x27([^\x27\n]+)\x27|"([^"\n\\\$`]+)"|\\?([^\s;&|()<>"\x27\\\$`]+))(?![^\s;&|()<>])/gc) {
+                my $end = defined $2 ? $2 : defined $3 ? $3 : $4;
+                my $tabs = $1 ? "\\t*" : "";
+                push @heredocs, [qr/$tabs\Q$end\E/, scalar @open];
+                next;
+            }
+            return if $s =~ /\G<</gc;
+            if ($s =~ /\G\n/gc) {
+                while (my $h = shift @heredocs) {
+                    return if $h->[1] != @open;
+                    return unless $s =~ /\G(?:[^\n]*\n)*?$h->[0](?:\n|\z)/gc;
+                }
+                next;
+            }
+            if ($s =~ /\G\(/gc) { push @open, ["paren", pos $s, 0]; next }
+            if ($s =~ /\G\)/gc) {
+                return if $in ne "paren";
+                my $o = pop @open;
+                push @ranges, [$o->[1], pos $s];
+                $s =~ /\G#*/gc if $o->[2];
+                next;
+            }
+            $s =~ /\G./gcs;
         }
-        return @open ? () : @ranges;
+        return @open || @heredocs ? () : @ranges;
     }
 
     my $moves = 0;
