@@ -172,8 +172,8 @@ echo '{"checks":[{"context":"unit","mode":"always"},{"context":"size-check","mod
 echo '{"suppressions":[]}' >.github/container-scan-suppressions.json
 echo '{"protected":[".claude/settings.json",".claude/hooks/"],"everywhere":[".claude/settings.local.json"],"read_only_tools":["Read"]}' >.claude/scripts/gate-guard/protected.json
 echo '/.github/ @owner' >.github/CODEOWNERS
-mkdir -p .github/vuln-review
-echo '# 鍵' >.github/vuln-review/allowed_signers
+mkdir -p .claude/scripts/ci-tool-signature
+printf '%s\n' '{"signers": [' '"AAAA"' ']}' >.claude/scripts/ci-tool-signature/trusted-signers.json
 # shellcheck disable=SC2016 # バッククォートは、手順の文書の書き方である
 printf '%s\n' '---' 'allowed-tools: Read' '---' '# ship-it' '1. `/verify-backend` を流す' '2. `/code-review` を流す' '3. 結果を書く' 'bash .claude/scripts/run-check.sh frontend pnpm run lint' 'bash .claude/scripts/run-check.sh frontend pnpm run coverage' >.claude/skills/ship-it/SKILL.md
 printf '%s\n' '# other' '手順の説明' 'PR には --label pre-merge-check を付ける' >.claude/skills/other/SKILL.md
@@ -280,7 +280,7 @@ stops "必須の検査の一覧から消す" check-list "sed -i 's/{\"context\":
 stops "書き換えから守るファイルを減らす" check-list "sed -i 's/\".claude\/settings.json\",//' .claude/scripts/gate-guard/protected.json"
 stops "調べずに通す道具を足す" check-list "sed -i 's/\"read_only_tools\":\[/&\"Write\",/' .claude/scripts/gate-guard/protected.json"
 stops "どこでも書き換えを止めるファイルを減らす" check-list "sed -i 's/\".claude\/settings.local.json\"//' .claude/scripts/gate-guard/protected.json"
-stops "信頼する署名者を足す" check-list "echo 'x ssh-ed25519 AAAA' >>.github/vuln-review/allowed_signers"
+stops "信頼する署名者を足す" check-list "sed -i '2i \"BBBB\",' .claude/scripts/ci-tool-signature/trusted-signers.json"
 stops "止めない脆弱性を足す" check-list "sed -i 's/\[\]/[{\"id\":\"CVE-2026-0001\"}]/' .github/container-scan-suppressions.json"
 stops "検査を1か所だけ外す注釈を足す" check-loosened "sed -i '3i # shellcheck disable=SC2086' $S"
 stops "権限を増やす" key-handling "sed -i 's/^    timeout-minutes: 10/&\n    permissions:\n      contents: write/' $W"

@@ -190,7 +190,7 @@ summary_line() {
 rerun_guide() {
     case "$KIND" in
         weekly)
-            printf '失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)は使わない(skipped-required の対象期間に穴が空くため)。\n'
+            printf '失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できる。\n'
             ;;
         canary | gate-canary)
             printf 'Re-run と新規の手動実行のどちらでもよい。\n'
