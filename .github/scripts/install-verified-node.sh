@@ -11,9 +11,9 @@
 # 確かめ方:
 #   1. 信頼する署名者の鍵の指紋を、ci-tool-fast-update のスキルと同じ一覧
 #      (.claude/scripts/ci-tool-signature/trusted-signers.json の node.fingerprints)から読む
-#   2. 公開鍵を、nodejs/release-keys のコミットを固定した URL から取る。鍵サーバーが
-#      止まっても CI が止まらないようにするため。取った鍵の中身が違っていても、3 で
-#      署名した主鍵の指紋を一覧と比べるので、一覧に無い者の署名は通らない
+#   2. 公開鍵を、リポジトリの .claude/scripts/ci-tool-signature/node-keys/ から読む。ジョブごとに
+#      ダウンロードすると、鍵を配るサーバーの障害で、すべてのジョブが失敗するため。鍵の中身が
+#      違っていても、3 で署名した主鍵の指紋を一覧と比べるので、一覧に無い者の署名は通らない
 #   3. SHASUMS256.txt.asc を gpg で確かめ、署名した主鍵の指紋が一覧にあることを確かめる
 #   4. tarball のハッシュを、署名された範囲の SHASUMS256.txt の値と照らす
 #   5. 照らした tarball だけを展開し、その bin を GITHUB_PATH に足す
@@ -39,8 +39,9 @@ VERSION="$1"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SIGNERS="${TRUSTED_SIGNERS_FILE:-$ROOT/.claude/scripts/ci-tool-signature/trusted-signers.json}"
-# nodejs/release-keys の 2026-09-01 のコミット。一覧に署名者を足すときは、鍵があるコミットに替える
-KEYS_BASE="${NODE_KEYS_BASE:-https://raw.githubusercontent.com/nodejs/release-keys/481637f813e912c4aa3622d7964ab426c97b8e8d/keys}"
+# 鍵は https://github.com/nodejs/release-keys の keys/ からコピーしたもの。一覧に署名者を足すときと、
+# 署名者が鍵の期限を延ばしたときは、同じ場所の「<指紋>.asc」をコピーする
+KEYS_BASE="${NODE_KEYS_BASE:-file://$ROOT/.claude/scripts/ci-tool-signature/node-keys}"
 DIST="${NODE_DIST_BASE:-https://nodejs.org/dist}/v${VERSION}"
 TARBALL="node-v${VERSION}-linux-x64.tar.gz"
 DEST="${NODE_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/verified-node}/v${VERSION}"
