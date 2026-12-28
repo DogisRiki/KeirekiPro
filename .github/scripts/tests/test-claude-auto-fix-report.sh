@@ -131,7 +131,9 @@ if [ "$1" = api ]; then
     case "$method $p" in
     "GET repos/o/r/issues")
         label=$(sed -n 's/.*[?&]labels=\([^&]*\).*/\1/p' <<<"$path")
-        out=$(jq -c --arg l "$label" "[.issues[] | select(.state == \"open\" and (.labels | index(\$l))) | $VIEW]" "$S") ;;
+        state=$(sed -n 's/.*[?&]state=\([^&]*\).*/\1/p' <<<"$path")
+        [ "$state" != closed ] || [ ! -e "$CAP/fail-closed" ] || { echo "偽の gh: 失敗しました" >&2; exit 1; }
+        out=$(jq -c --arg l "$label" --arg s "$state" "[.issues[] | select(.state == \$s and (.labels | index(\$l))) | $VIEW]" "$S") ;;
     GET\ repos/o/r/issues/*/comments)
         n="${p#repos/o/r/issues/}"
         n="${n%/comments}"
@@ -413,6 +415,18 @@ if want sweep; then
     expect_eq "sweep が次の実行で同じ PR について呼び直しても、起票もコメントもせずに0で終わる" "$RC:$(created_count):$(comment_count 100)" 0:1:0
     RUN_ID=5001 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 32 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/32"
     expect_eq "sweep が別の PR について呼べば、同じ Issue にコメントを付ける" "$RC:$(created_count):$(comment_count 100)" 0:1:1
+    # 所有者が知らせの Issue を閉じたあとに、sweep が次の実行で呼び直す
+    jq '(.issues[] | select(.number == 100) | .state) = "closed"' "$CAP/state.json" >"$CAP/state.tmp" && mv "$CAP/state.tmp" "$CAP/state.json"
+    for n in 31 32; do
+        RUN_ID=5002 EDIT="" run_report notify unfixed npm left@1.2.3 red-check "$n" '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/$n"
+        expect_eq "知らせの Issue が閉じていても、本文かコメントで知らせた PR ${n} について起票しない" "$RC:$(created_count):$(comment_count 100)" 0:1:1
+    done
+    touch "$CAP/fail-closed"
+    RUN_ID=5003 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 34 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/34"
+    expect_eq "閉じた知らせの Issue を読めなければ、起票せずに1で終わる" "$RC:$(created_count)" 1:1
+    rm "$CAP/fail-closed"
+    RUN_ID=5003 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 34 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/34"
+    expect_eq "知らせの Issue が閉じていれば、まだ知らせていない PR について起票する" "$RC:$(created_count)" 0:2
     seed_issue 7 "コンテナ脆弱性: CVE-2026-1234" container-vuln "$BOT" "本番のイメージに脆弱性があります"
     for RUN_ID in 6000 6001; do
         EDIT="" run_report notify unfixed container CVE-2026-1234 red-check 33 '["build"]' "" "" "$BASE_URL/pull/33"

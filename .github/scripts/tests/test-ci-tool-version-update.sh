@@ -970,6 +970,27 @@ if want open_older; then
     else
         pass "$n"
     fi
+    # 前の実行が、題名と本文の書き換えに失敗していて、本文が 24.22.3 のまま残っている
+    sed -i 's/version=24.23.0/version=24.22.3/' "$FAKE_DIR/prs-node.json"
+    run_run
+    n="書き換え先の版が開いている PR の版より古くても、本文が前の版のままなら、ブランチの版の題名と本文に書き換える"
+    if [ "$RC" != 0 ]; then
+        fail "$n" "終了コードが ${RC} です。$(cat "$G/report.md" 2>/dev/null)"
+    elif [ "$(rgit rev-parse refs/heads/chore/ci-tool-version-update-node)" != "$PR_HEAD" ]; then
+        fail "$n" "ブランチを push しました"
+    elif [ "$(cat "$FAKE_DIR/edit-title-7" 2>/dev/null)" != "chore: CI の Node.js を 24.23.0 に上げる" ] ||
+        ! grep -qxF -- "  - digest: \`${D3}\`" "$FAKE_DIR/edit-body-7"; then
+        fail "$n" "題名か本文が、ブランチの版と digest ではありません: $(cat "$FAKE_DIR/edit-title-7" 2>/dev/null)"
+    else
+        jq -c --rawfile b "$FAKE_DIR/edit-body-7" '.[0].body = $b' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
+        rm -f "$FAKE_DIR/edit-title-7"
+        run_run
+        if [ "$RC" != 0 ] || [ -f "$FAKE_DIR/edit-title-7" ]; then
+            fail "$n" "次の実行が、終了コード ${RC} で終わったか、題名と本文をもう一度書き換えました"
+        else
+            pass "$n"
+        fi
+    fi
 fi
 
 if want open_edit_fail; then
