@@ -726,19 +726,14 @@ cmd_run() {
     finish $? "$script"
 }
 
-# verify-all のスキル(.claude/skills/verify-all/SKILL.md)の「シェルスクリプトの検査」と同じコマンドを動かす
+# verify-all のスキル(.claude/skills/verify-all/SKILL.md)の「シェルスクリプトの検査」と同じスクリプトを動かす。
+# 外の作業フォルダの shellcheck.sh ではなく、このファイルと同じフォルダの、承認された中身のものを使う
 cmd_shellcheck() {
     [ $# = 0 ] || usage
+    local dir
+    dir=$(cd "$(dirname "$0")" && pwd) || die "shellcheck.sh の場所を決められません。"
     select_outside
-    (
-        set -o pipefail
-        cd "$OUTSIDE" || exit 1
-        # docker.exe に渡すコンテナの中のパスを、Git Bash に書き換えさせない
-        export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
-        git ls-files -z --cached --others --exclude-standard -- '*.sh' |
-            perl -0 -ne 'chomp; print "$_\0" if -f' |
-            xargs -0 docker run --rm -v "$(abs_pwd):/mnt" koalaman/shellcheck:v0.11.0
-    )
+    (cd "$OUTSIDE" && exec bash "$dir/shellcheck.sh")
     finish $? "shellcheck"
 }
 

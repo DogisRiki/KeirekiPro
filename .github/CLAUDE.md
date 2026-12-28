@@ -69,14 +69,13 @@ docker run --rm -v "$(pwd -W):/w:ro" -e CI=true -e GITHUB_ACTIONS=true -e GITHUB
 - `apk add` の `git` は、テストの中で git のリポジトリを作るテスト(`test-check-go-release-age.sh` など)のためにインストールする。`git` が無いと、そのテストは環境変数と関係のない理由で失敗し、環境変数で失敗するかを確認できない
 - この形だけで失敗するテストは、テストの最初で `unset` を使い、そのテストが確認しない環境変数を削除する
 
-shellcheck は、CI と同じく、すべての `.sh` を一度に渡す。変更したファイルだけを渡すと、`. "$LIB"` で読み込む先のファイルが検査されず、CI だけが警告を出力する。CI は info と style の警告も失敗にする。
+shellcheck は、次のスクリプトで、すべての `.sh` を検査する。変更したファイルだけを shellcheck に渡すと、`. "$LIB"` で読み込む先のファイルが検査に使われず、CI だけが警告を出力する。CI は info と style の警告も失敗にする。
 
 ```bash
-git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$(pwd -W):/mnt" koalaman/shellcheck:v0.11.0
+bash .claude/scripts/gate-work/shellcheck.sh
 ```
 
-- まだリポジトリに無いファイルを検査するときは、worktree に `-v` で重ねてマウントしない。Docker はマウント先を作るため、worktree に0バイトのファイルが残る。
-  `git archive HEAD | tar -x -C <scratchpad の一時フォルダ>` でコピーした先に置いて実行するか、ファイルを引数で直接渡す
+- スクリプトは、まだコミットしていない `.sh` のファイルも検査する。まだリポジトリに無いファイルを検査するときは、worktree に置いて実行し、`-v` で worktree に重ねてマウントしない。Docker はマウント先を作るため、worktree に0バイトのファイルが残る
 - バックスラッシュを含むテストの JSON は、Write でファイルに書いて標準入力に渡す。Bash のコマンドの文字列では `\\` が `\` になる
 
 ## CI で実行されるスクリプトをローカルで確認する
