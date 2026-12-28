@@ -219,8 +219,8 @@ rules_with() {
     printf '{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false,"required_status_checks":[%s]},"ruleset_source_type":"Repository","ruleset_source":"owner/repo","ruleset_id":1}]' "$items"
 }
 
-# 使い方: wfrun <run ID> <created_at>
-wfrun() { printf '{"id":%s,"created_at":"%s","conclusion":"success"}' "$1" "$2"; }
+# 使い方: wfrun <run ID> <created_at> [conclusion(JSON。文字列は引用符込み。既定 "success")]
+wfrun() { printf '{"id":%s,"created_at":"%s","conclusion":%s}' "$1" "$2" "${3:-\"success\"}"; }
 # 使い方: wfruns <wfrunのカンマ連結>
 wfruns() { printf '{"total_count":0,"workflow_runs":[%s]}' "$1"; }
 
@@ -295,6 +295,44 @@ set_checkruns sha201 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-0
 check 0 "前回runより前にマージされたPRは走査しない(境界前のPRの除外)"
 check_no_calls "commits/sha200" "境界前のPRのcheck-runsは取得しない"
 
+echo "--- 対象期間: 再実行と失敗した実行 ---"
+set_pulls "[$(pull 222 '"2026-01-09T00:00:00Z"' sha222 mrg222),$(pull 221 '"2026-01-06T00:00:00Z"' sha221 mrg221),$(pull 220 '"2026-01-02T00:00:00Z"' sha220 mrg220)]"
+for s in sha220 sha221 sha222; do
+    set_checkruns "$s" "$(runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-02T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-02T00:00:00Z")")"
+done
+
+RUN_ID=200
+set_wfruns "$(wfruns "$(wfrun 300 "2026-01-08T00:00:00Z"),$(wfrun 200 "2026-01-07T00:00:00Z" null),$(wfrun 100 "2026-01-05T00:00:00Z")")"
+check 1 "後の実行があるときに前の実行を再実行しても、前の実行の対象期間のPRを確認する"
+check_summary "#221: gitleaks" "再実行した実行の対象期間のPRが報告に出る"
+check_summary "2026-01-05T00:00:00Z" "再実行した実行より前に成功した実行の日時が下限になる"
+check_no_calls "commits/sha220" "再実行した実行より前に成功した実行が確認したPRは走査しない"
+
+RUN_ID=9999
+set_wfruns "$(wfruns "$(wfrun 9999 "2026-01-10T00:00:00Z" null),$(wfrun 300 "2026-01-08T00:00:00Z" '"failure"'),$(wfrun 200 "2026-01-07T00:00:00Z" '"cancelled"'),$(wfrun 100 "2026-01-05T00:00:00Z")")"
+check 1 "前の実行が失敗かキャンセルなら、最後に成功した実行以降のPRを確認する"
+check_summary "#221: gitleaks" "失敗した実行の対象期間のPRが報告に出る"
+check_summary "#222: gitleaks" "失敗した実行よりあとのPRも報告に出る"
+check_no_calls "commits/sha220" "最後に成功した実行より前のPRは走査しない"
+
+set_wfruns "$(wfruns "$(wfrun 9999 "2026-01-10T00:00:00Z" null),$(wfrun 300 "2026-01-08T00:00:00Z" '"failure"')")"
+check 1 "成功した実行が無ければ、最初の実行の7日前以降のPRを確認する"
+check_summary "2026-01-01T00:00:00Z" "最初の実行の7日前が下限になる"
+check_summary "#220: gitleaks" "最初の実行の7日前以降のPRが報告に出る"
+
+{ wfruns "$(wfrun 9999 "2026-01-10T00:00:00Z" null)"; wfruns "$(wfrun 100 "2026-01-05T00:00:00Z")"; } >"$WORK/wfruns.json"
+check 1 "実行一覧が2ページに分かれても、2ページ目の成功した実行を下限にする"
+check_summary "2026-01-05T00:00:00Z" "2ページ目の実行の日時が下限になる"
+check_calls "audit-weekly.yaml/runs?per_page=100 --paginate" "実行一覧を全ページ読む"
+
+set_wfruns '{"workflow_runs":[{"id":100,"created_at":"2026-01-05T00:00:00Z"}]}'
+check 2 "実行一覧に結論の項目が無ければ判定不能として2を返す"
+set_wfruns "$(wfruns "$(wfrun 100 "2026-01-05T00:00:00Z" 1)")"
+check 2 "実行の結論が文字列でも null でもなければ判定不能として2を返す"
+set_wfruns "$(wfruns "$(wfrun 100 "not-a-date")")"
+check 2 "実行の作成日時を解釈できなければ判定不能として2を返す"
+reset_defaults
+
 echo "--- 対象期間(3.5): 初回は7日窓 ---"
 # 実行一覧に現在のrunしか無い場合と1件も無い場合は、直近7日間
 # (2026-01-03T00:00:00Z以降)を対象とする。
@@ -326,6 +364,18 @@ check 0 "同一contextにskipped以外の結論が1件でもあれば実行済�
 set_checkruns sha301 "$(runs "$(crun 1 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
 check 1 "always+activeのcontextにcheck-runが1件も無ければ赤にする(実行なし=違反)"
 check_summary "gitleaks" "実行されなかったチェック名が報告に出る"
+
+{ runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-09T00:00:00Z")"; runs "$(crun 2 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")"; } >"$WORK/checkruns_sha301.json"
+check 0 "検査の一覧が2ページに分かれても、2ページ目の検査を実行済みと判定する"
+check_calls "commits/sha301/check-runs?per_page=100 --paginate" "検査の一覧を全ページ読む"
+
+{ runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z")"; printf '%s' '{"message":"Not Found"}'; } >"$WORK/checkruns_sha301.json"
+check 2 "2ページ目の応答を解釈できなければ判定不能として2を返す"
+
+set_checkruns sha301 '{"check_runs":[{"id":1,"conclusion":"success"}]}'
+check 2 "名前の無い検査があれば、違反にせず判定不能として2を返す"
+set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed 1 "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
+check 2 "結論が文字列でも null でもない検査があれば、違反にせず判定不能として2を返す"
 
 echo "--- スキップ検知(3.7): paused ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"
@@ -506,7 +556,7 @@ echo "--- 判定不能(API失敗・想定外の応答) ---"
 check 2 "ruleset APIへの問い合わせに失敗したら判定不能として2を返す(fail closed)" "$WORK/checks.json" "yes"
 check_summary "判定不能" "判定不能の見出しが出る"
 check_summary "re-run" "失敗したrunのre-runで再実行する指示が出る"
-check_summary "新規の手動実行" "新規dispatchが検知の窓を狭めることの説明が出る"
+check_summary "新規の手動実行" "新規の手動実行でもよいことが出る"
 
 set_rules '{"message":"Not Found"}'
 check 2 "rulesetの応答が配列でなければ判定不能として2を返す"
@@ -577,7 +627,7 @@ check_no_calls "repos/" "NOW_EPOCH の桁数が上限を超えればAPIへ問い
 
 check_invocation 0 "引数と環境変数がそろっていれば判定まで進む(入力検査の対照)" "" "$WORK/checks.json"
 check_calls "repos/owner/repo/rules/branches/main" "入力がそろっていればrulesetへ問い合わせる"
-check_summary "直近7日間" "NOW_EPOCH から7日窓の下限を求めている"
+check_summary "最初の週次監査の7日前(成功した週次監査の実行なし。2026-01-03T00:00:00Z)以降" "成功した実行が無いことと、NOW_EPOCH から求めた7日前の下限が報告に出る"
 reset_defaults
 
 echo "--- 想定外の失敗 ---"

@@ -159,7 +159,6 @@ if want codeql_annotation; then
     expect_reject "足した codeql[ の行で0以外になる" "frontend/src/app.ts" "codeql[js/xss]"
 fi
 
-# 検査から外す注釈のほかの5つ。どれも足した行にあれば0以外になる
 if want other_annotations; then
     for token in 'lgtm[js/xss]' 'istanbul ignore next' 'v8 ignore next' 'c8 ignore next' \
         'nosemgrep'; do
@@ -168,6 +167,17 @@ if want other_annotations; then
         commit_head
         run_guard npm
         expect_reject "足した '$token' の行で0以外になる" "frontend/src/app.ts" "$token"
+    done
+fi
+
+# check-escape-hatches.sh が見ない frontend の外のファイルで試し、このスクリプトの検索だけで見つかることを確かめる
+if want coverage_annotation_spacing; then
+    for token in 'v8  ignore next' $'v8\tignore next' 'node:coverage ignore next'; do
+        seed
+        echo "export const z = 1; // $token" >doc/sample.mjs
+        commit_head
+        run_guard npm
+        expect_reject "frontend の外のファイルに足した '$token' で0以外になる" "doc/sample.mjs" "$token"
     done
 fi
 
