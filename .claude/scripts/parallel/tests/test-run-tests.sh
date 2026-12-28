@@ -167,6 +167,27 @@ EOF
     run_runner "$D/test-a.sh"
     expect_rc 0 || return 1
     expect_ran t_loop t_one t_two || return 1
+
+    setup unreadable_same_line
+    make_split test-a.sh t_one <<'EOF'
+t_one() { :; }
+t_loop() { return 1; }
+for n in 1; do run_test "行の途中の呼び出し" t_loop; done
+EOF
+    run_runner "$D/test-a.sh"
+    expect_rc 1 || return 1
+    expect_ran t_loop t_one || return 1
+
+    setup unreadable_two_calls
+    make_split test-a.sh t_one <<'EOF'
+t_one() { :; }
+t_two() { :; }
+t_three() { :; }
+run_test "1つ目の呼び出し" t_two; run_test "2つ目の呼び出し" t_three
+EOF
+    run_runner "$D/test-a.sh"
+    expect_rc 0 || return 1
+    expect_ran t_one t_three t_two || return 1
 }
 
 t_selection_ignored() {

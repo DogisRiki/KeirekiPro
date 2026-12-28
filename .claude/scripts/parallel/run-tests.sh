@@ -47,13 +47,15 @@ cpus=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null) || cpus=4
 jobs=$((cpus < JOBS_MAX ? cpus : JOBS_MAX))
 
 # 関数ごとに分けられるファイルの関数の名前を、1行に1つ出力する。分けられないファイルでは何も出力しない。
-# 名前を読み取れない run_test の行が1つでもあるファイルは、実行しないテストが出ないように、分けない
+# 名前を読み取れない run_test の呼び出しが1つでもあるファイルは、実行しないテストが出ないように、分けない。
+# 「for …; do run_test …; done」のように、行の途中にある呼び出しも数える
 split_cases() { # <ファイル>
-    local names
+    local names calls
     # shellcheck disable=SC2016 # テストのファイルに書かれた変数の名前をそのまま探す
     grep -qF 'case " $KP_TEST_CASE " in *" $fn "*)' "$1" || return 0
     names=$(sed -n 's/^run_test .*[[:space:]]\([A-Za-z_][A-Za-z0-9_]*\)$/\1/p' "$1")
-    [ "$(printf '%s\n' "$names" | grep -c .)" = "$(grep -cE '^[[:space:]]*run_test[[:space:]]' "$1")" ] || return 0
+    calls=$(grep -vE '^[[:space:]]*#' "$1" | grep -oE '(^|[^[:alnum:]_])run_test[[:space:]]' | grep -c .)
+    [ "$(printf '%s\n' "$names" | grep -c .)" = "$calls" ] || return 0
     [ -z "$(printf '%s\n' "$names" | LC_ALL=C sort | uniq -d)" ] || return 0
     printf '%s\n' "$names"
 }
