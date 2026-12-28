@@ -21,7 +21,11 @@
 # 外の作業フォルダの変更と記録も、同じ決まりで調べる。
 # 品質ゲートが通った記録(その作業フォルダの .claude/.state/gate-run-<領域>-<コマンド>.txt)は
 # .claude/scripts/parallel/run-check.sh だけが書く。
-# cwd からも CLAUDE_PROJECT_DIR からも作業フォルダが決まらないときだけ通す。
+# Claude が品質チェックをバックグラウンドで動かしている間は、記録が無くても通す。品質チェックが終わると
+# Claude Code が Claude を呼び戻し、次に返答を終えるときにこのフックが記録を調べ直すので、見逃すものは増えない。
+# 品質チェックは順に1つずつ動かす決まりなので、どの領域の品質チェックが動いていても、すべての領域を通す。
+# 動いているかは入力の background_tasks で決め、この欄が無ければ動いていないものとして扱う。
+# このほかに通すのは、cwd からも CLAUDE_PROJECT_DIR からも作業フォルダが決まらないときだけである。
 # 無限ループ防止のため stop_hook_active のときは常に通す。
 # 前提: bash と perl(JSON::PP)。jqには依存しない。
 # Windowsでは Git for Windows(Git Bash同梱)がこれらを提供する。macOS/Linuxは標準。
@@ -41,6 +45,24 @@ stop_active=$(extract_bool stop_hook_active)
 case "$stop_active" in
     true | 1) exit 0 ;;
 esac
+
+# Claude が run-check.sh をバックグラウンドで動かしているか。
+# 「bash <場所>/run-check.sh」と「gate-work.sh run <場所>/run-check.sh」の形だけを数える。
+# ファイルを読むだけのコマンドと、名前の似たスクリプト(test-run-check.sh)を、品質チェックと取り違えないためである
+check_running() {
+    printf '%s' "$hook_json_payload" | perl -MJSON::PP -e '
+        local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
+        my $tasks = ref $d eq "HASH" ? $d->{background_tasks} : undef;
+        exit 1 unless ref $tasks eq "ARRAY";
+        for my $t (@$tasks) {
+            next unless ref $t eq "HASH" && ($t->{type} // "") eq "shell" && ($t->{status} // "") eq "running";
+            exit 0 if ($t->{command} // "") =~ m{\b(?:bash|gate-work\.sh\s+run)\s+["\x27]?(?:[^\s"\x27]*/)?run-check\.sh(?![^\s"\x27])};
+        }
+        exit 1;
+    ' 2>/dev/null
+}
+
+check_running && exit 0
 
 # 与えたディレクトリの git の最上位を出す。決まらなければ終了コード1
 toplevel_of() {
