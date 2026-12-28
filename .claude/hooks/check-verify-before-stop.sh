@@ -47,16 +47,26 @@ case "$stop_active" in
 esac
 
 # Claude が run-check.sh をバックグラウンドで動かしているか。
-# 「bash <場所>/run-check.sh」と「gate-work.sh run <場所>/run-check.sh」の形だけを数える。
-# ファイルを読むだけのコマンドと、名前の似たスクリプト(test-run-check.sh)を、品質チェックと取り違えないためである
+# run-check.sh を bash か gate-work.sh run に渡す形だけを数える。変数に入れた場所や gate-work.sh も数える。
+# ファイルを読むだけのコマンドと、名前の似たスクリプト(test-run-check.sh)を、品質チェックと取り違えないためである。
+# 引用符の中は、変数への代入か bash -c の引数のときだけコマンドとして読む。検索の文字列などを数えないためで、
+# そのほかの引用符の中は空白を _ に置き換え、bash とファイルの場所が並んだ形に見えないようにする
 check_running() {
     printf '%s' "$hook_json_payload" | perl -MJSON::PP -e '
         local $/; my $d = eval { JSON::PP::decode_json(<STDIN>) };
         my $tasks = ref $d eq "HASH" ? $d->{background_tasks} : undef;
         exit 1 unless ref $tasks eq "ARRAY";
+        my $check = qr{(?:[^\s;&|]*/)?run-check\.sh(?![^\s;&|)])};
         for my $t (@$tasks) {
             next unless ref $t eq "HASH" && ($t->{type} // "") eq "shell" && ($t->{status} // "") eq "running";
-            exit 0 if ($t->{command} // "") =~ m{\b(?:bash|gate-work\.sh\s+run)\s+["\x27]?(?:[^\s"\x27]*/)?run-check\.sh(?![^\s"\x27])};
+            my $c = $t->{command} // "";
+            $c =~ s{((?:\A|[\s;&|(])\w+=|\bbash\s+-\w*c\s+|)("(?:[^"\\]|\\.)*"|\x27[^\x27]*\x27)}{
+                my ($before, $inside) = ($1, substr($2, 1, -1));
+                $inside =~ s/\s/_/g if $before eq "";
+                "$before$inside";
+            }gse;
+            exit 0 if $c =~ m{(?:\bbash|(?:\bgate-work\.sh|\$\{?\w+\}?)\s+run)\s+$check};
+            exit 0 if $c =~ m{(?:\A|[\s;&|(])(\w+)=$check.*\bbash\s+\$\{?\1\b}s;
         }
         exit 1;
     ' 2>/dev/null

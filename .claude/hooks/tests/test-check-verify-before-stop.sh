@@ -542,18 +542,25 @@ t_running_check_passes() {
         'bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage' \
         'bash .claude/scripts/parallel/run-check.sh --wait backend make check > be.log 2>&1; echo done' \
         "R=\"bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run\"; \$R format && \$R lint" \
-        'cd "C:/repo" && bash "C:/repo/.claude/scripts/parallel/run-check.sh" backend make check'; do
+        "C=.claude/scripts/parallel/run-check.sh; bash \"\$C\" --wait backend make check" \
+        "bash -c 'bash .claude/scripts/parallel/run-check.sh backend make check'" \
+        'cd "C:/my repo" && bash "C:/my repo/.claude/scripts/parallel/run-check.sh" backend make check'; do
         call_hook "$MAIN" "$WT" background_tasks "$(running 'sleep 60' "$cmd")"
         [ "$RC" = 0 ] || die "実行中の品質チェックを見つけられない: $cmd($ERR)"
     done
 }
 
 t_running_outside_check_passes() {
+    local cmd
     open_outside
     change "$OUT" backend/src/a.txt
-    call_hook "$MAIN" "$WT" background_tasks \
-        "$(running 'bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/parallel/run-check.sh backend make check')"
-    expect_pass
+    for cmd in \
+        'bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/parallel/run-check.sh backend make check' \
+        'bash "C:/repo/.claude/scripts/gate-work/gate-work.sh" run .claude/scripts/parallel/run-check.sh backend make check' \
+        "G=\"bash .claude/scripts/gate-work/gate-work.sh\"; \$G run .claude/scripts/parallel/run-check.sh backend make check"; do
+        call_hook "$MAIN" "$WT" background_tasks "$(running "$cmd")"
+        [ "$RC" = 0 ] || die "実行中の品質チェックを見つけられない: $cmd($ERR)"
+    done
 }
 
 t_finished_check_blocks() {
@@ -572,6 +579,8 @@ t_other_background_task_blocks() {
     for cmd in \
         'bash .claude/scripts/ship/wait-checks.sh 42' \
         'cat .claude/scripts/parallel/run-check.sh' \
+        "C=.claude/scripts/parallel/run-check.sh; cat \"\$C\"" \
+        'grep -rn "bash .claude/scripts/parallel/run-check.sh" .claude backend' \
         'bash .claude/scripts/parallel/tests/test-run-check.sh' \
         'bash .claude/scripts/parallel/run-check.sh.bak backend make check'; do
         call_hook "$MAIN" "$WT" background_tasks "$(running "$cmd")"
