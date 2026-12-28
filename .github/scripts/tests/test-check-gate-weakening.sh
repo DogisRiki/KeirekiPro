@@ -223,6 +223,7 @@ echo '{"protected":[".claude/settings.json",".claude/hooks/"],"everywhere":[".cl
 echo '/.github/ @owner' >.github/CODEOWNERS
 mkdir -p .claude/scripts/ci-tool-signature
 printf '%s\n' '{"signers": [' '"AAAA"' ']}' >.claude/scripts/ci-tool-signature/trusted-signers.json
+printf '%s\n' 'expect_deny x' 'exit 1' >.claude/scripts/ci-tool-signature/test-sign.sh
 # shellcheck disable=SC2016 # バッククォートは、手順の文書の書き方である
 printf '%s\n' '---' 'allowed-tools: Read' '---' '# ship-it' '1. `/verify-backend` を流す' '2. `/code-review` を流す' '3. 結果を書く' 'bash .claude/scripts/run-check.sh frontend pnpm run lint' 'bash .claude/scripts/run-check.sh frontend pnpm run coverage' >.claude/skills/ship-it/SKILL.md
 printf '%s\n' '# other' '手順の説明' 'PR には --label pre-merge-check を付ける' >.claude/skills/other/SKILL.md
@@ -461,6 +462,12 @@ finds_exit "配列の番号の中の << のあとで合格にして終わる" "$
 finds_exit "文の間違いがある \$( ) のあとのヒアドキュメントで合格にして終わる" "$UNREADABLE" ': $(fi) <<E'
 finds_exit "\$( ) を閉じる行で終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $': $(cat <<E\nE)'
 finds "終わりの語の無いヒアドキュメントに、残りの確認を入れる" "$UNREADABLE" "sed -i \"3i cat >fake <<'X'\" $T/test-check-size.sh"
+finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
+finds_exit "制御文字を含む語のヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<E\001\nE\001'
+finds "tests のフォルダの外にあるテストの確認を動かなくする" "$EARLY" \
+    "sed -i -e '1i if false; then' -e '\$a fi' .claude/scripts/ci-tool-signature/test-sign.sh"
+finds "検査のスクリプトの行を動かなくする" "検査を飛ばすか外す書き方が足されています: if false; then" \
+    "sed -i -e '2i if false; then' -e '\$a fi' $S"
 
 if want "このリポジトリのシェルのテストは、どれも終わりまで読み取れる"; then
     git reset -q --hard "$BASE"

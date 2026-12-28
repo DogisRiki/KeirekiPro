@@ -394,6 +394,8 @@ sub lists_name {
 }
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
+# 続く行を動かさなくする書き方
+my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
 # スクリプトが動かす検査と、検査の対象の名前(パス、スクリプト、検査の道具)ごとの、出てくる数。
 # 画面に出すだけの行は数えない
 sub targets_of {
@@ -420,7 +422,7 @@ sub check_script {
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) || /$DEAD/ }
     for (@come) { report("check-loosened", $path, "検査から外すものかもしれない名前が足されています: $_") if lists_name($_, $path) }
     my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
     report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
@@ -459,8 +461,6 @@ sub judge_functions {
 
 # テストの終わりの、合否を終了コードにする行
 my $VERDICT = qr/\Afinish_\w+|\bexit\s+["']?(?:\$|[1-9])/;
-# 続く行を動かさなくする書き方
-my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
 
 # シェルの文を先頭から読み、行ごとに、行の先頭がどこにあるかを返す。"code" はコマンド、"quote" は前の行から続く
 # 引用符か ${ } か (( ))、"body" はヒアドキュメントの内容と終わりの語。
@@ -614,10 +614,17 @@ sub shell_lines {
     return (\@at, $rest ? scalar @at : 0);
 }
 
-# bash がシェルの文として読めない最初の行の番号を返す。無ければ 0 を返す。bash -n は、文を実行せずに読むだけである。
+# bash がシェルの文として読めないか、bash と違う読み方をしうる最初の行の番号を返す。無ければ 0 を返す。
+# UTF-8 でないバイトは、content が別々のバイトを同じ文字に置き換え、NUL などの制御文字は、bash が読み飛ばすことがある。
+# bash -n は、文を実行せずに読むだけである。
 # bash は、$( ) の中に文の間違いがあると、次の行から読み直して実行を続けるので、ヒアドキュメントの内容まで実行する
 sub syntax_error {
     my ($id) = @_;
+    my $n = 0;
+    for (split /\n/, git("cat-file", "blob", $id)) {
+        $n++;
+        return $n if /[^\t\x20-\x7e\x80-\xff]/ || !eval { Encode::decode("UTF-8", $_, Encode::FB_CROAK | Encode::LEAVE_SRC); 1 };
+    }
     my $out = `git cat-file blob $id | LC_ALL=C bash -n 2>&1`;
     return 0 if $out eq "" && $? == 0;
     return $out =~ /\bline (\d+)/ ? $1 : 1;
@@ -862,7 +869,7 @@ for my $path (@changed) {
                 if $path =~ m{\A\.claude/(?:skills|commands)/}i && defined $tree{$head}{$path} && frontmatter(content($base, $path)) ne frontmatter(content($head, $path));
             next;
         }
-        if ($path =~ /\.(?:sh|pl|mjs|js|py)\z/) { check_script($path); next }
+        if ($path =~ /\.(?:sh|pl|mjs|js|py)\z/) { check_test($path) if $path =~ m{/test-[^/]+\.sh\z}; check_script($path); next }
         report("check-list", $path, "検査が読む設定から行が消えています") if lost([code_lines(content($base, $path))], [code_lines(content($head, $path))]);
     } elsif ($path =~ m{\A(?:backend|frontend|terraform|docker)/} && $path !~ /\.md\z/i) {
         $app ||= $path;
