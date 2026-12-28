@@ -8,7 +8,7 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=make_changed)。
 # 名前は make_changed make_unchanged make_outside make_tool_fail make_no_frontend make_env
-# apply_ok apply_empty apply_sha apply_outside usage。
+# apply_ok apply_rename apply_empty apply_sha apply_outside apply_rename_outside usage。
 # =====================================================================
 set -uo pipefail
 
@@ -105,6 +105,11 @@ run_apply() {
 
 sha_of() { sha256sum <"$1" | cut -d' ' -f1; }
 
+# 使い方: move_patch <rename か copy> <元のパス> <先のパス>。内容を変えずに名前を変えるかコピーする差分を標準出力に書く
+move_patch() {
+    printf 'diff --git a/%s b/%s\nsimilarity index 100%%\n%s from %s\n%s to %s\n' "$2" "$3" "$1" "$2" "$1" "$3"
+}
+
 # 使い方: state_of <フォルダ>。index と作業のフォルダの状態を1つの文字列にする
 state_of() {
     {
@@ -197,6 +202,18 @@ if want apply_ok; then
     expect_eq "index と作業のフォルダの差が作り直した分になる" "$paths" "$GEN/a.ts $GEN/b.ts $GEN/users/c.ts "
 fi
 
+if want apply_rename; then
+    C="$WORK/c"
+    new_target "$C"
+    before_index=$(git -C "$C" diff --cached --binary)
+    move_patch rename "$GEN/a.ts" "$GEN/z.ts" >"$WORK/rename.patch"
+    run_apply "$C" "$WORK/rename.patch" "$(sha_of "$WORK/rename.patch")"
+    expect_eq "作り直したフォルダの中での名前の変更は 0 で終わる" "$RC" 0
+    expect_eq "元のファイルは作業のフォルダから消える" "$([ -e "$C/$GEN/a.ts" ] && echo exists || echo gone)" gone
+    expect_eq "先のファイルが元の内容になる" "$(cat "$C/$GEN/z.ts")" "export const a = 1;"
+    expect_eq "index を変えない" "$(git -C "$C" diff --cached --binary)" "$before_index"
+fi
+
 if want apply_empty; then
     C="$WORK/c"
     new_target "$C"
@@ -242,6 +259,24 @@ if want apply_outside; then
         run_apply "$C" "$WORK/$p.patch" "$(sha_of "$WORK/$p.patch")"
         expect_eq "$p: 作り直したフォルダの外を変える差分は 1 で終わる" "$RC" 1
         expect_eq "$p: 作り直したフォルダの外を変える差分では何も変えない" "$(state_of "$C")" "$before"
+    done
+fi
+
+if want apply_rename_outside; then
+    C="$WORK/c"
+    move_patch rename frontend/src/other.ts "$GEN/z.ts" >"$WORK/into.patch"
+    move_patch rename "$GEN/a.ts" frontend/src/z.ts >"$WORK/away.patch"
+    move_patch copy "$GEN/a.ts" frontend/src/z.ts >"$WORK/copy.patch"
+    new_target "$C"
+    echo "export const a = 9;" >"$C/$GEN/a.ts"
+    { git -C "$C" diff --binary -- "$GEN/a.ts"; cat "$WORK/into.patch"; } >"$WORK/both.patch"
+    for p in into away copy both; do
+        new_target "$C"
+        before=$(state_of "$C")
+        run_apply "$C" "$WORK/$p.patch" "$(sha_of "$WORK/$p.patch")"
+        expect_eq "$p: 作り直したフォルダの外のパスを含む名前の変更かコピーは 1 で終わる" "$RC" 1
+        case "$ERR" in *"の外のファイルを変えます"*) ok "$p: 外のファイルを変えることを標準エラーに書く" ;; *) ng "$p: 理由が標準エラーにありません: $ERR" ;; esac
+        expect_eq "$p: 何も変えない" "$(state_of "$C")" "$before"
     done
 fi
 

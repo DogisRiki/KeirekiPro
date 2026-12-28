@@ -68,12 +68,12 @@ chmod +x "$WORK/bin/gh"
 # 使い方: wfruns <前の回の実行の created_at か none>。今の実行(RUN_ID)を先頭に置く
 wfruns() {
     if [ "$1" = none ]; then
-        jq -n --argjson id "$RUN_ID" '{workflow_runs: [{id: $id, created_at: "2026-01-10T00:00:00Z"}]}'
+        jq -n --argjson id "$RUN_ID" '{workflow_runs: [{id: $id, created_at: "2026-01-10T00:00:00Z", conclusion: null}]}'
     else
         jq -n --argjson id "$RUN_ID" --arg prev "$1" '{workflow_runs: [
-            {id: $id, created_at: "2026-01-10T00:00:00Z"},
-            {id: ($id - 1), created_at: $prev},
-            {id: ($id - 9), created_at: "2025-12-29T00:00:00Z"}]}'
+            {id: $id, created_at: "2026-01-10T00:00:00Z", conclusion: null},
+            {id: ($id - 1), created_at: $prev, conclusion: "success"},
+            {id: ($id - 9), created_at: "2025-12-29T00:00:00Z", conclusion: "success"}]}'
     fi >"$WORK/stub/wfruns.json"
 }
 
@@ -401,6 +401,27 @@ if want no_prev_run; then
     wfruns "2026-01-05T12:00:00Z"
     run
     expect_rc "前の回の実行があれば、その始まりを窓の始まりにする" 0
+fi
+
+if want rerun; then
+    # 2026-01-04 にマージされた PR 23 は、失敗したか再実行した 2026-01-05 の実行の窓に入る
+    pull 23 "2026-01-04T00:00:00Z" "$(sha 7)"
+    record_comment 23 "$BOT" "$(sha 7)" "$(b64 "$(record_json 23 "$(sha 7)" axios)")"
+    search 1 23
+    jq -n --argjson id "$RUN_ID" '{workflow_runs: [
+        {id: ($id + 1), created_at: "2026-01-09T00:00:00Z", conclusion: "success"},
+        {id: $id, created_at: "2026-01-05T12:00:00Z", conclusion: null},
+        {id: ($id - 9), created_at: "2025-12-29T00:00:00Z", conclusion: "success"}]}' >"$WORK/stub/wfruns.json"
+    run
+    expect_rc "後の実行があるときに前の実行を再実行しても、前の実行の窓の版を載せる(終了コード)" 1
+    expect_has "後の実行があるときに前の実行を再実行しても、前の実行の窓の版を載せる(窓の始まり)" "2025-12-29T00:00:00Z"
+    jq -n --argjson id "$RUN_ID" '{workflow_runs: [
+        {id: $id, created_at: "2026-01-10T00:00:00Z", conclusion: null},
+        {id: ($id - 1), created_at: "2026-01-05T12:00:00Z", conclusion: "failure"},
+        {id: ($id - 9), created_at: "2025-12-29T00:00:00Z", conclusion: "success"}]}' >"$WORK/stub/wfruns.json"
+    run
+    expect_rc "前の実行が失敗していれば、最後に成功した実行からの版を載せる(終了コード)" 1
+    expect_has "前の実行が失敗していれば、最後に成功した実行からの版を載せる(窓の始まり)" "2025-12-29T00:00:00Z"
 fi
 
 if want api_fail; then

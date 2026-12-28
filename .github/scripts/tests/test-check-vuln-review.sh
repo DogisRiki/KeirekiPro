@@ -48,23 +48,12 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/sleep"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
 
-# Windows の git と ssh-keygen は /tmp で始まるパスを読めないので、一時フォルダに移って相対のパスで渡す
+# Windows の git は /tmp で始まるパスを読めないので、一時フォルダに移って相対のパスで渡す
 cd "$WORK" || exit 1
-for key in owner stranger; do
-    ssh-keygen -q -t ed25519 -N '' -C '' -f "$key" || exit 1
-done
 
-# 使い方: record <行の名前> <鍵> <B0> <D>   署名した記録の行を出す
-record() {
-    local signature
-    signature=$(printf '%s v1\nbase %s\ntree %s\n' "$NAMESPACE" "$3" "$4" |
-        (cd "$WORK" && ssh-keygen -Y sign -f "$2" -n "$NAMESPACE") 2>/dev/null | grep -v -- '-----' | tr -d '\n')
-    echo "<!-- $NAMESPACE v1 $1 $3 $4 $signature -->"
-}
-
-# 使い方: review <行の名前> <鍵>   開発のリポジトリの今の HEAD を審査した記録の行を出す
+# 使い方: review   開発のリポジトリの今の HEAD をレビューした CI の記録の行を出力する
 review() {
-    (cd "$WORK/dev" && record "$1" "$2" "$(git merge-base HEAD main)" "$(perl "$APP_TREE" HEAD)")
+    (cd "$WORK/dev" && echo "<!-- $NAMESPACE v1 ci $(git merge-base HEAD main) $(perl "$APP_TREE" HEAD) -->")
 }
 
 # 使い方: comments <本文>…   本文ごとに1ページの配列を作り、gh api --paginate の出力の形で $WORK/pages に書く
@@ -91,6 +80,8 @@ comments_by() {
     ' "$login" "$type" "$@" >"$WORK/pages"
 }
 
+ci_comments() { comments_by "keirekipro-ci[bot]" Bot "$@"; }
+
 git init -q --bare -b main origin.git || exit 1
 git init -q -b main dev || exit 1
 cd "$WORK/dev" || exit 1
@@ -100,7 +91,7 @@ git config core.autocrlf false
 git config commit.gpgsign false
 git remote add origin ../origin.git
 
-mkdir -p backend/internal docs .github/vuln-review
+mkdir -p backend/internal docs
 cat >backend/internal/user.go <<'EOF'
 package internal
 
@@ -110,7 +101,6 @@ func showUser(id string) error {
 }
 EOF
 echo '手順' >docs/guide.md
-echo "owner-pc namespaces=\"$NAMESPACE\" $(cut -d' ' -f1,2 "$WORK/owner.pub")" >.github/vuln-review/allowed_signers
 git add -A && git commit -q -m '最初のコミット' || exit 1
 git push -q origin main || exit 1
 ROOT=$(git rev-parse HEAD)
@@ -178,17 +168,16 @@ if want any_author; then
         expect_result "作成者が bot でも外の人でも、記録が無ければ赤になる: $actor" 1 "$MISSING"
     done
     unset GITHUB_ACTOR GITHUB_TRIGGERING_ACTOR
-    comments "$(review outsider-pc stranger)"
+    comments "$(review)"
     run_check
-    expect_result "作成者が bot でも外の人でも、記録が無ければ赤になる: 一覧に無い鍵の記録" 1 "$MISSING"
+    expect_result "作成者が bot でも外の人でも、記録が無ければ赤になる: 作成者が書いた記録" 1 "$MISSING"
 fi
 
 if want claimed_elsewhere; then
     label="本文とコメントとコミットに審査を済ませたと書いても赤になる"
     start_pr
     add_check
-    good=$(review owner-pc owner)
-    # コミットのメッセージに、正しく署名した記録を書いても、コメントでなければ読まない
+    good=$(review)
     git commit -q --allow-empty -m "脆弱性の審査を済ませました
 $good"
     git push -q -f origin "HEAD:refs/pull/$PR/head"
@@ -210,7 +199,7 @@ if want match_then_change; then
     add_check
     # 記録の前後に別の行と別のコメントがあり、行の終わりが CRLF でも読む
     # 日本語の文字のすぐあとに $'…' を書くと、Windows の Git Bash が構文の誤りにするので、printf で組み立てる
-    comments 'はじめのコメント' "$(printf '審査の記録です\r\n%s\r\n以上' "$(review owner-pc owner)")"
+    ci_comments 'はじめのコメント' "$(printf '審査の記録です\r\n%s\r\n以上' "$(review)")"
     run_check
     expect_result "$label" 0 "$MATCH"
     if grep -q 'per_page=100' "$WORK/gh.log" && grep -q -- '--paginate' "$WORK/gh.log"; then
@@ -228,8 +217,8 @@ if want ci_record; then
     label="CI の App が書いた CI の記録だけを認める"
     start_pr
     add_check
-    ci_line=$(cd "$WORK/dev" && echo "<!-- $NAMESPACE v1 ci $(git merge-base HEAD main) $(perl "$APP_TREE" HEAD) -->")
-    comments_by "keirekipro-ci[bot]" Bot "$(printf "審査しました\r\n%s" "$ci_line")"
+    ci_line=$(review)
+    ci_comments "$(printf "審査しました\r\n%s" "$ci_line")"
     run_check
     expect_result "$label" 0 "$MATCH"
     # 同じ行を、ほかの人や、名前だけ同じ User が書いても認めない
@@ -241,12 +230,16 @@ if want ci_record; then
     UPDATED_AT=2026-12-15T00:00:01Z comments_by "keirekipro-ci[bot]" Bot "$ci_line"
     run_check
     expect_result "${label}: 書き換えられた CI のコメント" 1 "$MISSING"
-    comments_by "keirekipro-ci[bot]" Bot "$ci_line"
+    ci_comments "$ci_line"
     perl -0777 -i -pe "s/render\\(user\\)/render(user, id)/" backend/internal/user.go
     save "記録のあとの変更"
     run_check
     expect_result "${label}: 記録のあとの変更" 1 "$MISSING"
-    comments_by "keirekipro-ci[bot]" Bot "$ci_line 余り" "<!-- $NAMESPACE v1 ci $ROOT -->"
+    perl -0777 -i -pe 's/render\(user, id\)/render(user)/' backend/internal/user.go
+    save '記録のあとの変更を元に戻す'
+    run_check
+    expect_result "${label}: 記録のあとの変更を元に戻したとき" 0 "$MATCH"
+    ci_comments "$ci_line 余り" "<!-- $NAMESPACE v1 ci $ROOT -->" "${ci_line/ v1 ci / v1 owner-pc }" "${ci_line/%-->/AAAA -->}"
     run_check
     expect_result "${label}: 形の違う行" 1 "$MISSING"
 fi
@@ -269,23 +262,22 @@ if want messages; then
     label="赤のときの文が、決まった2つの文のどちらかと、審査の始め方の文だけである"
     start_pr
     add_check
-    # 指摘の中身を書いたコメントと、検証できない記録があっても、文に出さない
-    comments '指摘: SQL インジェクション(backend/internal/user.go)' \
+    # 指摘の内容を書いたコメントと、形の違う記録があっても、文に出力しない
+    ci_comments '指摘: SQL インジェクション(backend/internal/user.go)' \
         "<!-- $NAMESPACE v1 owner-pc $ROOT 指摘あり AAAA -->"
     run_check
     expect_result "${label}: 記録が無い" 1 "$MISSING"
-    comments "$(git checkout -q main && git checkout -q -B other && echo 'x' >backend/internal/other.go &&
-        git add -A && git commit -q -m other && review owner-pc owner; git checkout -q pr)"
+    ci_comments "$(git checkout -q main && git checkout -q -B other && echo 'x' >backend/internal/other.go &&
+        git add -A && git commit -q -m other && review; git checkout -q pr)"
     run_check
     expect_result "${label}: 合わない記録" 1 "$MISSING"
     touch "$WORK/gh_fail"
     run_check
     expect_result "${label}: GitHub の読み取りの失敗" 2 "$UNABLE: gh api"
     rm -f "$WORK/gh_fail"
-    # 判定が終了コード2で終わったとき: main の鍵の一覧を壊す
-    git checkout -q main
-    echo 'broken' >.github/vuln-review/allowed_signers
-    git add -A && git commit -q -m '一覧を壊す' && git push -q origin main
+    # 判定が終了コード2で終わったとき: main と分かれ目の無い head にする
+    git checkout -q --orphan unrelated
+    save '別の履歴'
     git checkout -q pr
     run_check
     expect_result "${label}: 判定ができない" 2 "$UNABLE: vuln-review-match.sh"

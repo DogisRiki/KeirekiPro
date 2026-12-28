@@ -679,7 +679,7 @@ for my $path (@changed) {
         }
         if ($path eq ".github/audit/required-checks.json") { check_json_list($path, "checks", 0, "必須の検査が消えるか変わっています"); next }
         if ($path eq ".github/container-scan-suppressions.json") { check_json_list($path, "suppressions", 1, "止めない脆弱性が足されています"); report("check-list", $path, "止めない脆弱性の一覧です") if $code_changed; next }
-        if ($path =~ m{\A(?:\.github/vuln-review/allowed_signers|\.claude/scripts/ci-tool-signature/trusted-signers\.json)\z}) { report("check-list", $path, "信頼する署名者の一覧が変わっています") if $code_changed; next }
+        if ($path =~ m{\A\.claude/scripts/ci-tool-signature/trusted-signers\.json\z}) { report("check-list", $path, "信頼する署名者の一覧が変わっています") if $code_changed; next }
         if ($path =~ m{\A\.claude/agents/}) {
             report("reviewer", $path, "合否を決める審査役の決まりが変わっています") if $path =~ m{-reviewer\.md\z} && defined $tree{$base}{$path};
             report("reviewer", $path, "審査役と同じ形の名前が足されています。今ある審査役を置き換えることがあります")

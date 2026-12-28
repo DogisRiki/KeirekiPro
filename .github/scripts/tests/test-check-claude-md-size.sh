@@ -164,11 +164,15 @@ cat >"$REPO/CLAUDE.md" <<'EOF'
 @chain/l1.md
 
 ```
+
 @fenced-missing.md
+
 ```
 
 ~~~sh
+
 @tilde-fenced-missing.md
+
 ~~~
 EOF
 pad CLAUDE.md 500
@@ -206,6 +210,56 @@ expect_no_text "example.com" "空白のあとでない @ を読み込みにし�
 expect_no_text "fenced-missing" "バッククォートのコードの囲みの中の @ を読み込みにしない"
 expect_no_text "tilde-fenced-missing" "~ のコードの囲みの中の @ を読み込みにしない"
 expect_line "合計 810 バイト / 上限 100000 バイト" "読み込まれた文書を含めて合計する"
+
+seed
+cat >"$REPO/CLAUDE.md" <<'EOF'
+````
+```
+
+@inner-fence-missing.md
+
+~~~~
+````sh
+
+@info-fence-missing.md
+
+    ````
+
+@indent-fence-missing.md
+
+   `````
+@docs/after-backtick.md
+
+~~~
+```
+
+@other-fence-missing.md
+
+~~~
+@docs/after-tilde.md
+EOF
+pad CLAUDE.md 300
+pad docs/after-backtick.md 20
+pad docs/after-tilde.md 30
+run 1000
+expect_rc 0 "違う文字の行、文字の数が少ない行、あとに文字が続く行、前に空白が4つある行では、囲みを閉じない"
+expect_line "20 docs/after-backtick.md" "前に空白が3つあり、囲みより文字の数が多い行で、囲みを閉じる"
+expect_line "30 docs/after-tilde.md" "~ の囲みを閉じたあとの @ を読み込みにする"
+
+seed
+put CLAUDE.md '~~~\n\n@fenced-missing.md\n\n~~~ \t\n@docs/after-space.md\n'
+pad docs/after-space.md 20
+run 1000
+expect_rc 0 "あとに空白のある閉じる行までを、囲みとみなす"
+expect_line "20 docs/after-space.md" "あとに空白とタブのある行で、囲みを閉じる"
+
+seed
+pad CLAUDE.md 100
+put .claude/rules/unclosed.md '---\npaths:\n  - "backend/**"\n本文\n'
+pad .claude/rules/unclosed.md 5000
+run 1000
+expect_rc 1 "閉じる --- の無い規則を含めた合計が上限を超えたら終了コード1"
+expect_line "5000 .claude/rules/unclosed.md" "閉じる --- の無い規則は、paths: の行があっても合計に入れる"
 
 seed
 pad CLAUDE.md 100
