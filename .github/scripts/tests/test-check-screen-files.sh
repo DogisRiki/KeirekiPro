@@ -21,12 +21,7 @@ CASE_HOOK=show_case
 
 mkdir -p "$WORK/bin"
 
-# 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
-# $STUB_DIR/page1.json、page2.json … を、名前の順に1つの配列にまとめて返す
-# (--paginate と --slurp を併せたときの gh と同じ形)。
-# STUB_FAIL が 1 なら失敗する。raw.txt があれば、その中身をそのまま返す。
-# PR の問い合わせには、changed_files が STUB_TOTAL の PR を返す。STUB_TOTAL が空なら、ページのファイルの数にする。
-# STUB_TOTAL が fail なら、PR の問い合わせだけ失敗する。
+# ページごとの配列を1つの配列にまとめるのは、--paginate と --slurp を併せたときの gh と同じ形にするためである。
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_CALLS:?}"
