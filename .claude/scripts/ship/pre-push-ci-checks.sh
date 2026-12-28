@@ -27,11 +27,13 @@ export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 GITLEAKS_IMAGE='ghcr.io/gitleaks/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055'
 
+usage() { echo "使い方: bash .claude/scripts/ship/pre-push-ci-checks.sh [--base <コミット>]" >&2; exit 3; }
+
 BASE_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
-    --base) BASE_ARG="${2:-}"; shift 2 ;;
-    *) echo "使い方: bash .claude/scripts/ship/pre-push-ci-checks.sh [--base <コミット>]" >&2; exit 3 ;;
+    --base) [ $# -ge 2 ] || usage; BASE_ARG="$2"; shift 2 ;;
+    *) usage ;;
     esac
 done
 
@@ -87,9 +89,6 @@ echo "基準: ${BASE}"
 echo "対象: ${HEAD_SHA}$([ "$TARGET" != "$HEAD_SHA" ] && echo "(と、まだ commit していない変更 = 仮のコミット ${TARGET})")"
 echo ""
 
-declare -A RESULT
-declare -A DETAIL
-
 # 設定のファイルは、CI と同じく対象のコミットのものを使う(CI は PR の head を checkout して読む)
 for f in .gitleaksignore .gitleaks.toml; do
     git -C "$REPO" show "${TARGET}:${f}" >"$REPO/$f" 2>/dev/null || rm -f "$REPO/$f"
@@ -100,32 +99,25 @@ docker run --rm --network none -v "$REPO:/repo:ro" -v "$TMP/out:/out" "$GITLEAKS
     --report-format=json --report-path=/out/gitleaks.json \
     --log-opts="--no-merges --first-parent ${BASE}..${TARGET}" >"$TMP/gitleaks.log" 2>&1
 rc=$?
+
+# 連想配列を使わない。macOS 標準の bash 3.2 は declare -A に対応しておらず、検査に失敗しても終了コード0になる
 case "$rc" in
-0) RESULT[gitleaks]=通った ;;
+0)
+    echo "gitleaks(秘密の値): 通った"
+    ;;
 2)
-    RESULT[gitleaks]=止まった
-    DETAIL[gitleaks]=$(perl -MJSON::PP -e '
+    echo "gitleaks(秘密の値): 止まった"
+    perl -MJSON::PP -e '
         local $/; my $j = decode_json(<STDIN>);
         for my $f (@$j) {
             printf "  - %s:%s 規則 %s(%s)\n    指紋: %s\n", $f->{File}, $f->{StartLine}, $f->{RuleID},
                 $f->{Description} // "", $f->{Fingerprint};
-        }' <"$TMP/out/gitleaks.json")
+        }' <"$TMP/out/gitleaks.json"
+    exit 1
     ;;
 *)
-    RESULT[gitleaks]=調べられなかった
-    DETAIL[gitleaks]=$(tail -n 5 "$TMP/gitleaks.log" | sed 's/^/  /')
+    echo "gitleaks(秘密の値): 調べられなかった"
+    tail -n 5 "$TMP/gitleaks.log" | sed 's/^/  /'
+    exit 2
     ;;
 esac
-
-declare -A LABEL=([gitleaks]="gitleaks(秘密の値)")
-CHECKS=(gitleaks)
-status=0
-for key in "${CHECKS[@]}"; do
-    echo "${LABEL[$key]}: ${RESULT[$key]}"
-    [ -z "${DETAIL[$key]:-}" ] || echo "${DETAIL[$key]}"
-    case "${RESULT[$key]}" in
-    止まった) status=1 ;;
-    調べられなかった) [ "$status" -eq 1 ] || status=2 ;;
-    esac
-done
-exit "$status"
