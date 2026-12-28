@@ -97,6 +97,23 @@ expect "行の終わりの \\ のあとのコメントを語と読み違えず�
 cd frontend
 echo \\
 #)")"
+expect "引用符の中に case の語があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash '( git fetch && cd frontend && git commit -m "fix: the case where login fails" )')"
+expect "&& のすぐあとに行の終わりの \\ があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( git fetch &&\\
+  git status && cd frontend )")"
+expect "行の終わりの \\ でつながるヒアドキュメントの終わりを読み違えずに cd を止める" 2 "$MOVE" "$(block bash "cat <<EOF
+a \\
+EOF
+(
+EOF
+cd frontend
+cat <<EOF
+b \\
+EOF
+)
+EOF")"
+expect "zsh のブロックで、コメントにならない # のあとの括弧にはさまれた cd を止める" 2 "$MOVE" "$(block zsh "( echo a # )
+cd frontend
+echo b # )")"
 expect "計算式の中の # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "echo \$((16 #(1
 ))
 cd frontend

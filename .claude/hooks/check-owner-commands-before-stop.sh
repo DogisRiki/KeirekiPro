@@ -68,16 +68,20 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
     # 括弧の対応を判断できないときは、場所を変えたままにする cd を通さないように、空を返して止める側に倒す。
     sub subshell_ranges {
         my $s = shift;
-        # case の選択肢の閉じ括弧は、開き括弧と組にならない。
-        # $$ のすぐあとの括弧と引用符は、シェルによって読み方が変わる。
-        # 行の終わりの \ で語や # の前の空白がつながる形は、前の行と合わせないと読めない
-        return if $s =~ /(?<![^\s;&|(){}])case\s|\$\$[({\x27"]|\S\\\n|\\\n#/;
+        # $$ のすぐあとの括弧と引用符は、シェルによって読み方が変わる
+        return if $s =~ /\$\$[({\x27"]/;
         # @open の要素は [種類, 始めの位置, コマンド置換か]、@heredocs の要素は [終わりの行の正規表現, 開いている数]
         my (@open, @heredocs, @ranges);
         pos($s) = 0;
         while (pos($s) < length $s) {
             my $at = pos $s;
             my $in = @open ? $open[-1][0] : "";
+            my $before = $at ? substr($s, $at - 1, 1) : "\n";
+            # 行の終わりの \ は前後の行をつなぐので、語や記号の途中にあるときは、つないだあとの形を読めない
+            if ($s =~ /\G\\\n/) {
+                return if $before eq "\$";
+                return if ($in eq "" || $in eq "paren") && ($before !~ /[\s;&|]/ || $s =~ /\G\\\n#/);
+            }
             # \ の付いた文字のすぐあとの # は、語の途中なのでコメントを始めない
             next if $s =~ /\G\\.#*/gcs;
             if ($s =~ /\G`(?:\\.|[^`\\])*`/gcs) { push @ranges, [$at, pos $s]; next }
@@ -101,10 +105,11 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
                 if ($s =~ /\G\}/gc) { pop @open } else { $s =~ /\G./gcs }
                 next;
             }
+            # case の選択肢の閉じ括弧は、開き括弧と組にならない
+            return if $before =~ /[\s;&|(){}]/ && $s =~ /\Gcase\s/;
             next if $s =~ /\G\(\([^()\n]*\)\)/gc;
             return if $s =~ /\G\(\(/;
             if ($s =~ /\G#/) {
-                my $before = $at ? substr($s, $at - 1, 1) : "\n";
                 # 閉じ括弧のすぐあとの # は、括弧の種類によってコメントかどうかが変わる
                 return if $before eq ")";
                 if ($before =~ /[\s;&|(<>]/) { $s =~ /\G[^\n]*/gc } else { $s =~ /\G#/gc }
@@ -121,7 +126,9 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
             if ($s =~ /\G\n/gc) {
                 while (my $h = shift @heredocs) {
                     return if $h->[1] != @open;
-                    return unless $s =~ /\G(?:[^\n]*\n)*?$h->[0](?:\n|\z)/gc;
+                    return unless $s =~ /\G((?:[^\n]*\n)*?)$h->[0](?:\n|\z)/gc;
+                    # 引用符の無いヒアドキュメントでは、行の終わりの \ が次の行をつなぐので、終わりの行の位置が変わる
+                    return if $1 =~ /\\\n/;
                 }
                 next;
             }
@@ -142,7 +149,8 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
     for my $b (@shell) {
         my ($l, $s) = @$b;
         next if $pwsh{$l} && $s =~ /finally\s*\{\s*Pop-Location\b/i;
-        my @subshells = $posix{$l} ? subshell_ranges($s) : ();
+        # zsh を画面で使うときは、初めの設定では # がコメントを始めないので、括弧の対応を判断できない
+        my @subshells = $posix{$l} && !($l eq "zsh" && $s =~ /#/) ? subshell_ranges($s) : ();
         while ($s =~ /(^|[;&|({\n])[ \t]*(cd|chdir|set-location|sl|pushd|push-location)(?=[ \t;]|$)/gim) {
             next if $posix{$l} && $1 eq "(";
             my $at = $-[2];
