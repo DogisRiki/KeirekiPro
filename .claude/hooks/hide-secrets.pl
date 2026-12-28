@@ -58,9 +58,9 @@ my $PS_FEEDS = qr/\|\s*(?:%|foreach-object|gc|cat|type|get-content|sls|select-st
 
 # 同じコマンドの中で .env.local を写した先
 my %copies;
-# 中身を調べるファイル。大きなファイルを読む間にフックの時間の上限が来ると、コマンドが通ってしまうので、
-# パスの判定をすべて終えてから読む
-my @unread;
+# ファイルの中身も調べるか。大きなファイルを読む間にフックの時間の上限が来ると、コマンドが通ってしまうので、
+# パスだけの判定を先に1回終えてから、中身も調べる
+my $reads = 0;
 # 秘密の値が入っているかを調べたパス
 my %held;
 my $rereads = 0;
@@ -187,9 +187,10 @@ sub before {
     my $cwd = norm($d->{cwd} // $dir);
     utf8::encode($cwd) if utf8::is_utf8($cwd);
 
-    scan($command, $powershell, { cwd => $cwd, seen => [$cwd] }, {});
-    for (@unread) {
-        stop("$_->[0] に秘密の値が入っている。中身は Read の道具で読む(値は伏せられる)。") if holds_secret(@$_);
+    for (0, 1) {
+        $reads = $_;
+        %copies = ();
+        scan($command, $powershell, { cwd => $cwd, seen => [$cwd] }, {});
     }
 
     return unless ($d->{tool_name} // '') eq 'Monitor' && %secrets;
@@ -242,6 +243,8 @@ sub check {
     my @code = (@{ $seg->{here} // [] }, map { fill($_, $at, $vars) } @{ $seg->{text} });
     my $run = 0;
     while (@w) {
+        # xargs は、標準入力のファイルの中身を、動かすコマンドの引数にする
+        if ($w[0] =~ m{\A(?:.*/)?xargs\z}) { refuse($_, $at) for @read }
         if ($w[0] =~ /\A(\w+)=(.*)\z/s) { $vars->{$1} = $2 }
         elsif ($w[0] =~ m{\A(?:(?:.*/)?$RUNS|export|declare|typeset|local|readonly)\z}) { $run = 1 }
         # 動かすコマンドの名前の前にある、オプションとその値(-n 1、5s、{})を飛ばす
@@ -349,7 +352,7 @@ sub feeds {
 sub refuse {
     my ($arg, $at) = @_;
     stop("$arg の中身を出しうるコマンドである。") if found($arg, $at, 0);
-    push @unread, [$arg, $at->{cwd}];
+    stop("$arg に秘密の値が入っている。中身は Read の道具で読む(値は伏せられる)。") if holds_secret($arg, $at->{cwd});
 }
 
 # -C で移った先のフォルダと、サブコマンドの名前と、その引数
@@ -419,9 +422,11 @@ sub names_env_file {
 sub shows_container_env {
     my ($name, @w) = @_;
     my @sub = @w;
-    shift @sub if my $compose = $name =~ /compose/ || @sub && $sub[0] eq 'compose';
-    while (@sub && $sub[0] =~ /\A-/) {
-        shift @sub if shift(@sub) =~ /\A(?:-[fp]|--(?:file|env-file|profile|project-name|project-directory|context|host|parallel|progress|ansi))\z/;
+    my $compose = $name =~ /compose/;
+    while (@sub && $sub[0] =~ /\A(?:-.*|compose|container)\z/s) {
+        my $word = shift @sub;
+        $compose = 1 if $word eq 'compose';
+        shift @sub if $word =~ /\A(?:-[fpcHl]|--(?:file|env-file|profile|project-name|project-directory|config|context|host|log-level|parallel|progress|ansi))\z/;
     }
     return 0 unless @sub;
     return !grep { /\A(?:-q|--(?:quiet|services|images|profiles|volumes|networks|no-env-resolution))\z/ } @sub
@@ -493,7 +498,14 @@ sub parse {
         }
         elsif ($$c =~ /\G\(/gc) { $depth++; $cut->({ move => '(' }) }
         elsif ($$c =~ /\G\)/gc) {
-            if ($close && !$depth) { $end->(); return @out }
+            $end->();
+            # case の選択肢の ) は、置換の終わりではない
+            my $cases = 0;
+            for (map { join ' ', @{ $_->{words} // [] } } $close ? @out : ()) {
+                $cases++ if /\A(?:(?:do|then|else|\{) )?case\b/;
+                $cases-- if /\Aesac\b/;
+            }
+            if ($close && !$depth && $cases < 1) { return @out }
             $depth-- if $depth;
             $cut->({ move => ')' });
         }
@@ -623,7 +635,7 @@ sub found {
 
 sub holds_secret {
     my ($word, $cwd) = @_;
-    return 0 if $word eq '' || !%secrets;
+    return 0 if !$reads || $word eq '' || !%secrets;
     my $path = resolve($word, $cwd);
     return 0 if $path =~ /[\0\n]/;
     return $held{$path} //= do {

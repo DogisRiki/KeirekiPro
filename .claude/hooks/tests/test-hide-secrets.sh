@@ -175,6 +175,11 @@ Bash|docker run --rm --env-file=@REL@ alpine env
 Bash|docker run --rm -v "$PWD:/w" alpine sh -c 'cat /w/docker/localstack/.env.loca[l]'
 Bash|docker run --rm -v "$PWD/@REL@:/x" alpine cat /x
 Bash|docker run --rm -i alpine cat <@REL@
+Bash|echo $(case x in x) cat @REL@;; esac)
+Bash|echo "$(case x in x) cat @REL@;; esac)"
+Bash|xargs echo <@REL@
+Bash|docker --context default compose config
+Bash|docker container exec keirekipro-localstack-1 env
 Bash|docker compose config
 Bash|docker compose -f compose.yaml config | grep -n localstack
 Bash|docker inspect keirekipro-localstack-1
@@ -261,6 +266,8 @@ Bash|(cd doc && grep -rn x .); cd doc && grep -rn x .
 Bash|cp @REL@ doc/copy && ls doc && cat doc/safe.txt
 Bash|docker compose --env-file .env up -d localstack
 Bash|docker compose config --services
+Bash|echo "$(case x in x) cat doc/safe.txt;; esac)" "@REL@"
+Bash|xargs echo <doc/safe.txt
 Bash|docker inspect -f '{{.State.Status}}' keirekipro-localstack-1
 Bash|docker inspect keirekipro-db-1
 Bash|docker compose exec -T -e A=1 localstack awslocal s3 ls
