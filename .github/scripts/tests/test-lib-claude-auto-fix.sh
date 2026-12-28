@@ -423,6 +423,10 @@ if want target_gone_each; then
     expect_out "dependabot: 期待一覧の必須の検査に赤があれば残っている" false target_gone dependabot 13 "$REQ"
     expect_out "dependabot: 期待一覧の必須の検査がまだ無ければ残っている" false target_gone dependabot 14 "$REQ"
     expect_out "dependabot: 同じ検査は最も新しい結論で見る" true target_gone dependabot 15 "$REQ"
+    fx "repos/owner/repo/pulls/17" "$(pr_of 17 open false)"
+    fx "repos/owner/repo/commits/sha17/check-runs?per_page=100" "$(jq -c '{check_runs: .[:1]}, {check_runs: .[1:]}' <<<"$all_green")"
+    expect_out "dependabot: 検査の一覧が2ページに分かれても、全ページの検査を見る" true target_gone dependabot 17 "$REQ"
+    if grep -qF 'commits/sha17/check-runs?per_page=100 --paginate' "$STUB_CALLS"; then ok "dependabot: 検査の一覧を全ページ読む"; else ng "dependabot: 検査の一覧を全ページ読む($(cat "$STUB_CALLS"))"; fi
 
     expect_rc1 "知らない種類では失敗する" target_gone unknown 1
     expect_rc1 "codeql の key が番号でなければ失敗する" target_gone codeql abc
@@ -431,6 +435,11 @@ if want target_gone_each; then
     expect_rc1 "応答を読めなければ失敗する(codeql)" target_gone codeql 99
     fx "repos/owner/repo/pulls/16" "$(pr_of 16 open false)"
     expect_rc1 "応答を読めなければ失敗する(dependabot の検査)" target_gone dependabot 16 "$REQ"
+    fx "repos/owner/repo/pulls/18" "$(pr_of 18 open false)"
+    fx "repos/owner/repo/commits/sha18/check-runs?per_page=100" '{"check_runs":[{"id":1,"conclusion":"success"}]}'
+    expect_rc1 "名前の無い検査があれば失敗する(dependabot の検査)" target_gone dependabot 18 "$REQ"
+    fx "repos/owner/repo/commits/sha18/check-runs?per_page=100" '{"check_runs":[{"id":1,"name":"gitleaks","conclusion":1}]}'
+    expect_rc1 "結論が文字列でも null でもない検査があれば失敗する(dependabot の検査)" target_gone dependabot 18 "$REQ"
     fx "repos/owner/repo/code-scanning/alerts/98" '{"message": "Not Found"}'
     expect_rc1 "応答の形が違えば失敗する" target_gone codeql 98
     fx "repos/owner/repo/contents/backend/go.mod?ref=main" 'module example.com/app'

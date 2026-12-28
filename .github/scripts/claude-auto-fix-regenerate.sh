@@ -98,6 +98,21 @@ make_patch() {
     finish "$out" unchanged
 }
 
+# 使い方: patch_paths <差分>。差分が変えるパスを1行に1つ書く(名前の変更は、元のパスと先のパスの両方)
+# git apply --numstat は名前の変更の先のパスしか出さないので、index の写しに差分を当て、当てる前と後の木を
+# 名前の変更を見分けずに比べる。差分を当てられなければ 1 で終わる
+patch_paths() (
+    index=$(git -C "$TARGET" rev-parse --absolute-git-dir)/index || exit 1
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf -- "$tmp"' EXIT
+    cp -- "$index" "$tmp/index" || exit 1
+    export GIT_INDEX_FILE="$tmp/index"
+    before=$(git -C "$TARGET" write-tree) || exit 1
+    git -C "$TARGET" apply --cached -- "$1" || exit 1
+    after=$(git -C "$TARGET" write-tree) || exit 1
+    git -C "$TARGET" diff --name-only --no-renames "$before" "$after"
+)
+
 apply_patch() {
     local patch="$1" want="$2" got paths bad
     [ -f "$patch" ] && [ -r "$patch" ] || usage "差分を読めません: ${patch}"
@@ -105,7 +120,7 @@ apply_patch() {
     got=$(sha256sum <"$patch" | cut -d' ' -f1)
     [ "$got" = "$want" ] || fail "差分の SHA-256 が regenerate ジョブの出力と違います"
     [ -s "$patch" ] || { echo "作り直したコードに変わりが無いので、何も当てません" >&2; exit 0; }
-    paths=$(git -C "$TARGET" apply --numstat -- "$patch" | cut -f3-) || fail "差分を読めません"
+    paths=$(patch_paths "$patch") || fail "差分を起点のコードに当てられません"
     [ -n "$paths" ] || fail "差分に変えるファイルがありません"
     # 引用符で囲まれたパス(git が特別な文字を含むパスに付ける)と、. か .. の段を含むパスも外とみなす
     bad=$(grep -v -E "^${GENERATED}/[^\"]+$" <<<"$paths" || true)

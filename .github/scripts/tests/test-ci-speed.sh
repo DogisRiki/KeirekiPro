@@ -583,6 +583,26 @@ if want '変えてはいけないファイル'; then
     bad '.claude のファイル' '.claude/x'
     has 'テストのファイル' 'test-tool.sh' "$(cat "$W/feedback.md")"
 fi
+if want '変えてはいけないファイルの名前を変える差分'; then
+    two_checks
+    result "$FIX" '[]'
+    echo 'echo fast' >"$T/.github/scripts/tool.sh"
+    sealed
+    for p in '.claude/scripts/retro/read-retry.pl .github/moved.pl' '.github/scripts/tests/test-tool.sh .github/moved.sh'; do
+        printf 'diff --git a/%s b/%s\nsimilarity index 100%%\nrename from %s\nrename to %s\n' "${p% *}" "${p#* }" "${p% *}" "${p#* }" >>"$W/draft.patch"
+    done
+    git clone -q "$REPO" "$T.check"
+    run check "$T.check"
+    expect_eq '合格にしない' "$RC $(head -n 1 <<<"$OUT")" '0 problems=true'
+    has '.claude のファイル' '.claude/scripts/retro/read-retry.pl: .claude/ のファイルは変えられない' "$(cat "$W/feedback.md")"
+    has 'テストのファイル' 'test-tool.sh: テストのファイルを消している' "$(cat "$W/feedback.md")"
+fi
+if want 'テストのファイルをリンクに替える直し'; then
+    two_checks
+    result "$FIX" '[]'
+    ln -sf ../tool.sh "$T/.github/scripts/tests/test-tool.sh"
+    bad 'リンクに替えたテスト' 'test-tool.sh: テストのファイルを消している'
+fi
 if want '結果の書き方の誤り'; then
     two_checks
     result "$FIX2" '[]'
