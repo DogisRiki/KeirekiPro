@@ -130,6 +130,11 @@ m_explicit_key() { append_step '      - ? uses\n        : actions/cache@v5\n'; }
 m_escaped_key() { append_step '      - "\\x75ses": actions/cache@v5\n'; }
 m_continued_key() { append_step '      - {"us\\\n        es": actions/cache@v5}\n'; }
 m_alias_key() { append_step '      - env: {K: &a uses}\n        *a : actions/cache@v5\n'; }
+m_after_multiline_string() { append_step '      - {name: "Cache\n          # 1", uses: actions/cache@v5}\n'; }
+m_after_allowed_in_string() { append_step '      - {name: "Cache\n        uses: $/.github/actions/setup # ", uses: actions/cache@v5}\n'; }
+m_after_pinned_in_string() { append_step "      - {name: 'Cache\n        uses: actions/cache@$SHA_A # v5', \"\\\\x75ses\": actions/cache@v5}\n"; }
+m_wide_space_before_hash() { append_step '      - {name: Cache,\n　#1, uses: actions/cache@v5}\n'; }
+m_wide_space_comment() { add_step "actions/cache@$SHA_A # 　"; }
 m_carriage_return() { append_step '      # note\r      - uses: actions/cache@v5\n'; }
 m_pinned_flow() { append_step "      - {uses: actions/cache@$SHA_A} # v5.1.0\n"; }
 m_parent_path() { add_step '$/.github/actions/../../tools/setup'; }
@@ -151,6 +156,11 @@ check 1 "? で始めるキー" m_explicit_key
 check 1 "文字を番号で書いたキー" m_escaped_key
 check 1 "行末の \\ で次の行に続けたキー" m_continued_key
 check 1 "エイリアスで書いたキー" m_alias_key
+check 1 "次の行に続く文字列の中の # のあとのキー" m_after_multiline_string
+check 1 "次の行に続く文字列の中に書いた \$/ の参照のあとのキー" m_after_allowed_in_string
+check 1 "次の行に続く文字列の中に書いたSHA固定の参照のあとのキー" m_after_pinned_in_string
+check 1 "全角の空白と # のあとのキー" m_wide_space_before_hash
+check 1 "コメントが全角の空白だけ" m_wide_space_comment
 check 1 "復帰だけの改行のあとのタグ参照" m_carriage_return
 check 1 "SHA固定でも、波括弧の中に書いた参照" m_pinned_flow
 check 1 "\$/ の参照の途中で上のフォルダへ移る形" m_parent_path

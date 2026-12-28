@@ -51,15 +51,17 @@ use warnings;
 use Encode ();
 
 my $ALLOWED = qr{
-    \A\s*(?:-\s+)?uses:\s+
+    \A[ \t]*(?:-[ \t]+)?uses:[ \t]+
     (?:
-        \$/\.github/(?:actions|workflows)/(?!\S*\.\.)[\w./-]+(?:\s+\#.*)?\s*
-      | [A-Za-z0-9][\w.-]*/[\w./-]+\@[0-9a-fA-F]{40}\s+\#\s*\S.*
+        \$/\.github/(?:actions|workflows)/(?!\S*\.\.)[\w./-]+(?:[ \t]+\#.*)?[ \t]*
+      | [A-Za-z0-9][\w.-]*/[\w./-]+\@[0-9a-fA-F]{40}[ \t]+\#(?u:\s*\S).*
     )\z
 }xa;
 # キーとして書いた uses。引用符で囲む形、コロンの前に空白を置く形、コロンを次の行に書く形も当てる。
 # 直後の , ] } は、uses にアンカーで名前を付け、別の行でエイリアスをキーにする形に当てる
 my $KEY = qr{(?<![\w./-])uses["\x27]?\s*(?:[:\#,\]\}]|\z)}i;
+# 引用符で囲んだ文字列が次の行に続くとき、その中の # は注釈にならず、文字列を閉じたあとにキーを書ける
+my $KEY_AFTER_QUOTE = qr{\#.*["\x27].*$KEY};
 
 binmode STDOUT, ":encoding(UTF-8)";
 my @files = split /\0/, do { local $/; <STDIN> } // "";
@@ -77,12 +79,12 @@ for my $file (@files) {
             print "$name:", $i + 1, ": LF と CRLF のほかの改行の文字があります\n";
             next;
         }
-        next if $lines[$i] =~ /\A\s*#/ || $lines[$i] =~ $ALLOWED;
+        my $pattern = $lines[$i] =~ /\A[ \t]*#/ || $lines[$i] =~ $ALLOWED ? $KEY_AFTER_QUOTE : $KEY;
         # 二重引用符の中では、行末の \ で次の行に続けることと、文字を番号で書くことができる
         my ($joined, $next) = ($lines[$i], $i + 1);
         while ($next < @lines && $joined =~ s/\\\z//) { $joined .= $lines[$next++] =~ s/\A\s+//r }
         $joined =~ s{\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))}{chr hex($1 // $2 // $3)}ge;
-        next unless $lines[$i] =~ $KEY || $joined =~ $KEY;
+        next unless $lines[$i] =~ $pattern || $joined =~ $pattern;
         print "$name:", $i + 1, ": ", $lines[$i] =~ s/\A\s+//r, "\n";
     }
 }
