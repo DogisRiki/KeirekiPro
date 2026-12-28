@@ -238,10 +238,11 @@ PowerShell|$F='docker/localstack/.env.local'; gc $F
 PowerShell|Copy-Item -Destination doc\c.txt docker\localstack\.env.local; gc doc\c.txt
 PowerShell|& 'C:/Program Files/Git/usr/bin/find.exe' docker -type f -exec /usr/bin/cat '{}' +
 CASES
-stops Bash $'cat <<E\na \'b\nE; echo $(cat docker/localstack/.env.local)'
+# \105 は E である。このファイルのヒアドキュメントの始まりと区別するために、E と書かない
+stops Bash $'cat <<\105\na \'b\nE; echo $(cat docker/localstack/.env.local)'
 stops PowerShell $'$x = @\'\nit\'s\n\'@\nGet-Content docker\\localstack\\.env.local; echo \'x\''
-stops Bash $'cat <<E\n$(cat docker/localstack/.env.local)\nE'
-stops Bash $'cat <<-E\n\t`cat docker/localstack/.env.local`\n\tE'
+stops Bash $'cat <<\105\n$(cat docker/localstack/.env.local)\nE'
+stops Bash $'cat <<-\105\n\t`cat docker/localstack/.env.local`\n\tE'
 stops Bash $'bash <<\'E\'\ncat docker/localstack/.env.local\nE'
 stops Bash $'python - <<\'E\'\nprint(open("docker/localstack/.env.local").read())\nE'
 stops Bash $'cat docker/localstack/\\\n.env.local'
@@ -323,7 +324,7 @@ PowerShell|Copy-Item docker\localstack\.env.local doc\c.txt
 PowerShell|Write-Output "a $(Get-Date)" | Select-String x
 CASES
 passes Bash $'cat >doc/a.md <<\'E\'\n$(cat docker/localstack/.env.local)\nE'
-passes Bash $'cat >doc/a.md <<E\ncat docker/localstack/.env.local $(date)\nE'
+passes Bash $'cat >doc/a.md <<\105\ncat docker/localstack/.env.local $(date)\nE'
 
 run_hook < <(command_json Monitor "$WT" "echo 'token=dummy-worktree-value-02'; echo \"it's 日本語\" >&2; exit 4")
 rewritten=$(perl -MJSON::PP -e '
