@@ -9,7 +9,7 @@
 #   checks      reason が red-check のときの赤の検査の名前の JSON の配列。空でもよい
 #   detail      対象の詳しい中身の JSON のオブジェクト。空でもよい
 #   理由の種類  止まった理由の種類(英小文字と数字とハイフン)。空でもよい
-#   PR の URL   outcome が pr のときは作った PR の URL。sweep から呼ぶときは閉じた PR の URL。
+#   PR の URL   outcome が pr のときは作った PR の URL。sweep から呼ぶときは、このあと閉じる PR の URL。
 #               このリポジトリの PR の URL だけを受け付ける
 #
 # record の形:
@@ -39,7 +39,9 @@
 #     コメントを、目印 <!-- claude-auto-fix-notice kind=unfixed run=<実行の ID> --> を付けて書く。
 #     ほかの種類では、同じ key の知らせの Issue が開いていればコメントを付け、目印の状態を unfixed にする。
 #     開いていなければ起票する。reason が red-check のときは、赤の検査を直せなかった PR の URL を書く。
-#     PR の URL を渡されたとき(sweep が閉じた PR)は、その URL を書く
+#     PR の URL を渡されたとき(sweep が閉じる PR)は、その URL を書き、目印に欄 pr=<PR の番号> を入れる。
+#     sweep は、PR を閉じ終えるまで1時間ごとに呼び直すので、同じ欄 pr の目印が、閉じた知らせの Issue も含めて
+#     どこかにあれば、別の実行でも書かない
 #   - key: 鍵の Issue が開いていなければ、「Claude を動かす鍵を取り替えてください」を起票する
 #   - unavailable blocked: 同じ key の知らせの Issue が開いていれば何もしない。開いていなければ、
 #     直近4日の同じ key の実行の結果(lib-claude-auto-fix.sh の recent_outcomes)にこの実行の結果を足し、
@@ -194,11 +196,10 @@ record() {
     printf '%s\n' "$line" >>"$GITHUB_STEP_SUMMARY" || fail "GITHUB_STEP_SUMMARY に書けません"
 }
 
-# 開いている、ラベル claude-auto-fix の、github-actions[bot] が起票した Issue を読む(PR を除く)。
-# このスクリプトが使う欄だけを残す
-open_issues() {
+# 使い方: read_issues <open|closed>
+read_issues() {
     local raw
-    raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=open&per_page=100") ||
+    raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=${1}&per_page=100") ||
         fail "ラベル ${CAF_LABEL} の Issue を読めません"
     jq -c --arg bot "$CAF_BOT_LOGIN" "$_CAF_JQ_PAGES"'
         [pages | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot
@@ -218,13 +219,6 @@ thread() {
         fail "Issue #${1} を一覧から読めません"
     jq -c --slurpfile one "$W/one" "$_CAF_JQ_PAGES"'$one[0] + pages' <<<"$raw" 2>/dev/null ||
         fail "Issue #${1} のコメントの形が違います"
-}
-
-# github-actions[bot] が書いた本文かコメントに、目印があるか。使い方: has_marker <目印> <thread の出力>
-has_marker() {
-    jq -e --arg m "$1" --arg bot "$CAF_BOT_LOGIN" \
-        'any(.[]; (.user.login? // "") == $bot and ((.body // "") | type) == "string" and ((.body // "") | contains($m)))' \
-        >/dev/null <<<"$2"
 }
 
 # 同じ key の開いている知らせの Issue の番号を、小さい順に書く
@@ -323,13 +317,29 @@ notice_body() {
     } >"$3"
 }
 
+# 同じ PR についての直せなかった知らせが、閉じた知らせの Issue にあるか。使い方: told_in_closed <欄 pr=<PR の番号>>
+# 所有者が知らせの Issue を閉じたあとに sweep が呼び直しても、起票し直さないために使う
+told_in_closed() {
+    local n list told
+    # コマンド置換の中では set -e が効かないので、失敗をここで返す
+    ISSUES=$(read_issues closed) || return 1
+    while IFS= read -r n; do
+        [ -n "$n" ] || continue
+        list=$(thread "$n") || return 1
+        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$1" <<<"$list") || fail "Issue #${n} の目印を読めません"
+        [ -z "$told" ] || { echo yes && return 0; }
+    done < <(notice_numbers "$ISSUES")
+    echo no
+}
+
 notify_unfixed() {
-    local n list marker title
+    local n list marker title told closed once="run=${RUN_ID}"
     local -a fields
+    [ -z "$PR_URL" ] || once="pr=${PR}"
     unfixed_text "$W/text"
     if [ "$KIND" = container ]; then
         n=$(container_issue)
-        notice_post "$n" "<!-- claude-auto-fix-notice kind=unfixed run=${RUN_ID} -->" "$W/text" yes >&2 ||
+        notice_post "$n" "<!-- claude-auto-fix-notice kind=unfixed ${once} -->" "$W/text" yes >&2 ||
             fail "ラベル container-vuln の Issue #${n} にコメントできません"
         return 0
     fi
@@ -338,16 +348,26 @@ notify_unfixed() {
     if [ "$KIND" = dependabot ] && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
         fields+=("main=${GITHUB_SHA}")
     fi
+    [ -z "$PR_URL" ] || fields+=("$once")
     marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
+
+    if [ -n "$PR_URL" ]; then
+        closed=$(told_in_closed "$once") || fail "閉じた知らせの Issue を読めません"
+        if [ "$closed" = yes ]; then
+            echo "claude-auto-fix-report: 閉じた知らせの Issue に、同じ知らせが既にあります" >&2
+            return 0
+        fi
+    fi
 
     # head で1行目を取り出すと、pipefail のもとで sort が SIGPIPE で終わることがあるので、すべて読んでから切り出す
     n=$(notice_numbers "$ISSUES")
     n="${n%%$'\n'*}"
     if [ -n "$n" ]; then
         list=$(thread "$n")
-        if has_marker "$marker" "$list"; then
-            echo "claude-auto-fix-report: Issue #${n} には、この実行の知らせが既にあります" >&2
+        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$once" <<<"$list") || fail "Issue #${n} の目印を読めません"
+        if [ -n "$told" ]; then
+            echo "claude-auto-fix-report: Issue #${n} には、同じ知らせが既にあります" >&2
             return 0
         fi
         ledger_comment "$n" "$W/body" >&2 || fail "知らせの Issue #${n} にコメントできません"
@@ -448,7 +468,7 @@ notify() {
     [[ "${GITHUB_REPOSITORY_OWNER:-}" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || usage "GITHUB_REPOSITORY_OWNER の形が違います"
     W=$(mktemp -d) || fail "一時のフォルダを作れません"
     trap 'rm -rf "$W"' EXIT
-    ISSUES=$(open_issues)
+    ISSUES=$(read_issues open)
     close_key_issues
     case "$OUTCOME" in
     pr) notify_pr ;;

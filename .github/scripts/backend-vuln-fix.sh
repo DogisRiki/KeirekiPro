@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # backend の Go の部品と標準ライブラリの脆弱性のうち、make vuln(govulncheck)が呼ばれる箇所を見つけたものを直す PR を作る(go_run)。
-# 部品は go get と go mod tidy で直し、標準ライブラリは go.mod の toolchain と golang のイメージの版を1つの PR で上げる。
-# Dependabot の PR か同じ名前のブランチがある組と、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
-# origin にある組では作らない。
+# Dependabot の PR か同じ名前のブランチの PR がある組と、Claude の変更のブランチ(lib-claude-auto-fix.sh の target_names の名前)が
+# origin にある組では作らない。同じ名前のブランチがあっても PR が無ければ、前の実行が PR を作れずに止まったので、作り直す。
 # PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに、1行に1つの JSON {kind, group, reason} で書く
-# (claude-auto-fix の dispatch が成果物で読む)。go_run は、始めにファイルを空にする。
-# 書くのは go_run の4か所。組を読む前に止まる2か所は、組が無いので書かない。
-# 使い方: backend-vuln-fix.sh go_run(GH_TOKEN が要る)。
+# (claude-auto-fix の dispatch が成果物で読む)。組を読む前に止まるときは、組が無いので書かない。
+# 使い方: backend-vuln-fix.sh go_run(GH_TOKEN と GITHUB_REPOSITORY が要る)。
 # vulncheck go_plan go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。
 set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
@@ -77,7 +75,7 @@ go_pr_body() {
     printf '\nRefs: N/A\n'
 }
 # 直したあとに調べ直し、jq の式 $1 が真なら(脆弱性が消えていれば)、ブランチ $2 に題 $3 でコミットして PR を作る。
-# $4 は直し方の説明、$5 は組の JSON。直せていないか、送れなければ 0 以外
+# $4 は直し方の説明、$5 は組の JSON、$6 は origin に残っているブランチのコミット(無ければ空)。直せていないか、送れなければ 0 以外
 go_ship() {
     local after; after=$(mktemp)
     if git diff --quiet || ! vulncheck "$after" || ! go_plan "$after" | jq -e "$1" >/dev/null; then
@@ -88,15 +86,11 @@ Reason:
 - 呼ばれる箇所のある Go の脆弱性を消すため(backend-vuln-fix の Go の仕事が自動で作った)
 BREAKING CHANGE: N/A
 Related: N/A
-Refs: N/A" && git push -q -u origin "$2" </dev/null &&
+Refs: N/A" && git push -q -u --force-with-lease="refs/heads/$2:$6" origin "$2" </dev/null &&
         gh pr create --base main --head "$2" --title "$3" --body "$(go_pr_body "$5" "$4")" </dev/null
 }
-# ブランチ $1 があるか、題に部品 $2 の名前を含む Dependabot の PR があれば 0
-go_exists() {
-    { [ -n "$2" ] && grep -qF " $2 " <<<"$open"; } || git ls-remote --exit-code --heads origin "$1" >/dev/null
-}
 go_run() {
-    local json plan open group mod ver branch title rc failed=0
+    local json plan open group mod ver branch title left rc failed=0
     [ -z "${VULN_FIX_UNRESOLVED:-}" ] || : >"$VULN_FIX_UNRESOLVED"
     json=$(mktemp)
     if (cd "$BACKEND" && env -u GH_TOKEN GOTOOLCHAIN=auto make vuln </dev/null); then
@@ -117,12 +111,14 @@ go_run() {
         rc=0; claude_exists go-stdlib "$group" || rc=$?
         if [ "$rc" -eq 2 ]; then echo "::error::Go ${ver}: Claude の変更のブランチの名前を作れませんでした。"; failed=1
         elif [ "$rc" -eq 0 ]; then :
-        elif go_exists "$branch" ""; then echo "::notice::Go ${ver}: ブランチ ${branch} があるので作りません。"
+        elif ! left=$(vuln_fix_leftover "$branch"); then
+            echo "::error::Go ${ver}: ブランチ ${branch} とその PR があるかを読めませんでした。"; failed=1
+        elif [ "$left" = pr ]; then echo "::notice::Go ${ver}: ブランチ ${branch} の PR があるので作りません。"
         else
             git switch -q -f --detach origin/main
             if go_bump "$ver"; then
                 go_ship '.stdlib == null' "$branch" "$title" \
-                    "go.mod の toolchain と2つの Dockerfile の golang のイメージを Go ${ver} に上げ、標準ライブラリの脆弱性を消す" "$group" ||
+                    "go.mod の toolchain と2つの Dockerfile の golang のイメージを Go ${ver} に上げ、標準ライブラリの脆弱性を消す" "$group" "$left" ||
                     { unresolved go-stdlib "$group" "Go を上げた変更を PR にできなかった"; failed=1; }
             else echo "::error::Go を ${ver} に上げられませんでした。手で直してください。"
                 unresolved go-stdlib "$group" "Go の版を上げられなかった"; failed=1; fi
@@ -134,13 +130,15 @@ go_run() {
         rc=0; claude_exists go-module "$group" || rc=$?
         if [ "$rc" -eq 0 ]; then continue; fi
         if [ "$rc" -eq 2 ]; then echo "::error::${mod} ${ver}: Claude の変更のブランチの名前を作れませんでした。"; failed=1; continue; fi
-        if go_exists "$branch" "$mod"; then
-            echo "::notice::${mod} ${ver}: Dependabot の PR かブランチ ${branch} があるので作りません。"; continue; fi
+        if grep -qF " ${mod} " <<<"$open"; then echo "::notice::${mod} ${ver}: Dependabot の PR があるので作りません。"; continue; fi
+        if ! left=$(vuln_fix_leftover "$branch"); then
+            echo "::error::${mod} ${ver}: ブランチ ${branch} とその PR があるかを読めませんでした。"; failed=1; continue; fi
+        if [ "$left" = pr ]; then echo "::notice::${mod} ${ver}: ブランチ ${branch} の PR があるので作りません。"; continue; fi
         git switch -q -f --detach origin/main
         if (cd "$BACKEND" && env -u GH_TOKEN GOTOOLCHAIN=auto go get "${mod}@${ver}" </dev/null &&
             env -u GH_TOKEN GOTOOLCHAIN=auto go mod tidy </dev/null); then
             go_ship "[.modules[] | select(.module == \"${mod}\")] | length == 0" "$branch" "$title" \
-                "Go の部品 ${mod} を、go get と go mod tidy で ${ver} に上げ、脆弱性を消す" "$group" ||
+                "Go の部品 ${mod} を、go get と go mod tidy で ${ver} に上げ、脆弱性を消す" "$group" "$left" ||
                 { unresolved go-module "$group" "部品を上げた変更を PR にできなかった"; failed=1; }
         else echo "::error::${mod} を ${ver} に上げられませんでした。手で直してください。"
             unresolved go-module "$group" "go get か go mod tidy が失敗した"; failed=1; fi

@@ -23,7 +23,7 @@ N=0
 # FAKE_DIR/prs-<道具>.json を返し(無ければ [])、pr create は題名と本文を
 # FAKE_DIR/title-<道具> と FAKE_DIR/body-<道具> に書く。FAKE_PR_CREATE_FAIL があれば
 # pr create は失敗する。pr edit は題名と本文を FAKE_DIR/edit-title-<番号> と
-# FAKE_DIR/edit-body-<番号> に書く。
+# FAKE_DIR/edit-body-<番号> に書く。FAKE_PR_EDIT_FAIL があれば pr edit は失敗する。
 
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'SH'
@@ -57,6 +57,10 @@ if [ "${1:-}" != api ]; then
         exit 0
         ;;
     "pr edit")
+        if [ -n "${FAKE_PR_EDIT_FAIL:-}" ]; then
+            echo "HTTP 502" >&2
+            exit 1
+        fi
         printf '%s\n' "$title" >"$FAKE_DIR/edit-title-${num}"
         printf '%s\n' "$body" >"$FAKE_DIR/edit-body-${num}"
         exit 0
@@ -850,7 +854,7 @@ fi
 # 使い方: open_pr <道具> <P> <C> <D> <digest> <mergeable> [headRefOid]
 # main から、道具の版を P に書き換えたブランチを作ってリモートに置き、開いている
 # 更新の PR(番号 7)として pr list が返すようにする。headRefOid を渡さなければ、
-# 置いたブランチの先頭にする
+# 置いたブランチの先頭にする。PR の本文には、書き換えたときの目印の行を入れる
 open_pr() {
     local b="chore/ci-tool-version-update-$1" oid
     if ! (cd "$G/main" && git switch -q -c "pr-$1" origin/main &&
@@ -859,7 +863,8 @@ open_pr() {
         fail "PR のブランチを置く" "$1 のブランチを置けませんでした"
     fi
     oid="${7:-$(rgit rev-parse "refs/heads/$b")}"
-    printf '[{"number":7,"headRefOid":"%s","mergeable":"%s"}]\n' "$oid" "$6" >"$FAKE_DIR/prs-$1.json"
+    printf '[{"number":7,"headRefOid":"%s","mergeable":"%s","body":"## 概要\\r\\n\\r\\n<!-- ci-tool-version-update version=%s ci=%s dev=%s digest=%s -->\\r\\n"}]\n' \
+        "$oid" "$6" "$2" "$3" "$4" "$5" >"$FAKE_DIR/prs-$1.json"
     PR_HEAD=$(rgit rev-parse "refs/heads/$b")
 }
 
@@ -877,6 +882,26 @@ main_moves() {
 rebuilt() {
     local b="refs/heads/chore/ci-tool-version-update-$1"
     [ "$(rgit rev-parse "$b")" != "$PR_HEAD" ] && [ "$(rgit rev-parse "${b}^")" = "$(rgit rev-parse refs/heads/main)" ]
+}
+
+# 使い方: report_ok <行の始まり> [行の数]。run が 1 で終わり、報告のファイルが渡した数
+# (既定 1)の行で、渡した文字で始まる行があれば 0 を返す。違えば WHY に理由を入れて 1 を返す
+report_ok() {
+    local c l
+    c=$(grep -c . "$G/report.md" 2>/dev/null)
+    if [ "$RC" != 1 ]; then
+        WHY="終了コードが ${RC} で、1 ではありません"
+        return 1
+    fi
+    if [ "${c:-0}" != "${2:-1}" ]; then
+        WHY="報告のファイルの行の数が ${c:-0} です: $(cat "$G/report.md" 2>/dev/null)"
+        return 1
+    fi
+    while IFS= read -r l; do
+        [[ "$l" == "$1"* ]] && return 0
+    done <"$G/report.md"
+    WHY="報告のファイルに「$1」で始まる行がありません: $(cat "$G/report.md")"
+    return 1
 }
 
 if want open_newer; then
@@ -923,6 +948,89 @@ if want open_same; then
     fi
 fi
 
+if want open_older; then
+    new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
+    finish
+    # PR を作ったあとに、配布元が 24.23.0 のイメージのタグを公開し直し、書き換え先の版が 24.22.3 に下がった
+    open_pr node 24.23.0 24.22.2 24.22.2 "$D3" MERGEABLE
+    node_list 24.23.0 24.22.3 24.22.2
+    node_rel 24.23.0 "$OLD"
+    node_tag 24.23.0 "$D4" "$YOUNG"
+    node_rel 24.22.3 "$OLD"
+    node_tag 24.22.3 "$D4" "$OLD"
+    quiet trivy terraform
+    run_run
+    n="書き換え先の版が開いている PR の版より古ければ、PR のブランチも題名と本文も書き換えない"
+    if [ "$RC" != 0 ]; then
+        fail "$n" "終了コードが ${RC} です。標準エラー: $(head -n 1 "$G/err") $(cat "$G/report.md" 2>/dev/null)"
+    elif ! grep -qF 'gh pr list' "$FAKE_LOG" || ! grep -qF 'ci-tool-version-update-node' "$FAKE_LOG"; then
+        fail "$n" "開いている PR を調べていません"
+    elif [ "$(rgit rev-parse refs/heads/chore/ci-tool-version-update-node)" != "$PR_HEAD" ] || [ -f "$FAKE_DIR/edit-title-7" ]; then
+        fail "$n" "ブランチか PR を書き換えました"
+    else
+        pass "$n"
+    fi
+    # 前の実行が、題名と本文の書き換えに失敗していて、本文が 24.22.3 のまま残っている
+    sed -i 's/version=24.23.0/version=24.22.3/' "$FAKE_DIR/prs-node.json"
+    run_run
+    n="書き換え先の版が開いている PR の版より古くても、本文が前の版のままなら、ブランチの版の題名と本文に書き換える"
+    if [ "$RC" != 0 ]; then
+        fail "$n" "終了コードが ${RC} です。$(cat "$G/report.md" 2>/dev/null)"
+    elif [ "$(rgit rev-parse refs/heads/chore/ci-tool-version-update-node)" != "$PR_HEAD" ]; then
+        fail "$n" "ブランチを push しました"
+    elif [ "$(cat "$FAKE_DIR/edit-title-7" 2>/dev/null)" != "chore: CI の Node.js を 24.23.0 に上げる" ] ||
+        ! grep -qxF -- "  - digest: \`${D3}\`" "$FAKE_DIR/edit-body-7"; then
+        fail "$n" "題名か本文が、ブランチの版と digest ではありません: $(cat "$FAKE_DIR/edit-title-7" 2>/dev/null)"
+    else
+        jq -c --rawfile b "$FAKE_DIR/edit-body-7" '.[0].body = $b' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
+        rm -f "$FAKE_DIR/edit-title-7"
+        run_run
+        if [ "$RC" != 0 ] || [ -f "$FAKE_DIR/edit-title-7" ]; then
+            fail "$n" "次の実行が、終了コード ${RC} で終わったか、題名と本文をもう一度書き換えました"
+        else
+            pass "$n"
+        fi
+    fi
+fi
+
+if want open_edit_fail; then
+    new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
+    finish
+    open_pr node 24.22.3 24.22.2 24.22.2 "$D4" MERGEABLE
+    node_up
+    quiet trivy terraform
+    FAKE_PR_EDIT_FAIL=1 run_run
+    n="push のあとに題名と本文の書き換えが失敗したら、1 で終わり、次の実行が push せずに題名と本文だけを書き換える"
+    head=$(rgit rev-parse refs/heads/chore/ci-tool-version-update-node)
+    if ! report_ok "- Node.js: 更新の PR を書き換えられなかった(PR の題名と本文を書き換えられませんでした("; then
+        fail "$n" "$WHY"
+    elif [ "$head" = "$PR_HEAD" ]; then
+        fail "$n" "1回目の実行が push していません"
+    else
+        # 偽の gh は、push したコミットを prs-node.json に反映しない
+        jq -c --arg o "$head" '.[0].headRefOid = $o' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
+        rm -f "$G/report.md"
+        run_run
+        if [ "$RC" != 0 ]; then
+            fail "$n" "2回目の終了コードが ${RC} です。標準エラー: $(head -n 1 "$G/err")"
+        elif [ "$(rgit rev-parse refs/heads/chore/ci-tool-version-update-node)" != "$head" ]; then
+            fail "$n" "2回目の実行が push しました"
+        elif [ "$(cat "$FAKE_DIR/edit-title-7" 2>/dev/null)" != "chore: CI の Node.js を 24.23.0 に上げる" ] ||
+            ! grep -qF -- "- [24.23.0](" "$FAKE_DIR/edit-body-7"; then
+            fail "$n" "2回目の実行が題名と本文を書き換えていません"
+        else
+            jq -c --rawfile b "$FAKE_DIR/edit-body-7" '.[0].body = $b' "$FAKE_DIR/prs-node.json" >"$G/prs" && mv "$G/prs" "$FAKE_DIR/prs-node.json"
+            rm -f "$FAKE_DIR/edit-title-7"
+            run_run
+            if [ "$RC" != 0 ] || [ -f "$FAKE_DIR/edit-title-7" ]; then
+                fail "$n" "3回目の実行が、終了コード ${RC} で終わったか、題名と本文をもう一度書き換えました"
+            else
+                pass "$n"
+            fi
+        fi
+    fi
+fi
+
 if want open_digest; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     finish
@@ -959,26 +1067,6 @@ if want open_conflict; then
         pass "$n"
     fi
 fi
-
-# 使い方: report_ok <行の始まり> [行の数]。run が 1 で終わり、報告のファイルが渡した数
-# (既定 1)の行で、渡した文字で始まる行があれば 0 を返す。違えば WHY に理由を入れて 1 を返す
-report_ok() {
-    local c l
-    c=$(grep -c . "$G/report.md" 2>/dev/null)
-    if [ "$RC" != 1 ]; then
-        WHY="終了コードが ${RC} で、1 ではありません"
-        return 1
-    fi
-    if [ "${c:-0}" != "${2:-1}" ]; then
-        WHY="報告のファイルの行の数が ${c:-0} です: $(cat "$G/report.md" 2>/dev/null)"
-        return 1
-    fi
-    while IFS= read -r l; do
-        [[ "$l" == "$1"* ]] && return 0
-    done <"$G/report.md"
-    WHY="報告のファイルに「$1」で始まる行がありません: $(cat "$G/report.md")"
-    return 1
-}
 
 if want one_fail; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1

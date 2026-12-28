@@ -27,6 +27,8 @@
 #       直近4日の対象ごとの実行の結果のファイルを JSON の配列で出す
 #   key_issues [<閉じた日時の下限>]  < Issue の一覧の JSON
 #       鍵の取り替えを求める Issue の番号を出す
+#   vuln_fix_leftover <ブランチ名>
+#       vuln-fix のブランチを作り直して PR を作ってよいかを出す
 #   target_gone <種類> <key> [<期待一覧のファイル>]
 #       対象が消えたかを true か false で出す
 #   cooldown_needed <ci-tool-versions.json> <変えたパスを1行に1つ書いたファイル>
@@ -335,6 +337,34 @@ claude_pr() {
     branch=$(jq -r .branch <<<"$names")
     prs=$(claude_prs) || return 1
     jq -c --arg b "$branch" 'map(select(.branch == $b)) | first // empty' <<<"$prs"
+}
+
+# vuln_fix_leftover <ブランチ名>
+#   frontend-vuln-fix.sh と backend-vuln-fix.sh が、push のあとに PR を作れずに残したブランチを見分ける。
+#     何も出さない    origin にブランチが無い
+#     コミットの SHA  ブランチはあるが、そのブランチから出された PR が、閉じたものも含めて1つも無い
+#     pr              そのブランチから出された PR がある。閉じた PR も数えるのは、所有者が閉じた PR を
+#                     作り直さないためである
+#   fork からは誰でも同じ名前のブランチの PR を出せるので、head をこのリポジトリのブランチに絞る
+vuln_fix_leftover() {
+    local branch="$1" repo out sha rc=0
+    repo=$(_caf_repo) || return 1
+    out=$(git ls-remote --exit-code --heads origin "refs/heads/${branch}") || rc=$?
+    # git ls-remote --exit-code は、ブランチが無いときだけ 2 で終わる
+    [ "$rc" -ne 2 ] || return 0
+    sha="${out%%[[:space:]]*}"
+    [ "$rc" -eq 0 ] && [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || {
+        _caf_fail "ブランチ ${branch} があるかを読めません"
+        return 1
+    }
+    out=$(gh api "repos/${repo}/pulls?state=all&head=${repo%%/*}:${branch}&per_page=1") || {
+        _caf_fail "ブランチ ${branch} の PR を読めません"
+        return 1
+    }
+    jq -er --arg sha "$sha" 'if type != "array" then error("x") elif length == 0 then $sha else "pr" end' <<<"$out" 2>/dev/null || {
+        _caf_fail "ブランチ ${branch} の PR の一覧の形が違います"
+        return 1
+    }
 }
 
 # 同じ Dependabot の PR を直せなかった回数の上限。この回数に達したら、main が変わっても自動では動かさない

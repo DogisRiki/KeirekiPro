@@ -131,7 +131,9 @@ if [ "$1" = api ]; then
     case "$method $p" in
     "GET repos/o/r/issues")
         label=$(sed -n 's/.*[?&]labels=\([^&]*\).*/\1/p' <<<"$path")
-        out=$(jq -c --arg l "$label" "[.issues[] | select(.state == \"open\" and (.labels | index(\$l))) | $VIEW]" "$S") ;;
+        state=$(sed -n 's/.*[?&]state=\([^&]*\).*/\1/p' <<<"$path")
+        [ "$state" != closed ] || [ ! -e "$CAP/fail-closed" ] || { echo "偽の gh: 失敗しました" >&2; exit 1; }
+        out=$(jq -c --arg l "$label" --arg s "$state" "[.issues[] | select(.state == \$s and (.labels | index(\$l))) | $VIEW]" "$S") ;;
     GET\ repos/o/r/issues/*/comments)
         n="${p#repos/o/r/issues/}"
         n="${n%/comments}"
@@ -407,6 +409,29 @@ if want sweep; then
     expect_eq "sweep から呼ばれた notify が知らせの Issue を起票する" "$(created_count)" 1
     expect_has "sweep から閉じた PR の URL を渡されたら知らせに書く" "$(issue_field 100 body)" \
         "同じ必須の検査が3回続けて赤になったので、仕組みが閉じた PR: $BASE_URL/pull/31"
+    expect_has "sweep から呼ばれた notify の目印に、実行の ID と PR の番号を書く" "$(issue_field 100 body)" \
+        "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unfixed run=4242 pr=31 -->"
+    RUN_ID=5000 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 31 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/31"
+    expect_eq "sweep が次の実行で同じ PR について呼び直しても、起票もコメントもせずに0で終わる" "$RC:$(created_count):$(comment_count 100)" 0:1:0
+    RUN_ID=5001 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 32 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/32"
+    expect_eq "sweep が別の PR について呼べば、同じ Issue にコメントを付ける" "$RC:$(created_count):$(comment_count 100)" 0:1:1
+    jq '(.issues[] | select(.number == 100) | .state) = "closed"' "$CAP/state.json" >"$CAP/state.tmp" && mv "$CAP/state.tmp" "$CAP/state.json"
+    for n in 31 32; do
+        RUN_ID=5002 EDIT="" run_report notify unfixed npm left@1.2.3 red-check "$n" '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/$n"
+        expect_eq "知らせの Issue が閉じていても、本文かコメントで知らせた PR ${n} について起票しない" "$RC:$(created_count):$(comment_count 100)" 0:1:1
+    done
+    touch "$CAP/fail-closed"
+    RUN_ID=5003 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 34 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/34"
+    expect_eq "閉じた知らせの Issue を読めなければ、起票せずに1で終わる" "$RC:$(created_count)" 1:1
+    rm "$CAP/fail-closed"
+    RUN_ID=5003 EDIT="" run_report notify unfixed npm left@1.2.3 red-check 34 '["build"]' "$NPM_DETAIL" "" "$BASE_URL/pull/34"
+    expect_eq "知らせの Issue が閉じていれば、まだ知らせていない PR について起票する" "$RC:$(created_count)" 0:2
+    seed_issue 7 "コンテナ脆弱性: CVE-2026-1234" container-vuln "$BOT" "本番のイメージに脆弱性があります"
+    for RUN_ID in 6000 6001; do
+        EDIT="" run_report notify unfixed container CVE-2026-1234 red-check 33 '["build"]' "" "" "$BASE_URL/pull/33"
+    done
+    unset RUN_ID
+    expect_eq "種類が container でも、同じ PR についての知らせを、実行ごとに重ねない" "$RC:$(comment_count 7)" 0:1
     expect_safe
 fi
 

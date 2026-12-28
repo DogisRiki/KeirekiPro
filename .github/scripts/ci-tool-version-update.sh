@@ -74,6 +74,12 @@ pr_title() {
     fi
 }
 
+# 使い方: body_mark <T> <C> <D> <イメージの digest>。更新の PR の本文に入れる目印の行。
+# 開いている PR の本文が、今の書き換え先の版と digest について書かれたものかを見分けるために使う
+body_mark() {
+    printf '<!-- ci-tool-version-update version=%s ci=%s dev=%s digest=%s -->\n' "$1" "$2" "$3" "$4"
+}
+
 # 使い方: why <理由>。新しい版を調べられなかった理由を標準エラーに1行出す
 why() {
     printf '%s\n' "$1" | head -n 1 >&2
@@ -334,6 +340,7 @@ body() {
     else
         printf 'この PR は開発環境の版を変えるので、dependency-gate の検査が所有者の承認を求めます。所有者の承認が済むまでマージされません。\n'
     fi
+    printf '\n%s\n' "$(body_mark "$T" "$C" "$D" "$idig")"
     printf '\nRefs: N/A\n'
 }
 
@@ -405,16 +412,38 @@ report() {
     printf -- '- %s: %s(%s)\n' "${name:-$1}" "$2" "$3" >>"$CI_TOOL_UPDATE_REPORT"
 }
 
-# 使い方: update <道具> <T> <C> <D> <イメージの digest> <題名と本文> <PR の番号> <headRefOid> <mergeable>
+# 使い方: branch_text <道具> <P> <C> <D> <ブランチの digest> <ブランチのイメージのタグ>
+# 開いている PR のブランチの版 P についての題名と本文を、body と同じ形で出す。開発環境の無い道具では、digest を - にする
+branch_text() {
+    local err="$ERRF" data hub img tpub ipub=-
+    if ! tpub=$(ctr_published "$1" "$2" 2>"$err"); then
+        why "${2} の公開日時を取れませんでした($(first "$err"))"
+        return 1
+    fi
+    if [ "$5" != - ]; then
+        if ! data=$(_civ_data . 2>"$err") ||
+            ! hub=$(jq -er --arg t "$1" '.tools[$t].dev.hub_repository' "$data" 2>"$err") ||
+            ! img=$(ctr_image "$hub" "$6" 2>"$err"); then
+            why "イメージのタグ ${6} を取れませんでした($(first "$err"))"
+            return 1
+        fi
+        ipub=$(cut -f2 <<<"$img")
+    fi
+    body "$1" "$2" "$3" "$4" "$tpub" "$5" "$ipub"
+}
+
+# 使い方: update <道具> <T> <C> <D> <イメージの digest> <題名と本文> <PR の番号> <headRefOid> <mergeable> <PR の今の本文>
 # 開いている更新の PR を、次の3つのどれかに当たるときだけ、main から作り直して書き換える。
 #   - 書き換え先の版 T が PR の CI の版 P より新しい
 #   - T が P と同じで、PR のブランチの開発環境の FROM の行が、今書き換えると書く行と違う
 #     (配布元がタグを公開し直して digest が変わったとき)
 #   - GitHub が PR を CONFLICTING と返す(Dependabot の digest だけの更新が main に入ったとき)
-# どれにも当たらなければ push しない。書き換えられなければ、理由を標準エラーに1行出して 1 を返す
+# どれにも当たらなければ push しない。そのときも、PR の今の本文に、ブランチの版についての body_mark の行が無ければ、
+# 題名と本文だけを書き換える。前の実行が、push のあとの題名と本文の書き換えに失敗したときに当たる。
+# 書き換えられなければ、理由を標準エラーに1行出して 1 を返す
 update() {
-    local tool="$1" T="$2" C="$3" D="$4" idig="$5" text="$6" num="$7" oid="$8" mer="$9"
-    local branch="chore/ci-tool-version-update-$1" err="$ERRF" P bfrom nfrom
+    local tool="$1" T="$2" C="$3" D="$4" idig="$5" text="$6" num="$7" oid="$8" mer="$9" old="${10}"
+    local branch="chore/ci-tool-version-update-$1" err="$ERRF" P bfrom nfrom push=1 bdig
     if ! [[ "$num" =~ ^[0-9]+$ ]] || ! [[ "$oid" =~ ^[0-9a-f]{40}$ ]]; then
         why "開いている PR の番号か headRefOid の形が違います(${num} ${oid})"
         return 1
@@ -442,10 +471,17 @@ update() {
         return 1
     fi
     if ! civ_gt "$T" "$P" && ! { [ "$T" = "$P" ] && [ "$bfrom" != "$nfrom" ]; } && [ "$mer" != CONFLICTING ]; then
-        return 0
+        bdig=$(cut -f3 <<<"$bfrom")
+        # GitHub の画面で保存した本文は、改行が CRLF になる
+        if grep -qxF -- "$(body_mark "$P" "$C" "$D" "${bdig:--}")" < <(tr -d '\r' <<<"$old"); then return 0; fi
+        push=0
+        # 配布元がイメージのタグを公開し直すと、T は P より古くなる。ブランチは P のままなので、本文も P について書く
+        if [ "$T" != "$P" ]; then
+            text=$(branch_text "$tool" "$P" "$C" "$D" "${bdig:--}" "$(cut -f2 <<<"$bfrom")") || return 1
+        fi
     fi
     # PR を見たあとにほかのワークフローがブランチを更新していれば、push は失敗する
-    if ! git push -q --force-with-lease="refs/heads/${branch}:${oid}" origin "HEAD:refs/heads/${branch}" 2>"$err" </dev/null; then
+    if [ "$push" = 1 ] && ! git push -q --force-with-lease="refs/heads/${branch}:${oid}" origin "HEAD:refs/heads/${branch}" 2>"$err" </dev/null; then
         why "ブランチを push できませんでした($(first "$err"))"
         return 1
     fi
@@ -493,7 +529,7 @@ run() {
         fi
         branch="chore/ci-tool-version-update-${tool}"
         if ! prs=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open \
-            --json number,headRefOid,mergeable 2>"$e" </dev/null) ||
+            --json number,headRefOid,mergeable,body 2>"$e" </dev/null) ||
             ! n=$(jq 'length' <<<"$prs" 2>/dev/null) || ! [[ "$n" =~ ^[0-9]+$ ]]; then
             report "$tool" "更新の PR を作れなかった" "開いている PR を調べられませんでした($(first "$e"))"
             failed=1
@@ -502,7 +538,8 @@ run() {
         # 開いている PR があれば、新しい PR を作らず、書き換えが要るときだけ書き換える
         if [ "$n" -gt 0 ]; then
             if ! update "$tool" "$T" "$C" "$D" "$idig" "$text" "$(jq -r '.[0].number' <<<"$prs")" \
-                "$(jq -r '.[0].headRefOid' <<<"$prs")" "$(jq -r '.[0].mergeable' <<<"$prs")" 2>"$e"; then
+                "$(jq -r '.[0].headRefOid' <<<"$prs")" "$(jq -r '.[0].mergeable' <<<"$prs")" \
+                "$(jq -r '.[0].body // ""' <<<"$prs")" 2>"$e"; then
                 report "$tool" "更新の PR を書き換えられなかった" "$(first "$e")"
                 failed=1
             fi
