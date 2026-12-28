@@ -395,15 +395,7 @@ sub lists_name {
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
 # 続く行を動かさなくする書き方
-my $NEVER = qr/(?:if|while)\s+(?:false\b|!\s*(?:true\b|:(?=[\s;&|\w]|\z)))|until\s+(?:true\b|:(?=[\s;&|]|\z))/;
-my $DEAD = qr/\A$NEVER|\A(?:if|while|until)\z|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
-# 引用符の中を Q に置き換える。\ と、0 だけの引用符と、空の引用符は、除いてもコマンドの意味が同じなので、除くだけにする
-sub without_quotes {
-    my ($l) = @_;
-    $l =~ s/\\([A-Za-z0-9])|\\.|\$'(?:\\.|[^'\\])*'|"(0*)"|'(0*)'|'[^']*'|"(?:\\.|[^"\\])*"/$1 \/\/ $2 \/\/ $3 \/\/ "Q"/ge;
-    return $l;
-}
-sub never_runs { my ($l) = @_; return $l =~ $DEAD || without_quotes($l) =~ /(?:[;&|({!]|\b(?:then|do|else|time)\b)\s*$NEVER/ }
+my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
 # 標準入力かヒアドキュメントの内容を、テスト自身の文として実行する書き方
 my $RUNS_INPUT = qr~(?:\A|[;&|({]\s*|\b(?:then|do|else|command|builtin)\s+)(?:(?:\.|source)\s+(?:["']?/(?:dev|proc)/|<\(|[^|;&=<]*<<(?!<))|eval\s.*(?<!<)<<(?!<))~;
 # スクリプトが動かす検査と、検査の対象の名前(パス、スクリプト、検査の道具)ごとの、出てくる数。
@@ -432,7 +424,7 @@ sub check_script {
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) || never_runs($_) }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) || /$DEAD/ }
     for (@come) { report("check-loosened", $path, "検査から外すものかもしれない名前が足されています: $_") if lists_name($_, $path) }
     my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
     report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
@@ -494,10 +486,11 @@ sub without_heredocs {
 # 続けてコマンドを書ける予約語
 my $RESERVED = qr/(?:then|do|else|elif|if|while|until|time|!|\{)/;
 # シェルの文を先頭から読み、行ごとに、行の先頭がどこにあるかを返す。"code" はコマンド、"quote" は前の行から続く
-# 引用符か ${ } か (( ))、"mixed<文字の数>" はその中から始まり、文字の数のあとでコマンドに続く行、"body" は
-# ヒアドキュメントの内容と終わりの語。
+# 引用符か ${ } か (( ))、"body" はヒアドキュメントの内容と終わりの語。
 # 引用符、注釈、ビットシフトの << をヒアドキュメントと誤って読むと、続く行を検査から外してしまうので、読み方を1つに
 # 決められない書き方と、閉じていない書き方では、推測せずに、2つ目の値としてその行の番号を返す。
+# 3つ目の値は、注釈とヒアドキュメントの内容を除き、引用符を Q に、空になりうる ${ } と ` ` と (( )) を % に置き換えた文である。
+# 0 だけの引用符と、コマンドの名前を囲む引用符は、引用符だけを除く。
 # 使い方: shell_lines <シェルの文>
 sub shell_lines {
     my ($s) = @_;
@@ -520,8 +513,30 @@ sub shell_lines {
         return 1;
     };
     pos($s) = 0;
+    my ($bare, $from, $quoted_from, $in_word) = ("");
+    my $quote = sub {
+        my $in = $_[0] =~ /\A\$?(["'])(\w*)\1\z/ ? $2 : return $_[0] =~ /\A(?:\$[{(]|[`(])/ ? "%" : "Q";
+        return $in if $in =~ /\A0*\z/;
+        # コマンドの名前の前には、代入とリダイレクトも書ける
+        my $before = qr/(?:\w+=\S*\s+|\d*[<>]+&?\s*[^\s<>]+\s+)*/;
+        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|if|while|until|time|command|builtin)\s+)$before[\w%]*\z/ ? $in : "Q";
+    };
+    my $flush = sub {
+        my $outside = !grep { $_->{kind} ne "code" } @stack;
+        if (defined $from && !$outside) { $quoted_from = $from }
+        elsif (defined $from || ($outside && defined $quoted_from)) {
+            my $token = substr($s, $from // $quoted_from, pos($s) - ($from // $quoted_from));
+            $bare .= !defined $from || $token =~ /\A(?:\$?'|`)/ ? $quote->($token)
+                : $token =~ /\A\n/ ? "\n"
+                : $token =~ /\A\\(.)/s ? ($1 =~ tr/\n// ? "" : $1 =~ tr/A-Za-z0-9_// ? $1 : "Q")
+                : $token =~ /\A#/ && !$in_word ? "" : $token;
+            undef $quoted_from;
+        }
+        ($from, $in_word) = $outside ? (pos($s), $stack[-1]{word}) : ();
+    };
     my $done;
     READ: while (!($done = pos($s) == length $s)) {
+        $flush->();
         last READ if $s =~ /\G\$(?:\[|\{[ \t\n|])/;
         my $f = $stack[-1];
         # $${ の2つ目の $ は、${ の始まりではない
@@ -560,7 +575,6 @@ sub shell_lines {
             }
             next;
         }
-        $at[-1] = "mixed" . (pos($s) - 1 - rindex($s, "\n", pos($s) - 1)) if $at[-1] eq "quote" && pos $s;
         my $case = $f->{cases}[-1] // "";
         if ($s =~ /\G\\\n/gc) { push @at, "code"; next }
         if ($s =~ /\G\n/gc) {
@@ -653,7 +667,8 @@ sub shell_lines {
         $f->{start} = 0;
     }
     my $rest = !$done || @stack > 1 || @{ $stack[0]{wait} } || @{ $stack[0]{cases} };
-    return (\@at, $rest ? scalar @at : 0);
+    $flush->();
+    return (\@at, $rest ? scalar @at : 0, $bare);
 }
 
 # bash がシェルの文として読めないか、bash と違う読み方をしうる最初の行の番号を返す。無ければ 0 を返す。
@@ -672,38 +687,38 @@ sub syntax_error {
     return $out =~ /\bline (\d+)/ ? $1 : 1;
 }
 
-# テストのうち、ヒアドキュメントの内容を除いた文と、さらに前の行から続く引用符の中の行も除いた文と、読み取れなかった
-# 行の番号(無ければ 0)を返す。テストが作るコマンドの中の exit 0 を、テストの終わりと区別するためと、今あるテストの行を
-# ヒアドキュメントか引用符の中に入れて実行されなくする変更を検出するためである。
-# 読み取れなかったときと、シェルのほかのテストでは、どの行も除かない
+# 今あるテストの行をヒアドキュメントか引用符の中に入れて実行されなくする変更を検出するために、コマンドから始まる行だけの文を返す。
+# 2つ目の値は shell_lines の3つ目の値、3つ目の値は読み取れなかった行の番号(無ければ 0)である。
+# 読み取れなかったときは、1つ目の値にすべての行を入れ、2つ目の値に読み取れたところまでを入れる。
+# シェルのほかのテストでは、1つ目の値にすべての行を入れ、2つ目の値を空にする
 sub test_lines {
     my ($commit, $path) = @_;
     my $text = content($commit, $path);
-    return ($text, $text, 0) unless $path =~ /\.sh\z/;
-    my ($at, $stuck) = shell_lines($text);
+    return ($text, "", 0) unless $path =~ /\.sh\z/;
+    my ($at, $stuck, $bare) = shell_lines($text);
     $stuck ||= syntax_error($tree{$commit}{$path});
-    return ($text, $text, $stuck) if $stuck;
+    return ($text, $bare, $stuck) if $stuck;
     my @l = split /\n/, $text, -1;
-    my ($shown, $code) = ("", "");
-    for (my $i = 0; $i <= $#l; $i++) {
-        next if $at->[$i] eq "body";
-        $code .= ($at->[$i] =~ /\Amixed(\d+)/ ? substr($l[$i], $1) : $l[$i]) . "\n";
-        # 引用符の中の文がヒアドキュメントで作るファイルも、テストが作るコマンドなので、引用符ごとに内容を除く
-        my $quoted = "$l[$i]\n";
-        $quoted .= $l[ ++$i ] . "\n" while $i < $#l && $at->[ $i + 1 ] eq "quote";
-        $shown .= $quoted =~ tr/\n// > 1 ? without_heredocs($quoted) : $quoted;
-    }
-    return ($shown, $code, 0);
+    return (join("\n", map { $l[$_] } grep { $at->[$_] eq "code" } 0 .. $#l), $bare, 0);
+}
+
+# テストを合格にして終わる exit と、続く行を実行しなくする条件。0 のほかの数か変数を渡す exit は除く。
+# bash は、256 で割った余りを終了コードにするので、255 までの数だけを除く。
+# 行をまたいで書いたものも読む。使い方: stops_test <shell_lines の3つ目の値>
+sub stops_test {
+    my ($bare) = @_;
+    my $exit = qr/exit(?![\w.\/:=-])(?![ \t]+(?:0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])(?![\d<>])|[\$Q%]))[^\n;]{0,20}/;
+    my $never = qr/(?:(?:if|while)[\s({]+(?:false|!\s*(?:true|:))|until[\s({]+(?:true|:))(?![\w.\/-])/;
+    return map { s/\s+/ /gr } $bare =~ /(?<![\w.\/\$:=-])($exit|$never)/g;
 }
 
 # 条件のうしろにつないだ exit 0 と、終わりの合否を上書きする trap。引用符の中は、テストが作る偽のコマンドなので見ない
 sub exits_early {
     my ($l) = @_;
     return 1 if $l =~ /\Atrap\b.*\bexit\b(?!\s+["']?(?:\$|[1-9]))/;
-    $l = without_quotes($l);
-    return 1 if $l =~ /(?:[;&|{(]|\bthen|\bdo|\belse)\s*exit(?:\s+0+)?\s*(?:[;})&|<>]|\z|#)/;
-    $l =~ s/(?:\A|\s)#.*//;
-    return $l =~ /(?<![\w.\/\$-])exit(?:\s+0+)?\s*(?:[;})&|<>]|\z)/;
+    $l =~ s/"0"|'0'/0/g;
+    $l =~ s/'[^']*'|"(?:\\.|[^"\\])*"/Q/g;
+    return $l =~ /(?:[;&|{(]|\bthen|\bdo|\belse)\s*exit(?:\s+0)?\s*(?:[;})]|\z|#)/;
 }
 
 sub check_test {
@@ -711,10 +726,10 @@ sub check_test {
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
     return unless defined $tree{$base}{$path};
     my ($old, $new) = map { content($_, $path) } $base, $head;
-    my ($p, $p_code) = test_lines($base, $path);
-    my ($q, $q_code, $stuck) = test_lines($head, $path);
+    my ($p, $p_bare) = test_lines($base, $path);
+    my ($q, $q_bare, $stuck) = test_lines($head, $path);
     report("test-removed", $path, "シェルの文として読み取れない書き方が、${stuck}行目か、その前にあります") if $stuck;
-    my @views = ([map { without_heredocs($_) } $old, $new], [$p, $q], [$p_code, $q_code]);
+    my @views = ([map { without_heredocs($_) } $old, $new], [$p, $q]);
     my (@gone, @verdict);
     for ([$old, $new], @views) { @gone = lost([assertions($_->[0])], [assertions($_->[1])]) unless @gone }
     report("test-removed", $path, "今あるテストの確かめが" . @gone . "行、消えるか変わっています: $gone[0]") if @gone;
@@ -727,8 +742,10 @@ sub check_test {
     # 試す入力は、繰り返しの一覧、変数、偽のコマンドの中にもあり、確かめの行だけを比べても減ったことが分からない
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
-    for (map { my ($from, $to) = @$_; lost([code_lines($to)], [code_lines($from)]), lost([code_lines(joined($to))], [code_lines(joined($from))]) } @views) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || never_runs($_) || /$RUNS_INPUT/ || ($path !~ /\.sh\z/ && /<<[~"'\\A-Za-z_]/) || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+    my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
+    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]);
+    for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
+        report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || ($path !~ /\.sh\z/ && /<<[~"'\\A-Za-z_]/) || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 

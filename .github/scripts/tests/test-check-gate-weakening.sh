@@ -471,11 +471,13 @@ finds_exit "\$\$ のすぐあとの { のあとの、注釈の << のあとで�
 finds_exit "if のすぐあとに書いた計算式の << のあとで合格にして終わる" "$EARLY" 'if((1<<E)); then :; fi'
 finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" "$EARLY" $': "\n<<E" ; exit 0; : "\n"'
 for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
-    ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0'; do
+    ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0' 'exit 0 2>/dev/null' 'exit 2>/dev/null' \
+    ": \"\$(echo \"'\")\"; exit 0; : ''" ": \$\$'a\\'; exit 0; : ''" 'A=1 exit' '"exit" 0' "e'xi't" \
+    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256'; do
     finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
 done
-for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do'; do
-    finds_added "$line で続く行を動かなくする" "$EARLY" "$line"
+for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do' 'case a in a) if false; then' $'if\nfalse; then'; do
+    finds_added "${line//$'\n'/ } で続く行を動かなくする" "$EARLY" "$line"
 done
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
@@ -537,6 +539,8 @@ passes "ヒアドキュメントの形の文字列があるテストの後半で
     "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
 passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
+passes "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \
+    "printf '%s\n' 'expect_deny a # exit 0' ': || exit 1' ': || exit \"\$bad\"' 'exit_code=0' >>.claude/hooks/tests/test-guard-main.sh"
 passes "確認する文の引用符の中に、exit 0 と if false を書く" \
     "printf '%s\n' 'expect_deny \"true; if false; then exit 0; fi\"' >>.claude/hooks/tests/test-guard-main.sh"
 passes "ふつうの新しいワークフローを足す" \
