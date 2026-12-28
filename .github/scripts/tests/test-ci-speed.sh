@@ -597,6 +597,12 @@ if want '変えてはいけないファイルの名前を変える差分'; then
     has '.claude のファイル' '.claude/scripts/retro/read-retry.pl: .claude/ のファイルは変えられない' "$(cat "$W/feedback.md")"
     has 'テストのファイル' 'test-tool.sh: テストのファイルを消している' "$(cat "$W/feedback.md")"
 fi
+if want 'テストのファイルをリンクに替える直し'; then
+    two_checks
+    result "$FIX" '[]'
+    ln -sf ../tool.sh "$T/.github/scripts/tests/test-tool.sh"
+    bad 'リンクに替えたテスト' 'test-tool.sh: テストのファイルを消している'
+fi
 if want '結果の書き方の誤り'; then
     two_checks
     result "$FIX2" '[]'
