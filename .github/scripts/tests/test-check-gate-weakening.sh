@@ -88,6 +88,30 @@ jobs:
       - name: Update
         run: bash update.sh
 Y
+cat >.github/workflows/same-name-last.yaml <<'Y'
+name: Same Name Last
+jobs:
+  last:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: bash a.sh
+      - name: Check
+        run: bash b.sh
+Y
+cat >.github/workflows/same-name-middle.yaml <<'Y'
+name: Same Name Middle
+jobs:
+  middle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: bash c.sh
+      - name: Check
+        run: bash d.sh
+      - name: Report
+        run: bash report.sh
+Y
 cat >.github/workflows/release.yaml <<'Y'
 name: Release
 jobs:
@@ -188,6 +212,8 @@ BASE=$(git rev-parse HEAD)
 export GATE_BASE_REF="$BASE"
 
 W=.github/workflows/ci.yaml
+L=.github/workflows/same-name-last.yaml
+M=.github/workflows/same-name-middle.yaml
 S=.github/scripts/check-size.sh
 R=.github/scripts/run-all.sh
 T=.github/scripts/tests
@@ -250,6 +276,9 @@ stops "今ある手順の動かし方を変える行を足す" check-changed "se
 stops "緩める書き方と同じ文字を含む、検査を動かす行を消す" check-removed "sed -i '/GITHUB_PATH/d' $W"
 stops "失敗を無視する行を、検査ごと消す" check-removed "sed -i '/known.sh/d' $W"
 stops "テストの手順の前に手順を足す" check-changed "sed -i 's/^      - name: Run tests/      - name: Clean\n        run: rm app.test.js\n&/' $W"
+stops "最後の2つが同じ名前の手順の間に、別の名前の手順を足す" check-changed "sed -i 's/^        run: bash a.sh/&\n      - name: Clean\n        run: bash clean.sh/' $L"
+stops "最後の2つが同じ名前の手順の間に、同じ名前の手順を足す" check-changed "sed -i 's/^        run: bash a.sh/&\n      - name: Check\n        run: bash clean.sh/' $L"
+stops "途中の2つが同じ名前の手順の間に、別の名前の手順を足す" check-changed "sed -i 's/^        run: bash c.sh/&\n      - name: Clean\n        run: bash clean.sh/' $M"
 stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
 stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
 stops "スクリプトの始めで合格にして終わる" check-loosened "sed -i '3i exit 0' $S"
@@ -368,6 +397,8 @@ echo "検査を弱めない変更を通す:"
 passes "アプリのコードだけを変える" "echo '// x' >>backend/main.go"
 passes "検査のジョブと手順を足す" \
     "printf '      - name: More\n        run: bash more.sh\n  extra:\n    steps:\n      - name: X\n        run: bash x.sh\n' >>$W"
+passes "同じ名前の手順が最後にあるジョブの、最後に手順を足す" "sed -i 's/^        run: bash b.sh/&\n      - name: More\n        run: bash more.sh/' $L"
+passes "同じ名前の手順が途中にあるジョブの、最後に手順を足す" "printf '      - name: More\n        run: bash more.sh\n' >>$M"
 passes "検査の対象のフォルダを足す" "sed -i \"s/^              - 'app.*/&\n              - 'lib\/**'/\" $W"
 passes "アクションと道具の版を上げる" "sed -i 's/@1\{40\} # v1/@$(printf '2%.0s' {1..40}) # v2/; s/26.1.0/26.2.0/' $W"
 passes "時間の上限を変える" "sed -i 's/timeout-minutes: 10/timeout-minutes: 20/' $W"

@@ -227,32 +227,21 @@ sub in_order {
 
 my $STEP = qr{\A\s{4,8}-\s+(?:name|uses|run|id|if|env|with|shell|working-directory)\s*:};
 
-# ジョブの手順の名前を、steps_in と同じ付け方で、並んでいる順に返す
-sub step_names_in {
-    my ($text) = @_;
-    my (@out, %n);
-    for (split /\r?\n/, $text // "") {
-        next unless /$STEP/;
-        my $name = strip_version(s/\A\s+//r);
-        push @out, $n{$name}++ ? "$name #" . ($n{$name} - 1) : $name;
-    }
-    return @out;
-}
-
 # ジョブの行を、手順ごとの部分に分ける。名前は、手順の1行目の name か uses か、その行そのものである。
-# 最初の手順より前の部分の名前は空にする
+# 最初の手順より前の部分の名前は空にする。戻り値は、名前ごとの部分と、並んでいる順の手順の名前である
 sub steps_in {
     my ($text) = @_;
-    my (%part, %n);
+    my (%part, %n, @order);
     my $name = "";
     for (split /\r?\n/, $text // "") {
         if (/$STEP/) {
             $name = strip_version(s/\A\s+//r);
             $name .= " #$n{$name}" if $n{$name}++;
+            push @order, $name;
         }
         $part{$name} .= "$_\n";
     }
-    return \%part;
+    return (\%part, @order);
 }
 
 # 今ある手順の中に足されても、検査を弱めない行。キャッシュと手順の名前と時間の上限の指定と、引用符で囲んだ
@@ -345,7 +334,8 @@ sub check_workflow {
         report("check-removed", $path, "ジョブ $job から行が消えています: $gone[0]") if @gone;
         report("check-removed", $path, "ジョブ $job の行の順番が変わっています") if !@gone && $path !~ $SERVICE && !in_order(\@old, \@new);
         if (@old && !@gone && $path !~ $SERVICE) {
-            my ($s, $t) = (steps_in($p->{$job}), steps_in($q->{$job}));
+            my ($s) = steps_in($p->{$job});
+            my ($t, @order) = steps_in($q->{$job});
             for my $step (sort keys %$s) {
                 my @a = map { strip_version($_) } code_lines($s->{$step});
                 my @b = map { strip_version($_) } code_lines($t->{$step});
@@ -353,8 +343,8 @@ sub check_workflow {
                 my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;
             }
-            my ($last) = grep { $s->{$_} } reverse step_names_in($q->{$job});
-            for my $step (step_names_in($q->{$job})) {
+            my ($last) = grep { $s->{$_} } reverse @order;
+            for my $step (@order) {
                 last if $step eq ($last // "");
                 report("check-changed", $path, "ジョブ $job の今ある手順より前に、手順が足されています: $step") unless $s->{$step};
             }
