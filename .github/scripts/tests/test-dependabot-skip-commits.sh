@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Dependabot の PR に足すコミットのメッセージの自動テスト
+# PR のブランチの更新と、Dependabot の PR に足すコミットのメッセージの自動テスト
 #
 # update-pr-branches.yaml と relock-actions.yaml の手順の中身を読み取り、gh などを
 # 偽物に差し替えて動かし、docker のほかの Dependabot の PR でだけ、コミットのメッセージに
-# [dependabot skip] が入ることを確かめる。外部への問い合わせは行わない。
+# [dependabot skip] が入ることと、更新の途中で PR がマージされたか新しいコミットが push されたときに
+# ジョブが失敗しないことを確かめる。外部への問い合わせは行わない。
 # =====================================================================
 set -uo pipefail
 
@@ -46,6 +47,9 @@ case "$*" in
 "api repos/owner/repo/compare/main..."*) echo "${BEHIND:-2}" ;;
 "api -X POST repos/owner/repo/merges "* | "api -X PUT repos/owner/repo/pulls/"*"/update-branch")
     printf '%s\n' "$*" >>"$STUB/writes.log"
+    [ ! -f "$STUB/after-write.json" ] || mv "$STUB/after-write.json" "$STUB/pull-11.json"
+    [ ! -f "$STUB/unreadable-after-write" ] || rm "$STUB/pull-11.json"
+    [ ! -f "$STUB/fail-only" ] || [[ "$*" == */pulls/"$(cat "$STUB/fail-only")"/* ]] || exit 0
     cat "$STUB/reply"
     exit "$(cat "$STUB/reply-rc")"
     ;;
@@ -55,6 +59,10 @@ case "$*" in
 esac
 STUB
 printf '#!/usr/bin/env bash\ncat >/dev/null\necho x\n' >"$WORK/bin/openssl"
+cat >"$WORK/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+[ ! -f "${STUB:?}/after-sleep.json" ] || mv "$STUB/after-sleep.json" "$STUB/pull-11.json"
+STUB
 cat >"$WORK/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 [[ "$*" != *"--data @-"* ]] || cat >/dev/null
@@ -66,7 +74,7 @@ printf "%s\n" "$SELECTED"
 STUB
 
 set_pull() {
-    jq -n --argjson n "$1" --arg a "$2" --arg r "$3" '{number: $n, draft: false, labels: [], user: {login: $a},
+    jq -n --argjson n "$1" --arg a "$2" --arg r "$3" '{number: $n, state: "open", draft: false, labels: [], user: {login: $a},
         head: {ref: $r, sha: "abc", repo: {full_name: "owner/repo"}}}' >"$WORK/stub/pull-$1.json"
 }
 set_reply() {
@@ -78,6 +86,10 @@ reset_stub() {
     rm -f "$WORK/stub/"*
     : >"$WORK/stub/writes.log"
     set_reply 0 '{"sha": "abc"}'
+}
+# 使い方: closed_pull <置くファイルの名前>  PR 11 がマージされたあとの応答を置く
+closed_pull() {
+    jq '.state = "closed"' "$WORK/stub/pull-11.json" >"$WORK/stub/$1"
 }
 run_update() {
     OUT=$(cd "$RUN" && PATH="$WORK/bin:$PATH" STUB="$WORK/stub" GH_TOKEN=t READ_TOKEN=r REPO=owner/repo \
@@ -158,6 +170,69 @@ jq ".user = null" "$WORK/stub/pull-11.json" >"$WORK/stub/tmp" && mv "$WORK/stub/
 run_update push "11
 12"
 expect_eq "作成者の欄が空の PR は update-branch で取り込み、残りの PR へ進む" "$RC|$(grep -c update-branch <<<"$WRITES")|$(grep -c merges <<<"$WRITES")" "0|1|1"
+
+GONE='{"message":"head ref does not exist","status":"422"}gh: head ref does not exist (HTTP 422)'
+CLOSED_MSG="更新の途中でマージされたか閉じられたため、最新化しません: #11"
+for event in push workflow_run pull_request; do
+    reset_stub
+    set_pull 11 someone feat/x
+    closed_pull after-write.json
+    set_reply 1 "$GONE"
+    run_update "$event" 11
+    expect_eq "$event: 更新の途中でマージされた PR は、失敗にしない" "$RC|$OUT" "0|$CLOSED_MSG"
+
+    reset_stub
+    set_pull 11 someone feat/x
+    set_reply 1 "gh: expected head sha didn’t match current head ref. (HTTP 422)"
+    run_update "$event" 11
+    expect_eq "$event: 更新の途中で新しいコミットが push された PR は、失敗にせず、更新し直さない" "$RC|$OUT|$(grep -c update-branch <<<"$WRITES")" \
+        "0|更新の途中で新しいコミットが push されたため、最新化しません: #11|1"
+
+    reset_stub
+    set_pull 11 someone feat/x
+    set_reply 1 'gh: There are no new commits on the base branch. (HTTP 422)'
+    run_update "$event" 11
+    expect_eq "$event: main に新しいコミットが無い応答は、失敗にしない" "$RC|$OUT" "0|すでに最新です: #11"
+
+    reset_stub
+    set_pull 11 someone feat/x
+    set_reply 1 "$GONE"
+    run_update "$event" 11
+    expect_eq "$event: PR が開いたままなら、更新の失敗はジョブを失敗にする" "$RC" 1
+    expect_has "$event: PR が開いたままなら、失敗の理由を出す" "$OUT" "::warning::#11 の最新化に失敗しました: $GONE"
+done
+
+reset_stub
+set_pull 11 "$BOT" "$NPM"
+closed_pull after-write.json
+set_reply 1 'gh: Not Found (HTTP 404)'
+run_update push 11
+expect_eq "更新の途中でマージされた Dependabot の PR は、失敗にしない" "$RC|$OUT" "0|$CLOSED_MSG"
+
+reset_stub
+set_pull 11 someone feat/x
+closed_pull after-sleep.json
+set_reply 1 "$GONE"
+run_update push 11
+expect_eq "閉じた状態があとから読めたときも、失敗にしない" "$RC|$OUT" "0|$CLOSED_MSG"
+
+reset_stub
+set_pull 11 someone feat/x
+: >"$WORK/stub/unreadable-after-write"
+set_reply 1 "$GONE"
+run_update push 11
+expect_eq "失敗のあとに PR の状態を読めないときは、失敗にする" "$RC" 1
+
+reset_stub
+set_pull 11 someone feat/x
+set_pull 12 someone feat/y
+closed_pull after-write.json
+echo 11 >"$WORK/stub/fail-only"
+set_reply 1 "$GONE"
+run_update push "11
+12"
+expect_eq "マージされた PR があっても、残りの PR を更新する" "$RC|$OUT" "0|$CLOSED_MSG
+最新化しました: #12"
 
 for ref in "$ACTIONS" "$NPM" "$PIP"; do
     reset_stub

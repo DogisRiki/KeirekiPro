@@ -130,6 +130,18 @@ jobs:
 
           failed=0
 
+          # 使い方: pr_closed <PRの番号>  マージされたか閉じられたPRなら0を返す。
+          # マージの直後に古い状態が返る場合に備えて、間を置いて3回まで読む。
+          pr_closed() {
+            local i state
+            for i in 1 2 3; do
+              state=$(gh api "repos/${REPO}/pulls/$1" | jq -r '.state') || state=""
+              [ "$state" != "closed" ] || return 0
+              [ "$i" -eq 3 ] || sleep 2
+            done
+            return 1
+          }
+
           # 使い方: update_branch <PRのJSON>
           update_branch() {
             local n author ref out
@@ -152,15 +164,23 @@ jobs:
             fi
 
             case "$out" in
-              *"not behind"* | *"up to date"* | *up-to-date*)
+              *"not behind"* | *"up to date"* | *up-to-date* | *"no new commits on the base branch"*)
                 echo "すでに最新です: #${n}"
                 ;;
               *conflict*)
                 echo "::warning::#${n} は衝突しているため最新化できません。${on_conflict}"
                 ;;
+              *"expected head sha"*)
+                # 新しいコミットの検査が終わったときに workflow_run で選び直されるので、ここでは更新し直さない
+                echo "更新の途中で新しいコミットが push されたため、最新化しません: #${n}"
+                ;;
               *)
-                echo "::warning::#${n} の最新化に失敗しました: ${out}"
-                failed=$((failed + 1))
+                if pr_closed "$n"; then
+                  echo "更新の途中でマージされたか閉じられたため、最新化しません: #${n}"
+                else
+                  echo "::warning::#${n} の最新化に失敗しました: ${out}"
+                  failed=$((failed + 1))
+                fi
                 ;;
             esac
           }
