@@ -61,9 +61,7 @@
 #
 # なぜ判定不能を赤にするのか:
 #   判定できないまま通すと、検査があるのに守られていない状態が静かに続く。
-#   判定不能の赤は、失敗したrunのre-runで再判定する。新規のworkflow_dispatch
-#   で流し直すと、同じ週次監査内のスキップ検知の対象期間に未走査の穴が空く
-#   ため、報告文面でre-runを指示する。
+#   判定不能の赤は、失敗したrunのre-runか、新規のworkflow_dispatchで再判定する。
 #
 # テスト: .github/scripts/tests/test-check-audit-dependabot-stuck.sh
 # 使い方: check-audit-dependabot-stuck.sh <期待一覧(required-checks.json)のパス>
@@ -118,7 +116,7 @@ report_undecidable() {
         echo ""
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行で流し直すと、スキップ検知の対象期間に未走査の穴が空きます。"
+        echo "新規の手動実行でも再判定できます。"
         echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
@@ -191,11 +189,8 @@ while [ "$i" -lt "$pr_count" ]; do
     number=$(jq -r ".[$i].number" <<<"$pulls_list")
     sha=$(jq -r ".[$i].sha" <<<"$pulls_list")
 
-    # headコミットのcheck-runsを取得する。per_page=100 は必須チェック数+
-    # 再実行分に対して十分な余裕がある(APIの既定 filter=latest が同一
-    # スイート内の再実行を畳むため、通常はcontext数+α件しか返らない)。
     runs_json=""
-    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" 2>/dev/null); then
+    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
 
@@ -203,9 +198,11 @@ while [ "$i" -lt "$pr_count" ]; do
     # started_at(同時刻はid)が最新のものの結論で判定し、滞留結論
     # (failure / cancelled / timed_out / action_required)だけを残す。
     failures_json=""
-    if ! failures_json=$(printf '%s' "$runs_json" | jq -ce --argjson expected "$expected_map" '
-        if (.check_runs | type) == "array" then
-            [.check_runs[] | select(((.name? | type) == "string") and (.name as $n | $expected | has($n)))]
+    if ! failures_json=$(printf '%s' "$runs_json" | jq -ces --argjson expected "$expected_map" '
+        if length > 0 and all(.[]; (.check_runs | type) == "array")
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")
+               and (.conclusion == null or (.conclusion | type) == "string")) then
+            [.[].check_runs[] | select(.name as $n | $expected | has($n))]
             | group_by(.name)
             | map(max_by([(.started_at // ""), (.id // 0)]))
             | map(select(.conclusion? | IN("failure", "cancelled", "timed_out", "action_required")))

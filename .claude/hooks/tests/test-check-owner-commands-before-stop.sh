@@ -66,6 +66,81 @@ expect "cmd の cd を止める" 2 "$MOVE" "$(block cmd 'cd /d C:\work')"
 expect "PowerShell の finally の Pop-Location を通す" 0 "" "$(block powershell 'Push-Location frontend; try { git status && git pull } finally { Pop-Location }')"
 expect "bash の丸括弧の中の cd を通す" 0 "" "$(block bash '( cd frontend && git status )')"
 expect "bash のコマンド置換の中の cd を通す" 0 "" "$(block bash "echo \"\$(cd frontend && pwd)\"")"
+expect "bash の丸括弧の途中の cd を通す" 0 "" "$(block bash '( git fetch && cd frontend && git status )')"
+expect "bash の開き括弧のあとで改行した cd を通す" 0 "" "$(block bash '(
+  cd frontend
+  git status
+)')"
+expect "bash の入れ子の丸括弧の途中の cd を通す" 0 "" "$(block bash '( (git fetch); cd frontend; git status ) && git log')"
+expect "bash のコマンド置換の途中の cd を通す" 0 "" "$(block bash "echo \"(\$(git fetch && cd frontend && pwd)\"")"
+expect "引用符とコメントの中の括弧があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( echo \")\" ')' \\) \"\${HOME}\" # )
+  cd frontend )")"
+expect "case を含む名前・バッククォート・\${ }・計算式があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( git switch fix/case && cd frontend && echo \"\`echo \")\"\`\" \${x#(} \"\${y:-\")\"}\" \$((1 << 2)) )")"
+expect "丸括弧の中のヒアドキュメントのあとの cd を通す" 0 "" "$(block bash "(
+  cat <<'EOF'
+don't )
+EOF
+  cd frontend
+)")"
+expect "コマンド置換のすぐあとの # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "( echo \$(date)#1 )
+cd frontend
+echo \$(date)#\$(
+  date
+)")"
+expect "\\ の付いた空白のすぐあとの # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "( echo \\ #1 )
+cd frontend
+echo \\ #\$(
+  date
+)")"
+expect "行の終わりの \\ のあとのコメントを語と読み違えずに cd を止める" 2 "$MOVE" "$(block bash "echo \\
+#(
+cd frontend
+echo \\
+#)")"
+expect "引用符の中に case の語があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash '( git fetch && cd frontend && git commit -m "fix: the case where login fails" )')"
+expect "&& のすぐあとに行の終わりの \\ があっても、丸括弧の途中の cd を通す" 0 "" "$(block bash "( git fetch &&\\
+  git status && cd frontend )")"
+expect "行の終わりの \\ でつながるヒアドキュメントの終わりを読み違えずに cd を止める" 2 "$MOVE" "$(block bash "cat <<EOF
+a \\
+EOF
+(
+EOF
+cd frontend
+cat <<EOF
+b \\
+EOF
+)
+EOF")"
+expect "zsh のブロックで、コメントにならない # のあとの括弧にはさまれた cd を止める" 2 "$MOVE" "$(block zsh "( echo a # )
+cd frontend
+echo b # )")"
+expect "計算式の中の # をコメントと読み違えずに cd を止める" 2 "$MOVE" "$(block bash "echo \$((16 #(1
+))
+cd frontend
+echo \$((16 #1)
+))")"
+expect "case の選択肢の中の cd を止める" 2 "$MOVE" "$(block bash "( date ); case \$x in a)
+cd frontend ;; esac; ( date )")"
+expect "閉じた丸括弧のあとの cd を止める" 2 "$MOVE" "$(block bash '( git fetch ) && cd frontend && ( git status )')"
+expect "丸括弧の中と外の両方にある cd を止める" 2 "$MOVE" "$(block bash '( git fetch && cd frontend ); cd backend')"
+expect "二重引用符の中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash 'echo "("; cd frontend; echo ")"')"
+expect "一重引用符の中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash "echo '('; cd frontend; echo ')'")"
+expect "\\ の付いた括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash 'echo \(; cd frontend; echo \)')"
+expect "コメントの中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash '# (
+cd frontend
+# )')"
+expect "ヒアドキュメントの中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash 'cat <<EOF
+(
+EOF
+cd frontend
+cat <<EOF
+)
+EOF')"
+expect "\${ } の中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash ": \${x#(}; cd frontend; : \${x%)}")"
+expect "バッククォートの中の括弧にはさまれた cd を止める" 2 "$MOVE" "$(block bash "echo \"\`echo \"(\"\`\"; cd frontend; echo \"\`echo \")\"\`\"")"
+expect "閉じていない丸括弧のあとの cd を止める" 2 "$MOVE" "$(block bash '( git fetch
+cd frontend')"
+expect "PowerShell の丸括弧の途中の cd を止める" 2 "$MOVE" "$(block powershell '(git fetch; cd frontend; git status)')"
 expect "git -C を通す" 0 "" "$(block powershell 'git -C frontend status && git -C frontend pull')"
 expect "cd を含む別の語を通す" 0 "" "$(block powershell 'abcd --cdrom; git log --format=%cd')"
 expect "言語の名前の無いブロックの cd を見ない" 0 "" "$(block '' 'cd frontend')"

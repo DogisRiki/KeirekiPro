@@ -110,4 +110,4 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v /var/lib/kp-chec
 - `.github/audit/required-checks.json` か ruleset の本数を変更する PR では、期待一覧を読む3本のテスト
   (`test-check-audit-skipped-required.sh` `test-check-audit-dependabot-stuck.sh` `test-check-canary-results.sh`)を PR の前に実行する
 - 監査が判定不能になったときの「Re-run」は、失敗したときと同じコミットで実行される。原因がコードにあるときは、再実行しても解消しない。
-  そのときは、`check-audit-skipped-required.sh` をローカルで `GITHUB_RUN_ID=<失敗した実行>` として実行し(読み取りだけを行う)、監査が確認できなかった区間を確認してから、新しく workflow_dispatch で実行する
+  そのときは、修正をマージしてから、新しく workflow_dispatch で実行する。週次監査の新しい実行は、最後に成功した実行のあとの期間をすべて確認する

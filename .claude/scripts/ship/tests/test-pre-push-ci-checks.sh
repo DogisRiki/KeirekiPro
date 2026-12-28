@@ -115,6 +115,53 @@ printf 'token = "%s"\n' "$SECRET" >"$r/$long_dir/draft.txt"
 out=$(run_without_pc_config "$r"); rc=$?
 check "パスの長いファイルの、まだ commit していない秘密の値で止まる" 1 "$rc" "$long_dir/draft.txt:1 規則 github-pat" "$out"
 
+# macOS 標準の bash 3.2 で、検査の失敗が終了コード0にならないことを確認する。CI と Windows の bash は新しく、
+# 3.2 で使えない書き方に気づけないので、bash 3.2 のコンテナで実行する。
+# コンテナの中では docker を使えないので、gitleaks の終了コードと報告だけを返す代わりの docker を置く
+BASH32_IMAGE=kp-pre-push-ci-checks-bash32
+mkdir -p "$TMP/bash32"
+printf 'FROM bash:3.2.57\nRUN apk add --no-cache git perl\n' >"$TMP/bash32/Dockerfile"
+cat >"$TMP/bash32/docker" <<'STUB'
+#!/usr/bin/env bash
+for arg in "$@"; do
+    case "$arg" in *:/out) out_dir=${arg%:/out} ;; esac
+done
+if [ "$GITLEAKS_RC" -eq 2 ]; then
+    echo '[{"File":"config.txt","StartLine":1,"RuleID":"github-pat","Description":"","Fingerprint":"abc:config.txt:github-pat:1"}]' >"$out_dir/gitleaks.json"
+fi
+echo "gitleaks の出力"
+exit "$GITLEAKS_RC"
+STUB
+chmod +x "$TMP/bash32/docker"
+out=$(docker build -q --label keirekipro.temp=1 -t "$BASH32_IMAGE" "$TMP/bash32" 2>&1); rc=$?
+check "bash 3.2 のイメージを作れる" 0 "$rc" "" "$out"
+
+r=$(new_repo bash32_repo)
+mkdir -p "$TMP/bash32-out"
+run_in_bash32() {
+    local name=$1 gitleaks_rc=$2
+    shift 2
+    # /repo の所有者はコンテナのユーザーと違うので、safe.directory が無いと git が読み込みを拒否する。
+    # --init を付けないと、スクリプトがコンテナの PID 1 になり、timeout の SIGTERM を無視して終了しない
+    docker run --rm --init --network none -e "GITLEAKS_RC=$gitleaks_rc" \
+        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e 'GIT_CONFIG_VALUE_0=*' \
+        -v "$(cd "$HERE/.." && { pwd -W 2>/dev/null || pwd; }):/ship:ro" -v "$TMP/bash32:/stub:ro" -v "$r:/repo:ro" -w /repo "$BASH32_IMAGE" \
+        timeout 60 bash -c 'PATH="/stub:$PATH" exec bash /ship/pre-push-ci-checks.sh "$@"' _ "$@" >"$TMP/bash32-out/$name" 2>&1
+    echo "$?" >"$TMP/bash32-out/$name.rc"
+}
+check_bash32() { # <テストの名前> <場合の名前> <期待する終了コード> <期待する文>
+    check "$1" "$3" "$(cat "$TMP/bash32-out/$2.rc")" "$4" "$(cat "$TMP/bash32-out/$2")"
+}
+run_in_bash32 clean 0 --base HEAD &
+run_in_bash32 leak 2 --base HEAD &
+run_in_bash32 broken 125 --base HEAD &
+run_in_bash32 no_value 0 --base &
+wait
+check_bash32 "bash 3.2 で、シークレットが無ければ成功する" clean 0 "gitleaks(秘密の値): 通った"
+check_bash32 "bash 3.2 で、シークレットがあれば失敗する" leak 1 "指紋: abc:config.txt:github-pat:1"
+check_bash32 "bash 3.2 で、gitleaks を実行できなければ失敗する" broken 2 "gitleaks(秘密の値): 調べられなかった"
+check_bash32 "--base に値が無ければ、使い方を出力して終了する" no_value 3 "使い方:"
+
 echo ""
 echo "PASS: $pass / FAIL: $fail"
 [ "$fail" -eq 0 ]
