@@ -7,7 +7,7 @@
 #   1. check-escape-hatches.sh が、PR_BODY="" と OWNER_APPROVED=false で0以外になる。
 #      ゲートの設定のファイルの変更と、今の escape-hatch が見つける形は、この呼び出しで見つける
 #   2. 足した行に、検査から外す注釈がある
-#      (codeql[ lgtm istanbul ignore v8 ignore c8 ignore nosemgrep)
+#      (codeql[ lgtm nosemgrep と、istanbul v8 c8 node:coverage のどれかに ignore を続けた形)
 #   3. 名前が ignore で終わるファイルを足したか、変えたか、消した。
 #      .github/container-scan-suppressions.json か、.claude/ .github/workflows/ .github/scripts/
 #      .github/actions/ の下のファイルを変えた
@@ -107,14 +107,7 @@ go_mod_settings() {
     '
 }
 
-ANNOTATIONS=(
-    'codeql['
-    'lgtm'
-    'istanbul ignore'
-    'v8 ignore'
-    'c8 ignore'
-    'nosemgrep'
-)
+ANNOTATION_PATTERN='codeql\[|lgtm|nosemgrep|(istanbul|[cv]8|node:coverage)[[:space:]]+ignore'
 GO_ASSERTIONS=(
     'assert.'
     'require.'
@@ -128,7 +121,6 @@ grep_args() {
         printf '%s\0' -e "$p"
     done
 }
-mapfile -d '' -t ANNOTATION_ARGS < <(grep_args "${ANNOTATIONS[@]}")
 mapfile -d '' -t GO_ASSERTION_ARGS < <(grep_args "${GO_ASSERTIONS[@]}")
 
 # 使い方: add_matches <見つけたものの名前> <ファイル> <行の一覧>
@@ -146,7 +138,7 @@ add_matches() {
 for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     added=$(diff_lines '+' "$f")
     add_matches "検査から外す注釈の追加" "$f" \
-        "$(printf '%s\n' "$added" | grep -F "${ANNOTATION_ARGS[@]}" || true)"
+        "$(printf '%s\n' "$added" | grep -E "$ANNOTATION_PATTERN" || true)"
 
     case "${f##*/}" in
     *ignore) add_finding "名前が ignore で終わるファイルの変更" "$f" ;;

@@ -597,6 +597,11 @@ if want "テストのほかのファイルを変える差分を受け付けな�
         run apply "$WORK/bad.patch"
         expect_eq "$f を受け付けない" "$RC $(git status --porcelain)" "1 "
     done
+    printf 'diff --git a/%s b/%s\nsimilarity index 100%%\nrename from %s\nrename to %s\n' \
+        frontend/src/a.ts frontend/src/moved.test.ts frontend/src/a.ts frontend/src/moved.test.ts >"$WORK/bad.patch"
+    run apply "$WORK/bad.patch"
+    expect_eq "アプリのコードの名前をテストのファイルの名前に変える差分を受け付けない" "$RC $(git status --porcelain)" "1 "
+    has "理由" "差分がテストのほかのファイルを変えている" "$ERR"
     : >"$WORK/empty.patch"
     run apply "$WORK/empty.patch"
     expect_eq "空の差分は、何もせずに成功する" "$RC" 0
