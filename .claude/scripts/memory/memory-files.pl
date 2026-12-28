@@ -30,11 +30,12 @@
 #     最も早い書き込みが Edit か MultiEdit か、結果が update の Write なら reason が first-write-not-kept、書き込みが無ければ no-write、
 #     決まりに合わない名前なら invalid になる
 # 会話の記録: projects/ のうち、名前が本体の作業フォルダの名前と同じか、その名前に - を付けたもので始まるディレクトリの直下の *.jsonl。
-# projects/ は、CLAUDE_CONFIG_DIR が空でなければその下、空なら $HOME/.claude の下にある。cwd が本体の作業フォルダかその下の行だけを使う
+# cwd が本体の作業フォルダかその下の行だけを使う
 # 目次を書き換えるときは、消す直前に読み直し、同じディレクトリの一時のファイルに書いてから名前を替えて置き換える。
 # 改行の形(\n か \r\n)と、消さない行のバイトの列と、項目を消した行の残す項目のバイトの列は変えない
 # メモリのディレクトリ: 今の作業フォルダを含むリポジトリの git の共通ディレクトリの親を本体の作業フォルダとし、
-# その場所の英数字でない文字を1文字ずつ - に替えた名前の $HOME/.claude/projects/<名前>/memory である
+# その場所の英数字でない文字を1文字ずつ - に替えた名前の projects/<名前>/memory である
+# projects/: CLAUDE_CONFIG_DIR が空でなければその下、空か無ければ $HOME/.claude の下にある
 # メモリファイルの名前: / と \ を含まず、. で始まらず、.md で終わり、MEMORY.md でない名前
 # 終了コード: 成功は 0、使い方の誤りは 2、読み書きの失敗は 1(標準エラーに理由を日本語の1文で出す)
 # 前提: perl(JSON::PP・Digest::SHA)・git
@@ -117,13 +118,20 @@ sub project_name {
     return $name;
 }
 
-# このリポジトリのメモリのディレクトリ $HOME/.claude/projects/<名前>/memory を返す。作らない
-sub memory_dir {
-    my $home = $ENV{HOME};
-    die "HOME が無いので、メモリのディレクトリを求められなかった\n" unless defined $home && $home ne '';
-    $home =~ s{/+\z}{};
-    return "$home/.claude/projects/" . project_name(main_worktree()) . '/memory';
+# projects/ は、Claude Code がメモリと会話の記録を置く場所である
+sub projects_dir {
+    my $base = $ENV{CLAUDE_CONFIG_DIR} // '';
+    if ($base eq '') {
+        my $home = $ENV{HOME} // '';
+        die "HOME が無いので、メモリと会話の記録の場所を求められなかった\n" if $home eq '';
+        $home =~ s{/+\z}{};
+        $base = "$home/.claude";
+    }
+    $base =~ s{[/\\]+\z}{};
+    return "$base/projects";
 }
+
+sub memory_dir { return projects_dir() . '/' . project_name(main_worktree()) . '/memory'; }
 
 # 名前がメモリファイルの名前の決まりに合うかを返す。名前はバイトの列で受ける
 sub valid_name {
@@ -398,12 +406,7 @@ sub under {
 # 始まるディレクトリの直下の *.jsonl である。場所に空白や記号があっても読めるように、glob を使わない
 sub transcript_files {
     my ($main) = @_;
-    my $base = defined $ENV{CLAUDE_CONFIG_DIR} && $ENV{CLAUDE_CONFIG_DIR} ne '' ? $ENV{CLAUDE_CONFIG_DIR} : do {
-        die "HOME が無いので、会話の記録の場所を求められなかった\n" unless defined $ENV{HOME} && $ENV{HOME} ne '';
-        "$ENV{HOME}/.claude";
-    };
-    $base =~ s{[/\\]+\z}{};
-    my $root = "$base/projects";
+    my $root = projects_dir();
     my $name = project_name($main);
     opendir(my $dh, $root) or return ();
     my @dirs = sort grep { ($_ eq $name || index($_, "$name-") == 0) && -d "$root/$_" } readdir $dh;
