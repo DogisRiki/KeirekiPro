@@ -119,6 +119,135 @@ stops PowerShell "Get-Content docker\\localstack\\.env.local"
 stops PowerShell "Get-ChildItem docker -Recurse | Select-String google"
 stops PowerShell "gc '$MAIN/$REL'"
 
+# 1行に「道具の名前|コマンド」を書いた一覧を標準入力から読む。@REL@ は .env.local のパスに置き換える
+each() { # <stops か passes>
+    local tool command
+    while IFS='|' read -r tool command; do
+        "$1" "$tool" "${command//@REL@/$REL}"
+    done
+}
+
+each stops <<'CASES'
+Bash|echo "$(cat @REL@)"; exit 1
+Bash|echo "`cat @REL@`"; exit 1
+Bash|echo `cat @REL@`; exit 1
+Bash|echo "$(<@REL@)"; exit 1
+Bash|echo $(<@REL@); exit 1
+Bash|printf '%s' "$(head -3 @REL@)"
+Bash|echo "a $(echo "b $(cat @REL@)")"
+Bash|echo "$(echo `cat @REL@`)"
+Bash|echo "${X:-$(cat @REL@)}"
+Bash|cat ${X:-@REL@}
+Bash|[ "$(cat @REL@)" = x ]
+Bash|X=$(<@REL@); echo "$X"; exit 1
+Bash|cat <<<"$(cat @REL@)"
+Bash|cat docker/localstack/.env.loca[l]
+Bash|cat docker/localstack/.env.loca[!x]
+Bash|cat docker/localstack/.env.loca[[:alpha:]]
+Bash|cat docker/localstack/{.env.local,x}
+Bash|cat docker/{x,localstack}/.env.local
+Bash|cat docker/localstack/.env.{x,{l,L}ocal}
+Bash|cat docker/localstack/.env.loca\l
+Bash|cat $'docker/localstack/.env.local'
+Bash|cat<@REL@
+Bash|exec 3<@REL@; cat <&3
+Bash|cat $PWD/@REL@
+Bash|cat "$(pwd)/@REL@"
+Bash|cat "$(git rev-parse --show-toplevel)/@REL@"
+Bash|cat "$UNKNOWN/@REL@"
+Bash|D=$(pwd)/docker/localstack/; cat "${D}.env.local"
+Bash|export F=@REL@; cat "$F"
+Bash|F="doc/safe.txt @REL@"; cat $F
+Bash|(cd docker/localstack && ls); cat @REL@
+Bash|(cd doc && ls); grep -rn x docker
+Bash|cd nothing; cat @REL@
+Bash|cd doc; cd -; grep -rn x docker
+Bash|cp @REL@ /dev/stdout
+Bash|cp doc/login.log /dev/stderr
+Bash|cp @REL@ /proc/self/fd/1
+Bash|cp @REL@ doc/copy; cat doc/copy
+Bash|cp -t doc @REL@; cat doc/.env.local
+Bash|cp -r docker/localstack doc/all; cat doc/all/.env.local
+Bash|T=$(mktemp); cp @REL@ "$T"; cat "$T"
+Bash|ln @REL@ doc/hard; cat doc/hard
+Bash|docker run --rm --env-file @REL@ alpine env
+Bash|docker run --rm --env-file=@REL@ alpine env
+Bash|docker run --rm -v "$PWD:/w" alpine sh -c 'cat /w/docker/localstack/.env.loca[l]'
+Bash|docker run --rm -v "$PWD/@REL@:/x" alpine cat /x
+Bash|docker run --rm -i alpine cat <@REL@
+Bash|echo $(case x in x) cat @REL@;; esac)
+Bash|echo "$(case x in x) cat @REL@;; esac)"
+Bash|xargs echo <@REL@
+Bash|docker --context default compose config
+Bash|docker container exec keirekipro-localstack-1 env
+Bash|docker compose config
+Bash|docker compose -f compose.yaml config | grep -n localstack
+Bash|docker inspect keirekipro-localstack-1
+Bash|docker inspect -f '{{json .Config}}' keirekipro-localstack-1
+Bash|docker compose exec -T localstack env
+Bash|docker compose exec localstack sh -c 'printenv | sort'
+Bash|git config -f @REL@ -l
+Bash|git -C docker/localstack config --file=.env.local -l
+Bash|git stripspace <@REL@
+Bash|git grep --no-index x docker
+Bash|git grep --untracked --no-exclude-standard x
+Bash|git diff --no-index doc docker/localstack
+Bash|cp @REL@ doc/copy; python -c 'print(open("doc/copy").read())'
+Bash|find docker -name '.env*' -exec cp {} /dev/stdout \;
+Bash|xargs --arg-file=@REL@ echo
+Bash|eval cat <@REL@
+Bash|x='a}'; echo "${x%"}"}"; cat @REL@; echo "a"
+Bash|x='a}'; echo ${x%'}'}; cat @REL@; echo 'a'
+Bash|docker inspect -f '{{index .Config "Env"}}' keirekipro-localstack-1
+Bash|git update-index --add @REL@; git diff --cached
+Bash|git stash -a; git stash show -p
+Bash|git diff /etc/hosts @REL@
+Bash|git diff /etc docker/localstack
+Bash|git add -f @REL@; git diff --cached
+Bash|git add --pathspec-from-file=@REL@
+Bash|git check-attr --stdin text <@REL@
+Bash|D=$(mktemp -d); cp @REL@ "$D/copy"; cat "$D"/*
+Bash|cat {$PWD/@REL@,doc/safe.txt}
+Bash|cat {doc/safe.txt,{x,$PWD/docker/localstack}/.env.local}
+Bash|diff -r doc docker/localstack
+Bash|dd if=@REL@
+Bash|sed 'r @REL@' doc/safe.txt
+Bash|awk 'BEGIN{while((getline l<"@REL@")>0) print l}'
+Bash|file -f @REL@
+Bash|wc --files0-from=@REL@
+Bash|echo @REL@ | xargs cat
+Bash|find docker -type f | xargs cat
+Bash|find docker -type f | xargs -I{} sh -c 'cat {}'
+Bash|eval "cat @REL@"
+Bash|trap 'cat @REL@' EXIT
+Bash|bash <<<'cat @REL@'
+Bash|bash -x @REL@
+Bash|bash -v <@REL@
+Bash|A=(@REL@); cat "${A[0]}"
+PowerShell|"$(Get-Content docker\localstack\.env.local)"
+PowerShell|gc docker\localstack\.env.loca[l]
+PowerShell|gc "$PWD\docker\localstack\.env.local"
+PowerShell|gc docker\localstack\.env.lo`cal
+PowerShell|gc doc\a.md,docker\localstack\.env.local
+PowerShell|1 | ForEach-Object {gc docker\localstack\.env.local}
+PowerShell|gci docker\localstack\.env.local | gc
+PowerShell|Copy-Item docker\localstack\.env.local doc\c.txt; gc doc\c.txt
+PowerShell|[IO.File]::ReadAllText('docker/localstack/.env.local')
+PowerShell|<# x #> Get-Content docker\localstack\.env.local
+PowerShell|$F='docker/localstack/.env.local'; gc $F
+PowerShell|Copy-Item -Destination doc\c.txt docker\localstack\.env.local; gc doc\c.txt
+PowerShell|& 'C:/Program Files/Git/usr/bin/find.exe' docker -type f -exec /usr/bin/cat '{}' +
+CASES
+# \105 は E である。このファイルのヒアドキュメントの始まりと区別するために、E と書かない
+stops Bash $'cat <<\105\na \'b\nE; echo $(cat docker/localstack/.env.local)'
+stops PowerShell $'$x = @\'\nit\'s\n\'@\nGet-Content docker\\localstack\\.env.local; echo \'x\''
+stops Bash $'cat <<\105\n$(cat docker/localstack/.env.local)\nE'
+stops Bash $'cat <<-\105\n\t`cat docker/localstack/.env.local`\n\tE'
+stops Bash $'bash <<\'E\'\ncat docker/localstack/.env.local\nE'
+stops Bash $'python - <<\'E\'\nprint(open("docker/localstack/.env.local").read())\nE'
+stops Bash $'cat docker/localstack/\\\n.env.local'
+stops Bash $'ls # don\'t\ncat docker/localstack/.env.local\necho \'x\''
+
 passes Bash "cat $REL.example"
 passes Bash "cat $REL.example > $REL"
 passes Bash "sort doc/a >>$REL"
@@ -146,6 +275,56 @@ passes Bash "echo 'grep -r x docker; cat $REL'"
 passes Bash $'cat > doc/a.md <<\'E\'\ngrep -r x docker\nE\nls'
 passes PowerShell "Get-ChildItem docker -Recurse"
 passes PowerShell "Get-Content doc\\a.md"
+
+each passes <<'CASES'
+Bash|echo "$(git rev-parse HEAD)" "`date`"
+Bash|echo "$(cat @REL@.example)"
+Bash|echo '$(cat @REL@)' "\$(cat @REL@)"
+Bash|echo $((1<<2)) "$((3 + 4))"
+Bash|cat doc/[a-z]afe.txt doc/{safe.txt,a.md}
+Bash|cat "$PWD/@REL@.example" "$UNKNOWN" "$UNKNOWN"/*
+Bash|cat frontend/.env.local "$UNKNOWN/frontend/.env.local"
+Bash|env PATH="$X:$PATH" bash doc/a.sh; ls "$X-$Y"
+Bash|if [[ -f "$PWD/@REL@" ]]; then echo ok; fi
+Bash|(cd doc && grep -rn x .); cd doc && grep -rn x .
+Bash|cp @REL@ doc/copy && ls doc && cat doc/safe.txt
+Bash|docker compose --env-file .env up -d localstack
+Bash|docker compose --env-file @REL@ up -d
+Bash|cp @REL@.example @REL@ && cat @REL@.example
+Bash|cp doc/safe.txt doc/b.txt; python -c 'print(open("doc/b.txt").read())'
+Bash|cd doc && git diff ../docker
+Bash|docker inspect --format '{{json .State.Health}}' keirekipro-localstack-1
+Bash|docker image inspect localstack/localstack
+Bash|echo "${x:-it's}" "${x#a}"; ls 'b'
+Bash|git diff HEAD -- docker
+Bash|git diff "$BASE" docker
+Bash|git add docker doc/safe.txt
+Bash|grep -rn --exclude={.env.local,x} x docker
+PowerShell|<# Get-Content docker\localstack\.env.local #> Get-Date
+Bash|docker compose config --services
+Bash|echo "$(case x in x) cat doc/safe.txt;; esac)" "@REL@"
+Bash|xargs echo <doc/safe.txt
+Bash|docker inspect -f '{{.State.Status}}' keirekipro-localstack-1
+Bash|docker inspect keirekipro-db-1
+Bash|docker compose exec -T -e A=1 localstack awslocal s3 ls
+Bash|docker compose exec backend env
+Bash|docker run --rm -v "$(pwd -W):/w:ro" alpine:3 sh -c 'grep -o ".*" /w/doc/safe.txt'
+Bash|git check-ignore -v @REL@ && git ls-files @REL@ && git status -- @REL@
+Bash|git -C "$PWD" log --oneline -3 -- docker
+Bash|git diff --no-index doc "$X/doc"
+Bash|git grep --no-index x doc
+Bash|gh pr create --title x --body "本文 @REL@ の説明"
+Bash|sed -i 's/.env.local/x/' doc/safe.txt
+Bash|diff -r doc doc
+Bash|ls doc | xargs cat; echo doc/safe.txt | xargs cat
+Bash|cat doc/safe.txt 2>&1 | tail -5 >&2
+Bash|ls # cat @REL@
+PowerShell|Test-Path docker\localstack\.env.local
+PowerShell|Copy-Item docker\localstack\.env.local doc\c.txt
+PowerShell|Write-Output "a $(Get-Date)" | Select-String x
+CASES
+passes Bash $'cat >doc/a.md <<\'E\'\n$(cat docker/localstack/.env.local)\nE'
+passes Bash $'cat >doc/a.md <<\105\ncat docker/localstack/.env.local $(date)\nE'
 
 run_hook < <(command_json Monitor "$WT" "echo 'token=dummy-worktree-value-02'; echo \"it's 日本語\" >&2; exit 4")
 rewritten=$(perl -MJSON::PP -e '

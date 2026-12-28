@@ -292,14 +292,17 @@ _kp_ss_report_left() { # <ボリュームの名前(先頭に空白)> <DB の名�
 # 鍵のラベル(keirekipro.folder=<鍵>)のコンテナを docker rm -f で消す。
 # 消せなければ、理由を標準出力に出して終了コード1。
 _kp_ss_remove_folder_containers() { # <鍵>
-    local out
+    local out id
     local -a ids=()
     out=$(docker ps -aq --filter "label=keirekipro.folder=$1" 2>&1) || {
         printf '%s' "$out"
         return 1
     }
     # コンテナの ID か名前の形の行だけを使う(注意の文などを混ぜない)
-    mapfile -t ids < <(printf '%s\n' "$out" | tr -d '\r' | grep -E '^[[:alnum:]_.-]+$')
+    # mapfile は macOS の bash 3.2 に無いので使わない
+    while IFS= read -r id; do
+        ids+=("$id")
+    done < <(printf '%s\n' "$out" | tr -d '\r' | grep -E '^[[:alnum:]_.-]+$')
     [ "${#ids[@]}" -gt 0 ] || return 0
     out=$(docker rm -f "${ids[@]}" 2>&1) || {
         printf '%s' "$out"
@@ -307,23 +310,16 @@ _kp_ss_remove_folder_containers() { # <鍵>
     }
 }
 
-# 鍵の作業フォルダが持つ枠を、種類によらず取り戻す。
-# lib.sh の取り戻しと同じ錠を使い、名前を変えてから持ち主を確かめる(確かめている間に取り直された枠を消さないため)。
 _kp_ss_reclaim_key_slots() { # <記録の置き場所> <鍵>
-    local state="$1" key="$2" k dir trash lock
+    local state="$1" key="$2" k dir before lock
     [ -d "$state/slots" ] || return 0
     lock="$state/slots/.reclaim.lock"
     _kp_lock "$lock" || return 1
     for k in $(_kp_slot_numbers "$state"); do
         dir="$state/slots/$k"
+        before=$(cat "$dir/owner.json" 2>/dev/null)
         [ "$(kp_json_get "$dir/owner.json" folder_key 2>/dev/null)" = "$key" ] || continue
-        trash="$state/slots/.reclaim-$k-$$"
-        mv "$dir" "$trash" 2>/dev/null || continue
-        if [ "$(kp_json_get "$trash/owner.json" folder_key 2>/dev/null)" != "$key" ]; then
-            mv -T "$trash" "$dir" 2>/dev/null
-            continue
-        fi
-        rm -rf "$trash"
+        _kp_remove_slot "$dir" "$before" || continue
         printf '[parallel] 片付け: 作業フォルダが無くなった枠 %s を取り戻した\n' "$k"
     done
     rmdir "$lock" 2>/dev/null
@@ -579,12 +575,13 @@ kp_session_check_start() {
     ic=$(git config --get core.ignorecase 2>/dev/null)
     merged=$(_kp_ss_merged_branch "$state/issues/$n.json")
 
+    # 作業フォルダが無くなったセッションの記録(prune が消し終えるまで残す記録)は作業中に数えない。
+    # 記録と作業フォルダの数に応じて時間がかかるので、ほかのセッションを待たせないよう、錠を取る前に調べる
+    gone_sessions=$(_kp_ss_gone_sessions "$state") \
+        || _kp_die69 "[parallel] 調べられない: 作業フォルダの一覧から、無くなったセッションの記録を見分けられない"
+
     # ここから予約を書き終えるまで、記録の錠の中で調べる
     _kp_ss_lock "$state"
-
-    # 作業フォルダが無くなったセッションの記録(prune が消し終えるまで残す記録)は作業中に数えない
-    gone_sessions=$(_kp_ss_gone_sessions "$state") \
-        || _kp_ss_die69 "[parallel] 調べられない: 作業フォルダの一覧から、無くなったセッションの記録を見分けられない"
 
     out=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
         use strict; use warnings;
@@ -627,6 +624,13 @@ kp_session_check_start() {
             }
         }
         @worktrees = grep { !$_->{bare} && -d $_->{path} } @worktrees;
+
+        # $gone_list は錠を取る前に調べたものなので、そのあとに作られた作業フォルダの記録を除く
+        my %open = map { (norm($_->{path}) => 1) } @worktrees;
+        $gone_list = join "\n", grep {
+            my $s = load("$state/sessions/$_");
+            !($s && $open{ norm(str($s->{folder})) });
+        } grep { length } split /\n/, $gone_list;
 
         my @sessions = load_sessions($state, $gone_list);
         my $iss = load("$state/issues/$n.json");
@@ -872,6 +876,11 @@ _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <
     _kp_ss_unlock
 }
 
+# core.quotePath が初期値の true だと、git が日本語のファイル名を8進の記号で出すので、false にする
+_kp_ss_status_list() { # <作業フォルダ>
+    git -C "$1" -c core.quotePath=false status --porcelain --untracked-files=all 2>/dev/null
+}
+
 _kp_ss_takeover_report() { # <1行目> <一覧の見出し> <一覧(1行に1つ)>
     local cur line
     printf '[parallel] %s\n' "$1"
@@ -902,7 +911,7 @@ _kp_ss_takeover_self() { # <N> <Issueの記録> <いまの作業フォルダ> <�
             || _kp_ss_takeover_fail "ブランチ $b に切り替えられない: $(_kp_ss_one_line "$out")"
     fi
     _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "" ""
-    list=$(git status --porcelain --untracked-files=all 2>/dev/null)
+    list=$(_kp_ss_status_list .)
     _kp_ss_takeover_report "引き継ぎ: Issue $(_kp_ss_issue_name "$n") の作りかけを、いまの作業フォルダのまま引き継いだ" \
         "作りかけ(コミットしていない変更)" "$list"
 }
@@ -956,7 +965,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
     fi
 
     # 前の HEAD を土台にした差分で、コミットしていない変更と git の管理外のファイルを写す
-    names=$(git diff --no-renames --name-only "$prev_head" "$snap" 2>/dev/null)
+    names=$(git -c core.quotePath=false diff --no-renames --name-only "$prev_head" "$snap" 2>/dev/null)
     if [ -n "$names" ]; then
         patch="$(git rev-parse --path-format=absolute --git-dir)/kp-takeover-patch.$$"
         patch=${patch//\\//}
@@ -997,7 +1006,7 @@ _kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <�
     fi
     folder=$(printf '%s\n' "$out" | tail -n 1)
     _kp_ss_write_takeover "$f" "$n" "$me" "$sid" "$b" ""
-    list=$(git -C "$folder" status --porcelain --untracked-files=all 2>/dev/null)
+    list=$(_kp_ss_status_list "$folder")
     printf '[parallel] 引き継ぎ: Issue %s の作りかけを、外の作業フォルダのまま引き継いだ\n' "$(_kp_ss_issue_name "$n")"
     printf '[parallel] 外の作業フォルダ: %s\n' "$folder"
     printf '[parallel] 外の作業フォルダのブランチ: %s\n' "$b"
