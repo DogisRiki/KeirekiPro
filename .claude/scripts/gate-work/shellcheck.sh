@@ -54,14 +54,10 @@ for my $f (@files) {
 my %needs;
 for my $f (@files) {
     (my $t = $text{$f}) =~ s/\\\r?\n/ /g;
-    my %seen;
-    for my $line (split /\n/, $t) {
-        next unless $line =~ /shellcheck\s.*\bsource=/ || $line =~ /(?:\A|[\s;&|(){}!`"'])(?:\.|source)\s+\S/;
-        while ($line =~ m{([^/\s"'`;&|()<>=]+\.sh)}g) {
-            $seen{$_} = 1 for @{ $by_name{$1} || [] };
-        }
-    }
-    $needs{$f} = [ keys %seen ];
+    # 引用符と \ を除くと、"b c.sh" と b\ c.sh が、どちらもファイルの名前と同じ文字になる
+    $t =~ tr/"'\\//d;
+    my $lines = join "\n", grep { /shellcheck\s.*\bsource=/ || /(?:\A|[\s;&|(){}!`])(?:\.|source)\s+\S/ } split /\n/, $t;
+    $needs{$f} = [ map { @{ $by_name{$_} } } grep { index($lines, $_) >= 0 } keys %by_name ];
 }
 
 sub with_needs {

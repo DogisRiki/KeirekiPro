@@ -162,6 +162,9 @@ SH
     printf 'source \\\n    ../b/lib.sh\n' >a/continued.sh
     printf '    . ./same.sh || exit 1\n' >a/indented.sh
     echo 'echo a' >a/same.sh
+    echo 'echo space' >'a/with space.sh'
+    echo '. "./with space.sh"' >a/quoted.sh
+    printf '. ./with\\ space.sh\n' >a/escaped.sh
     echo '. ./cycle2.sh' >a/cycle1.sh
     echo '. ./cycle1.sh' >a/cycle2.sh
     git add -A || return 1
@@ -171,6 +174,8 @@ SH
         expect_together "a/$i.sh" b/deep.sh || return 1
     done
     expect_together a/indented.sh a/same.sh || return 1
+    expect_together a/quoted.sh "a/with space.sh" || return 1
+    expect_together a/escaped.sh "a/with space.sh" || return 1
     expect_together a/cycle1.sh a/cycle2.sh || return 1
     expect_together a/cycle2.sh a/cycle1.sh || return 1
 }
