@@ -8,16 +8,12 @@
 #   確かめない。CI は本番に配る frontend のファイルを組み立て、秘密の値を扱うので、
 #   Node.js の配布元が署名した物だけを使う。
 #
-# 確かめ方:
-#   1. 信頼する署名者の鍵の指紋を、ci-tool-fast-update のスキルと同じ一覧
-#      (.claude/scripts/ci-tool-signature/trusted-signers.json の node.fingerprints)から読む
-#   2. 公開鍵を、リポジトリの .claude/scripts/ci-tool-signature/node-keys/ から読む。ジョブごとに
-#      ダウンロードすると、鍵を配るサーバーの障害で、すべてのジョブが失敗するため。鍵の中身が
-#      違っていても、3 で署名した主鍵の指紋を一覧と比べるので、一覧に無い者の署名は通らない
-#   3. SHASUMS256.txt.asc を gpg で確かめ、署名した主鍵の指紋が一覧にあることを確かめる
-#   4. tarball のハッシュを、署名された範囲の SHASUMS256.txt の値と照らす
-#   5. 照らした tarball だけを展開し、その bin を GITHUB_PATH に足す
-#   どれかで確かめられなければ、Node.js を PATH に足さずに失敗で終わる。
+# 署名者の一覧と公開鍵:
+#   信頼する署名者の指紋は、ci-tool-fast-update のスキルと同じ一覧
+#   (.claude/scripts/ci-tool-signature/trusted-signers.json の node.fingerprints)である。
+#   公開鍵をリポジトリに置くのは、ジョブごとにダウンロードすると、鍵を配るサーバーの障害で、
+#   すべてのジョブが失敗するため。鍵の中身が違っていても、署名した主鍵の指紋を一覧と比べるので、
+#   一覧に無い者の署名は通らない
 #
 # テスト: .github/scripts/tests/test-install-verified-node.sh
 # 使い方: install-verified-node.sh <版>

@@ -142,8 +142,8 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
-# NODE_KEYS_BASE を渡さずに、リポジトリの一覧と鍵を使う。curl は、file:// のほかの URL を 503 と同じ失敗にする
-# ものに差し替える。鍵をすべて読めれば、次に取る SHASUMS256.txt.asc で止まる
+# 終了コード 22 は、curl が HTTP 503 を受けたときと同じ失敗である。
+# 鍵をすべて読めれば、次に取る SHASUMS256.txt.asc で止まる
 REAL_CURL=$(command -v curl)
 mkdir -p "$WORK/offline/bin"
 cat >"$WORK/offline/bin/curl" <<SH
