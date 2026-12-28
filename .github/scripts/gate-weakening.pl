@@ -336,10 +336,15 @@ sub check_workflow {
         if (@old && !@gone && $path !~ $SERVICE) {
             my ($s) = steps_in($p->{$job});
             my ($t, @order) = steps_in($q->{$job});
+            # 同じ名前の手順が増えると番号がずれ、足された手順を今ある手順と読み違える。足された手順の行が
+            # 今ある手順の行の一部だけだと、増えた行としては見つからないので、行が減ったことで見つける
+            my %more = map { s/(?: #\d+)+\z//r => 1 } grep { !$s->{$_} } @order;
             for my $step (sort keys %$s) {
                 my @a = map { strip_version($_) } code_lines($s->{$step});
                 my @b = map { strip_version($_) } code_lines($t->{$step});
-                my %strict = map { strict_form($_) => 1 } lost(\@a, \@b);
+                my @less = lost(\@a, \@b);
+                report("check-changed", $path, "ジョブ $job に同じ名前の手順が足され、今ある手順の行と合わなくなっています: $step") if @less && $more{ $step =~ s/(?: #\d+)+\z//r };
+                my %strict = map { strict_form($_) => 1 } @less;
                 my @in = grep { !/$HARMLESS/ && !defined version_key($_) && !$strict{$_} } lost(\@b, \@a);
                 report("check-changed", $path, "ジョブ $job の今ある手順に行が足されています: $in[0]") if @in;
             }

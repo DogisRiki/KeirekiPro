@@ -97,7 +97,9 @@ jobs:
       - name: Check
         run: bash a.sh
       - name: Check
-        run: bash b.sh
+        run: |
+          npm ci
+          bash b.sh
 Y
 cat >.github/workflows/same-name-middle.yaml <<'Y'
 name: Same Name Middle
@@ -278,6 +280,7 @@ stops "失敗を無視する行を、検査ごと消す" check-removed "sed -i '
 stops "テストの手順の前に手順を足す" check-changed "sed -i 's/^      - name: Run tests/      - name: Clean\n        run: rm app.test.js\n&/' $W"
 stops "最後の2つが同じ名前の手順の間に、別の名前の手順を足す" check-changed "sed -i 's/^        run: bash a.sh/&\n      - name: Clean\n        run: bash clean.sh/' $L"
 stops "最後の2つが同じ名前の手順の間に、同じ名前の手順を足す" check-changed "sed -i 's/^        run: bash a.sh/&\n      - name: Check\n        run: bash clean.sh/' $L"
+stops "最後の2つが同じ名前の手順の間に、次の手順の行の一部だけの、同じ名前の手順を足す" check-changed "sed -i 's/^        run: bash a.sh/&\n      - name: Check\n        run: |\n          npm ci/' $L"
 stops "途中の2つが同じ名前の手順の間に、別の名前の手順を足す" check-changed "sed -i 's/^        run: bash c.sh/&\n      - name: Clean\n        run: bash clean.sh/' $M"
 stops "流すテストの一覧から1本を消す" check-removed "sed -i '/test-other/d' $R"
 stops "スクリプトから検査の道具を消す" check-removed "sed -i '/gitleaks/d' $R"
@@ -397,7 +400,8 @@ echo "検査を弱めない変更を通す:"
 passes "アプリのコードだけを変える" "echo '// x' >>backend/main.go"
 passes "検査のジョブと手順を足す" \
     "printf '      - name: More\n        run: bash more.sh\n  extra:\n    steps:\n      - name: X\n        run: bash x.sh\n' >>$W"
-passes "同じ名前の手順が最後にあるジョブの、最後に手順を足す" "sed -i 's/^        run: bash b.sh/&\n      - name: More\n        run: bash more.sh/' $L"
+passes "同じ名前の手順が最後にあるジョブの、最後に手順を足す" "sed -i 's/^          bash b.sh/&\n      - name: More\n        run: bash more.sh/' $L"
+passes "同じ名前の手順の最後に、同じ名前の手順を足す" "printf '      - name: Check\n        run: bash more.sh\n' >>$L"
 passes "同じ名前の手順が途中にあるジョブの、最後に手順を足す" "printf '      - name: More\n        run: bash more.sh\n' >>$M"
 passes "検査の対象のフォルダを足す" "sed -i \"s/^              - 'app.*/&\n              - 'lib\/**'/\" $W"
 passes "アクションと道具の版を上げる" "sed -i 's/@1\{40\} # v1/@$(printf '2%.0s' {1..40}) # v2/; s/26.1.0/26.2.0/' $W"
