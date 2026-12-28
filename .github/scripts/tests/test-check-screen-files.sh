@@ -21,16 +21,22 @@ CASE_HOOK=show_case
 
 mkdir -p "$WORK/bin"
 
-# 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
-# $STUB_DIR/page1.json、page2.json … を、名前の順に1つの配列にまとめて返す
-# (--paginate と --slurp を併せたときの gh と同じ形)。
-# STUB_FAIL が 1 なら失敗する。STUB_RAW のファイルがあれば、その中身をそのまま返す。
+# ページごとの配列を1つの配列にまとめるのは、--paginate と --slurp を併せたときの gh と同じ形にするためである。
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_CALLS:?}"
 if [ "${STUB_FAIL:-}" = 1 ]; then
     echo "gh: Server Error (HTTP 500)" >&2
     exit 1
+fi
+if [[ "$2" =~ /pulls/[0-9]+$ ]]; then
+    if [ "${STUB_TOTAL:-}" = fail ]; then
+        echo "gh: Server Error (HTTP 500)" >&2
+        exit 1
+    fi
+    total="${STUB_TOTAL:-$(jq -s 'map(length) | add' "${STUB_DIR:?}"/page*.json)}"
+    jq -n --argjson total "$total" '{number: 42, changed_files: $total}' | jq -r "$4"
+    exit 0
 fi
 if [ -f "${STUB_DIR:?}/raw.txt" ]; then
     cat "${STUB_DIR}/raw.txt"
@@ -73,7 +79,8 @@ reset_all() {
     page 1
     : >"$STUB_CALLS"
     STUB_FAIL=""
-    export STUB_FAIL
+    STUB_TOTAL=""
+    export STUB_FAIL STUB_TOTAL
 }
 
 run() {
@@ -174,6 +181,44 @@ if want no-files; then
     reset_all
     run "$PR"
     expect_verdict false ""
+fi
+
+if want truncated-list; then
+    reset_all
+    page 1 "$(file README.md)"
+    page 2 "$(file backend/go.mod)"
+    STUB_TOTAL=3 run "$PR"
+    expect_verdict true "Incomplete file list: 2 of 3"
+    expect_eq "gh に渡す引数" "$(cat "$STUB_CALLS")" "api repos/owner/repo/pulls/42/files --paginate --slurp
+api repos/owner/repo/pulls/42 --jq .changed_files"
+fi
+
+if want truncated-list-with-screen-file; then
+    reset_all
+    page 1 "$(file frontend/src/pages/A.tsx)"
+    STUB_TOTAL=3 run "$PR"
+    expect_verdict true "Screen file: frontend/src/pages/A.tsx"
+fi
+
+if want renamed-counted-once; then
+    reset_all
+    page 1 "$(file doc/new.md doc/old.md)"
+    STUB_TOTAL=2 run "$PR"
+    expect_verdict true "Incomplete file list: 1 of 2"
+fi
+
+if want count-fails; then
+    reset_all
+    page 1 "$(file README.md)"
+    STUB_TOTAL=fail run "$PR"
+    expect_unknown
+fi
+
+if want broken-count; then
+    reset_all
+    page 1 "$(file README.md)"
+    STUB_TOTAL=null run "$PR"
+    expect_unknown
 fi
 
 if want gh-fails; then
