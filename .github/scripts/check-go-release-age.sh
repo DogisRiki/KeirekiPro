@@ -114,9 +114,11 @@ if ! collect "$MB" "$TMP/base.tsv"; then
     err "分かれ目のコミット ${MB} のファイルを読めませんでした: $(head -n 1 "$TMP/err")"
     exit 2
 fi
-# 分かれ目に無い head の版を、見つけた順に「版<TAB>書いた場所(、で区切る)」で書く
+# 分かれ目に無い head の版を、見つけた順に「版<TAB>書いた場所(、で区切る)」で書く。
+# 1つ目のファイルかどうかを NR == FNR で判定しないのは、分かれ目に版が1つも無く base.tsv が
+# 空のときに、head.tsv の行も分かれ目の版として読んでしまうためである
 awk -F '\t' '
-    NR == FNR { seen[$1] = 1; next }
+    FILENAME == ARGV[1] { seen[$1] = 1; next }
     !($1 in seen) {
         if (!($1 in at)) { n++; order[n] = $1; at[$1] = "" }
         if (!(($1 SUBSEP $2) in pair)) {

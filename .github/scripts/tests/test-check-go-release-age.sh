@@ -288,6 +288,22 @@ if want submodule; then
     expect "サブモジュールを読まずに通る" 0 out "$NOCHANGE" lines-log 1
 fi
 
+if want no_version_at_base; then
+    new_repo
+    rm "$G/work/backend/go.mod" "$G/work/docker/backend/Dockerfile"
+    base_commit
+    branch_head
+    put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.5')"
+    put docker/backend/Dockerfile "FROM golang:latest"
+    finish
+    release 1.27.5 "$YOUNG"
+    run
+    expect "分かれ目に Go の版が1つも無い PR で、追加した版と、版を読めない書き方を止める" 1 \
+        out "| 1.27.5 | backend/go.mod | 2026-11-12T00:00:00Z | 2026-11-15T00:00:00Z | 止めました(公開から72時間経っていません) |" \
+        has-out "::error::Go の版 1.27.5 を止めました" \
+        has-out "::error::docker/backend/Dockerfile の Go の版の書き方「golang:latest」を止めました"
+fi
+
 if want same_unreadable; then
     new_repo
     put tools/Dockerfile "FROM golang:latest"

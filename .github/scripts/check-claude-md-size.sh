@@ -139,10 +139,11 @@ sub has_paths_frontmatter {
     return 0 unless $text =~ /\A---[ \t]*\r?\n/;
     my @lines = split /\n/, $text, -1;
     shift @lines;
+    my $has_paths = 0;
     for my $line (@lines) {
         $line =~ s/\r\z//;
-        return 0 if $line =~ /\A---[ \t]*\z/;
-        return 1 if $line =~ /\Apaths[ \t]*:/;
+        return $has_paths if $line =~ /\A---[ \t]*\z/;
+        $has_paths = 1 if $line =~ /\Apaths[ \t]*:/;
     }
     # 閉じる --- の無いものは前書きとみなさない
     return 0;
