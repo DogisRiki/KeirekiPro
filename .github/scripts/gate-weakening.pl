@@ -701,7 +701,6 @@ sub syntax_error {
     return parse_error(git("cat-file", "blob", $id));
 }
 
-# bash -n が出力した行の番号を返す。何も出力しなければ 0 を返す。使い方: parse_error <文のバイト列>
 sub parse_error {
     my $file = File::Temp->new(TEMPLATE => "kp-XXXXXXXX", TMPDIR => 1);
     binmode $file;
