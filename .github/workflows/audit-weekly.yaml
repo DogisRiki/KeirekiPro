@@ -79,7 +79,7 @@ permissions:
   issues: write
 
 concurrency:
-  # 同時に走ると skipped-required の「前回実行以降」の窓の解釈が交錯するため、
+  # 同時に走ると skipped-required の同じ期間を二重に確認して通知するため、
   # 走行中は後発を待たせる。cancel-in-progress を true にすると cancelled の
   # 実行が履歴に残り、赤でも緑でもない結論ができる。
   group: audit-weekly

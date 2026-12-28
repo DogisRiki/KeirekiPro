@@ -328,6 +328,8 @@ check_calls "audit-weekly.yaml/runs?per_page=100 --paginate" "実行一覧を全
 
 set_wfruns '{"workflow_runs":[{"id":100,"created_at":"2026-01-05T00:00:00Z"}]}'
 check 2 "実行一覧に結論の項目が無ければ判定不能として2を返す"
+set_wfruns "$(wfruns "$(wfrun 100 "2026-01-05T00:00:00Z" 1)")"
+check 2 "実行の結論が文字列でも null でもなければ判定不能として2を返す"
 set_wfruns "$(wfruns "$(wfrun 100 "not-a-date")")"
 check 2 "実行の作成日時を解釈できなければ判定不能として2を返す"
 reset_defaults
@@ -373,6 +375,8 @@ check 2 "2ページ目の応答を解釈できなければ判定不能として2
 
 set_checkruns sha301 '{"check_runs":[{"id":1,"conclusion":"success"}]}'
 check 2 "名前の無い検査があれば、違反にせず判定不能として2を返す"
+set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed 1 "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
+check 2 "結論が文字列でも null でもない検査があれば、違反にせず判定不能として2を返す"
 
 echo "--- スキップ検知(3.7): paused ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"

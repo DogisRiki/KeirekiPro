@@ -50,8 +50,8 @@
 #
 # なぜ判定不能を逸脱なしにしないのか:
 #   判定できないまま通すと、ゲートの故障が翌月まで見えない。API失敗・
-#   スキーマ不正は判定不能として exit 2(fail closed)。週次と違い対象
-#   期間の窓が無いため、復旧はre-runでも新規のworkflow_dispatchでもよい。
+#   スキーマ不正は判定不能として exit 2(fail closed)。復旧はre-runでも
+#   新規のworkflow_dispatchでもよい。
 #
 # 書き込みAPI・PR操作(close・コメント等)は一切行わない(判定と報告のみ)。
 #
@@ -103,8 +103,6 @@ expected_check_of() {
 }
 
 # 判定不能の報告と終了。API障害等の外部要因は再実行で解消しうる。
-# 週次のスキップ検知と違い対象期間の窓が無いため、re-runでも新規の
-# workflow_dispatchでもよい。
 report_undecidable() {
     local reason="$1"
     {
@@ -218,7 +216,8 @@ for type in $CANARY_TYPES; do
     conclusion=""
     if ! conclusion=$(printf '%s' "$runs_json" | jq -cers --arg name "$expected" '
         if length > 0 and all(.[]; (.check_runs | type) == "array")
-           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")) then
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")
+               and (.conclusion == null or (.conclusion | type) == "string")) then
             ([.[].check_runs[]
               | select((.name == $name)
                        and ((.conclusion | type) == "string")

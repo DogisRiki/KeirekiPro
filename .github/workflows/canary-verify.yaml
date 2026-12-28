@@ -37,8 +37,7 @@ name: Canary Verify
 #   - AI呼び出し0回・GitHub以外の外部サービスへの問い合わせなし・履歴保存なし
 #
 # 判定不能・通知失敗の赤は、失敗したrunのre-runでも新規の
-# workflow_dispatchでもよい(週次のスキップ検知と違い「前回実行以降」の
-# 対象期間の窓を持たないため。対象は常に実行時のUTC年月のカナリア6件)。
+# workflow_dispatchでもよい(対象は常に実行時のUTC年月のカナリア6件のため)。
 #
 # 判定の基準と報告の文面は判定スクリプト側、Issueの操作と本文は
 # audit-issue.sh 側が持つ。結果の集約と通知と結論の処理は、audit-weekly.yaml と

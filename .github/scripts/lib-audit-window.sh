@@ -25,6 +25,7 @@ audit_window_start() {
     picked=$(printf '%s' "$pages" | jq -ers --arg rid "$run_id" --arg now "$now_iso" '
         if length > 0 and all(.[]; (.workflow_runs? | type) == "array")
            and all(.[].workflow_runs[]; ((.id? | type) == "number") and has("conclusion")
+               and (.conclusion == null or (.conclusion | type) == "string")
                and ((.created_at? | type) == "string")
                and (.created_at | test("^[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}Z$")))
         then [.[].workflow_runs[]] as $runs

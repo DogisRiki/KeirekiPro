@@ -295,6 +295,8 @@ if want stuck_other; then
 
     set_checkruns sha101 '{"check_runs":[{"id":1,"conclusion":"failure"}]}'
     check 2 "名前の無い検査があれば、滞留なしにせず判定不能として2を返す"
+    set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed 1 "2026-01-01T00:00:00Z")")"
+    check 2 "結論が文字列でも null でもない検査があれば、滞留なしにせず判定不能として2を返す"
 
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"cancelled"' "2026-01-01T00:00:00Z")")"
     check 1 "非approval_gatedのcancelledは滞留として赤にする"

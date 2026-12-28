@@ -304,7 +304,8 @@ while [ "$i" -lt "$pr_count" ]; do
     if ! result_json=$(printf '%s' "$runs_json" | jq -ces \
         --argjson active "$always_active" --argjson paused "$paused_map" '
         if length > 0 and all(.[]; (.check_runs | type) == "array")
-           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")) then
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")
+               and (.conclusion == null or (.conclusion | type) == "string")) then
             ([.[].check_runs[]
               | select(((.conclusion | type) == "string")
                        and (.conclusion != "skipped"))
