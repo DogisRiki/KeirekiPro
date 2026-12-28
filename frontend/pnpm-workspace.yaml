@@ -40,3 +40,5 @@ packageExtensions:
 
 allowBuilds:
   esbuild: false
+
+# カナリア
