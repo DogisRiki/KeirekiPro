@@ -117,7 +117,7 @@ EOF
     expect_ran one two || return 1
 }
 
-t_perf_alone() {
+t_measured_alone() {
     setup alone
     # 実行中のほかのテストがあるときと、測るテストの実行中にほかのテストが開始したときに、失敗する
     make_split test-a.sh perf t_perf_two t_one t_two <<'EOF'
@@ -204,7 +204,7 @@ done
 
 run_test "1つのファイルの関数を、分けて同時に1回ずつ実行する" t_split
 run_test "2つのファイルを同時に実行する" t_files_together
-run_test "時間を測るテストを、ほかのテストと同時に実行しない" t_perf_alone
+run_test "時間を測るテストを、ほかのテストと同時に実行しない" t_measured_alone
 run_test "失敗したテストの出力だけを表示し、終了コード1で終了する" t_failure
 run_test "名前を読み取れない run_test の行があるファイルは、分けずに全部を実行する" t_unreadable_name_not_split
 run_test "関数を選べないテストを分けて実行したときは、失敗にする" t_selection_ignored
