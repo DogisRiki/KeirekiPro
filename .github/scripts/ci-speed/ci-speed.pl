@@ -552,14 +552,6 @@ sub result_problems {
     return @bad;
 }
 
-sub patch_changes {
-    my ($patch) = @_;
-    return () unless -s $patch;
-    my @files = map { (split /\t/, $_, 3)[2] } split /\0/, git_text('apply', '--numstat', '-z', $patch);
-    my %gone = map { $_ => 1 } decode('UTF-8', read_file($patch)) =~ /^diff --git a\/\S+ b\/(\S+)\ndeleted file /mg;
-    return map { [ $_, $gone{$_} ] } @files;
-}
-
 sub forbidden {
     return map {
         my ($f, $gone) = @$_;
