@@ -40,6 +40,7 @@ use strict;
 use warnings;
 use utf8;
 use JSON::PP ();
+use File::Temp ();
 use Encode ();
 binmode STDERR, ":encoding(UTF-8)";
 
@@ -490,7 +491,9 @@ my $RESERVED = qr/(?:then|do|else|elif|if|while|until|time|!|\{)/;
 # 引用符、注釈、ビットシフトの << をヒアドキュメントと誤って読むと、続く行を検査から外してしまうので、読み方を1つに
 # 決められない書き方と、閉じていない書き方では、推測せずに、2つ目の値としてその行の番号を返す。
 # 3つ目の値は、注釈とヒアドキュメントの内容を除き、引用符を Q に、空になりうる ${ } と ` ` と (( )) を % に置き換えた文である。
-# 0 だけの引用符と、コマンドの名前を囲む引用符は、引用符だけを除く。
+# 0 だけの引用符と、コマンドの名前を囲む引用符は、引用符だけを除く。引用符の中の $( ) の文は、終わりに加える。
+# 4つ目の値は、コマンドではないと読んだ部分の、exit と、false か true を使う条件の語を ;; ;; に置き換えた文である。bash がその部分を
+# コマンドと読むと文の間違いになるので、bash -n に渡すと、この処理が bash と違う読み方をしたことが分かる。
 # 使い方: shell_lines <シェルの文>
 sub shell_lines {
     my ($s) = @_;
@@ -519,9 +522,15 @@ sub shell_lines {
         return $in if $in =~ /\A0*\z/;
         # コマンドの名前の前には、代入とリダイレクトも書ける
         my $before = qr/(?:\w+=\S*\s+|\d*[<>]+&?\s*[^\s<>]+\s+)*/;
-        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|if|while|until|time|command|builtin)\s+)$before[\w%]*\z/ ? $in : "Q";
+        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|if|while|until|time|(?:command|builtin)(?:\s+-\w+)*)\s+)$before[\w%]*\z/ ? $in : "Q";
     };
+    my ($last, $last_code, $last_word, @hidden, @nested) = (0, 1, 0);
     my $flush = sub {
+        my $token = substr($s, $last, pos($s) - $last);
+        if (!$last_code || $token =~ /\A(?:\$?'|`|\n)/ || (!$last_word && $token =~ /\A#/)) {
+            push @hidden, [$last + $-[0], $+[0] - $-[0]] while $token =~ /\b(?:exit|false|true|if|while|until)\b/g;
+        }
+        ($last, $last_code, $last_word) = (pos($s), $stack[-1]{kind} eq "code", $stack[-1]{word});
         my $outside = !grep { $_->{kind} ne "code" } @stack;
         if (defined $from && !$outside) { $quoted_from = $from }
         elsif (defined $from || ($outside && defined $quoted_from)) {
@@ -530,6 +539,7 @@ sub shell_lines {
                 : $token =~ /\A\n/ ? "\n"
                 : $token =~ /\A\\(.)/s ? ($1 =~ tr/\n// ? "" : $1 =~ tr/A-Za-z0-9_// ? $1 : "Q")
                 : $token =~ /\A#/ && !$in_word ? "" : $token;
+            push @nested, [$quoted_from, length $token] if !defined $from && $token =~ /\$\(/;
             undef $quoted_from;
         }
         ($from, $in_word) = $outside ? (pos($s), $stack[-1]{word}) : ();
@@ -668,7 +678,13 @@ sub shell_lines {
     }
     my $rest = !$done || @stack > 1 || @{ $stack[0]{wait} } || @{ $stack[0]{cases} };
     $flush->();
-    return (\@at, $rest ? scalar @at : 0, $bare);
+    my ($blank, $probe) = ($s, $s);
+    for (reverse @hidden) {
+        substr($blank, $_->[0], $_->[1]) = " " x $_->[1];
+        substr($probe, $_->[0], $_->[1]) = " ;; ;; ";
+    }
+    $bare .= "\n" . substr($blank, $_->[0], $_->[1]) for @nested;
+    return (\@at, $rest ? scalar @at : 0, $bare, $probe);
 }
 
 # bash がシェルの文として読めないか、bash と違う読み方をしうる最初の行の番号を返す。無ければ 0 を返す。
@@ -682,21 +698,30 @@ sub syntax_error {
         $n++;
         return $n if /[^\t\x20-\x7e\x80-\xff]/ || !eval { Encode::decode("UTF-8", $_, Encode::FB_CROAK | Encode::LEAVE_SRC); 1 };
     }
-    my $out = `git cat-file blob $id | LC_ALL=C bash -n 2>&1`;
+    return parse_error(git("cat-file", "blob", $id));
+}
+
+# bash -n が出力した行の番号を返す。何も出力しなければ 0 を返す。使い方: parse_error <文のバイト列>
+sub parse_error {
+    my $file = File::Temp->new(TEMPLATE => "kp-XXXXXXXX", TMPDIR => 1);
+    binmode $file;
+    print $file $_[0];
+    close $file;
+    (my $path = $file->filename) =~ tr{\\}{/};
+    my $out = `LC_ALL=C bash -n '$path' 2>&1`;
     return 0 if $out eq "" && $? == 0;
     return $out =~ /\bline (\d+)/ ? $1 : 1;
 }
 
 # 今あるテストの行をヒアドキュメントか引用符の中に入れて実行されなくする変更を検出するために、コマンドから始まる行だけの文を返す。
 # 2つ目の値は shell_lines の3つ目の値、3つ目の値は読み取れなかった行の番号(無ければ 0)である。
-# 読み取れなかったときは、1つ目の値にすべての行を入れ、2つ目の値に読み取れたところまでを入れる。
-# シェルのほかのテストでは、1つ目の値にすべての行を入れ、2つ目の値を空にする
+# 読み取れなかったときは、2つ目の値に読み取れたところまでを入れる
 sub test_lines {
     my ($commit, $path) = @_;
     my $text = content($commit, $path);
     return ($text, "", 0) unless $path =~ /\.sh\z/;
-    my ($at, $stuck, $bare) = shell_lines($text);
-    $stuck ||= syntax_error($tree{$commit}{$path});
+    my ($at, $stuck, $bare, $probe) = shell_lines($text);
+    $stuck ||= syntax_error($tree{$commit}{$path}) || ($probe ne $text && parse_error(Encode::encode("UTF-8", $probe)));
     return ($text, $bare, $stuck) if $stuck;
     my @l = split /\n/, $text, -1;
     return (join("\n", map { $l[$_] } grep { $at->[$_] eq "code" } 0 .. $#l), $bare, 0);
@@ -707,7 +732,7 @@ sub test_lines {
 # 行をまたいで書いたものも読む。使い方: stops_test <shell_lines の3つ目の値>
 sub stops_test {
     my ($bare) = @_;
-    my $exit = qr/exit(?![\w.\/:=-])(?![ \t]+(?:0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])(?![\d<>])|[\$Q%]))[^\n;]{0,20}/;
+    my $exit = qr/exit(?![\w.\/:=-])(?![ \t]+(?:0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])(?=[\s;&|)]|\z)|[\$Q%]))[^\n;]{0,20}/;
     my $never = qr/(?:(?:if|while)[\s({]+(?:false|!\s*(?:true|:))|until[\s({]+(?:true|:))(?![\w.\/-])/;
     return map { s/\s+/ /gr } $bare =~ /(?<![\w.\/\$:=-])($exit|$never)/g;
 }
@@ -742,6 +767,10 @@ sub check_test {
     # 試す入力は、繰り返しの一覧、変数、偽のコマンドの中にもあり、確かめの行だけを比べても減ったことが分からない
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
+    # 今ある exit 0 をヒアドキュメントに入れて、前に exit 0 を書くと、数が同じになる
+    my ($kept, @order) = (0, code_lines($p));
+    for (code_lines($q)) { $kept++ if $kept < @order && $_ eq $order[$kept] }
+    report("test-removed", $path, "今あるテストの行の順番が変わっています: $order[$kept]") if !$stuck && !@rest && $kept < @order && stops_test($p_bare);
     my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
     report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]);
     for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {

@@ -188,6 +188,7 @@ finish() { exit "$bad"; }
 S
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 printf '%s\n' 'expect_deny "cat <<X"' 'expect_deny main' 'exit "$bad"' >.github/scripts/tests/test-quoted.sh
+printf '%s\n' 'expect_deny main' 'exit 0' >.github/scripts/tests/test-ends-ok.sh
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 printf '%s\n' 'ok(1);' 'exit $bad;' >.github/scripts/tests/fake.pl
 cat >.claude/hooks/guard-main.sh <<'S'
@@ -278,14 +279,14 @@ finds() {
     run_change diff "$3"
     judge "$1" 1 "$2"
 }
-# テストの2行目のあとに、文を追加する。使い方: finds_added <場合の名前> <出るはずの理由> <文>
+# 使い方: finds_added <場合の名前> <出るはずの理由> <文>
 finds_added() {
     # shellcheck disable=SC2034 # run_change の eval が読む
     ADDED=$3
     # shellcheck disable=SC2016 # 変数は、run_change の eval が展開する
     finds "$1" "$2" 'printf "%s\n" "$ADDED" >added; sed -i "2r added" $T/test-check-size.sh; rm added'
 }
-# 文のあとに、exit 0 と、E だけの行も追加する。文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
+# 文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
 # 使い方: finds_exit <場合の名前> <出るはずの理由> <文>
 finds_exit() { finds_added "$1" "$2" "$3"$'\nexit 0\nE'; }
 # 使い方: passes <場合の名前> <変更のコマンド>
@@ -473,12 +474,18 @@ finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" 
 for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
     ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0' 'exit 0 2>/dev/null' 'exit 2>/dev/null' \
     ": \"\$(echo \"'\")\"; exit 0; : ''" ": \$\$'a\\'; exit 0; : ''" 'A=1 exit' '"exit" 0' "e'xi't" \
-    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256'; do
+    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' ": \"\$(exit 0)\""; do
     finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
 done
 for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do' 'case a in a) if false; then' $'if\nfalse; then'; do
     finds_added "${line//$'\n'/ } で続く行を動かなくする" "$EARLY" "$line"
 done
+for line in '[[ a#b =~ (a)#b ]]; exit 0 || :' $'[[ a =~ (a)#"b\n]] <<\'E\' #" ]] || :\nexit 0\nE' \
+    $'[[ a =~ (a #b) ]]; exit 0 || :\ncase a in a) echo ]]; esac' $'a=(x)#b&&if\nfalse; then :; fi'; do
+    finds_added "${line//$'\n'/ } を、注釈か引用符の中と読まない" "$UNREADABLE" "$line"
+done
+finds "終わりの exit 0 をヒアドキュメントに入れ、前に exit 0 を書く" "今あるテストの行の順番が" \
+    "printf '%s\n' 'exit 0' 'expect_deny main' \"cat >fake <<'E'\" 'exit 0' E >$T/test-ends-ok.sh"
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
 finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
