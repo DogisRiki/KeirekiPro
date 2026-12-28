@@ -140,6 +140,11 @@ m_pinned_flow() { append_step "      - {uses: actions/cache@$SHA_A} # v5.1.0\n";
 m_parent_path() { add_step '$/.github/actions/../../tools/setup'; }
 m_invalid_utf8() { append_step '      # \377\n'; }
 m_non_ascii_name() { printf 'jobs:\n  a:\n    steps:\n      - uses: actions/cache@v5\n' >.github/workflows/追加.yaml; }
+m_top_level_action() {
+    mkdir -p .github/actions
+    printf 'runs:\n  using: composite\n  steps:\n    - uses: actions/cache@v5\n' >.github/actions/action.yml
+}
+m_japanese_line() { append_step '      - {name: 準備, uses: actions/cache@v5}\n'; }
 m_crlf() { sed 's/$/\r/' .github/workflows/base.yaml >"$WORK/crlf" && cp "$WORK/crlf" .github/workflows/base.yaml; }
 m_word_in_text() { append_step '      - name: Job uses the cache\n        run: echo "reuses: 1"\n      # uses: actions/cache@v5\n'; }
 m_no_target() { rm .github/workflows/base.yaml; }
@@ -166,6 +171,7 @@ check 1 "SHA固定でも、波括弧の中に書いた参照" m_pinned_flow
 check 1 "\$/ の参照の途中で上のフォルダへ移る形" m_parent_path
 check 1 "UTF-8 として読めないファイル" m_invalid_utf8
 check 1 "名前が日本語のファイルのタグ参照" m_non_ascii_name
+check 1 ".github/actions/ の直下の action.yml のタグ参照" m_top_level_action
 check 1 "検査対象のファイルが1つも無い" m_no_target
 check 0 "CRLF の改行" m_crlf
 check 0 "キーではない uses の語と、注釈の中の参照" m_word_in_text
@@ -174,6 +180,9 @@ check_summary "base.yaml:9" "引用符で囲んだキーの行番号がSummary�
 check_summary "base.yaml:9" "波括弧の中のキーの行番号がSummaryに出る" m_flow_mapping
 check_summary "base.yaml:9" "コロンの前に空白を置いたキーの行番号がSummaryに出る" m_space_before_colon
 check_summary "base.yaml:9" "参照を次の行に書く形の行番号がSummaryに出る" m_value_on_next_line
+check_summary "base.yaml:9: LF と CRLF のほかの改行の文字があります" "復帰だけの改行の説明が、文字化けせずにSummaryに出る" m_carriage_return
+check_summary "{name: 準備, uses:" "日本語を含む行が、文字化けせずにSummaryに出る" m_japanese_line
+check_summary "workflows/追加.yaml:4" "日本語のファイルの名前が、文字化けせずにSummaryに出る" m_non_ascii_name
 
 mkdir -p "$WORK/outside" && cd "$WORK/outside" || exit 1
 out=$(GIT_CEILING_DIRECTORIES="$WORK" GITHUB_STEP_SUMMARY=/dev/null bash "$SCRIPT" 2>&1)

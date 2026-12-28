@@ -63,7 +63,6 @@ my $KEY = qr{(?<![\w./-])uses["\x27]?\s*(?:[:\#,\]\}]|\z)}i;
 # 引用符で囲んだ文字列が次の行に続くとき、その中の # は注釈にならず、文字列を閉じたあとにキーを書ける
 my $KEY_AFTER_QUOTE = qr{\#.*["\x27].*$KEY};
 
-binmode STDOUT, ":encoding(UTF-8)";
 my @files = split /\0/, do { local $/; <STDIN> } // "";
 die "検査対象のワークフローがありません\n" unless @files;
 for my $file (@files) {
@@ -71,12 +70,11 @@ for my $file (@files) {
     my $raw = do { local $/; <$in> } // "";
     my $text = eval { Encode::decode("UTF-8", $raw, Encode::FB_CROAK) };
     die "$file を UTF-8 として読めません\n" unless defined $text;
-    my $name = Encode::decode("UTF-8", $file);
     my @lines = split /\r?\n/, $text;
     for my $i (0 .. $#lines) {
         # YAML を読むプログラムによって、改行として扱うかどうかが違う文字
         if ($lines[$i] =~ /[\r\x{85}\x{2028}\x{2029}]/) {
-            print "$name:", $i + 1, ": LF と CRLF のほかの改行の文字があります\n";
+            print "$file:", $i + 1, ": LF と CRLF のほかの改行の文字があります\n";
             next;
         }
         my $pattern = $lines[$i] =~ /\A[ \t]*#/ || $lines[$i] =~ $ALLOWED ? $KEY_AFTER_QUOTE : $KEY;
@@ -85,13 +83,14 @@ for my $file (@files) {
         while ($next < @lines && $joined =~ s/\\\z//) { $joined .= $lines[$next++] =~ s/\A\s+//r }
         $joined =~ s{\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))}{chr hex($1 // $2 // $3)}ge;
         next unless $lines[$i] =~ $pattern || $joined =~ $pattern;
-        print "$name:", $i + 1, ": ", $lines[$i] =~ s/\A\s+//r, "\n";
+        print "$file:", $i + 1, ": ", Encode::encode("UTF-8", $lines[$i] =~ s/\A\s+//r), "\n";
     }
 }
 '
 
 if ! violations=$(git ls-files -z \
     '.github/workflows/*.yml' '.github/workflows/*.yaml' \
+    '.github/actions/action.yml' '.github/actions/action.yaml' \
     '.github/actions/**/action.yml' '.github/actions/**/action.yaml' |
     perl -e "$FIND_VIOLATIONS_PERL"); then
     echo "::error::[アクション参照のSHA固定チェック] ワークフローを調べられませんでした。"
