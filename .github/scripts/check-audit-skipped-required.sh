@@ -33,12 +33,6 @@
 #   止めたチェックと事故で止まったチェックが同じ見え方をする。
 #   この検査は、事故による停止を「記録の無いスキップ」として赤にする。
 #
-# 対象期間の決め方(なぜ現在のGITHUB_RUN_IDを除外するのか):
-#   自ワークフロー(audit-weekly.yaml)の実行一覧から現在のrunを除いた
-#   直近runの created_at を下限にする(存在しなければ7日前)。実行一覧の
-#   先頭は現在のrun自身のため、除外しないと下限が現在時刻になり、
-#   検知が恒久的に空振りする。
-#
 # なぜ head.sha を使い merge_commit_sha を使わないのか:
 #   このリポジトリはsquashマージのため、マージコミット側にはPRの必須
 #   チェックのcheck-runsが存在しない。merge_commit_sha を走査すると
@@ -65,9 +59,7 @@
 #
 # なぜ判定不能を赤にするのか:
 #   判定できないまま通すと、検査があるのに守られていない状態が静かに続く。
-#   判定不能の赤は、失敗したrunのre-runで再判定する。新規のworkflow_dispatch
-#   で流し直すと対象期間の下限が前へ進み、未走査の穴が空いて検知の窓が
-#   狭まるため、報告文面でre-runを指示する。
+#   判定不能の赤は、失敗したrunのre-runか、新規のworkflow_dispatchで再判定する。
 #
 # テスト: .github/scripts/tests/test-check-audit-skipped-required.sh
 # 使い方: check-audit-skipped-required.sh <期待一覧(required-checks.json)のパス>
@@ -112,7 +104,8 @@ if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
     exit 2
 fi
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
-AUDIT_WORKFLOW_FILE="audit-weekly.yaml"
+# shellcheck source=.github/scripts/lib-audit-window.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
 
 # 判定不能の報告と終了。API障害等の外部要因は同じrunの再実行で解消しうる。
 report_undecidable() {
@@ -124,8 +117,7 @@ report_undecidable() {
         echo ""
         echo "**成功に倒さず赤にしています。**"
         echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行(workflow_dispatch)で流し直すと、スキップ検知の対象期間に"
-        echo "未走査の穴が空き、検知の窓が狭まります。"
+        echo "新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できます。"
         echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
         echo ""
     } >>"$SUMMARY"
@@ -214,33 +206,18 @@ if [ -n "$only_expected" ] || [ -n "$only_ruleset" ]; then
     if [ -n "$only_ruleset" ]; then echo "rulesetのみに存在: ${only_ruleset}" >&2; fi
 fi
 
-# 自ワークフローの実行一覧から現在のrunを除いた直近runの created_at を下限に
-# する。除外しないと下限が現在時刻になり、検知が恒久的に空振りする。
-# 前回runが無ければ(初回・履歴消失)7日前を下限にする。
-wfruns_json=""
-if ! wfruns_json=$(gh api \
-    "repos/${REPO}/actions/workflows/${AUDIT_WORKFLOW_FILE}/runs?per_page=100" 2>/dev/null); then
-    report_undecidable "自ワークフローの実行一覧APIへの問い合わせに失敗しました。"
-fi
-
-prev_created=""
-if ! prev_created=$(printf '%s' "$wfruns_json" | jq -er --arg rid "$RUN_ID" '
-    if (.workflow_runs | type) == "array"
-       and ([.workflow_runs[] | ((.id? | type) == "number") and ((.created_at? | type) == "string")] | all)
-    then ([.workflow_runs[] | select((.id | tostring) != $rid)]
-          | if length == 0 then "none" else (max_by(.created_at) | .created_at) end)
-    else empty end' 2>/dev/null); then
-    report_undecidable "自ワークフローの実行一覧APIの応答を解釈できませんでした。"
-fi
-
-if [ "$prev_created" = "none" ]; then
-    boundary=$(date -u -d "@$((NOW_EPOCH - 7 * 86400))" +%Y-%m-%dT%H:%M:%SZ)
-    window_desc="直近7日間(前回の週次監査の実行なし。${boundary} 以降)"
+window_rc=0
+window=$(audit_window_start "$REPO" "$RUN_ID" "$NOW_EPOCH") || window_rc=$?
+case "$window_rc" in
+0) ;;
+1) report_undecidable "自ワークフローの実行一覧APIへの問い合わせに失敗しました。" ;;
+*) report_undecidable "自ワークフローの実行一覧APIの応答を解釈できませんでした。" ;;
+esac
+read -r boundary window_basis <<<"$window"
+if [ "$window_basis" = none ]; then
+    window_desc="最初の週次監査の7日前(成功した週次監査の実行なし。${boundary})以降"
 else
-    date -u -d "$prev_created" +%s >/dev/null 2>&1 ||
-        report_undecidable "前回実行の日時の書式を解釈できません: ${prev_created}"
-    boundary="$prev_created"
-    window_desc="前回の週次監査の実行(${boundary})以降"
+    window_desc="前回成功した週次監査の実行(${boundary})以降"
 fi
 
 # state=closed base=main で取得し、merged_at で絞る(merged_at が null の
@@ -313,23 +290,21 @@ while [ "$i" -lt "$pr_count" ]; do
     always_active=$(jq -c '.active' <<<"$expected_at_merge")
     paused_map=$(jq -c '.paused' <<<"$expected_at_merge")
 
-    # headコミットのcheck-runsを取得する。per_page=100 は必須チェック数+
-    # イベント多重発火分に対して十分な余裕がある(APIの既定 filter=latest が
-    # 同一スイート内の再実行を畳むため、通常はcontext数+α件しか返らない)。
     runs_json=""
-    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" 2>/dev/null); then
+    if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
 
     # 「実行の証拠」= skipped以外の結論を持つcheck-runが1件でもあること。
     # 証拠の無い always+active は違反、always+paused は停止中として報告。
     result_json=""
-    if ! result_json=$(printf '%s' "$runs_json" | jq -ce \
+    if ! result_json=$(printf '%s' "$runs_json" | jq -ces \
         --argjson active "$always_active" --argjson paused "$paused_map" '
-        if (.check_runs | type) == "array" then
-            ([.check_runs[]
-              | select(((.name? | type) == "string")
-                       and ((.conclusion? | type) == "string")
+        if length > 0 and all(.[]; (.check_runs | type) == "array")
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")
+               and (.conclusion == null or (.conclusion | type) == "string")) then
+            ([.[].check_runs[]
+              | select(((.conclusion | type) == "string")
                        and (.conclusion != "skipped"))
               | .name] | unique) as $executed
             | {

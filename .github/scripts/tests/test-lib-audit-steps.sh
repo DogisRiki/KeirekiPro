@@ -168,7 +168,7 @@ if want notify-failure; then
 fi
 
 # Conclude のステップと同じ形で流す。2つのワークフローと同じ引数を渡す
-WEEKLY_ARGS=(週次監査 "この実行を Re-run で再実行してください" "(新規の手動実行は使わない)")
+WEEKLY_ARGS=(週次監査 "この実行を Re-run で再実行してください" "(新規の手動実行でもよい)")
 CANARY_ARGS=(カナリア照合 "この実行の Re-run か新規の手動実行で再実行してください")
 run_conclude() {
     (
@@ -190,10 +190,10 @@ if want conclude-weekly; then
     log_is "逸脱ありの文" "::notice::週次監査で逸脱を検知しました。内容はIssue「週次監査: 逸脱あり」と Job Summary を確認してください。"
     RESULT=undecidable NOTIFY_OUTCOME=success run_conclude "${WEEKLY_ARGS[@]}"
     expect_eq "判定不能なら失敗" "$?" 1
-    log_is "週次監査の判定不能の文は Re-run だけを案内する" "::error::週次監査は判定不能でした。理由はIssue「週次監査: 判定不能」と Job Summary を確認し、この実行を Re-run で再実行してください(新規の手動実行は使わない)。"
+    log_is "週次監査の判定不能の文に、判定のやり直しの補足を付ける" "::error::週次監査は判定不能でした。理由はIssue「週次監査: 判定不能」と Job Summary を確認し、この実行を Re-run で再実行してください(新規の手動実行でもよい)。"
     RESULT='' NOTIFY_OUTCOME=success run_conclude "${WEEKLY_ARGS[@]}"
     expect_eq "結果が空なら失敗" "$?" 1
-    log_is "週次監査の結果が空の文" "::error::判定ステップが結果を出力しませんでした(判定不能)。実行ログの Judge ステップを確認し、この実行を Re-run で再実行してください(新規の手動実行は使わない)。"
+    log_is "週次監査の結果が空の文" "::error::判定ステップが結果を出力しませんでした(判定不能)。実行ログの Judge ステップを確認し、この実行を Re-run で再実行してください(新規の手動実行でもよい)。"
     RESULT=none NOTIFY_OUTCOME=failure run_conclude "${WEEKLY_ARGS[@]}"
     expect_eq "通知が失敗したら失敗" "$?" 1
     log_is "週次監査の通知の失敗の文" "$(printf '%s\n%s' "週次監査: 逸脱なし" "::error::監査通知Issueへの反映が成功しませんでした(Notify: failure)。Issueは更新されていないか、途中までしか更新されていません。判定の結果は Job Summary を、原因は実行ログの Test notifier / Notify ステップを確認し、この実行を Re-run で再実行してください。")"
