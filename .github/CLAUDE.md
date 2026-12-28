@@ -46,9 +46,10 @@ docker run --rm -v "$(pwd -W):/repo:ro" -w /repo ghcr.io/zizmorcore/zizmor:1.33.
 `.github/scripts/tests/*.sh` は、必ずコンテナの中で実行する。
 
 ```bash
-docker run --rm -v "$(pwd -W):/w:ro" alpine:3 sh -c 'apk add --no-cache bash jq coreutils >/dev/null 2>&1 && mkdir -p /t && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
+docker run --rm -v "$(pwd -W):/w:ro" alpine:3 sh -c 'apk add --no-cache bash jq perl coreutils >/dev/null 2>&1 && mkdir -p /t && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
 ```
 
+- 2本以上のテストは、最後の `bash /t/.github/scripts/tests/test-XXX.sh` を `bash /w/.claude/scripts/parallel/run-tests.sh /t/.github/scripts/tests/test-XXX.sh /t/.github/scripts/tests/test-YYY.sh` に変更し、1つのコンテナで同時に実行する。下の GitHub Actions の環境変数を加えた形も同じである
 - ホストの前提は bash と perl だけで、`jq` が無いことがある。`jq` の無いホストで直接実行すると、スクリプトが常に失敗で終了し、失敗を期待するテストが誤った理由で成功する。終了コードだけでなく、出力の内容も確認する
 - `.github/scripts` のファイルには実行権限のビットが無い(`core.fileMode=false`)。テストからは `bash "$SCRIPT"` の形で起動する。直接起動すると、新しく clone した CI で `exit 126` になる
 - worktree をマウントするだけでは、CI のファイルの権限が再現されない。コンテナの中にコピーしてから `chmod -R a-x` する
@@ -61,11 +62,12 @@ CI のジョブには、リポジトリの名前を表す `GITHUB_REPOSITORY` �
 上の形のコンテナにはこれらの環境変数が無いので、環境変数の削除が漏れたテストが、ローカルでは成功し、CI でだけ失敗する。
 
 ```bash
-docker run --rm -v "$(pwd -W):/w:ro" -e CI=true -e GITHUB_ACTIONS=true -e GITHUB_EVENT_NAME=pull_request -e GITHUB_REPOSITORY=DogisRiki/KeirekiPro -e GITHUB_REPOSITORY_OWNER=DogisRiki -e GITHUB_SERVER_URL=https://github.com -e GITHUB_RUN_ID=1 -e GITHUB_RUN_ATTEMPT=1 -e GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 -e GITHUB_STEP_SUMMARY=/gha/step_summary -e GITHUB_OUTPUT=/gha/output -e GITHUB_ENV=/gha/env -e GITHUB_PATH=/gha/path -e RUNNER_TEMP=/gha/tmp alpine:3 sh -c 'apk add --no-cache bash jq git coreutils >/dev/null 2>&1 && mkdir -p /t /gha/tmp && touch /gha/step_summary /gha/output /gha/env /gha/path && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
+docker run --rm -v "$(pwd -W):/w:ro" -e CI=true -e GITHUB_ACTIONS=true -e GITHUB_EVENT_NAME=pull_request -e GITHUB_REPOSITORY=DogisRiki/KeirekiPro -e GITHUB_REPOSITORY_OWNER=DogisRiki -e GITHUB_SERVER_URL=https://github.com -e GITHUB_RUN_ID=1 -e GITHUB_RUN_ATTEMPT=1 -e GITHUB_SHA=0123456789abcdef0123456789abcdef01234567 -e GITHUB_STEP_SUMMARY=/gha/step_summary -e GITHUB_OUTPUT=/gha/output -e GITHUB_ENV=/gha/env -e GITHUB_PATH=/gha/path -e RUNNER_TEMP=/gha/tmp alpine:3 sh -c 'apk add --no-cache bash jq perl git coreutils >/dev/null 2>&1 && mkdir -p /t /gha/tmp && touch /gha/step_summary /gha/output /gha/env /gha/path && cp -r /w/.github /t/ && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
 ```
 
 - 設定する環境変数は、`.github/scripts/` のスクリプトが読むものにそろえてある。スクリプトが GitHub Actions の別の環境変数を読むようになったら、このコマンドにも追加する
 - CI のランナーでは、ファイルの場所を表す環境変数が指すファイルが、ジョブの開始時から存在する。このコマンドも、`touch` で先にファイルを作り、CI と同じ状態にしてからテストを実行する
+- `apk add` の `perl` は、`test-check-action-pinning.sh` のように、テストするスクリプトが perl を使うテストのためにインストールする。CI のランナーには最初から入っている
 - `apk add` の `git` は、テストの中で git のリポジトリを作るテスト(`test-check-go-release-age.sh` など)のためにインストールする。`git` が無いと、そのテストは環境変数と関係のない理由で失敗し、環境変数で失敗するかを確認できない
 - この形だけで失敗するテストは、テストの最初で `unset` を使い、そのテストが確認しない環境変数を削除する
 
