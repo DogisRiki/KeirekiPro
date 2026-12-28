@@ -267,7 +267,6 @@ if want apply_rename_outside; then
     move_patch rename frontend/src/other.ts "$GEN/z.ts" >"$WORK/into.patch"
     move_patch rename "$GEN/a.ts" frontend/src/z.ts >"$WORK/away.patch"
     move_patch copy "$GEN/a.ts" frontend/src/z.ts >"$WORK/copy.patch"
-    # 作り直したフォルダの中の変更に、外から中への名前の変更を混ぜた差分
     new_target "$C"
     echo "export const a = 9;" >"$C/$GEN/a.ts"
     { git -C "$C" diff --binary -- "$GEN/a.ts"; cat "$WORK/into.patch"; } >"$WORK/both.patch"
