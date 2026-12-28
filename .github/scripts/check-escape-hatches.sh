@@ -6,8 +6,8 @@
 #   2. frontend のテストを飛ばす書き方(skip only skipIf runIf todo fails fixme など)の追加と、
 #      Go のテストの t.Skip / t.SkipNow / t.Skipf 追加
 #   3. @ts-ignore / @ts-expect-error / @ts-nocheck の追加
-#   4. lint の検査を外す注釈(oxlint-disable と eslint-disable)の追加と、Go の //nolint と
-#      // coverage-ignore の追加
+#   4. lint の検査を外す注釈(oxlint-disable と eslint-disable)の追加と、frontend のカバレッジの
+#      集計から外す注釈(v8 ignore など)の追加と、Go の //nolint と // coverage-ignore の追加
 #   5. 既存テストのアサーション変更・削除(PR本文に Test-Change-Justification: が無ければ赤。
 #      frontend のユニットテスト .test. とE2E .spec. と、backend の Go のテスト _test.go が対象)
 #   6. ゲート隣接ファイルの変更(リポジトリ所有者のApproveが無ければ赤。
@@ -131,10 +131,11 @@ removed_lines_for() {
 
 changed_files=$(printf '%s\n' ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"})
 
-# 拡張子は、Vitest と Playwright がテストとして読めるものをすべて並べる
+# 拡張子は、tsc、oxlint、Vitest、Playwright がコードとして読めるものをすべて並べる
+frontend_code_pattern='^frontend/.*\.[cm]?[jt]sx?$'
 frontend_code=()
 for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
-    [[ "$f" =~ ^frontend/.*\.[cm]?[jt]sx?$ ]] || continue
+    [[ "$f" =~ $frontend_code_pattern ]] || continue
     frontend_code+=("$f")
 done
 if ! found=$(perl "$(dirname "$0")/find-skipped-frontend-tests.pl" "$MERGE_BASE" "$HEAD_SHA" \
@@ -155,17 +156,75 @@ if [ -n "$found" ]; then
     report "Go のテストの飛ばしの追加" "$found"
 fi
 
-found=$(added_lines_for '^frontend/.*\.(ts|tsx)$' | grep -E '@ts-ignore|@ts-expect-error|@ts-nocheck' || true)
+# tsc は @ts-nocheck の大文字と小文字を区別しない
+found=$(added_lines_for "$frontend_code_pattern" | grep -iE '@ts-ignore|@ts-expect-error|@ts-nocheck' || true)
 if [ -n "$found" ]; then
     report "TypeScript 型チェック抑止の追加" "$found"
 fi
 
 # oxlint は、自分の名前の oxlint-disable の注釈と、ESLint と同じ名前の eslint-disable の注釈の
 # 両方を読み、その箇所の検査を外す。-line と -next-line の形も、同じ文字で見つかる
-found=$(added_lines_for '^frontend/src/.*\.(ts|tsx|js|jsx)$' | grep -E '(oxlint|eslint)-disable' || true)
+found=$(added_lines_for '^frontend/src/.*\.[cm]?[jt]sx?$' | grep -E '(oxlint|eslint)-disable' || true)
 if [ -n "$found" ]; then
     report "lint の検査を外す注釈の追加" "$found
 例外が必要な場合はコードの注釈ではなく frontend/.oxlintrc.json(所有者承認必須)へ理由付きで定義してください。"
+fi
+
+# カバレッジの集計に使う ast-v8-to-istanbul は、istanbul v8 c8 node:coverage のどれかと ignore の間に、
+# 空白をいくつ書いても、全角の空白や改行を書いても、その箇所を集計から外す。
+# 行ごとの検索では、改行をはさんだ注釈を見落とすので、ファイルの全体を読む。
+# 使い方: added_coverage_ignores <ファイル>...
+# 足した行にかかる注釈を「ファイル名: 行」の形で出す。git が失敗したら0以外で終わる
+added_coverage_ignores() {
+    MERGE_BASE="$MERGE_BASE" HEAD_SHA="$HEAD_SHA" perl -e '
+        use strict;
+        use warnings;
+        use Encode ();
+
+        sub git {
+            open my $pipe, "-|", "git", @_ or die "git $_[0]: $!\n";
+            binmode $pipe;
+            my $output = do { local $/; <$pipe> };
+            close $pipe or die "git $_[0] が失敗しました\n";
+            return defined $output ? $output : "";
+        }
+
+        for my $file (@ARGV) {
+            my $diff = git("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color",
+                "--unified=0", $ENV{MERGE_BASE}, $ENV{HEAD_SHA}, "--", ":(literal)$file");
+            my (%added, %joined);
+            while ($diff =~ /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/mg) {
+                my ($start, $count) = ($1, defined $2 ? $2 : 1);
+                $added{$_} = 1 for $start .. $start + $count - 1;
+                # 行を消しただけの箇所では、消した行の前と後ろの行がつながって注釈になることがある
+                $joined{$start} = 1 if $count == 0;
+            }
+            next unless %added || %joined;
+            # 消したファイルを git show に渡すと、失敗して検査の全体が止まる
+            next if git("ls-tree", $ENV{HEAD_SHA}, "--", ":(literal)$file") eq "";
+
+            my $source = git("show", "$ENV{HEAD_SHA}:$file");
+            my @lines = split /\n/, $source, -1;
+            my $text = Encode::decode("UTF-8", $source);
+            my %found;
+            while ($text =~ /(?:istanbul|[cv]8|node:coverage)[\s\x{FEFF}]+ignore/g) {
+                my ($from, $to) = ($-[0], $+[0]);
+                my $first = 1 + (substr($text, 0, $from) =~ tr/\n//);
+                my $last = 1 + (substr($text, 0, $to) =~ tr/\n//);
+                next unless grep({ $added{$_} } $first .. $last) || grep({ $joined{$_} } $first .. $last - 1);
+                $found{$_} = 1 for $first .. $last;
+            }
+            print "$file: $lines[$_ - 1]\n" for sort { $a <=> $b } keys %found;
+        }
+    ' "$@"
+}
+if ! found=$(added_coverage_ignores ${frontend_code[@]+"${frontend_code[@]}"}); then
+    echo "::error::カバレッジの集計から外す注釈を調べられませんでした。検査が素通りするのを防ぐため停止します。"
+    exit 1
+fi
+if [ -n "$found" ]; then
+    report "カバレッジの集計から外す注釈の追加" "$found
+例外が必要な場合はコードの注釈ではなく frontend/vite.config.ts(所有者承認必須)の coverage.exclude へ理由付きで定義してください。"
 fi
 
 # //nolint は golangci-lint の検査を外す。// coverage-ignore は go-test-coverage の
@@ -176,7 +235,7 @@ if [ -n "$found" ]; then
 例外が必要な場合はコードのコメントではなく backend/.golangci.yml か backend/.testcoverage.yml(所有者承認必須)へ理由付きで定義してください。"
 fi
 
-ts_asserts=$(removed_lines_for '^frontend/.*\.(test|spec)\.(ts|tsx)$' | grep -E '\bexpect\s*\(' || true)
+ts_asserts=$(removed_lines_for '^frontend/.*\.(test|spec)\.[cm]?[jt]sx?$' | grep -E '\bexpect\s*\(' || true)
 # backend の Go のテストは、期待する値との比べを if の条件に書き、合わないときに t.Errorf などで
 # 失敗させる。そのため、次の3つの行を見る。
 #   - テストを失敗させる行(t.Error t.Errorf t.Fatal t.Fatalf t.Fail t.FailNow)。

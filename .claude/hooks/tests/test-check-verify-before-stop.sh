@@ -93,7 +93,8 @@ payload() { # <cwd> [<追加のキー> <値>]...
         $d{cwd} = $cwd if length $cwd;
         while (@rest) {
             my $k = shift @rest; my $v = shift @rest;
-            $d{$k} = $v eq "JSON_TRUE" ? JSON::PP::true : $v eq "JSON_FALSE" ? JSON::PP::false : $v;
+            $d{$k} = $v eq "JSON_TRUE" ? JSON::PP::true : $v eq "JSON_FALSE" ? JSON::PP::false
+                : $v =~ /\A\[/ ? decode_json($v) : $v;
         }
         print JSON::PP->new->canonical->encode(\%d);
     ' -- "$@"
@@ -525,6 +526,71 @@ t_both_folders_listed() {
     expect_not_in_err "gate-work.sh"
 }
 
+# background_tasks の値(JSON の配列)を作る。形は Claude Code 2.1.356 が Stop フックに渡したものと同じにする
+running() { # <実行中のコマンド>...
+    perl -MJSON::PP -e '
+        print JSON::PP->new->canonical->encode(
+            [map { { id => "b1", type => "shell", status => "running", description => "d", command => $_ } } @ARGV]);
+    ' -- "$@"
+}
+
+t_running_check_passes() {
+    local cmd
+    change "$WT" frontend/src/a.txt
+    change "$WT" backend/src/a.txt
+    for cmd in \
+        'bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage' \
+        'bash .claude/scripts/parallel/run-check.sh --wait backend make check > be.log 2>&1; echo done' \
+        "R=\"bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run\"; \$R format && \$R lint" \
+        "C=.claude/scripts/parallel/run-check.sh; bash \"\$C\" --wait backend make check" \
+        "bash -c 'bash .claude/scripts/parallel/run-check.sh backend make check'" \
+        'cd "C:/my repo" && bash "C:/my repo/.claude/scripts/parallel/run-check.sh" backend make check'; do
+        call_hook "$MAIN" "$WT" background_tasks "$(running 'sleep 60' "$cmd")"
+        [ "$RC" = 0 ] || die "実行中の品質チェックを見つけられない: $cmd($ERR)"
+    done
+}
+
+t_running_outside_check_passes() {
+    local cmd
+    open_outside
+    change "$OUT" backend/src/a.txt
+    for cmd in \
+        'bash .claude/scripts/gate-work/gate-work.sh run .claude/scripts/parallel/run-check.sh backend make check' \
+        'bash "C:/repo/.claude/scripts/gate-work/gate-work.sh" run .claude/scripts/parallel/run-check.sh backend make check' \
+        "G=\"bash .claude/scripts/gate-work/gate-work.sh\"; \$G run .claude/scripts/parallel/run-check.sh backend make check"; do
+        call_hook "$MAIN" "$WT" background_tasks "$(running "$cmd")"
+        [ "$RC" = 0 ] || die "実行中の品質チェックを見つけられない: $cmd($ERR)"
+    done
+}
+
+t_finished_check_blocks() {
+    local tasks
+    change "$WT" backend/src/a.txt
+    call_hook "$MAIN" "$WT" background_tasks '[]'
+    expect_areas backend
+    tasks=$(running 'bash .claude/scripts/parallel/run-check.sh backend make check')
+    call_hook "$MAIN" "$WT" background_tasks "${tasks/running/completed}"
+    expect_areas backend
+}
+
+t_other_background_task_blocks() {
+    local cmd
+    change "$WT" backend/src/a.txt
+    for cmd in \
+        'bash .claude/scripts/ship/wait-checks.sh 42' \
+        'cat .claude/scripts/parallel/run-check.sh' \
+        "C=.claude/scripts/parallel/run-check.sh; cat \"\$C\"" \
+        'grep -rn "bash .claude/scripts/parallel/run-check.sh" .claude backend' \
+        'bash .claude/scripts/parallel/tests/test-run-check.sh' \
+        'bash .claude/scripts/parallel/run-check.sh.bak backend make check'; do
+        call_hook "$MAIN" "$WT" background_tasks "$(running "$cmd")"
+        [ "$RC" = 2 ] || die "品質チェックでないコマンドで通した: $cmd"
+    done
+    call_hook "$MAIN" "$WT" background_tasks \
+        '[{"type":"subagent","status":"running","description":"bash .claude/scripts/parallel/run-check.sh backend make check"}]'
+    expect_areas backend
+}
+
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;
@@ -567,6 +633,12 @@ echo "--- 外の作業フォルダ"
 run_test "外の作業フォルダにコミットしていない変更があると止める" t_outside_change_blocks
 run_test "外の作業フォルダの記録を同じ決まりで調べる" t_outside_uses_outside_record
 run_test "会話の作業フォルダと外の作業フォルダの両方の領域を、分けて挙げる" t_both_folders_listed
+
+echo "--- バックグラウンドで実行中の品質チェック"
+run_test "品質チェックの実行中は、記録が無くても通す" t_running_check_passes
+run_test "外の作業フォルダの品質チェックの実行中は、記録が無くても通す" t_running_outside_check_passes
+run_test "品質チェックが終わったあとは、記録が無ければ止める" t_finished_check_blocks
+run_test "品質チェックでないコマンドだけを実行しているときは止める" t_other_background_task_blocks
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

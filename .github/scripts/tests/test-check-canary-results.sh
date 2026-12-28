@@ -382,6 +382,15 @@ check 1 "failureの後にsuccessがあれば最新の結論(success)で赤にす
 reset_defaults
 
 echo "--- 想定外の結論 ---"
+{ runs "$(crun 1 gitleaks completed '"success"' "2026-01-04T00:00:00Z")"; runs "$(crun 2 escape-hatch completed '"failure"' "2026-01-04T00:00:00Z")"; } >"$WORK/checkruns_sha_skipped-test.json"
+check 0 "検査の一覧が2ページに分かれても、2ページ目の期待チェックの結論で判定する"
+check_calls "commits/sha_skipped-test/check-runs?per_page=100 --paginate" "検査の一覧を全ページ読む"
+
+set_checkruns sha_skipped-test '{"check_runs":[{"id":1,"conclusion":"failure"}]}'
+check 2 "名前の無い検査があれば、逸脱にせず判定不能として2を返す"
+set_checkruns sha_skipped-test "$(runs "$(crun 1 escape-hatch completed 1 "2026-01-04T00:00:00Z")")"
+check 2 "結論が文字列でも null でもない検査があれば、逸脱にせず判定不能として2を返す"
+
 set_checkruns sha_skipped-test "$(runs "$(crun 1 escape-hatch completed '"cancelled"' "2026-01-04T00:00:00Z")")"
 check 1 "failureでもsuccessでもskippedでもない結論(cancelled)は成功に倒さず赤にする"
 check_summary "想定外の結論" "想定外の結論である旨が報告に出る"

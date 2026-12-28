@@ -289,6 +289,15 @@ fi
 
 if want stuck_other; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
+    { runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z")"; runs "$(crun 2 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")"; } >"$WORK/checkruns_sha101.json"
+    check 1 "検査の一覧が2ページに分かれても、2ページ目の失敗を滞留として検知する"
+    check_calls "commits/sha101/check-runs?per_page=100 --paginate" "検査の一覧を全ページ読む"
+
+    set_checkruns sha101 '{"check_runs":[{"id":1,"conclusion":"failure"}]}'
+    check 2 "名前の無い検査があれば、滞留なしにせず判定不能として2を返す"
+    set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed 1 "2026-01-01T00:00:00Z")")"
+    check 2 "結論が文字列でも null でもない検査があれば、滞留なしにせず判定不能として2を返す"
+
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"cancelled"' "2026-01-01T00:00:00Z")")"
     check 1 "非approval_gatedのcancelledは滞留として赤にする"
     check_summary "#101" "対象のPR番号が報告に出る"
