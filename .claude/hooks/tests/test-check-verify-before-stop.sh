@@ -538,11 +538,10 @@ t_running_check_passes() {
     local cmd
     change "$WT" frontend/src/a.txt
     change "$WT" backend/src/a.txt
-    # shellcheck disable=SC2016 # フックに渡すコマンドの文字列なので、展開しない
     for cmd in \
         'bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage' \
-        'bash .claude/scripts/parallel/run-check.sh --wait backend make check > "$S/be.log" 2>&1; echo "rc=$?"' \
-        'R="bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run"; $R format && $R lint' \
+        'bash .claude/scripts/parallel/run-check.sh --wait backend make check > be.log 2>&1; echo done' \
+        "R=\"bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run\"; \$R format && \$R lint" \
         'cd "C:/repo" && bash "C:/repo/.claude/scripts/parallel/run-check.sh" backend make check'; do
         call_hook "$MAIN" "$WT" background_tasks "$(running 'sleep 60' "$cmd")"
         [ "$RC" = 0 ] || die "実行中の品質チェックを見つけられない: $cmd($ERR)"
