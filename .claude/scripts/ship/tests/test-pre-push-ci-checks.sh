@@ -138,7 +138,7 @@ check "bash 3.2 のイメージを作れる" 0 "$rc" "" "$out"
 
 r=$(new_repo bash32_repo)
 mkdir -p "$TMP/bash32-out"
-run_in_bash32() { # <場合の名前> <gitleaks の終了コード> <スクリプトの引数...>
+run_in_bash32() {
     local name=$1 gitleaks_rc=$2
     shift 2
     # /repo の所有者はコンテナのユーザーと違うので、safe.directory が無いと git が読み込みを拒否する。
