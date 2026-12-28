@@ -197,9 +197,6 @@ if want fake_record; then
     expect_run "$label" 0 0
 
     cd "$WORK" || exit 1
-    for key in owner stranger; do
-        ssh-keygen -q -t ed25519 -N '' -C '' -f "$key" || exit 1
-    done
     git init -q --bare -b main origin.git && git init -q -b main dev || exit 1
     cd dev || exit 1
     git config user.name test
@@ -207,32 +204,29 @@ if want fake_record; then
     git config core.autocrlf false
     git config commit.gpgsign false
     git remote add origin ../origin.git
-    mkdir -p backend .github/vuln-review
+    mkdir -p backend
     printf 'package backend\n\nconst limit = 10\n' >backend/limit.go
-    echo "owner-pc namespaces=\"$NAMESPACE\" $(cut -d' ' -f1,2 ../owner.pub)" >.github/vuln-review/allowed_signers
     git add -A && git commit -q -m '最初のコミット' && git push -q origin main || exit 1
     git checkout -q -b pr
     sed -i.bak 's/10/20/' backend/limit.go && rm -f backend/limit.go.bak
     git add -A && git commit -q -m 'アプリのコードの変更' && git push -q origin "HEAD:refs/pull/$PR/head" || exit 1
     head=$(git rev-parse HEAD)
-    # 使い方: signed <鍵>   今の HEAD を審査した記録の行を1つのコメントにして、gh api --paginate の形で出す
-    signed() {
-        local base tree signature
+    # 使い方: commented_by <login> <type>   今の HEAD をレビューした CI の記録の行を1つのコメントにして、gh api --paginate の形で出力する
+    commented_by() {
+        local base tree at=2026-12-15T00:00:00Z
         base=$(git merge-base HEAD main)
         tree=$(perl "$WORK/real/vuln-review-app-tree.pl" HEAD)
-        signature=$(printf '%s v1\nbase %s\ntree %s\n' "$NAMESPACE" "$base" "$tree" |
-            (cd "$WORK" && ssh-keygen -Y sign -f "$1" -n "$NAMESPACE") 2>/dev/null | grep -v -- '-----' | tr -d '\n')
-        printf '[{"id":1,"user":{"login":"someone"},"body":"<!-- %s v1 owner-pc %s %s %s -->"}]' \
-            "$NAMESPACE" "$base" "$tree" "$signature"
+        printf '[{"id":1,"user":{"login":"%s","type":"%s"},"created_at":"%s","updated_at":"%s","body":"<!-- %s v1 ci %s %s -->"}]' \
+            "$1" "$2" "$at" "$at" "$NAMESPACE" "$base" "$tree"
     }
     (cd "$WORK" && git clone -q origin.git checkout) || exit 1
 
     reset_fakes
     seq_of pr "$(pr_json open "$head")"
-    signed stranger >"$WORK/pages"
+    commented_by someone User >"$WORK/pages"
     RC=0
     OUT=$(cd "$WORK/checkout" && bash "$WORK/real/rerun-vuln-review.sh" "$PR" 2>&1) || RC=$?
-    expect_run "${label}: 一覧に無い鍵で署名した記録" 0 0
+    expect_run "${label}: CI の App のほかの人が書いた記録" 0 0
     if grep -q '動かし直しません' <<<"$OUT"; then
         ok "${label}: 動かし直さない理由を出す"
     else
@@ -241,10 +235,10 @@ if want fake_record; then
 
     reset_fakes
     seq_of pr "$(pr_json open "$head")"
-    signed owner >"$WORK/pages"
+    commented_by 'keirekipro-ci[bot]' Bot >"$WORK/pages"
     RC=0
     OUT=$(cd "$WORK/checkout" && bash "$WORK/real/rerun-vuln-review.sh" "$PR" 2>&1) || RC=$?
-    expect_run "${label}: 一覧の鍵で署名した合う記録なら動かし直す" 0 1
+    expect_run "${label}: CI の App が書いた、コードに合う記録なら動かし直す" 0 1
 fi
 
 if want head_changed; then

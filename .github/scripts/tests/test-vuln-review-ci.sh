@@ -117,7 +117,6 @@ func showUser(id string) error {
 }
 EOF
 echo '手順' >docs/guide.md
-: >.github/vuln-review/allowed_signers
 printf '# Claude\nDogisRiki-bot\n' >.github/vuln-review/claude-accounts
 git add -A && git commit -q -m '最初のコミット' || exit 1
 git push -q origin main || exit 1
