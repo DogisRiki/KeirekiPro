@@ -604,8 +604,9 @@ target_gone() {
             }
             out=$(jq -rs --slurpfile req "$required" '
                 ($req[0].checks | if type == "array" then map(select(.state == "active") | .context) else error("x") end) as $need
-                | if length > 0 and all(.[]; (.check_runs | type) == "array") then . else error("x") end
-                | [.[].check_runs[] | select((.name | type) == "string" and (.name | IN($need[])))]
+                | if length > 0 and all(.[]; (.check_runs | type) == "array")
+                     and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")) then . else error("x") end
+                | [.[].check_runs[] | select(.name | IN($need[]))]
                 | group_by(.name) | map(max_by([(.started_at // ""), (.id // 0)])) as $latest
                 | all($need[]; . as $n | any($latest[]; .name == $n and (.conclusion | IN("success", "skipped", "neutral"))))' <<<"$raw" 2>/dev/null) || {
                 _caf_fail "PR #${key} の検査の結果か期待一覧の形が違います"

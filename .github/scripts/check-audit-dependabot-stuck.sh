@@ -199,8 +199,9 @@ while [ "$i" -lt "$pr_count" ]; do
     # (failure / cancelled / timed_out / action_required)だけを残す。
     failures_json=""
     if ! failures_json=$(printf '%s' "$runs_json" | jq -ces --argjson expected "$expected_map" '
-        if length > 0 and all(.[]; (.check_runs | type) == "array") then
-            [.[].check_runs[] | select(((.name? | type) == "string") and (.name as $n | $expected | has($n)))]
+        if length > 0 and all(.[]; (.check_runs | type) == "array")
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")) then
+            [.[].check_runs[] | select(.name as $n | $expected | has($n))]
             | group_by(.name)
             | map(max_by([(.started_at // ""), (.id // 0)]))
             | map(select(.conclusion? | IN("failure", "cancelled", "timed_out", "action_required")))

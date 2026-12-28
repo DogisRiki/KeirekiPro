@@ -371,6 +371,9 @@ check_calls "commits/sha301/check-runs?per_page=100 --paginate" "検査の一覧
 { runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z")"; printf '%s' '{"message":"Not Found"}'; } >"$WORK/checkruns_sha301.json"
 check 2 "2ページ目の応答を解釈できなければ判定不能として2を返す"
 
+set_checkruns sha301 '{"check_runs":[{"id":1,"conclusion":"success"}]}'
+check 2 "名前の無い検査があれば、違反にせず判定不能として2を返す"
+
 echo "--- スキップ検知(3.7): paused ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"
 check 0 "pausedと記録されたcontextのスキップは違反にしない"
@@ -621,7 +624,7 @@ check_no_calls "repos/" "NOW_EPOCH の桁数が上限を超えればAPIへ問い
 
 check_invocation 0 "引数と環境変数がそろっていれば判定まで進む(入力検査の対照)" "" "$WORK/checks.json"
 check_calls "repos/owner/repo/rules/branches/main" "入力がそろっていればrulesetへ問い合わせる"
-check_summary "2026-01-03T00:00:00Z" "最初の実行の7日前を下限にしている"
+check_summary "最初の週次監査の7日前(成功した週次監査の実行なし。2026-01-03T00:00:00Z)以降" "成功した実行が無いことと、NOW_EPOCH から求めた7日前の下限が報告に出る"
 reset_defaults
 
 echo "--- 想定外の失敗 ---"

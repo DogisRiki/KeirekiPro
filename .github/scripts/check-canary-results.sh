@@ -217,10 +217,11 @@ for type in $CANARY_TYPES; do
 
     conclusion=""
     if ! conclusion=$(printf '%s' "$runs_json" | jq -cers --arg name "$expected" '
-        if length > 0 and all(.[]; (.check_runs | type) == "array") then
+        if length > 0 and all(.[]; (.check_runs | type) == "array")
+           and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")) then
             ([.[].check_runs[]
-              | select(((.name? | type) == "string") and (.name == $name)
-                       and ((.conclusion? | type) == "string")
+              | select((.name == $name)
+                       and ((.conclusion | type) == "string")
                        and (.conclusion != "skipped"))]
              | sort_by(.started_at // "")
              | if length == 0 then "none" else (last | .conclusion) end)
