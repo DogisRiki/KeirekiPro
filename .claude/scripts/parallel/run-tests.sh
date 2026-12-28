@@ -107,7 +107,6 @@ run_jobs() { # <yes か no> <同時に実行する数>
 run_jobs no "$jobs"
 run_jobs yes 1
 
-# 終了コードのファイルが無い実行も、失敗として数える
 job_passed() { # <番号>
     [ "$(cat "$tmp/$1.rc" 2>/dev/null)" = 0 ] || return 1
     # 関数を選ぶ処理が動作せず、0件か、選んでいないテストまで実行したときも、失敗にする

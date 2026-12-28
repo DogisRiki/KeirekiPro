@@ -4,7 +4,6 @@
 #
 # 実行: bash .claude/scripts/parallel/tests/test-run-tests.sh
 # 場面を選んで実行する: KP_TEST_CASE='t_split t_failure' bash .claude/scripts/parallel/tests/test-run-tests.sh
-# 一時的なフォルダに、実行されたことをファイルに書くだけの小さいテストのスクリプトを作り、run-tests.sh に渡す。
 # 前提: bash 3.2 以上と xargs
 # =====================================================================
 set -u
@@ -17,7 +16,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 pass=0
 fail=0
 
-run_test() { # <テスト名> <関数>
+run_test() {
     local name="$1" fn="$2" out
     if [ -n "${KP_TEST_CASE:-}" ]; then
         case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
@@ -32,8 +31,8 @@ run_test() { # <テスト名> <関数>
     fi
 }
 
-# 場面ごとに空のフォルダ $D を作る。小さいテストのスクリプトは、実行の記録を $D/ran に書く
-setup() { # <名前>
+# 小さいテストのスクリプトは、実行の記録を $D/ran に書く
+setup() {
     D="$TMP_ROOT/$1"
     mkdir -p "$D/running"
     : >"$D/ran"
@@ -63,20 +62,20 @@ EOF
     } >"$file"
 }
 
-run_runner() { # <引数>...
+run_runner() {
     unset KP_TEST_CASE
     OUT=$(bash "$RUNNER" "$@" 2>&1)
     RC=$?
 }
 
-expect_rc() { # <終了コード>
+expect_rc() {
     [ "$RC" = "$1" ] && return 0
     echo "終了コードが $RC で、$1 ではない。出力:"
     echo "$OUT"
     return 1
 }
 
-expect_ran() { # <実行されるはずの名前>...
+expect_ran() {
     local want got
     want=$(printf '%s\n' "$@" | LC_ALL=C sort)
     got=$(LC_ALL=C sort "$D/ran")
