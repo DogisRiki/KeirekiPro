@@ -63,12 +63,98 @@ report=$(printf '%s' "$message" | perl -CSD -Mutf8 -e '
     my @shell = grep { $pwsh{$_->[0]} || $posix{$_->[0]} || $cmd{$_->[0]} } @blocks;
     my @out;
 
+    # bash の仲間のコマンドで、別のシェルで動く部分(丸括弧・コマンド置換・バッククォート)の始めと終わりの位置の組を返す。
+    # 引用符・コメント・ヒアドキュメント・${ } の中の括弧の文字は、別のシェルを作らないので数えない。
+    # 括弧の対応を判断できないときは、場所を変えたままにする cd を通さないように、空を返して止める側に倒す。
+    sub subshell_ranges {
+        my $s = shift;
+        # $$ のすぐあとの括弧と引用符は、シェルによって読み方が変わる
+        return if $s =~ /\$\$[({\x27"]/;
+        # @open の要素は [種類, 始めの位置, コマンド置換か]、@heredocs の要素は [終わりの行の正規表現, 開いている数]
+        my (@open, @heredocs, @ranges);
+        pos($s) = 0;
+        while (pos($s) < length $s) {
+            my $at = pos $s;
+            my $in = @open ? $open[-1][0] : "";
+            my $before = $at ? substr($s, $at - 1, 1) : "\n";
+            # 行の終わりの \ は前後の行をつなぐので、語や記号の途中にあるときは、つないだあとの形を読めない
+            if ($s =~ /\G\\\n/) {
+                return if $before eq "\$";
+                return if ($in eq "" || $in eq "paren") && ($before !~ /[\s;&|]/ || $s =~ /\G\\\n#/);
+            }
+            # \ の付いた文字のすぐあとの # は、語の途中なのでコメントを始めない
+            next if $s =~ /\G\\.#*/gcs;
+            if ($s =~ /\G`(?:\\.|[^`\\])*`/gcs) { push @ranges, [$at, pos $s]; next }
+            return if $s =~ /\G`/gc;
+            # 計算式の中では << と # がヒアドキュメントとコメントにならないので、まとめて読み飛ばす。
+            # 中に括弧か改行がある (( は、計算式か入れ子の丸括弧かを見分けられない
+            next if $s =~ /\G\$\(\([^()\n]*\)\)#*/gc;
+            return if $s =~ /\G\$\(\(/;
+            if ($s =~ /\G\$\(/gc) { push @open, ["paren", pos $s, 1]; next }
+            if ($s =~ /\G\$\{/gc) { push @open, ["brace"]; next }
+            if ($s =~ /\G"/gc) {
+                if ($in eq "quote") { pop @open } else { push @open, ["quote"] }
+                next;
+            }
+            if ($in eq "quote") { $s =~ /\G./gcs; next }
+            # 二重引用符の中の ${ } では、一重引用符が引用になるかが演算子で変わる
+            return if $in eq "brace" && $s =~ /\G\$?\x27/ && grep { $_->[0] eq "quote" } @open;
+            next if $s =~ /\G(?:\$\x27(?:\\.|[^\x27\\])*\x27|\x27[^\x27]*\x27)/gcs;
+            return if $s =~ /\G\x27/gc;
+            if ($in eq "brace") {
+                if ($s =~ /\G\}/gc) { pop @open } else { $s =~ /\G./gcs }
+                next;
+            }
+            # case の選択肢の閉じ括弧は、開き括弧と組にならない
+            return if $before =~ /[\s;&|(){}]/ && $s =~ /\Gcase\s/;
+            next if $s =~ /\G\(\([^()\n]*\)\)/gc;
+            return if $s =~ /\G\(\(/;
+            if ($s =~ /\G#/) {
+                # 閉じ括弧のすぐあとの # は、括弧の種類によってコメントかどうかが変わる
+                return if $before eq ")";
+                if ($before =~ /[\s;&|(<>]/) { $s =~ /\G[^\n]*/gc } else { $s =~ /\G#/gc }
+                next;
+            }
+            next if $s =~ /\G<<</gc;
+            if ($s =~ /\G<<(-?)[ \t]*(?:\x27([^\x27\n]+)\x27|"([^"\n\\\$`]+)"|\\?([^\s;&|()<>"\x27\\\$`]+))(?![^\s;&|()<>])/gc) {
+                my $end = defined $2 ? $2 : defined $3 ? $3 : $4;
+                my $tabs = $1 ? "\\t*" : "";
+                push @heredocs, [qr/$tabs\Q$end\E/, scalar @open];
+                next;
+            }
+            return if $s =~ /\G<</gc;
+            if ($s =~ /\G\n/gc) {
+                while (my $h = shift @heredocs) {
+                    return if $h->[1] != @open;
+                    return unless $s =~ /\G((?:[^\n]*\n)*?)$h->[0](?:\n|\z)/gc;
+                    # 引用符の無いヒアドキュメントでは、行の終わりの \ が次の行をつなぐので、終わりの行の位置が変わる
+                    return if $1 =~ /\\\n/;
+                }
+                next;
+            }
+            if ($s =~ /\G\(/gc) { push @open, ["paren", pos $s, 0]; next }
+            if ($s =~ /\G\)/gc) {
+                return if $in ne "paren";
+                my $o = pop @open;
+                push @ranges, [$o->[1], pos $s];
+                $s =~ /\G#*/gc if $o->[2];
+                next;
+            }
+            $s =~ /\G./gcs;
+        }
+        return @open || @heredocs ? () : @ranges;
+    }
+
     my $moves = 0;
     for my $b (@shell) {
         my ($l, $s) = @$b;
         next if $pwsh{$l} && $s =~ /finally\s*\{\s*Pop-Location\b/i;
+        # zsh を画面で使うときは、初めの設定では # がコメントを始めないので、括弧の対応を判断できない
+        my @subshells = $posix{$l} && !($l eq "zsh" && $s =~ /#/) ? subshell_ranges($s) : ();
         while ($s =~ /(^|[;&|({\n])[ \t]*(cd|chdir|set-location|sl|pushd|push-location)(?=[ \t;]|$)/gim) {
             next if $posix{$l} && $1 eq "(";
+            my $at = $-[2];
+            next if grep { $_->[0] <= $at && $at < $_->[1] } @subshells;
             $moves++;
         }
     }
