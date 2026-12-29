@@ -62,6 +62,9 @@ binmode STDERR, ':encoding(UTF-8)';
 
 my $JSON = JSON::PP->new->utf8->canonical->pretty;
 my $TEXT_JSON = JSON::PP->new->canonical;
+# ほかの検査が終わるのを待つだけのジョブ。待つ相手が遅いときに、このジョブも遅くなる。
+# checks-ran のジョブは今のワークフローに無いが、過去の実行は FRESH_DAYS の間、読まれる
+my %WAITS_FOR_OTHERS = ('gate-guard.yaml|checks-ran' => 1);
 my %EVENTS = (pull_request => 'PR', push => 'main への push');
 # 所有者の承認を待っている間も落ちる検査。ほかの理由でも落ちる escape-hatch と checks-ran は、waits_for_approval で見分ける
 my %APPROVAL_CHECKS = map { $_ => 1 } qw(gate-weakening pre-merge-check dependency-gate);
@@ -223,7 +226,7 @@ sub read_series {
         for my $event (@$events) {
             my $times = job_times($file, $event);
             for my $job (sort keys %$times) {
-                next if $times->{$job}[0]{at} < now() - FRESH_DAYS * DAY;
+                next if $WAITS_FOR_OTHERS{"$file|$job"} || $times->{$job}[0]{at} < now() - FRESH_DAYS * DAY;
                 push @series, { check => "$file|$job", event => $event, workflow => $name, times => $times->{$job} };
             }
         }

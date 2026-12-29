@@ -308,6 +308,13 @@ if want "$name"; then
     runs 1 1:always:completed:success 3:review:in_progress:-
     summary_of "$name" "$REVIEW" 0 "実行されるはずの検査は、すべて実行されました"
 fi
+name="started の検査も、順番待ちなら完了を待つ"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 3:review:queued:-
+    summary_of "$name" "$REVIEW" 3 "ほかの検査の完了を待っています: review"
+fi
 name="検査がまだ無く、一覧のワークフローが実行中なら 3 で終了する"
 if want "$name"; then
     new_case

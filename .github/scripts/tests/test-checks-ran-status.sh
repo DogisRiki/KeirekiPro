@@ -17,7 +17,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GITHUB_REPOSITORY=example/repo GITHUB_REPOSITORY_OWNER=example
 
 mkdir -p "$WORK/copy/scripts" "$WORK/copy/audit" "$WORK/bin"
-cp "$GITHUB_DIR/scripts/checks-ran-status.sh" "$WORK/copy/scripts/"
+cp "$GITHUB_DIR/scripts/checks-ran-status.sh" "$GITHUB_DIR/scripts/status-check-runs.sh" "$WORK/copy/scripts/"
 SCRIPT="$WORK/copy/scripts/checks-ran-status.sh"
 LIST_BODY='{"jobs": [{"context": "a", "workflow": "W1", "steps": ["s"]}, {"context": "b", "workflow": "W2", "steps": ["s"]}]}'
 echo "$LIST_BODY" >"$WORK/copy/audit/expected-runs.json"
@@ -49,7 +49,7 @@ case "$*" in
     (IFS=$'\t'; echo "$*") >>"$FAKE/posts"
     ;;
 *"repos/example/repo/pulls?state=open"*) cat "$FAKE/pulls.json" ;;
-*"repos/example/repo/commits/"*"/status"*)
+*"repos/example/repo/commits/"*"/statuses?"*)
     sha=${2#repos/example/repo/commits/}
     cat "$FAKE/status.${sha%%/*}.json"
     ;;
@@ -208,13 +208,31 @@ if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a'
     jq -n --arg a "$APP" --arg b "$DOCS" --arg c "$OTHER_LIST" \
         '[[{number: 1, head: {sha: $a}}, {number: 2, head: {sha: $b}}, {number: 3, head: {sha: $c}}]]' >"$FAKE/pulls.json"
-    echo '{"statuses": [{"context": "checks-ran", "state": "success"}]}' >"$FAKE/status.$APP.json"
-    echo '{"statuses": [{"context": "other", "state": "success"}, {"context": "checks-ran", "state": "pending"}]}' >"$FAKE/status.$DOCS.json"
-    echo '{"statuses": [{"context": "checks-ran", "state": "failure"}]}' >"$FAKE/status.$OTHER_LIST.json"
+    # 使い方: statuses <head> <名前:状態[:書き込んだアカウント]>...   新しい順に並べる
+    statuses() {
+        local head=$1
+        shift
+        printf '%s\n' "$@" | jq -R 'split(":") | {context: .[0], state: .[1], creator: {login: (.[2] // "github-actions[bot]")}}' |
+            jq -s '[to_entries | map(.value + {id: (100 - .key), created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", target_url: "https://example.com/run"})]' >"$FAKE/status.$head.json"
+    }
+    statuses "$APP" checks-ran:success
+    statuses "$DOCS" other:success checks-ran:pending
+    statuses "$OTHER_LIST" checks-ran:failure
     bash "$SCRIPT" sweep >/dev/null 2>&1
     expect_eq "$name: 終了コード" "$?" 0
     expect_eq "$name" "$(cat "$FAKE/judge-args")" "$DOCS"
     expect_eq "$name: 完了していなければ pending を書き込む" "$(posted)" "checks-ran pending ほかの検査の完了を待っています: a"
+    new_case $'0\tok'
+    jq -n --arg a "$APP" '[[{number: 1, head: {sha: $a}}]]' >"$FAKE/pulls.json"
+    statuses "$APP" checks-ran:success:someone checks-ran:pending
+    bash "$SCRIPT" sweep >/dev/null 2>&1
+    expect_eq "$name: GitHub Actions のトークンのほかが書き込んだ success があっても判定する" "$(cat "$FAKE/judge-args")" "$APP"
+    expect_eq "$name: 判定の結果を書き込む" "$(posted)" "checks-ran success ok"
+    new_case $'0\tok'
+    jq -n --arg a "$APP" '[[{number: 1, head: {sha: $a}}]]' >"$FAKE/pulls.json"
+    bash "$SCRIPT" sweep >/dev/null 2>&1
+    expect_eq "$name: ステータスを読めなければ 2 で終了する" "$?" 2
+    expect_eq "$name: ステータスを読めなければ判定しない" "$(cat "$FAKE/judge-count")" 0
 fi
 name="sweep は、PR の一覧を読めなければ 2 で終了する"
 if want "$name"; then

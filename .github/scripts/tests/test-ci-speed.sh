@@ -228,10 +228,11 @@ if want '検査ときっかけを分ける'; then
     ran a.yaml pull_request t '10x45'
     ran a.yaml push t '10x40 200x5'
     ran guardrails.yaml pull_request escape-hatch '80x40 400x5'
-    ran gate-guard.yaml pull_request gate-weakening '10x45'
+    ran gate-guard.yaml pull_request checks-ran '100x40 900x5'
     ran nightly.yaml schedule n '900x45'
     run measure
     expect_eq '遅い検査' "$(slow)" 'a.yaml|t push,guardrails.yaml|escape-hatch pull_request'
+    hasnt 'ほかの検査を待つだけの検査' checks-ran "$(comment)"
     hasnt '定期の実行だけのワークフロー' nightly "$(cat "$GH/log")"
 fi
 

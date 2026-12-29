@@ -112,8 +112,9 @@ sweep() {
         jq -r '.[][] | [.number, .head.sha] | @tsv') || die "開いている PR の一覧を読めません"
     while IFS=$'\t' read -r number head; do
         [ -n "$number" ] || continue
-        state=$(gh api "repos/${REPO}/commits/${head}/status?per_page=100" |
-            jq -r --arg context "$CONTEXT" '[.statuses[] | select(.context == $context) | .state][0] // "none"') || {
+        # GitHub Actions のトークンのほかが書き込んだステータスを、結果として数えない
+        state=$(bash "$DIR/status-check-runs.sh" "$head" |
+            jq -r --arg context "$CONTEXT" '[.check_runs[] | select(.name == $context) | .commit_status][0] // "none"') || {
             echo "::warning::PR #${number} のステータスを読めません"
             bad=1
             continue
