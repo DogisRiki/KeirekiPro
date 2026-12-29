@@ -426,20 +426,18 @@ fi
 if want gated_rerun; then
     echo "== gated_rerun"
     reset
-    # checks-ran の実行の ID を小さくし、頼む順番が ID の順番で決まらないことを見る
+    # checks-ran の結果はコミットのステータスなので、検査の記録が無い
     stuck 1 "$SHA1" checks-ran detect-changes gate-weakening
-    checkrun "$SHA1" checks-ran completed failure 2026-12-01T00:00:00Z 1 100 1000
     checkrun "$SHA1" gate-weakening completed failure 2026-12-01T00:00:00Z 2 100 1001
     checkrun "$SHA1" detect-changes completed failure 2026-12-01T00:00:00Z 3 200 2000
     pull 1 "$SHA1"
     run 100 "$SHA1" completed 1
     run 200 "$SHA1" completed 1
-    job 100 1000 checks-ran failure
     job 100 1001 gate-weakening failure
     job 200 2000 detect-changes failure
     run_rerun
-    expect_eq "checks-ran は承認を待つ検査でも、ほかの検査のあとに動かし直す" "$(writes)" \
-        "actions/runs/200/rerun-failed-jobs,actions/jobs/1000/rerun"
+    expect_eq "承認を待つ検査は動かし直さず、ほかの検査だけを動かし直す" "$(writes)" "actions/runs/200/rerun-failed-jobs"
+    has_note "checks-ran は動かし直さない" 1 "checks-ran は承認を待つ検査なので、動かし直さない"
     has_note "gate-weakening は動かし直さない" 1 "gate-weakening は承認を待つ検査なので、動かし直さない"
     check_lines
 fi

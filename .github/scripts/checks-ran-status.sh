@@ -3,17 +3,14 @@
 # 実行されるはずの検査が実行されたかを1回だけ判定し、結果を PR の head のコミットのステータスに書き込む
 # (checks-ran-status.yaml から実行)
 #
-# 判定は check-checks-ran.sh once が行う。このスクリプトは、ほかの検査の完了を待たない。
+# 判定は check-checks-ran.sh が行う。このスクリプトは、ほかの検査の完了を待たない。
 # 検査のワークフローが完了するたびに呼ばれ、最後のワークフローが完了したときの呼び出しが、合否を書き込む。
 # ジョブの結果ではなくコミットのステータスに書き込むのは、ステータスには「待機中」があり、
 # ランナーを使ったまま待たなくても、ほかの検査が完了するまで PR のマージを止められるためである。
 #
 # main を取り出したフォルダで実行し、main のスクリプトと一覧だけを使う。PR の head は git の内容として読む。
 #
-# ステータスの名前:
-#   head の gate-guard.yaml にジョブ checks-ran があるとき: checks-ran-preview。必須の検査ではないので、
-#     マージできるかどうかに影響しない。ジョブの結果と見比べて、この判定が同じ結果になることを確認するために書き込む
-#   ジョブが無いとき: checks-ran。必須の検査の結果になる
+# ステータスの名前は checks-ran で、必須の検査の結果になる。
 #
 # 書き込む状態:
 #   success  実行されるはずの検査が、すべて実行された
@@ -25,16 +22,17 @@
 #              検査の状態を「実行中」のまま返すことがある。このあとにワークフローの完了が無いと、判定し直すのは
 #              定期実行の sweep だけになる。sweep は success と failure の PR を判定しないので、前の判定の結果を
 #              pending で置き換える。判定し直して待つことはしない。待つ間、ランナーを使い続けるためである
+#            開いていない PR には書き込まない
 #   error    判定できなかった
 #
 # サブコマンド:
 #   one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
 #     head が PR の最新のコミットでなければ、何も書き込まずに 0 で終了する。
 #   sweep
-#     開いている PR のうち、上の2つの名前のステータスが success でも failure でもない PR を、one と同じ方法で判定する。
+#     開いている PR のうち、ステータスが success でも failure でもない PR を、one と同じ方法で判定する。
 #     ワークフローの完了のきっかけを取りこぼした PR が、待機中のまま残らないようにする。
 #
-# 終了コード: 0 = 書き込んだか、書き込む必要が無かった、2 = 判定できなかったか、書き込めなかった
+# 終了コード: 0 = 書き込んだか、書き込む必要が無かった、2 = 判定できなかったか、PR の状態を読めなかったか、書き込めなかった
 # テスト: .github/scripts/tests/test-checks-ran-status.sh
 # 使い方: GH_TOKEN(actions: read、checks: read、pull-requests: read、statuses: write)を渡して呼ぶ。
 #   GITHUB_REPOSITORY と GITHUB_REPOSITORY_OWNER は GitHub Actions が設定する。
@@ -46,6 +44,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 LIST="$DIR/../audit/expected-runs.json"
 REPO="${GITHUB_REPOSITORY:?}"
 SWEEP_TRIGGER="定期実行"
+CONTEXT=checks-ran
 
 die() {
     echo "::error::checks-ran-status: $1"
@@ -70,14 +69,14 @@ only_from() {
 }
 
 one() {
-    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description context
+    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description pr_state
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"
     if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
         echo "PR #${pr} の最新のコミットは ${head} ではないので、書き込みません。"
         return 0
     fi
 
-    args=(once "$head")
+    args=("$head")
     # 所有者の承認で変わるのは、どちらの一覧を使うかだけである。一覧が同じ PR では、承認を問い合わせない
     if ! git show "${head}:.github/audit/expected-runs.json" 2>/dev/null | cmp -s - "$LIST"; then
         approved=$(bash "$DIR/check-owner-approval.sh" "$pr" "$head") || die "所有者の承認を確認できません"
@@ -98,16 +97,22 @@ one() {
         description="判定できませんでした。ワークフローの記録を確認してください"
         ;;
     esac
-    context=checks-ran-preview
-    # パイプで渡さない。grep -q が一致して先に終了すると git show が失敗し、pipefail で「無い」と判定される
-    grep -Eq '^  checks-ran:' < <(git show "${head}:.github/workflows/gate-guard.yaml" 2>/dev/null) || context=checks-ran
     if [ "$state" = pending ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ] &&
         ! only_from "$trigger" "$description"; then
         echo "PR #${pr}: ${description}"
         return 0
     fi
-    write_status "$head" "$context" "$state" "$description" || die "PR #${pr} のステータスを書き込めません"
-    echo "PR #${pr}: ${context} に ${state} を書き込みました。${description}"
+    # マージされたか閉じられた PR は、sweep が判定し直さない。前の判定の結果を pending で置き換えると、
+    # 置き換えたまま残り、週次の監査が、マージされた PR の checks-ran を「実行されていない」と数える
+    if [ "$state" = pending ] && [ "$trigger" != "$SWEEP_TRIGGER" ]; then
+        pr_state=$(gh api "repos/${REPO}/pulls/${pr}" --jq .state) || die "PR #${pr} の状態を読めません"
+        if [ "$pr_state" != open ]; then
+            echo "PR #${pr} は開いていないので、pending を書き込みません。${description}"
+            return 0
+        fi
+    fi
+    write_status "$head" "$CONTEXT" "$state" "$description" || die "PR #${pr} のステータスを書き込めません"
+    echo "PR #${pr}: ${CONTEXT} に ${state} を書き込みました。${description}"
     [ "$state" != error ] || return 2
 }
 
@@ -117,8 +122,9 @@ sweep() {
         jq -r '.[][] | [.number, .head.sha] | @tsv') || die "開いている PR の一覧を読めません"
     while IFS=$'\t' read -r number head; do
         [ -n "$number" ] || continue
-        state=$(gh api "repos/${REPO}/commits/${head}/status?per_page=100" |
-            jq -r '[.statuses[] | select(.context == "checks-ran" or .context == "checks-ran-preview") | .state][0] // "none"') || {
+        # GitHub Actions のトークンのほかが書き込んだステータスを、結果として数えない
+        state=$(bash "$DIR/status-check-runs.sh" "$head" |
+            jq -r --arg context "$CONTEXT" '[.check_runs[] | select(.name == $context) | .commit_status][0] // "none"') || {
             echo "::warning::PR #${number} のステータスを読めません"
             bad=1
             continue

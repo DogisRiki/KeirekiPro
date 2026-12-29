@@ -62,7 +62,8 @@ binmode STDERR, ':encoding(UTF-8)';
 
 my $JSON = JSON::PP->new->utf8->canonical->pretty;
 my $TEXT_JSON = JSON::PP->new->canonical;
-# ほかの検査が終わるのを待つだけのジョブ。待つ相手が遅いときに、このジョブも遅くなる
+# ほかの検査が終わるのを待つだけのジョブ。待つ相手が遅いときに、このジョブも遅くなる。
+# checks-ran のジョブは今のワークフローに無いが、過去の実行は FRESH_DAYS の間、読まれる
 my %WAITS_FOR_OTHERS = ('gate-guard.yaml|checks-ran' => 1);
 my %EVENTS = (pull_request => 'PR', push => 'main への push');
 # 所有者の承認を待っている間も落ちる検査。ほかの理由でも落ちる escape-hatch と checks-ran は、waits_for_approval で見分ける
@@ -290,11 +291,20 @@ sub close_broken {
     for my $r (@_) {
         my $pr = $r->{pr} ? pull($r->{pr}) : next;
         next if $pr->{state} ne 'open';
-        my %last;
+        my (%last, %status);
         for my $c (gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
             '[.check_runs[] | select(.app.slug == "github-actions") | {id, name, conclusion}]')) {
             $last{ $c->{name} } = $c if !$last{ $c->{name} } || $last{ $c->{name} }{id} < $c->{id};
         }
+        # checks-ran の結果は、検査の記録ではなく、コミットのステータスにある
+        for my $c (gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/statuses?per_page=100",
+            '[.[] | select(.creator.login == "github-actions[bot]" and .context == "checks-ran")
+                | {id, name: .context, conclusion: (if .state == "pending" then null elif .state == "success" then "success" else "failure" end)}]')) {
+            $status{ $c->{name} } = $c if !$status{ $c->{name} } || $status{ $c->{name} }{id} < $c->{id};
+        }
+        # ステータスの id と検査の記録の id は別の番号なので、大小を比べない。
+        # 古い head には、削除したジョブ checks-ran の検査の記録が残っていることがある
+        %last = (%last, %status);
         my @failed = sort grep { ($last{$_}{conclusion} // '') =~ /\A(?:failure|timed_out|cancelled|startup_failure)\z/ } keys %last;
         my %waits = map { $_ => 1 } grep { waits_for_approval($r, $last{$_}) } @failed;
         if (%waits) {

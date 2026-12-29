@@ -14,7 +14,7 @@ GITHUB_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GITHUB_REPOSITORY=example/repo CHECKS_RAN_INTERVAL=0 CHECKS_RAN_LIMIT=20
+export GITHUB_REPOSITORY=example/repo
 
 mkdir -p "$WORK/copy/scripts" "$WORK/copy/audit" "$WORK/bin" "$WORK/repo"
 cp "$GITHUB_DIR/scripts/check-checks-ran.sh" "$WORK/copy/scripts/"
@@ -142,17 +142,6 @@ if want "$name"; then
     runs 1 1:always:completed:success 2:app-test:completed:skipped
     judge "$name" "$APP" 1 "::error::app-test: 検査が飛ばされています"
 fi
-name="飛ばされた検査のワークフローがまだ動いていれば待つ"
-if want "$name"; then
-    new_case
-    good_always
-    job 2 W Lint:success Test:success
-    workflow_runs W:in_progress
-    runs 1 1:always:completed:success 2:app-test:completed:skipped
-    runs 2 1:always:completed:success 2:app-test:completed:success
-    judge "$name" "$APP" 0 "すべて動きました"
-    expect_eq "$name: 2回目で終わる" "$(cat "$FAKE/count")" 2
-fi
 name="検査は成功したが、テストの手順が飛ばされた"
 if want "$name"; then
     new_case
@@ -183,51 +172,19 @@ if want "$name"; then
     runs 1 1:always:completed:success 3:always:completed:skipped
     judge "$name" "$DOCS" 0 "すべて動きました"
 fi
-name="終わるまで待つ"
-if want "$name"; then
-    new_case
-    good_always
-    job 2 W Lint:success Test:success
-    runs 1 1:always:in_progress:-
-    runs 2 1:always:completed:success 2:app-test:queued:-
-    runs 3 1:always:completed:success 2:app-test:completed:success
-    judge "$name" "$APP" 0 "すべて動きました"
-    expect_eq "$name: 3回目で終わる" "$(cat "$FAKE/count")" 3
-fi
-name="読めなかったときは読み直す"
-if want "$name"; then
-    new_case
-    good_always
-    : >"$FAKE/runs.1.json"
-    runs 2 1:always:completed:success
-    judge "$name" "$DOCS" 0 "あとで読み直します"
-fi
-name="検査が始まらないまま制限の時間を過ぎる"
-if want "$name"; then
-    new_case
-    good_always
-    runs 1 1:always:completed:success
-    CHECKS_RAN_LIMIT=0 judge "$name" "$APP" 1 "app-test まだ始まっていません"
-fi
-name="読めないまま制限の時間を過ぎる"
-if want "$name"; then
-    new_case
-    : >"$FAKE/runs.1.json"
-    CHECKS_RAN_LIMIT=0 judge "$name" "$DOCS" 1 "検査の一覧を読めませんでした"
-fi
 name="別のワークフローの同じ名前の検査は数えない"
 if want "$name"; then
     new_case
     job 1 Other Check:success
     runs 1 1:always:completed:success
-    CHECKS_RAN_LIMIT=0 judge "$name" "$DOCS" 1 "always まだ始まっていません"
+    judge "$name" "$DOCS" 1 "::error::always: 検査が開始されていません"
 fi
 name="GitHub Actions でないものが書いた合格は数えない"
 if want "$name"; then
     new_case
     good_always
     runs 1 1:always:completed:success:other-app
-    CHECKS_RAN_LIMIT=0 judge "$name" "$DOCS" 1 "always まだ始まっていません"
+    judge "$name" "$DOCS" 1 "::error::always: 検査が開始されていません"
 fi
 name="所有者が承認しても、飛ばされた検査があれば止める"
 if want "$name"; then
@@ -255,15 +212,6 @@ if want "$name"; then
     new_case
     judge "$name: 空" "$EMPTY" 2 "動くはずの検査を求められません" approved
     judge "$name: 無い" "$APP" 2 "PR の側の一覧を読めません" approved
-fi
-name="終わりを待たない検査は、動き始めれば動いたと数える"
-if want "$name"; then
-    new_case
-    good_always
-    runs 1 1:always:completed:success 4:review:queued:-
-    runs 2 1:always:completed:success 4:review:in_progress:-
-    judge "$name" "$REVIEW" 0 "すべて動きました"
-    expect_eq "$name: 2回目で終わる" "$(cat "$FAKE/count")" 2
 fi
 name="終わりを待たない検査も、飛ばされれば止める"
 if want "$name"; then
@@ -323,100 +271,107 @@ if want "$name"; then
         [$r[0].checks[].context] - ["gate-weakening", "checks-ran"] - [$l[0].jobs[].context] | join(" ")')" ""
 fi
 
-# 使い方: once <場合の名前> <head> <期待する終了コード> <結果のファイルに出るはずの文> [approved]
-once() {
+# 使い方: summary_of <場合の名前> <head> <期待する終了コード> <結果のファイルに出るはずの文> [approved]
+summary_of() {
     local out status
     : >"$WORK/summary"
-    out=$(CHECKS_RAN_SUMMARY="$WORK/summary" bash "$SCRIPT" once "$2" ${5+"$5"} 2>&1)
+    out=$(CHECKS_RAN_SUMMARY="$WORK/summary" bash "$SCRIPT" "$2" ${5+"$5"} 2>&1)
     status=$?
-    ONCE_OUT=$out
+    SUMMARY_OUT=$out
     if [ "$status" -eq "$3" ] && grep -qF -- "$4" "$WORK/summary"; then
         ok "$1"
     else
         ng "$1(終了コード ${status}、結果: $(cat "$WORK/summary")、出力: ${out})"
     fi
 }
-name="once: 実行されるはずの検査がすべて実行されていれば成功にする"
+name="実行されるはずの検査がすべて実行されていれば成功にする"
 if want "$name"; then
     new_case
     good_always
     job 2 W Lint:success Test:success
     runs 1 1:always:completed:success 2:app-test:completed:success
-    once "$name" "$APP" 0 "実行されるはずの検査は、すべて実行されました"
+    summary_of "$name" "$APP" 0 "実行されるはずの検査は、すべて実行されました"
 fi
-name="once: 完了していない検査があれば、待たずに 3 で終了する"
+name="完了していない検査があれば、待たずに 3 で終了する"
 if want "$name"; then
     new_case
     # 手順の結果のファイルを作らない。手順を問い合わせると、偽の gh が失敗して 2 で終了する
     runs 1 1:always:completed:success 2:app-test:in_progress:-
     runs 2 1:always:completed:success 2:app-test:completed:success
-    once "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
+    summary_of "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
     expect_eq "$name: 検査の一覧を1回だけ読む" "$(cat "$FAKE/count")" 1
 fi
-name="once: started の検査は、実行中でも実行されたとする"
+name="started の検査は、実行中でも実行されたとする"
 if want "$name"; then
     new_case
     good_always
     runs 1 1:always:completed:success 3:review:in_progress:-
-    once "$name" "$REVIEW" 0 "実行されるはずの検査は、すべて実行されました"
+    summary_of "$name" "$REVIEW" 0 "実行されるはずの検査は、すべて実行されました"
 fi
-name="once: 検査がまだ無く、一覧のワークフローが実行中なら 3 で終了する"
+name="started の検査も、順番待ちなら完了を待つ"
+if want "$name"; then
+    new_case
+    good_always
+    runs 1 1:always:completed:success 3:review:queued:-
+    summary_of "$name" "$REVIEW" 3 "ほかの検査の完了を待っています: review"
+fi
+name="検査がまだ無く、一覧のワークフローが実行中なら 3 で終了する"
 if want "$name"; then
     new_case
     good_always
     workflow_runs W:in_progress
     runs 1 1:always:completed:success
-    once "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
+    summary_of "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
 fi
-name="once: 検査が無いまま、一覧のワークフローがすべて完了していれば失敗にする"
+name="検査が無いまま、一覧のワークフローがすべて完了していれば失敗にする"
 if want "$name"; then
     new_case
     good_always
     workflow_runs W:completed Other:in_progress
     runs 1 1:always:completed:success
-    once "$name" "$APP" 1 "実行されていない検査があります: app-test"
-    if grep -qF "::error::app-test: 検査が開始されていません" <<<"$ONCE_OUT"; then ok "$name: 理由を出す"; else ng "$name: 理由を出す(出力: ${ONCE_OUT})"; fi
+    summary_of "$name" "$APP" 1 "実行されていない検査があります: app-test"
+    if grep -qF "::error::app-test: 検査が開始されていません" <<<"$SUMMARY_OUT"; then ok "$name: 理由を出す"; else ng "$name: 理由を出す(出力: ${SUMMARY_OUT})"; fi
 fi
-name="once: スキップされた検査があれば失敗にする"
+name="スキップされた検査があれば失敗にする"
 if want "$name"; then
     new_case
     good_always
     runs 1 1:always:completed:success 2:app-test:completed:skipped
-    once "$name" "$APP" 1 "実行されていない検査があります: app-test"
+    summary_of "$name" "$APP" 1 "実行されていない検査があります: app-test"
 fi
-name="once: スキップされた検査のワークフローが実行中なら 3 で終了する"
+name="スキップされた検査のワークフローが実行中なら 3 で終了する"
 if want "$name"; then
     new_case
     good_always
     workflow_runs W:in_progress
     runs 1 1:always:completed:success 2:app-test:completed:skipped
-    once "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
+    summary_of "$name" "$APP" 3 "ほかの検査の完了を待っています: app-test"
 fi
-name="once: 成功した検査の手順がスキップされていれば失敗にする"
+name="成功した検査の手順がスキップされていれば失敗にする"
 if want "$name"; then
     new_case
     good_always
     job 2 W Lint:success Test:skipped
     runs 1 1:always:completed:success 2:app-test:completed:success
-    once "$name" "$APP" 1 "実行されていない検査があります: app-test"
+    summary_of "$name" "$APP" 1 "実行されていない検査があります: app-test"
 fi
-name="once: 検査の一覧を読めなければ、読み直さずに 2 で終了する"
+name="検査の一覧を読めなければ、読み直さずに 2 で終了する"
 if want "$name"; then
     new_case
     : >"$FAKE/runs.1.json"
     runs 2 1:always:completed:success
-    out=$(CHECKS_RAN_SUMMARY="$WORK/summary" bash "$SCRIPT" once "$DOCS" 2>&1)
+    out=$(CHECKS_RAN_SUMMARY="$WORK/summary" bash "$SCRIPT" "$DOCS" 2>&1)
     expect_eq "$name" "$?" 2
     if grep -qF "検査の一覧を読めませんでした" <<<"$out"; then ok "$name: 理由を出す"; else ng "$name: 理由を出す(出力: ${out})"; fi
     expect_eq "$name: 検査の一覧を1回だけ読む" "$(cat "$FAKE/count")" 1
 fi
-name="once: approved を付けると、PR の側の一覧で判定する"
+name="approved を付けると、PR の側の一覧で判定する"
 if want "$name"; then
     new_case
     good_always
     runs 1 1:always:completed:success 2:app-test:completed:skipped
-    once "$name" "$DROPPED" 0 "実行されるはずの検査は、すべて実行されました" approved
-    once "$name: approved が無ければ main の一覧で判定する" "$DROPPED" 1 "実行されていない検査があります: app-test"
+    summary_of "$name" "$DROPPED" 0 "実行されるはずの検査は、すべて実行されました" approved
+    summary_of "$name: approved が無ければ main の一覧で判定する" "$DROPPED" 1 "実行されていない検査があります: app-test"
 fi
 
 cd / || exit 1

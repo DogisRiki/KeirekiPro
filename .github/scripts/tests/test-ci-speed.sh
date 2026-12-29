@@ -45,7 +45,7 @@ new_case() {
     mkdir "$REPO/.github/audit"
     jq '.tools = {} | .excluded |= map(select(.file == ".github/workflows/guardrails.yaml"))' "$ROOT/.github/ci-tool-versions.json" >"$REPO/.github/ci-tool-versions.json"
     echo '{"targets":[]}' >"$REPO/.github/audit/inventory-targets.json"
-    printf '[]' | tee "$GH/runs" "$GH/issues" "$GH/comments" "$GH/prs" "$GH/reviews" >"$GH/closed"
+    printf '[]' | tee "$GH/runs" "$GH/issues" "$GH/comments" "$GH/prs" "$GH/reviews" "$GH/statuses" >"$GH/closed"
     : >"$GH/log"
     fake_gh >"$WORK/$RAN/bin/gh"
     printf '#!/bin/bash\nif grep -rn LINT_ERROR .github; then exit 1; fi\ncat >/dev/null\n' >"$WORK/$RAN/bin/docker"
@@ -125,6 +125,7 @@ else if (/\/pulls\/\d+\/reviews/.test(url)) say(load("reviews"));
 else if (/\/pulls\/\d+$/.test(url)) { const p = load("prs").find((x) => x.number === Number(at(/pulls\/(\d+)$/))); say({ ...p, head: { sha: "a".repeat(40) } }); }
 else if (/\/pulls\/\d+\/files/.test(url)) say([{ filename: exists("changed") ? fs.readFileSync(path.join(dir, "changed"), "utf8") : "x" }]);
 else if (/\/check-runs/.test(url)) say({ check_runs: load("checks") });
+else if (/\/statuses/.test(url)) say(load("statuses"));
 else if (/\/comments\?/.test(url)) say(load("comments"));
 else if (/\/issues\?/.test(url)) say(load("issues"));
 else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName === after("--head")));
@@ -383,10 +384,13 @@ if want '別の扱いを記録したあとに開き直した PR'; then
 fi
 
 # 使い方: broken <承認が要る PR か> <test のいちばん新しい結論>
+# 同じ名前の検査の記録が success でも、ステータスの failure を結果として読むことを確認するために、
+# checks-ran には検査の記録とステータスの両方を置く
 broken() {
     past 1 "{\"pr\":9,\"approval\":$1,\"fixed\":[{\"check\":\"a.yaml|t\",\"seconds\":{\"pull_request\":400}}]}"
     pr 9 open null
-    printf '[{"id":1,"name":"test","conclusion":"failure","app":{"slug":"github-actions"}},{"id":2,"name":"test","conclusion":"%s","app":{"slug":"github-actions"}},{"id":3,"name":"escape-hatch","conclusion":"failure","app":{"slug":"github-actions"}},{"id":4,"name":"gate-weakening","conclusion":"failure","app":{"slug":"github-actions"}},{"id":5,"name":"checks-ran","conclusion":"failure","app":{"slug":"github-actions"}}]' "$2" >"$GH/checks"
+    printf '[{"id":1,"name":"test","conclusion":"failure","app":{"slug":"github-actions"}},{"id":2,"name":"test","conclusion":"%s","app":{"slug":"github-actions"}},{"id":3,"name":"escape-hatch","conclusion":"failure","app":{"slug":"github-actions"}},{"id":4,"name":"gate-weakening","conclusion":"failure","app":{"slug":"github-actions"}},{"id":900,"name":"checks-ran","conclusion":"success","app":{"slug":"github-actions"}}]' "$2" >"$GH/checks"
+    printf '[{"id":5,"context":"checks-ran","state":"failure","creator":{"login":"github-actions[bot]"}},{"id":6,"context":"checks-ran","state":"success","creator":{"login":"someone"}},{"id":7,"context":"other","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$GH/statuses"
     ran a.yaml pull_request t '400x45'
     run measure
 }

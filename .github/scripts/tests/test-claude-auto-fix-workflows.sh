@@ -439,7 +439,7 @@ if want target_permissions; then
     check "どのジョブも権限を書いている" \
         "$(jq '[.jobs // {} | to_entries[] | select((.value.permissions | type) != "object")] | length == 0' "$TJ")"
     check "prepare の権限" "$(yes_if perm_is "$TJ" prepare \
-        '{"contents":"read","issues":"read","pull-requests":"read","checks":"read","security-events":"read","vulnerability-alerts":"read"}')"
+        '{"contents":"read","issues":"read","pull-requests":"read","checks":"read","statuses":"read","security-events":"read","vulnerability-alerts":"read"}')"
     check "regenerate の権限" "$(yes_if perm_is "$TJ" regenerate '{"contents":"read"}')"
     check "edit の権限" "$(yes_if perm_is "$TJ" edit \
         '{"contents":"read","security-events":"read","actions":"read","pull-requests":"read","issues":"read","vulnerability-alerts":"read"}')"
@@ -1374,9 +1374,9 @@ if want dispatch_permissions; then
     check "ワークフローの既定の権限は contents: read だけである" "$(jq '.permissions == {"contents":"read"}' "$DJ")"
     check "ジョブは run-branch と dispatch と sweep である" "$(jq '(.jobs // {} | keys) == ["dispatch","run-branch","sweep"]' "$DJ")"
     check "dispatch の権限" "$(yes_if perm_is "$DJ" dispatch \
-        '{"contents":"read","actions":"write","issues":"read","pull-requests":"read","checks":"read","security-events":"read","vulnerability-alerts":"read"}')"
+        '{"contents":"read","actions":"write","issues":"read","pull-requests":"read","checks":"read","statuses":"read","security-events":"read","vulnerability-alerts":"read"}')"
     check "sweep の権限" "$(yes_if perm_is "$DJ" sweep \
-        '{"contents":"write","actions":"write","issues":"write","pull-requests":"write","checks":"read","security-events":"read","vulnerability-alerts":"read"}')"
+        '{"contents":"write","actions":"write","issues":"write","pull-requests":"write","checks":"read","statuses":"read","security-events":"read","vulnerability-alerts":"read"}')"
 fi
 
 if want dispatch_secrets; then

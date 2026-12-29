@@ -102,6 +102,7 @@ fi
 CHECKS_FILE="$1"
 REPO="$GITHUB_REPOSITORY"
 RECORD="$(cd "$(dirname "$0")" && pwd)/record-cooldown-exception.sh"
+STATUS_RUNS="$(cd "$(dirname "$0")" && pwd)/status-check-runs.sh"
 
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 STUCK_JSON_OUT="${STUCK_JSON_OUT:-}"
@@ -193,6 +194,11 @@ while [ "$i" -lt "$pr_count" ]; do
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
+    # コミットのステータスに結果が書き込まれる必須チェック(checks-ran)も、check-runと同じ形にして数える
+    if ! status_runs=$(bash "$STATUS_RUNS" "$sha" 2>/dev/null); then
+        report_undecidable "PR #${number} のコミットのステータスへの問い合わせに失敗しました。"
+    fi
+    runs_json="${runs_json}${status_runs}"
 
     # 期待一覧に載るcontextだけを対象に、同一contextの複数check-runは
     # started_at(同時刻はid)が最新のものの結論で判定し、滞留結論

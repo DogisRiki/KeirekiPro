@@ -18,7 +18,7 @@
     { "context": "escape-hatch", "pr": "broken-backend", "step": "Run escape hatch check" },
     { "context": "container-scan-script-tests", "pr": "weakened-check", "step": "Test judgement scripts" },
     { "context": "gate-weakening", "pr": "weakened-check", "step": "Look for weakened checks" },
-    { "context": "checks-ran", "pr": "weakened-check", "step": "Check that the expected checks ran" }
+    { "context": "checks-ran", "pr": "weakened-check", "status": "failure" }
   ],
   "untested": [
     { "context": "detect-changes", "reason": "変わったファイルを調べるだけで、変更の良し悪しを決めない。調べ間違えると、ほかの検査が飛ばされて見つかる" },

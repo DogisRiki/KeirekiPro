@@ -42,7 +42,7 @@
 # =====================================================================
 set -uo pipefail
 
-TARGETS='["escape-hatch","dependency-gate","pre-merge-check","dependency-cooldown","gate-weakening","checks-ran"]'
+TARGETS='["escape-hatch","dependency-gate","pre-merge-check","dependency-cooldown","gate-weakening"]'
 
 fail() {
     echo "::error::rerun-approval-gated: $1"

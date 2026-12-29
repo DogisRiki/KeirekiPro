@@ -108,6 +108,7 @@ jobs:
       pull-requests: read
       # PR の head のコミットの検査の結論を読む
       checks: read
+      statuses: read
       security-events: read
       vulnerability-alerts: read
     outputs:

@@ -1,7 +1,7 @@
 name: Rerun Approval Gated Checks
 
 # 所有者のApproveで結果が変わるチェック(escape-hatch / dependency-gate / pre-merge-check /
-# dependency-cooldown / gate-weakening / checks-ran)は、
+# dependency-cooldown / gate-weakening)は、
 # 承認前の pull_request イベントで一度失敗する。これは正しい動作だが、承認後に
 # pull_request_review で成功の実行が生まれても、先の失敗した実行が残り続ける。
 # 同一SHAに同名のチェックが複数あると、1つでも失敗していればマージがブロックされるため、

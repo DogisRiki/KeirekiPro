@@ -80,6 +80,7 @@ permissions:
   checks: read
   security-events: read
   issues: write
+  statuses: read
 
 concurrency:
   # 同時に走ると skipped-required の同じ期間を二重に確認して通知するため、

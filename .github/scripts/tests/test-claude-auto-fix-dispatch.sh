@@ -149,6 +149,11 @@ case "$ep" in
 */pulls\?state=all*) f=pulls-all.json ;;
 */pulls\?*) f=pulls.json ;;
 */commits/*/check-runs*) s="${ep#*/commits/}"; f="checkruns-${s%%/*}.json" ;;
+*/commits/*/statuses*)
+    s="${ep#*/commits/}"
+    f="statuses-${s%%/*}.json"
+    [ -f "$FX/$f" ] || printf '[]' >"$FX/$f"
+    ;;
 *) exit 1 ;;
 esac
 [ -f "$FX/$f" ] || exit 1

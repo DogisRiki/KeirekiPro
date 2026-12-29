@@ -45,6 +45,11 @@ case "$ep" in
 */compare/*) f=compare.json ;;
 */pulls/*) f="pull-${ep##*/}.json" ;;
 */commits/*/check-runs*) s="${ep#*/commits/}"; f="checkruns-${s%%/*}.json" ;;
+*/commits/*/statuses*)
+    s="${ep#*/commits/}"
+    f="statuses-${s%%/*}.json"
+    [ -f "$FX/$f" ] || printf '[]' >"$FX/$f"
+    ;;
 *) exit 1 ;;
 esac
 [ -f "$FX/$f" ] || exit 1

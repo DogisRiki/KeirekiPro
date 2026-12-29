@@ -87,10 +87,12 @@ echo "一覧が、必須の検査とワークフローに合っている:"
 expect_eq "必須の検査のすべてが、試すか試さないかのどちらかに1回だけ入っている" \
     "$(jq -r '[.checks[].context, .untested[].context] | sort | .[]' "$LIST")" \
     "$(jq -r '[.checks[].context] | sort | .[]' "$ROOT/.github/audit/required-checks.json")"
-missing=$(jq -r '.checks[].step' "$LIST" | while IFS= read -r step; do
+missing=$(jq -r '.checks[].step // empty' "$LIST" | while IFS= read -r step; do
     grep -qF -- "name: $step" "$ROOT"/.github/workflows/*.yaml || echo "$step"
 done)
 expect_eq "落ちるはずの手順の名前が、ワークフローにある" "$missing" ""
+expect_eq "どの検査にも、落ちるはずの手順か、なるはずのステータスの状態のどちらか1つがある" \
+    "$(jq -r '[.checks[] | select(((.step | type) == "string") == ((.status | type) == "string")) | .context] | join(" ")' "$LIST")" ""
 # .claude/ の大半と DB のマイグレーションは、わざと間違えた PR の合否を変えないので、流すきっかけに入れていない
 owned=$(sed -n 's|^/\([^ ]*\) .*|\1|p' "$ROOT/.github/CODEOWNERS" | grep -vE '^(\.github/.*|\.claude/(scripts/gate-guard/)?|backend/db/migrations/)$')
 missing=$(while IFS= read -r path; do
