@@ -299,7 +299,6 @@ DISABLED_REASON=$(field '.disabled.reason')
 
 log "PR #${PR}: state=${STATE} draft=${DRAFT} base=${BASE} author=${AUTHOR:-(不明)} fork=${CROSS} branch=${HEAD_REF} head=${HEAD} armed=${ARMED} 最後のコミットより後に予約が外れた回数=${DISABLED_COUNT} 直近の理由=${DISABLED_REASON:-(なし)}"
 
-# 対象外なら理由を標準出力に出して 0、対象なら何も出さずに 1 を返す。
 skip_reason() {
     if [ "$STATE" != "OPEN" ]; then
         echo "開いていない(${STATE})"

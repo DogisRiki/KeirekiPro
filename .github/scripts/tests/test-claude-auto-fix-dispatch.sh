@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix-dispatch.sh の自動テスト
-#
-# gh を PATH の先頭に置いた偽物に替える。偽の gh は、API の呼び出しにはフォルダ FX のファイルを返し、
-# gh run download には FX の成果物のファイルを置き、gh workflow run には渡された入力を
-# DISPATCH_LOG に1行の JSON で残す。止まった Dependabot の PR は、本物の
-# check-audit-dependabot-stuck.sh と record-cooldown-exception.sh が、同じ偽の gh を読んで決める。
+# 止まった Dependabot の PR は、本物の check-audit-dependabot-stuck.sh と record-cooldown-exception.sh が、
+# テストの偽の gh を読んで決める。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=container)。
 # =====================================================================

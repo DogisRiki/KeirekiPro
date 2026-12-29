@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix-prepare.sh の自動テスト
-#
-# gh を PATH の先頭に置いた偽物に替え、PR と検査の結果と Issue とコメントと警告を返す。
-# 種類が container の場合は、TRIVY_RESULTS_DIR のフォルダに偽の Trivy の結果を置く。
-# 一時のフォルダに、origin にあたる bare のリポジトリと、その clone を作り、
-# clone の中でスクリプトを動かして、起点のコード(base.patch)を確かめる。
-# Dependabot の PR の head は、bare のリポジトリの refs/pull/<番号>/head に置く。
+# GitHub は PR の head を refs/pull/<番号>/head に置くので、Dependabot の PR の head は、
+# origin にあたる bare のリポジトリの同じ参照に置く。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=dependabot)。
 # =====================================================================

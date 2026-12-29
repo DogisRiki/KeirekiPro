@@ -1,5 +1,4 @@
 #!/bin/bash
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 # =====================================================================
 # メモリを読み、確かめてから消すスクリプト(memory-files.pl)のテスト
 #
@@ -68,6 +67,7 @@ memfile() { mkdir -p "$MEMDIR" && printf '%s' "$2" >"$MEMDIR/$1"; }
 CASES=''
 addcase() { CASES="$CASES $1"; }
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_list_order() {
     memfile b.md 'b'
     memfile a.md 'a'
@@ -96,6 +96,7 @@ case_list_order() {
 }
 addcase list_order
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_list_dangling() {
     memfile a.md 'a'
     printf '%s\r\n' '# MEMORY' '- [A](a.md)' '- [消えた](gone.md) — 説明' '- [どちらか](gone2.md) と [A](a.md)' '- リンクの無い行' >"$MEMDIR/MEMORY.md"
@@ -106,6 +107,7 @@ case_list_dangling() {
 }
 addcase list_dangling
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_list_no_dir() {
     out=$(perl "$PL" list)
     check "list はメモリのディレクトリが無いとき、files と dangling を空にして 0 で終わる" \
@@ -113,6 +115,7 @@ case_list_no_dir() {
 }
 addcase list_no_dir
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_worktree() {
     memfile a.md 'a'
     git -C "$REPO" worktree add -q "$CASE/wt" 2>/dev/null
@@ -124,6 +127,7 @@ case_worktree() {
 }
 addcase worktree
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_show_basic() {
     memfile 'あ.md' "$(printf '一行目\r\n二行目')"
     memfile b.md 'b'
@@ -136,6 +140,7 @@ case_show_basic() {
 }
 addcase show_basic
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_show_decode() {
     mkdir -p "$MEMDIR"
     printf 'ok\377\376' >"$MEMDIR/bad.md"
@@ -146,6 +151,7 @@ case_show_decode() {
 }
 addcase show_decode
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_show_too_many() {
     memfile a.md 'a'
     out=$(perl "$PL" show a.md a.md a.md a.md a.md 2>/dev/null)
@@ -155,6 +161,7 @@ case_show_too_many() {
 }
 addcase show_too_many
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_prune_index() {
     memfile a.md 'a'
     printf '%s\r\n' '# MEMORY' '' '- [A](a.md) — 残る' '- [消えた](gone.md) — 消える' '- リンクの無い行' '- [どちらか](gone2.md) と [A](a.md)' '- [外](https://example.com/z.md)' >"$MEMDIR/MEMORY.md"
@@ -165,6 +172,7 @@ case_prune_index() {
 }
 addcase prune_index
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_delete_same() {
     memfile a.md 'a'
     memfile b.md 'b'
@@ -179,6 +187,7 @@ addcase delete_same
 
 # 消すメモリファイル a.md の項目と、残すメモリファイル b.md の項目が1行につながった目次で、a.md を消した結果を確かめる。
 # 改行が \n のときと \r\n のときの両方を確かめる: joined_check <場合の名前> <つながった行> <消したあとの行>
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 joined_check() {
     for eol_name in LF CRLF; do
         if [ "$eol_name" = LF ]; then eol=$'\n'; else eol=$'\r\n'; fi
@@ -202,6 +211,7 @@ case_delete_joined_back() {
 }
 addcase delete_joined_back
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_delete_mixed_item() {
     memfile a.md 'a'
     memfile b.md 'b'
@@ -214,6 +224,7 @@ case_delete_mixed_item() {
 }
 addcase delete_mixed_item
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_delete_changed_missing() {
     memfile a.md 'a'
     printf '%s\n' '- [A](a.md)' '- [G](gone.md)' >"$MEMDIR/MEMORY.md"
@@ -226,6 +237,7 @@ case_delete_changed_missing() {
 }
 addcase delete_changed_missing
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_delete_invalid() {
     memfile MEMORY.md "$(printf '%s\n' '- [X](../x.md)' '- [B](a/b.md)')"
     mkdir -p "$MEMDIR/a"
@@ -238,6 +250,7 @@ case_delete_invalid() {
 }
 addcase delete_invalid
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_show_then_delete() {
     memfile a.md '前の中身'
     printf '%s\n' '- [A](a.md)' >"$MEMDIR/MEMORY.md"
@@ -281,6 +294,7 @@ logline() {
     ' "$@" >>"$1"
 }
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_found() {
     p="$MEMDIR/a.md"
     # 名前が <本体の名前>- で始まるほかのプロジェクトの記録の、それより早い書き込みは使わない
@@ -306,6 +320,7 @@ case_origins_found() {
 }
 addcase origins_found
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_mention_only() {
     p="$MEMDIR/a.md"
     f="$(logdir "$REPO")/s1.jsonl"
@@ -324,6 +339,7 @@ case_origins_mention_only() {
 }
 addcase origins_mention_only
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_windows_path() {
     # Git Bash の HOME は /c/… の形で、記録の file_path は C:\… の形である
     # 一時のディレクトリは Git Bash では /tmp/… の形で返るので、C:/… の形から /c/… の形を作る
@@ -340,6 +356,7 @@ case_origins_windows_path() {
 }
 addcase origins_windows_path
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_truncate() {
     f="$(logdir "$REPO")/s1.jsonl"
     # 1つの文は JSON にすると1,034バイトなので、6,000バイトまでに収まるのは書き込みに近い5つである
@@ -355,6 +372,7 @@ case_origins_truncate() {
 }
 addcase origins_truncate
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_too_many() {
     out=$(perl "$PL" origins a.md b.md c.md d.md e.md 2>/dev/null)
     rc=$?
@@ -363,6 +381,7 @@ case_origins_too_many() {
 }
 addcase origins_too_many
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_edit_nowrite() {
     f="$(logdir "$REPO")/s1.jsonl"
     logline "$f" "$REPO" 2026-10-20T10:00:00Z dev '直して'
@@ -376,6 +395,7 @@ case_origins_edit_nowrite() {
 }
 addcase origins_edit_nowrite
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_update() {
     f="$(logdir "$REPO")/s1.jsonl"
     logline "$f" "$REPO" 2026-10-20T10:00:00Z dev '書き直して'
@@ -388,6 +408,7 @@ case_origins_update() {
 }
 addcase origins_update
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_origins_invalid() {
     # メモリのディレクトリの外の場所への書き込みがあっても、決まりに合わない名前は探さない
     f="$(logdir "$REPO")/s1.jsonl"
@@ -401,6 +422,7 @@ case_origins_invalid() {
 }
 addcase origins_invalid
 
+# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_config_dir() {
     memfile home.md 'home'
     memfile MEMORY.md '- [H](home.md)

@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix-materials.sh と .github/claude-auto-fix/prompt.md の自動テスト
-#
-# gh と curl を PATH の先頭に置いた偽物に替え、github-actions[bot]、dependabot[bot]、
-# この仕組みの bot(keirekipro-ci[bot])、ほかの利用者が書いた Issue と PR とコメントを返す。
-# 種類が container の場合は、TRIVY_RESULTS_DIR のフォルダに偽の Trivy の結果を置く。
-# 材料のファイルは、区切りの行の名前の並びで確かめる。
-#
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=kinds)。
 # =====================================================================
 set -uo pipefail
