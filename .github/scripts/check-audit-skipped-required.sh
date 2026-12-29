@@ -242,6 +242,7 @@ if ! pulls_list=$(printf '%s' "$pulls_json" | jq -ces --arg boundary "$boundary"
     report_undecidable "PR一覧APIの応答を解釈できませんでした。"
 fi
 
+# マージした時点の期待一覧を読むパス。現在の期待一覧で判定すると、必須の検査を追加する前にマージした PR まで違反になる。
 EXPECTED_LIST_PATH=".github/audit/required-checks.json"
 
 violation_report=""
