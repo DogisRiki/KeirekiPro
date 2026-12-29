@@ -18,6 +18,9 @@
 #   - 完了していて、結論が failure か cancelled で、対象の検査が失敗したか取り消されたことがある。
 #     rerun-failed-jobs は、取り消されたジョブも再実行する
 #   - 同じワークフローの同じイベントの実行が、ほかに実行中でない。同じ組で実行中の実行を取り消さないためである
+#   - pull_request_review の実行は、同じワークフローの pull_request の実行も実行中でない。レビューで起動した
+#     escape-hatch は、pull_request の実行のテストの結果を読む。テストの完了の前に再実行すると、待ちきれずにまた失敗し、
+#     2回目からは再実行しないので、失敗が残る。pull_request の実行が完了したときの呼び出しが再実行する
 #   - 最新の回が承認より前に開始されている。承認のあとに開始された回は、承認を読んで判定している。
 #     この条件が、再実行の完了でこのスクリプトが呼ばれたときに、同じ実行を繰り返し再実行するのを防ぐ
 #   - pull_request_review の実行は、承認のあとに開始されていても、1回目なら再実行する。承認で起動した実行が、
@@ -99,6 +102,7 @@ todo=$(jq -r --argjson ids "$run_ids" --arg approved "$approved_at" '
         | [$runs[] | select(.id | IN($ids[]))
             | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled"))
             | select([.name, .event] | IN($busy[]) | not)
+            | select(.event != "pull_request_review" or ([.name, "pull_request"] | IN($busy[]) | not))
             | select(.run_started_at < $approved or (.event == "pull_request_review" and .run_attempt == 1))]
         | group_by([.name, .event]) | map(max_by(.id)) | .[].id' <<<"$all_runs") ||
     fail "実行の一覧を読めません"

@@ -195,6 +195,22 @@ if want "$name"; then
     run_script
     expect_reruns "$name: 別のイベントの実行が実行中でも再実行する" 10
 fi
+name="pull_request_review の実行は、同じワークフローの pull_request の実行が完了してから再実行する"
+if want "$name"; then
+    new_case
+    checks 20:escape-hatch:failure
+    runs "10;Guardrails;pull_request;in_progress;-;2;$AFTER" "20;Guardrails;pull_request_review;completed;failure;1;$AFTER"
+    run_script
+    expect_reruns "$name: 実行中なら再実行しない" ""
+    runs "10;Guardrails;pull_request;completed;success;2;$AFTER" "20;Guardrails;pull_request_review;completed;failure;1;$AFTER"
+    run_script
+    expect_reruns "$name" 20
+    new_case
+    checks 20:gate-weakening:failure
+    runs "10;Guardrails;pull_request;in_progress;-;2;$AFTER" "20;Gate Guard;pull_request_review;completed;failure;1;$AFTER"
+    run_script
+    expect_reruns "$name: 別のワークフローの pull_request の実行は待たない" 20
+fi
 name="承認の前に開始された pull_request_review の実行は、2回目でも再実行する"
 if want "$name"; then
     new_case

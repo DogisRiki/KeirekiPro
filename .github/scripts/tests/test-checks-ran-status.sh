@@ -258,6 +258,19 @@ if want "$name"; then
     done <<<"$listed"
     expect_eq "$name: 並べた名前のワークフローがある" "$missing" ""
 fi
+name="ワークフローとスクリプトが、PR のコードを取り出さない"
+if want "$name"; then
+    # このワークフローは、ステータスを書き込む権限と実行を再実行する権限を持って、PR の検査の完了で起動する。
+    # zizmor の dangerous-triggers の指摘を除外してあるので、PR のコードを取り出して実行する変更を、ここで検出する
+    expect_eq "$name: 取り出すのは1回だけ" "$(grep -c 'uses: actions/checkout@' "$WORKFLOW")" 1
+    expect_eq "$name: 取り出すのは main" "$(grep -E '^ +ref:' "$WORKFLOW" | sed -e 's/\r$//' -e 's/^ *//')" "ref: main"
+    expect_eq "$name: 認証情報を残さない" "$(grep -c 'persist-credentials: false' "$WORKFLOW")" 1
+    expect_eq "$name: 手順は main のスクリプトと照会だけを実行する" "$(grep -cE 'git (checkout|switch|worktree|merge|pull)( |$)|gh pr checkout|FETCH_HEAD|refs/pull' "$WORKFLOW")" 0
+    for script in checks-ran-status.sh rerun-approval-gated.sh check-checks-ran.sh check-owner-approval.sh; do
+        # PR の head は git show で内容として読むだけにする。取り出す操作と、読んだ内容をシェルに渡す形を検出する
+        expect_eq "$name: $script" "$(grep -vE '^ *#' "$GITHUB_DIR/scripts/$script" | grep -cE 'git (checkout|switch|worktree|merge|pull|reset|restore)( |$)|gh pr checkout|git show[^|]*\| *(bash|sh|source|eval)|(source|eval|\.) +.*git show')" 0
+    done
+fi
 name="ワークフローのジョブの名前が、必須の検査の名前でない"
 if want "$name"; then
     jobs=$(awk '/^jobs:/ { on = 1; next } on && /^  [A-Za-z0-9_-]+:/ { sub(/:.*/, ""); sub(/^  /, ""); print } on && /^    name:/ { sub(/^    name: */, ""); print }' "$WORKFLOW" | sort -u)
