@@ -1061,22 +1061,6 @@ EOF
     [ ! -e "$LOCK" ] || die "調べが失敗したときに錠を残した"
 }
 
-# Issueの記録の updated_at を書き換える(打ち直しで updated_at が変わることを確かめるため)
-# shellcheck disable=SC2016 # perl のコードなので、$ を展開しない
-set_updated_at() { # <N> <UNIX 秒>
-    perl -MJSON::PP -e '
-        my ($file, $at) = @ARGV;
-        my $j = JSON::PP->new->utf8->canonical;
-        open my $in, "<:raw", $file or die "$file: $!\n";
-        my $d = do { local $/; $j->decode(<$in>) };
-        close $in;
-        $d->{updated_at} = 0 + $at;
-        open my $out, ">:raw", $file or die "$file: $!\n";
-        print $out $j->encode($d), "\n";
-        close $out or die "$file: $!\n";
-    ' -- "$STATE/issues/$1.json" "$2" || die "updated_at を書き換えられない"
-}
-
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_when_nothing_found() {
     local out f
@@ -1130,13 +1114,13 @@ t_reserve_closed_session_rewritten() {
 t_reserve_same_session_rerun() {
     local out before
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
-    out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
-    set_updated_at 42 7
+    # put_issue は updated_at を 1 にする
+    put_issue 42 "$WT" "" s-me
     before=$(issue_fields 42)
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "同じセッションの打ち直しで leftovers が出た: $out"
     [ "$(issue_fields 42)" = "$before" ] || die "打ち直しで updated_at のほかの欄が変わった: $(cat "$STATE/issues/42.json")"
-    [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{updated_at}')" != 7 ] || die "打ち直しで updated_at が書き直されていない"
+    [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{updated_at}')" != 1 ] || die "打ち直しで updated_at が書き直されていない"
     ss "$WT_DIR" claim 42 --branch feat/wt --session s-me || die "claim の終了コード $?"
     before=$(issue_fields 42)
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"

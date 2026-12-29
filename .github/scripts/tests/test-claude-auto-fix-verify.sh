@@ -203,9 +203,12 @@ new_case() {
         git add -A && git commit -q -m base
     ) || { ng "$1: 起点のリポジトリを作れません"; return 1; }
     BASE=$(git -C "$T" rev-parse HEAD)
-    : >"$RT/base.patch"
-    export RUNNER_TEMP="$RT" CAF_TARGET_DIR="$T" CAF_CLAUDE_PATCH="$RT/claude.patch" \
-        CAF_BASE_PATCH="$RT/base.patch" CAF_FINAL_PATCH="$RT/final.patch" \
+    # claude-auto-fix-verify.sh が RUNNER_TEMP の下で読み書きする差分のファイル
+    CLAUDE_PATCH="$RT/claude-auto-fix-claude.patch"
+    BASE_PATCH="$RT/claude-auto-fix-base.patch"
+    FINAL_PATCH="$RT/claude-auto-fix-final.patch"
+    : >"$BASE_PATCH"
+    export RUNNER_TEMP="$RT" CAF_TARGET_DIR="$T" \
         CAF_FRONTEND_VULN_FIX="$FAKE_FVF" CAF_BACKEND_VULN_FIX="$FAKE_BVF"
 }
 
@@ -216,7 +219,7 @@ claude_change() {
         cd "$T" || exit 1
         eval "$1"
         git add -A
-        git diff --cached --binary >"$CAF_CLAUDE_PATCH"
+        git diff --cached --binary >"$CLAUDE_PATCH"
         git reset -q --hard HEAD
     ) || ng "Claude の変更を作れません"
 }
@@ -243,20 +246,20 @@ reset_calls() { rm -f "$CAP"/*.calls; }
 
 out() { cat "$CAP/out"; }
 calls() { cat "$CAP/$1.calls" 2>/dev/null; }
-patch_sha() { sha256sum <"$CAF_FINAL_PATCH" | cut -d' ' -f1; }
+patch_sha() { sha256sum <"$FINAL_PATCH" | cut -d' ' -f1; }
 
 # 使い方: expect_ok <場合の名前> <areas の JSON> <cooldown>
 # 標準出力が areas・sha256・cooldown の3行だけで、final.patch が起点から作り直したあとのコミットの差であること
 expect_ok() {
     expect_eq "$1: 終わり方" "$(cat "$CAP/rc")" 0
-    if [ ! -f "$CAF_FINAL_PATCH" ]; then
+    if [ ! -f "$FINAL_PATCH" ]; then
         ng "$1: final.patch がありません(標準エラー: $(cat "$CAP/err"))"
         return
     fi
     expect_eq "$1: 標準出力" "$(out)" "$(printf 'areas=%s\nsha256=%s\ncooldown=%s' "$2" "$(patch_sha)" "$3")"
     local head
     head=$(git -C "$T" rev-parse HEAD)
-    if git -C "$T" diff --binary --no-ext-diff --no-textconv --no-color "$BASE" "$head" | cmp -s - "$CAF_FINAL_PATCH"; then
+    if git -C "$T" diff --binary --no-ext-diff --no-textconv --no-color "$BASE" "$head" | cmp -s - "$FINAL_PATCH"; then
         ok "$1: final.patch は起点から作り直したあとのコミットまでの差"
     else
         ng "$1: final.patch が起点から作り直したあとのコミットまでの差と違う"
@@ -268,11 +271,11 @@ expect_ok() {
 expect_outcome() {
     expect_eq "$1: 終わり方" "$(cat "$CAP/rc")" 0
     expect_eq "$1: 標準出力" "$(out)" "outcome=$2"
-    if [ -e "$CAF_FINAL_PATCH" ]; then ng "$1: final.patch が残っている"; else ok "$1: final.patch を書かない"; fi
+    if [ -e "$FINAL_PATCH" ]; then ng "$1: final.patch が残っている"; else ok "$1: final.patch を書かない"; fi
 }
 
 final_has() {
-    if grep -qF -- "$2" "$CAF_FINAL_PATCH" 2>/dev/null; then ok "$1"; else ng "$1(final.patch に [$2] が無い)"; fi
+    if grep -qF -- "$2" "$FINAL_PATCH" 2>/dev/null; then ok "$1"; else ng "$1(final.patch に [$2] が無い)"; fi
 }
 
 NPM_DETAIL='{"name":"@scope/pkg","version":"2.0.1","ranges":["< 2.0.1"],"urgent":true,"alerts":[7]}'
@@ -284,7 +287,7 @@ if want ok; then
     echo "[ok] apply が最後の差分を final.patch に書き、変わった領域を areas に、SHA-256 を sha256 に出す"
     new_case ok
     claude_change "echo 'export const b = 2;' >>frontend/src/a.ts; echo '// fixed' >>backend/internal/app.go"
-    echo stale >"$CAF_FINAL_PATCH"
+    echo stale >"$FINAL_PATCH"
     run_apply dependabot 12 '{}'
     expect_ok ok '["frontend","backend_go"]' false
     final_has "ok: Claude の変更が final.patch に入る" "+export const b = 2;"
@@ -314,7 +317,7 @@ fi
 if want cooldown-base; then
     echo "[cooldown-base] base.patch が依存の版を宣言するファイルを変えたとき cooldown=true を出す"
     new_case cooldown-base
-    (cd "$T" && sed -i 's/1.0.0/1.0.1/' frontend/package.json && git diff --binary >"$CAF_BASE_PATCH" &&
+    (cd "$T" && sed -i 's/1.0.0/1.0.1/' frontend/package.json && git diff --binary >"$BASE_PATCH" &&
         git add -A && git commit -q -m dependabot) || ng "cooldown-base: base.patch を作れません"
     BASE=$(git -C "$T" rev-parse HEAD)
     claude_change "echo more >>docs/readme.txt"
@@ -325,9 +328,9 @@ fi
 if want cooldown-rename; then
     echo "[cooldown-rename] base.patch の名前の変更の元のパスも cooldown の判定に入れる"
     new_case cooldown-rename
-    (cd "$T" && git mv backend/go.sum backend/go2.sum && git diff --cached -M --binary >"$CAF_BASE_PATCH" &&
+    (cd "$T" && git mv backend/go.sum backend/go2.sum && git diff --cached -M --binary >"$BASE_PATCH" &&
         git commit -q -m rename) || ng "cooldown-rename: base.patch を作れません"
-    grep -q '^rename from backend/go.sum' "$CAF_BASE_PATCH" || ng "cooldown-rename: base.patch が名前の変更の形ではない"
+    grep -q '^rename from backend/go.sum' "$BASE_PATCH" || ng "cooldown-rename: base.patch が名前の変更の形ではない"
     BASE=$(git -C "$T" rev-parse HEAD)
     claude_change "echo more >>docs/readme.txt"
     run_apply dependabot 12 '{}'
@@ -340,7 +343,7 @@ if want npm-wait; then
     npm_registry
     echo wait >"$CAP/decide"
     claude_change "$ADD_DEP"
-    echo stale >"$CAF_FINAL_PATCH"
+    echo stale >"$FINAL_PATCH"
     run_apply npm "$NPM_KEY" "$NPM_DETAIL"
     expect_outcome npm-wait blocked
     expect_eq "npm-wait: レジストリの URL" "$(calls curl | grep -o 'https://[^ ]*')" "https://registry.npmjs.org/@scope%2Fpkg"
@@ -436,10 +439,10 @@ fi
 if want codegen-base; then
     echo "[codegen-base] base.patch が go.mod を変え、Claude の変更が空のとき、make generate で作り直したコードを final.patch に入れる"
     new_case codegen-base
-    (cd "$T" && printf '\ntool example.com/oapi-codegen\n' >>backend/go.mod && git diff --binary >"$CAF_BASE_PATCH" &&
+    (cd "$T" && printf '\ntool example.com/oapi-codegen\n' >>backend/go.mod && git diff --binary >"$BASE_PATCH" &&
         git add -A && git commit -q -m dependabot) || ng "codegen-base: base.patch を作れません"
     BASE=$(git -C "$T" rev-parse HEAD)
-    : >"$CAF_CLAUDE_PATCH"
+    : >"$CLAUDE_PATCH"
     echo write >"$CAP/mode-make-generate"
     run_apply dependabot 12 '{}'
     expect_ok codegen-base '["backend_go"]' true
@@ -489,7 +492,7 @@ fi
 if want empty-none; then
     echo "[empty-none] Claude の変更が空で、作り直しても何も変わらなければ unfixed になる"
     new_case empty-none
-    : >"$CAF_CLAUDE_PATCH"
+    : >"$CLAUDE_PATCH"
     run_apply dependabot 12 '{}'
     expect_outcome empty-none unfixed
     expect_eq "empty-none: 作り直しの道具を呼ばない" "$(calls make)$(calls go)$(calls pnpm)" ""
@@ -617,7 +620,7 @@ fi
 if want noapply; then
     echo "[noapply] claude.patch を起点のコードに当てられなければ unfixed になる"
     new_case noapply
-    printf 'diff --git a/nothing.txt b/nothing.txt\n--- a/nothing.txt\n+++ b/nothing.txt\n@@ -1 +1 @@\n-old\n+new\n' >"$CAF_CLAUDE_PATCH"
+    printf 'diff --git a/nothing.txt b/nothing.txt\n--- a/nothing.txt\n+++ b/nothing.txt\n@@ -1 +1 @@\n-old\n+new\n' >"$CLAUDE_PATCH"
     run_apply dependabot 12 '{}'
     expect_outcome noapply unfixed
 fi
@@ -648,44 +651,38 @@ if want filters; then
     fi
 fi
 
-# 使い方: areas_of <起点のフォルダ> <パス>...
 areas_of() {
-    local dir="$1" list="$WORK/globs-list"
-    shift
+    local list="$WORK/globs-list"
     printf '%s\0' "$@" >"$list"
-    bash -c '. "$1" && caf_areas "$2" "$3"' _ "$SCRIPT" "$dir" "$list"
+    bash -c '. "$1" && caf_areas "$2"' _ "$SCRIPT" "$list"
 }
 
 if want globs; then
     echo "[globs] 領域の見分けが paths-filter の glob と同じに当たる"
-    G="$WORK/globs"
-    mkdir -p "$G/go/backend" "$G/nogo/backend"
-    : >"$G/go/backend/go.mod"
-    expect_eq "globs: backend/README.md はどれにも当たらない" "$(areas_of "$G/go" backend/README.md)" '[]'
-    expect_eq "globs: backend/docs/x.txt はどれにも当たらない" "$(areas_of "$G/go" backend/docs/x.txt)" '[]'
-    expect_eq "globs: backend/db/migrations/V1__a.sql は backend_go" "$(areas_of "$G/go" backend/db/migrations/V1__a.sql)" '["backend_go"]'
-    expect_eq "globs: backend/testdata/fixtures/a.json は backend_go" "$(areas_of "$G/go" backend/testdata/fixtures/a.json)" '["backend_go"]'
-    expect_eq "globs: backend/assets/mail/a.html は backend_go" "$(areas_of "$G/go" backend/assets/mail/a.html)" '["backend_go"]'
-    expect_eq "globs: backend/main.go は backend_go" "$(areas_of "$G/go" backend/main.go)" '["backend_go"]'
-    expect_eq "globs: backend/a/b/c.go は backend_go" "$(areas_of "$G/go" backend/a/b/c.go)" '["backend_go"]'
+    expect_eq "globs: backend/README.md はどれにも当たらない" "$(areas_of backend/README.md)" '[]'
+    expect_eq "globs: backend/docs/x.txt はどれにも当たらない" "$(areas_of backend/docs/x.txt)" '[]'
+    expect_eq "globs: backend/db/migrations/V1__a.sql は backend_go" "$(areas_of backend/db/migrations/V1__a.sql)" '["backend_go"]'
+    expect_eq "globs: backend/testdata/fixtures/a.json は backend_go" "$(areas_of backend/testdata/fixtures/a.json)" '["backend_go"]'
+    expect_eq "globs: backend/assets/mail/a.html は backend_go" "$(areas_of backend/assets/mail/a.html)" '["backend_go"]'
+    expect_eq "globs: backend/main.go は backend_go" "$(areas_of backend/main.go)" '["backend_go"]'
+    expect_eq "globs: backend/a/b/c.go は backend_go" "$(areas_of backend/a/b/c.go)" '["backend_go"]'
     for p in backend/internal/resume/templates/resume.html.tmpl backend/internal/platform/database/ca.pem \
         backend/internal/auth/testdata/mail/app.json backend/internal/users/testdata/images/README.md backend/cmd/keirekipro/a.txt; do
-        expect_eq "globs: ${p} は backend_go(#1335)" "$(areas_of "$G/go" "$p")" '["backend_go"]'
+        expect_eq "globs: ${p} は backend_go(#1335)" "$(areas_of "$p")" '["backend_go"]'
     done
-    expect_eq "globs: backend/internalx/a.txt はどれにも当たらない" "$(areas_of "$G/go" backend/internalx/a.txt)" '[]'
-    expect_eq "globs: backend/.golangci.yml は backend_go" "$(areas_of "$G/go" backend/.golangci.yml)" '["backend_go"]'
-    expect_eq "globs: backend/main.gox はどれにも当たらない" "$(areas_of "$G/go" backend/main.gox)" '[]'
-    expect_eq "globs: go.mod が無くても Go 版のファイルに当たれば backend_go にする(ci.yaml と同じ)" "$(areas_of "$G/nogo" backend/main.go)" '["backend_go"]'
-    expect_eq "globs: docker/a/b/Dockerfile.prod は dockerfile" "$(areas_of "$G/go" docker/a/b/Dockerfile.prod)" '["dockerfile"]'
-    expect_eq "globs: docker/Dockerfile は dockerfile" "$(areas_of "$G/go" docker/Dockerfile)" '["dockerfile"]'
-    expect_eq "globs: docker/a/NotDockerfile はどれにも当たらない" "$(areas_of "$G/go" docker/a/NotDockerfile)" '[]'
+    expect_eq "globs: backend/internalx/a.txt はどれにも当たらない" "$(areas_of backend/internalx/a.txt)" '[]'
+    expect_eq "globs: backend/.golangci.yml は backend_go" "$(areas_of backend/.golangci.yml)" '["backend_go"]'
+    expect_eq "globs: backend/main.gox はどれにも当たらない" "$(areas_of backend/main.gox)" '[]'
+    expect_eq "globs: docker/a/b/Dockerfile.prod は dockerfile" "$(areas_of docker/a/b/Dockerfile.prod)" '["dockerfile"]'
+    expect_eq "globs: docker/Dockerfile は dockerfile" "$(areas_of docker/Dockerfile)" '["dockerfile"]'
+    expect_eq "globs: docker/a/NotDockerfile はどれにも当たらない" "$(areas_of docker/a/NotDockerfile)" '[]'
     expect_eq "globs: docker/backend/Dockerfile は backend_go と dockerfile" \
-        "$(areas_of "$G/go" docker/backend/Dockerfile)" '["backend_go","dockerfile"]'
+        "$(areas_of docker/backend/Dockerfile)" '["backend_go","dockerfile"]'
     expect_eq "globs: docker/frontend/Dockerfile は dockerfile だけ" \
-        "$(areas_of "$G/go" docker/frontend/Dockerfile)" '["dockerfile"]'
-    expect_eq "globs: frontendx/a はどれにも当たらない" "$(areas_of "$G/go" frontendx/a)" '[]'
-    expect_eq "globs: frontend/.npmrc は frontend" "$(areas_of "$G/go" frontend/.npmrc)" '["frontend"]'
-    expect_eq "globs: 空白を含むパス" "$(areas_of "$G/go" 'frontend/a b.ts')" '["frontend"]'
+        "$(areas_of docker/frontend/Dockerfile)" '["dockerfile"]'
+    expect_eq "globs: frontendx/a はどれにも当たらない" "$(areas_of frontendx/a)" '[]'
+    expect_eq "globs: frontend/.npmrc は frontend" "$(areas_of frontend/.npmrc)" '["frontend"]'
+    expect_eq "globs: 空白を含むパス" "$(areas_of 'frontend/a b.ts')" '["frontend"]'
 fi
 
 if want usage; then
@@ -702,8 +699,10 @@ if want usage; then
     expect_eq "usage: npm の組が JSON でない" "$?" 2
     (cd "$TOP" && bash "$SCRIPT" apply go-stdlib 'go1.25.3; rm' '{}' "$BASE") >/dev/null 2>&1
     expect_eq "usage: go-stdlib の版の形が違う" "$?" 2
-    (cd "$TOP" && CAF_BASE_PATCH="$RT/none.patch" bash "$SCRIPT" apply dependabot 12 '{}' "$BASE") >/dev/null 2>&1
+    rm -f "$BASE_PATCH"
+    (cd "$TOP" && bash "$SCRIPT" apply dependabot 12 '{}' "$BASE") >/dev/null 2>&1
     expect_eq "usage: base.patch が無い" "$?" 2
+    : >"$BASE_PATCH"
     git -C "$T" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m moved
     (cd "$TOP" && bash "$SCRIPT" apply dependabot 12 '{}' "$BASE") >/dev/null 2>&1
     expect_eq "usage: 作業のフォルダの HEAD が起点のコミットでない" "$?" 2
@@ -722,7 +721,8 @@ if want check-areas; then
     expect_ok check-areas '["frontend","backend_go"]' false
     (
         export GH_TOKEN=secret GITHUB_TOKEN=secret2
-        CAF_CLAUDE_PATCH="$RT/none.patch" CAF_BASE_PATCH="$RT/none.patch" run_mode check dependabot 12 '{}'
+        rm -f "$CLAUDE_PATCH" "$BASE_PATCH"
+        run_mode check dependabot 12 '{}'
     )
     expect_mode "check-areas: claude.patch と base.patch が無くても、通れば ok" ok
     expect_eq "check-areas: frontend の品質チェック" "$(calls fvf)" "$T|frontend_test"
@@ -850,10 +850,11 @@ if want check-usage; then
     new_case check-usage
     claude_change "echo 'export const b = 2;' >>frontend/src/a.ts"
     run_apply dependabot 12 '{}'
-    CAF_FINAL_PATCH="$RT/none.patch" run_mode check dependabot 12 '{}'
+    rm -f "$FINAL_PATCH"
+    run_mode check dependabot 12 '{}'
     expect_eq "check-usage: final.patch が無い" "$(cat "$CAP/rc")" 2
-    printf 'diff --git a/nothing.txt b/nothing.txt\n--- a/nothing.txt\n+++ b/nothing.txt\n@@ -1 +1 @@\n-old\n+new\n' >"$RT/bad.patch"
-    CAF_FINAL_PATCH="$RT/bad.patch" run_mode check dependabot 12 '{}'
+    printf 'diff --git a/nothing.txt b/nothing.txt\n--- a/nothing.txt\n+++ b/nothing.txt\n@@ -1 +1 @@\n-old\n+new\n' >"$FINAL_PATCH"
+    run_mode check dependabot 12 '{}'
     expect_eq "check-usage: final.patch が起点のコミットに当たらない" "$(cat "$CAP/rc")" 2
     expect_eq "check-usage: 誤りのときは品質チェックを流さない" "$(calls fvf)" ""
 fi
@@ -1060,7 +1061,8 @@ if want confirm-other; then
     expect_eq "confirm-other: dependabot・container・red-check では対象を調べない" "$(calls fvf)$(calls bvf)" ""
     CAF_REASON=trigger run_mode confirm npm "$NPM_KEY" "$NPM_DETAIL2"
     expect_mode "confirm-other: red-check でなければ npm の対象を調べて unfixed" unfixed
-    CAF_FINAL_PATCH="$RT/none.patch" run_mode confirm dependabot 12 '{}'
+    rm -f "$FINAL_PATCH"
+    run_mode confirm dependabot 12 '{}'
     expect_eq "confirm-other: final.patch が無ければ 2 で終わる" "$(cat "$CAP/rc")" 2
 fi
 

@@ -9,8 +9,6 @@
 #     --since を省くと、前に数え終えた時刻から読む。初めてなら28日前から読む
 #   label --scenes <フォルダ>
 #     補助役が <フォルダ>/labels-*.json に書いた種類 {"<場面の番号>":["<種類の ID>",...]} を確かめ、時刻と種類だけを手元の記録に足す
-#   count --from <時刻> --to <時刻>
-#     期間の中の、種類ごとの数を出す
 #   status
 #     効いたかを確かめる変更、まだ戻していない変更、開いたままの変更の PR、この仕組みを消す提案が要るかを出す
 #   publish --scenes <フォルダ> [--issues <番号>,<番号>]
@@ -65,7 +63,7 @@ my %TRUSTED = map { $_ => 1 } qw(OWNER MEMBER COLLABORATOR);
 my $HERE = dirname(__FILE__);
 
 my %COMMANDS = (
-    collect => \&cmd_collect, label => \&cmd_label, count => \&cmd_count, status => \&cmd_status,
+    collect => \&cmd_collect, label => \&cmd_label, status => \&cmd_status,
     publish => \&cmd_publish, 'change-body' => \&cmd_change_body, 'revert-body' => \&cmd_revert_body,
     'check-text' => \&cmd_check_text,
 );
@@ -76,7 +74,7 @@ sub main {
     my ($cmd, @args) = @_;
     my $run = defined $cmd ? $COMMANDS{$cmd} : undef;
     my %o;
-    if (!$run || !GetOptionsFromArray(\@args, \%o, map { "$_=s" } qw(out since until scenes from to issues plan pr file)) || @args) {
+    if (!$run || !GetOptionsFromArray(\@args, \%o, map { "$_=s" } qw(out since until scenes issues plan pr file)) || @args) {
         print STDERR "retro.pl: サブコマンドか引数が違う。使い方はこのファイルの冒頭にある。\n";
         return 64;
     }
@@ -393,14 +391,6 @@ sub tally {
         counts => { map { $_->{id} => $n{ $_->{id} } // 0 } kinds() },
         repeated => { map { $_->{id} => $rep{ $_->{id} } // 0 } kinds() },
     };
-}
-
-sub cmd_count {
-    my ($o) = @_;
-    need($o, qw(from to));
-    my ($from, $to) = (epoch($o->{from}), epoch($o->{to}));
-    die "まだ数えていない時間が期間の中にある\n" unless is_covered($from, $to);
-    return out_json(tally($from, $to));
 }
 
 sub rate { my ($n, $scenes) = @_; return $scenes ? 100 * $n / $scenes : undef }

@@ -383,14 +383,9 @@ _inv_dockerhub_latest() {
     printf '%s' "$top"
 }
 
-# _inv_eol_url <product> <系列 または latest>
+# _inv_eol_url <product> [<系列 または latest>]  2つ目を省くと、系列の一覧の URL
 _inv_eol_url() {
-    printf '%s/products/%s/releases/%s' "${ENDOFLIFE_BASE:-$_INV_ENDOFLIFE_DEFAULT}" "$1" "$2"
-}
-
-# _inv_eol_product_url <product>  系列の一覧の URL
-_inv_eol_product_url() {
-    printf '%s/products/%s' "${ENDOFLIFE_BASE:-$_INV_ENDOFLIFE_DEFAULT}" "$1"
+    printf '%s/products/%s%s' "${ENDOFLIFE_BASE:-$_INV_ENDOFLIFE_DEFAULT}" "$1" "${2:+/releases/$2}"
 }
 
 # _inv_eol_newest_in <本文> <系列の頭>
@@ -519,7 +514,7 @@ inv_collect_external() {
             if [ "$newest" = "true" ]; then
                 if [ "$pl_loaded" -eq 0 ]; then
                     pl_loaded=1
-                    pl_body=$(_inv_fetch "$(_inv_eol_product_url "$sproduct")") || pl_rc=1
+                    pl_body=$(_inv_fetch "$(_inv_eol_url "$sproduct")") || pl_rc=1
                 fi
                 if [ "$pl_rc" -ne 0 ]; then
                     reason="系列の一覧: ${pl_body}"

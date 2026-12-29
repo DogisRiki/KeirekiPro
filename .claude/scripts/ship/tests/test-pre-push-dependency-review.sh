@@ -70,7 +70,7 @@ printf 'module example\n\ngo 1.25\n\nrequire (\n\tgithub.com/golang-jwt/jwt/v5 v
 git -C "$R" commit -q -am add-grpc
 echo "google.golang.org/grpc" >"$STUB/names"
 echo "GHSA-aaaa-bbbb-cccc high https://github.com/advisories/GHSA-aaaa-bbbb-cccc" >"$STUB/rows"
-out=$(run --base "$BASE" --head HEAD)
+out=$(run --base "$BASE")
 check "high の脆弱性があると止まる" "$?" 1
 has "止まった部品と脆弱性を書く" "$out" "gomod google.golang.org/grpc@1.80.0: GHSA-aaaa-bbbb-cccc(high)"
 has "go.mod の部品を go の種類で問い合わせる" "$(cat "$STUB/calls")" "ecosystem=go"
