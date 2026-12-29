@@ -32,7 +32,6 @@ TITLE="棚卸し台帳: 版とサポート期限"
 #   create  issue create                  → $STUB_CREATE_OUTPUT(既定は Issue のURL)を返す
 #   comment issue comment
 #   edit    issue edit
-#   label   label create
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_CALLS:?}"
@@ -51,7 +50,6 @@ case "$1 ${2:-}" in
     "issue create") kind=create ;;
     "issue comment") kind=comment ;;
     "issue edit") kind=edit ;;
-    "label create") kind=label ;;
     api\ *)
         case " $* " in
             */assignees*) kind=assign ;;
@@ -233,8 +231,7 @@ check_out "7" "タイトルが完全一致するIssueのうち、状態を問わ
 check_called '^api .*--paginate' "Issue一覧はページ送りで取る"
 check_called 'issues\?(.*&)?state=all' "閉じたIssueも探す"
 check_not_called '^issue create' "台帳があれば作らない"
-check_not_called '^label create' "台帳があればラベルを作らない"
-check_not_called '^issue (comment|edit)|assignees' "探すだけでは台帳にもそれ以外のIssueにも書き込まない"
+check_not_called '^issue (comment|edit)|assignees|^label ' "探すだけでは台帳にもそれ以外のIssueにも書き込まず、ラベルも作らない"
 
 echo "--- 台帳が無ければ作る(要件2-4) ---"
 reset
@@ -253,8 +250,7 @@ reset
 printf '[]\n' >"$WORK/issues.json"
 run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" ""
 check_exit 0 "ラベルが空でも作って 0 を返す"
-check_not_called '^issue create .*--label' "ラベルが空なら付けない"
-check_not_called '^label create' "ラベルが空ならラベルを作らない"
+check_not_called '^issue create .*--label|^label ' "ラベルが空なら、付けず、作りもしない"
 
 reset
 printf '[]\n' >"$WORK/issues.json"

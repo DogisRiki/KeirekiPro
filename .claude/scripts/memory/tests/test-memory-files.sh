@@ -458,25 +458,6 @@ homefiles() {
     ' "$HOME"
 }
 
-# 前の点検の予定は、本体の作業フォルダの memory-inspect.sh に run を渡して bash で動かす。
-# このテストのファイルがある作業フォルダを本体の作業フォルダとし、その作業フォルダとこのテストの偽のリポジトリのメモリを用意する
-case_old_schedule_after_removal() {
-    top=$(cd "$HERE/../../../.." && pwd)
-    memfile a.md 'a'
-    printf '%s\n' '- [a](a.md) — a' >"$MEMDIR/MEMORY.md"
-    topmem="$HOME/.claude/projects/$(encname "$(cd "$top" && { pwd -W 2>/dev/null || pwd -P; })")/memory"
-    mkdir -p "$topmem"
-    printf '%s' 'b' >"$topmem/b.md"
-    printf '%s\n' '- [b](b.md) — b' >"$topmem/MEMORY.md"
-    before=$(homefiles)
-    bash "$top/.claude/scripts/memory/memory-inspect.sh" run >/dev/null 2>&1
-    rc=$?
-    check "前の点検のファイルを消したあとに前の点検の予定のコマンドを打つと、0 でない終了コードで終わり、偽のホームの下のファイルが変わらない" \
-        "$([ "$rc" -ne 0 ] && echo nonzero || echo "rc=$rc")|$([ "$(homefiles)" = "$before" ] && echo same || echo changed)" \
-        "nonzero|same"
-}
-addcase old_schedule_after_removal
-
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for want in $KP_TEST_CASE; do

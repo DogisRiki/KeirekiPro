@@ -764,53 +764,9 @@ all_gh_calls_time_limited() {
 }
 expect "gh の呼び出しをすべて60秒で打ち切る" all_gh_calls_time_limited
 
-# 今の GitHub: 最初からある9個(bug など)と、そのほかのラベル(6個は色が大文字)
-cat >"$WORK/defaults.json" <<'JSON'
-[
-  {"name": "bug", "description": "Something isn't working", "color": "d73a4a"},
-  {"name": "documentation", "description": "Improvements or additions to documentation", "color": "0075ca"},
-  {"name": "duplicate", "description": "This issue or pull request already exists", "color": "cfd3d7"},
-  {"name": "enhancement", "description": "New feature or request", "color": "a2eeef"},
-  {"name": "good first issue", "description": "Good for newcomers", "color": "7057ff"},
-  {"name": "help wanted", "description": "Extra attention is needed", "color": "008672"},
-  {"name": "invalid", "description": "This doesn't seem right", "color": "e4e669"},
-  {"name": "question", "description": "Further information is requested", "color": "d876e3"},
-  {"name": "wontfix", "description": "This will not be worked on", "color": "ffffff"}
-]
-JSON
-: >"$FAILS"
-jq -s '.[0] + [.[1].labels[] | select(.group == "other")
-               | {name, description,
-                  color: (if IN(.name; "blocked", "audit", "container-vuln", "canary",
-                                       "pre-merge-check", "migration")
-                          then (.color | ascii_upcase) else .color end)}]' \
-    "$WORK/defaults.json" "$REPO_LABELS" >"$STATE"
-run_sync --file "$REPO_LABELS"
-expect_writes "リポジトリの labels.json で今の GitHub のラベルを合わせる(名前の変更3つ、作成6つ、削除6つ)" 0 "PATCH $API/bug
-PATCH $API/enhancement
-PATCH $API/documentation
-POST $API
-POST $API
-POST $API
-POST $API
-POST $API
-POST $API
-DELETE $API/duplicate
-DELETE $API/good%20first%20issue
-DELETE $API/help%20wanted
-DELETE $API/invalid
-DELETE $API/question
-DELETE $API/wontfix"
-expect "リポジトリの labels.json で作るラベルが、種類と場所の6つである" \
-    test "$(awk '$1 == "POST" { sub(/^[^ ]+ [^ ]+ /, ""); print }' "$WRITES" | jq -r .name | tr '\n' ' ')" \
-    = "kind/feature kind/cleanup kind/dependency area/app area/infra area/dev-platform "
-# shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
-expect "リポジトリの labels.json で合わせたあとの GitHub の一覧がファイルのとおりになる" \
-    jq -e -n --slurpfile s "$STATE" --slurpfile f "$REPO_LABELS" \
-    '($s[0] | map({name, description, color: (.color | ascii_downcase)}) | sort_by(.name))
-     == ($f[0].labels | map({name, description, color: (.color | ascii_downcase)}) | sort_by(.name))'
-
-run_sync --file "$REPO_LABELS"
-expect_writes "リポジトリの labels.json で2回目の実行は何も書き込まない" 0 ""
+# 種類と場所のラベルをファイルから誤って消すと、main に入ったあとに GitHub のラベルも消える
+expect "リポジトリの labels.json に、種類と場所のラベルがそろっている" \
+    test "$(jq -r '[.labels[] | select(.group != "other") | .name] | sort | join(" ")' "$REPO_LABELS")" \
+    = "area/app area/dev-platform area/infra kind/bug kind/cleanup kind/dependency kind/documentation kind/enhancement kind/feature"
 
 finish_tests

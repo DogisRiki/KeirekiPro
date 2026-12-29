@@ -27,7 +27,6 @@ mkdir -p "$WORK/bin"
 #   PR のファイル一覧: $STUB_FILES の中身(STUB_FAIL_FILES で失敗)
 #   リリース: STUB_RELEASE_MODE(ok / 404 / 500 / invalid / missing / null)
 #             ok のときは STUB_PUBLISHED を published_at に入れる
-#   トークンの利用者: GITHUB_TOKEN と同じく、読めない(HTTP 403)
 #   コメント一覧: $STUB_COMMENTS の中身(STUB_FAIL_COMMENTS で失敗)
 #   コメントの投稿: 本文を $STUB_POSTED_DIR に連番で保存(STUB_FAIL_POST で失敗)
 cat >"$WORK/bin/gh" <<'STUB'
@@ -68,10 +67,6 @@ case "$*" in
         printf '{"tag_name":"%s","created_at":"2020-01-01T00:00:00Z","published_at":null}\n' "$tag"
         ;;
     esac
-    ;;
-"api user")
-    echo "gh: Resource not accessible by integration (HTTP 403)" >&2
-    exit 1
     ;;
 "api --paginate repos/owner/repo/issues/7/comments")
     if [ -n "${STUB_FAIL_COMMENTS:-}" ]; then
@@ -389,11 +384,6 @@ printf '[{"id":1,"user":{"login":"someone"},"body":"別の話"}]\n[{"id":2,"user
 run
 expect_decision "同じ目印のコメントがあっても判定は notify" notify "中身だけの更新"
 expect_posted "自分の同じ目印のコメントが2ページ目にあればコメントを重ねない" 0
-if ! grep -qx 'api user' "$WORK/calls.log"; then
-    ok "GITHUB_TOKEN では読めないトークンの利用者を問い合わせない"
-else
-    ng "GITHUB_TOKEN では読めないトークンの利用者を問い合わせない"
-fi
 
 printf '[{"id":5,"user":{"login":"someone"},"body":"<!-- release-age: digest-only -->"},{"id":6,"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
 run

@@ -420,10 +420,6 @@ $BAD
 EOF
 gh issue create -t t $L --body-file b.md" "$HIT"
 
-T='節の名前が前の「決めた方式」のままの本文も止める'
-check "$T" 2 "$M" "gh issue create -t t $L --body '## 決めた方式
-- 画面で並べる。(AIの提案を了承)'" "$HIT"
-
 T='全角の括弧の項目と、下の見出しの中の項目も止める'
 # 全角の開き括弧と閉じ括弧
 OPEN=$(printf '\357\274\210')

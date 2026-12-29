@@ -3,8 +3,7 @@
 # check-vuln-review.sh の自動テスト
 #
 # 一時の origin に main と PR の head(refs/pull/<番号>/head)を作り、main を取り出した作業フォルダでスクリプトを動かす。
-# gh と sleep は偽物に替える。偽の gh は、$WORK/pages の中身を PR のコメントの一覧として出す。
-# 偽の sleep は待たずに回数を数える。スクリプトが待たないことを確かめるためである。
+# gh は偽物に替える。偽の gh は、$WORK/pages の中身を PR のコメントの一覧として出す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。空ならすべてを流す。
 # =====================================================================
@@ -39,12 +38,7 @@ case "$*" in
     *) exit 1 ;;
 esac
 EOF
-cat >"$WORK/bin/sleep" <<'EOF'
-#!/usr/bin/env bash
-n=$(($(cat "$FAKE_DIR/sleeps" 2>/dev/null || echo 0) + 1))
-echo "$n" >"$FAKE_DIR/sleeps"
-EOF
-chmod +x "$WORK/bin/gh" "$WORK/bin/sleep"
+chmod +x "$WORK/bin/gh"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
 
@@ -115,7 +109,7 @@ start_pr() {
     git checkout -q -B main "$ROOT"
     git push -q -f origin main
     git checkout -q -B pr
-    rm -f "$WORK/gh.log" "$WORK/gh_fail" "$WORK/sleeps"
+    rm -f "$WORK/gh.log" "$WORK/gh_fail"
     comments
     echo '{"body":""}' >"$WORK/pr.json"
 }
@@ -244,17 +238,12 @@ if want ci_record; then
     expect_result "${label}: 形の違う行" 1 "$MISSING"
 fi
 
-if want no_wait; then
-    label="記録が無くても、読み直して待たずに終わる"
+if want no_record; then
+    label="コメントが1つも無ければ、記録が無いものとして赤になる"
     start_pr
     add_check
     run_check
     expect_result "$label" 1 "$MISSING"
-    if [ -e "$WORK/sleeps" ]; then
-        ng "${label}: 待った"
-    else
-        ok "${label}: 待たない"
-    fi
     expect_eq "${label}: コメントの一覧を1回だけ読む" "$(grep -c 'issues/7/comments' "$WORK/gh.log")" "1"
 fi
 
@@ -312,12 +301,11 @@ if want arguments; then
     start_pr
     add_check
     for args in '' "$PR" "x1 0123456789abcdef0123456789abcdef01234567" "$PR ABC" \
-        "$PR 0123456789abcdef0123456789abcdef01234567 --wait" "$PR 0123456789abcdef0123456789abcdef01234567 --wait x" \
-        "$PR 0123456789abcdef0123456789abcdef01234567 --other 1" "$PR 0123456789abcdef0123456789abcdef01234567 --wait 90"; do
+        "$PR 0123456789abcdef0123456789abcdef01234567 extra" "$PR 0123456789abcdef0123456789abcdef01234567 --other 1"; do
         RC=0
         # shellcheck disable=SC2086 # 引数を空白で分けて渡す
         OUT=$(bash "$SCRIPT" $args 2>&1) || RC=$?
-        if [ "$RC" -eq 2 ] && grep -qF "${UNABLE#::error::}" <<<"$OUT"; then
+        if [ "$RC" -eq 2 ] && grep -qF "${UNABLE#::error::}: check-vuln-review.sh の引数" <<<"$OUT"; then
             ok "${label}: [$args]"
         else
             ng "${label}: [$args](終了コード: $RC 出力: [$OUT])"

@@ -83,7 +83,6 @@ jobs:
 
       # quiet にするのは、入れられなかったことが公開のログに出ると、審査が済まなかったと分かるためである
       - name: Install Claude Code CLI
-        id: install
         if: steps.prepare.outputs.action == 'review'
         uses: $/.github/actions/verified-claude
         with:
@@ -124,7 +123,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.comment_token.outputs.token }}
           FINDINGS_TOKEN: ${{ steps.findings_token.outputs.token }}
-          CLAUDE_INSTALL: ${{ steps.install.outcome }}
           FINDINGS_REPO: ${{ github.repository_owner }}/KeirekiPro-vuln-findings
           STATE_KEY: ${{ secrets.CI_APP_PRIVATE_KEY }}
           PR_NUMBER: ${{ inputs.pr }}

@@ -308,10 +308,14 @@ t_worktree_run() {
 }
 
 t_unknown_area() {
-    rc "$WT_DIR" web pnpm run lint
-    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    case "$OUT" in *"[parallel] 検査できない: "*) ;; *) die "理由の文が無い: $OUT" ;; esac
-    [ -z "$(run_lines)" ] || die "コンテナを作った"
+    local area
+    # backends は、領域の名前で始まるだけの名前も断ることを確認する
+    for area in web backends; do
+        rc "$WT_DIR" "$area" pnpm run lint
+        [ "$RC" = 69 ] || die "$area: 期待 69 / 実際 $RC: $OUT"
+        case "$OUT" in *"[parallel] 検査できない: 領域 '$area' は frontend backend terraform のどれでもない"*) ;; *) die "$area: 理由の文が違う: $OUT" ;; esac
+        [ -z "$(run_lines)" ] || die "$area: コンテナを作った"
+    done
 }
 
 t_config_fail() {
@@ -896,13 +900,6 @@ t_no_prune_other_area() {
     [ -z "$(prune_lines)" ] || die "backend でないのに消した: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-t_backend_go_area_gone() {
-    rc "$WT_DIR" backend-go make check
-    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    case "$OUT" in *"領域 'backend-go' は frontend backend terraform のどれでもない"*) ;; *) die "理由の文が違う: $OUT" ;; esac
-    [ -z "$(run_lines)" ] || die "コンテナを作った"
-}
-
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;
@@ -919,7 +916,6 @@ echo "--- backend の領域"
 run_test "backend の領域で make check を動かす" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
 run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
-run_test "backend-go は領域として受け付けない" t_backend_go_area_gone
 
 echo "--- dind の中の名前のないイメージを消す(#1083)"
 run_test "backend のコマンドが成功しても失敗しても、終わったあとに dind の中の名前のないイメージを消す" t_backend_prune

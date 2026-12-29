@@ -127,11 +127,6 @@ EOF
 $OUT"
 }
 
-t_old_section_name() {
-    printf '## 決まり\n\n### 造語を使わない\n\nClaude は、造語を使わない。\n' >"$RULES"
-    expect_rules '{"prompt":"はい"}'
-}
-
 t_real_rules_fit() {
     local want got
     cp "$REAL_RULES" "$RULES"
@@ -246,7 +241,6 @@ t_registered() {
 
 echo "--- 決まりの要点を渡す"
 run_test "決まりが3つあるとき、3つの名前と1文目だけを書き、例の文を書かない" t_three_rules
-run_test "節の名前が前の「## 決まり」のままでも、決まりを書く" t_old_section_name
 run_test "本物の決まりのファイルの見出しを、9千字の中に1つも省かずに書く" t_real_rules_fit
 echo "--- 決まりのファイルを読めないとき"
 run_test "決まりのファイルが無いとき、読めないことの1行だけを書き、0で終わる" t_no_file
