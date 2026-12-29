@@ -71,8 +71,23 @@ importers:
 
 packages:
 
+  '@scope/pre@0.4.0-beta.0':
+    resolution: {integrity: sha512-x}
+
   '@scope/run@1.2.2':
     resolution: {integrity: sha512-x}
+
+  gensync@1.0.0-beta.11:
+    resolution: {integrity: sha512-x}
+
+  gensync@1.0.0-beta.2:
+    resolution: {integrity: sha512-x}
+
+  gensync@1.0.1:
+    resolution: {integrity: sha512-x}
+
+  'from-url@https://codeload.example.test/owner/from-url/tar.gz/0123abc':
+    resolution: {tarball: https://codeload.example.test/owner/from-url/tar.gz/0123abc}
 
   minimatch@10.2.5:
     resolution: {integrity: sha512-x}
@@ -112,6 +127,25 @@ if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" qs '< 7' >/dev/null; then
     ok "overrides の節の qs@6 は版として読まない(packages の 6.15.3 だけで 0)"
 else ng "packages の版を読めていない"; fi
 expect_eq "overrides の節の minimatch@3 は版として読まない" "$(vuln minimatch '< 4')" '3.1.5 '
+expect_eq "プレリリース版は、同じ数のリリース版より前の範囲に入る" "$(vuln gensync '< 1.0.0')" '1.0.0-beta.11 1.0.0-beta.2 '
+expect_eq "プレリリース版は、同じ数のリリース版から後ろの範囲に入らない" "$(vuln gensync '>= 1.0.0')" '1.0.1 '
+expect_eq "引用符の付いた scope 付きの名前のプレリリース版を読む" "$(vuln '@scope/pre' '< 0.4.0')" '0.4.0-beta.0 '
+expect_eq "境がプレリリース版の範囲は、識別子の数を数として比べる(beta.2 < beta.3 < beta.11 < rc.1)" \
+    "$(vuln gensync '>= 1.0.0-beta.3, < 1.0.0-rc.1')" '1.0.0-beta.11 '
+expect_eq "境がプレリリース版の範囲で、上限ちょうどは範囲に入る" "$(vuln gensync '<= 1.0.0-beta.2')" '1.0.0-beta.2 '
+expect_eq "プレリリース版の等号の範囲" "$(vuln gensync '= 1.0.0-beta.2')" '1.0.0-beta.2 '
+if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" gensync '>= 1.0.0-rc.1, < 1.0.1' >/dev/null; then
+    ng "範囲に入るプレリリース版が無いのに 0 で終わった"
+else ok "範囲に入るプレリリース版が無ければ 0 以外で終わる"; fi
+# 使い方: vuln_all <名前> <範囲>。標準出力と標準エラーと終了コードを1行にまとめて出す
+vuln_all() { local out rc=0; out=$(bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" "$1" "$2" 2>&1) || rc=$?; printf '%s|%s' "$(tr '\n' ' ' <<<"$out")" "$rc"; }
+expect_eq "比べられない形の版は、警告を出して範囲に入るものとして扱う" "$(vuln_all from-url '< 2.0.0')" \
+    '::warning::frontend-vuln-fix: 版 https と範囲の条件 <2.0.0 を比べられないので、範囲に入るものとして扱います。 https |0'
+expect_eq "比べられない形の境は、警告を出して範囲に入るものとして扱う" "$(vuln_all qs '< latest')" \
+    '::warning::frontend-vuln-fix: 版 6.15.3 と範囲の条件 <latest を比べられないので、範囲に入るものとして扱います。 6.15.3 |0'
+expect_eq "知らない演算子の条件は、警告を出して範囲に入るものとして扱う" "$(vuln_all qs '== 9.9.9')" \
+    '::warning::frontend-vuln-fix: 版 6.15.3 と範囲の条件 ==9.9.9 を比べられないので、範囲に入るものとして扱います。 6.15.3 |0'
+expect_eq "先に外れると決まる条件があれば、比べられない条件を読まずに範囲の外にする" "$(vuln_all qs '>= 7.0.0, < latest')" ' |1'
 
 echo "decide: 公開から72時間の判断"
 now=$(date +%s)
