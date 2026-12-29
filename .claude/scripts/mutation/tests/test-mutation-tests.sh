@@ -390,11 +390,12 @@ src/features/auth/login.ts|BooleanLiteral|!q|q|NoCoverage
 src/hooks/useLogout.ts|BooleanLiteral|!r|r
 src/lib/many.ts|BooleanLiteral|!w1;|w1;|Killed
 EOF
-    # Killed の行だけのファイルを足さないよう、組2の many.ts は消す
-    node -e 'const fs=require("fs");const f=process.argv[1];const d=JSON.parse(fs.readFileSync(f));delete d.files["src/lib/many.ts"];d.files["src/lib/killed.ts"]={source:"",mutants:[]};fs.writeFileSync(f,JSON.stringify(d))' "$GH/artifacts/stryker-report-2/mutation/mutation.json"
+    # 組2の many.ts の Killed の行は残す。Killed を選ぶと、many.ts の1行目が2か所になり、候補の数が増える
+    node -e 'const fs=require("fs");const f=process.argv[1];const d=JSON.parse(fs.readFileSync(f));d.files["src/lib/killed.ts"]={source:"",mutants:[]};fs.writeFileSync(f,JSON.stringify(d))' "$GH/artifacts/stryker-report-2/mutation/mutation.json"
     measured 5
     run pick
     expect_eq "成功する" "$RC" 0
+    expect_eq "テストが検出済みの変異は選ばない" "$(picked 'd.spots.filter((s) => s.file === "src/lib/many.ts" && s.line === 1).length')" 1
     expect_eq "40か所まで渡す" "$(picked 'd.spots.length')" 40
     expect_eq "変わったコード、ログインとユーザー設定、残りの順" "$(picked 'd.spots.slice(0, 5).map((s) => s.file + ":" + s.line).join(" ")')" \
         "src/hooks/mix.ts:3 src/features/auth/login.ts:1 src/hooks/useLogout.ts:1 src/lib/many.ts:1 src/lib/many.ts:2"

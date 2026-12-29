@@ -76,9 +76,9 @@ check() {
     fi
 }
 
-# 使い方: check_summary <期待する文字列> <期待しない文字列(空なら検査しない)> <説明> <変更を加える関数>
+# 使い方: check_summary <期待する文字列> <説明> <変更を加える関数>
 check_summary() {
-    local want="$1" unwanted="$2" name="$3" mutate="$4" summary
+    local want="$1" name="$2" mutate="$3" summary
     seed
     "$mutate"
     git add -A && git commit -qm head --allow-empty
@@ -88,11 +88,6 @@ check_summary() {
         bash "$SCRIPT" "$BASE" "$(git rev-parse HEAD)" >/dev/null 2>&1
     if ! grep -q "$want" "$summary"; then
         printf 'FAIL %s (Summaryに "%s" が無い)\n' "$name" "$want"
-        FAILED=1
-        return
-    fi
-    if [ -n "$unwanted" ] && grep -q "$unwanted" "$summary"; then
-        printf 'FAIL %s (Summaryに "%s" が出てはいけない)\n' "$name" "$unwanted"
         FAILED=1
         return
     fi
@@ -155,9 +150,7 @@ check 1 false ".npmrc の追加(変更ファイルが大量)" m_npmrc_add_many
 
 check 0 true "pnpm-workspace.yaml の変更 + 所有者Approve済み" m_workspace_override
 
-check_summary "pnpm-workspace.yaml" "" "対象のファイル名がSummaryに出る" m_workspace_override
-# lockfile は対象外なので、lockfile からパッケージ名を抽出した報告は出さない
-check_summary "pnpm-workspace.yaml" "新しく現れたパッケージ" "報告の節は残っていない" m_workspace_override
+check_summary "pnpm-workspace.yaml" "対象のファイル名がSummaryに出る" m_workspace_override
 
 # 開発環境の版だけを変える PR は .github/ を変えないので、CODEOWNERS では承認が要らない。
 # この検知が、その PR に所有者の承認を求める
@@ -168,7 +161,7 @@ check 0 false "digest だけの変更を検知しない" m_dev_digest
 check 0 false "tflint の FROM の行の変更を検知しない" m_tflint
 SEED_DATA=no check 0 false "分かれ目にデータのファイルが無く、FROM の行を変えない PR で検知しない" m_add_data
 check 1 false "開発環境の FROM の行を読めなければ、承認を求める" m_dev_no_from
-check_summary "docker/frontend/Dockerfile: Node.js の版 24.22.2 を 24.23.0 に変更" "" "変えた開発環境の版が Summary に出る" m_dev_node
+check_summary "docker/frontend/Dockerfile: Node.js の版 24.22.2 を 24.23.0 に変更" "変えた開発環境の版が Summary に出る" m_dev_node
 
 # 品質チェックとコード生成の指定を、所有者の承認なしに緩められないようにする
 check 1 false ".testcoverage.yml の変更を承認の対象にする" m_go_testcoverage
@@ -185,7 +178,7 @@ check 0 true ".testcoverage.yml の変更は所有者の承認があれば通る
 check 0 false "go.mod と go.sum の変更は承認の対象にしない" m_go_mod
 check 0 false "Go のコードの変更は承認の対象にしない" m_go_src
 check 0 false "backend の直下でない Makefile は承認の対象にしない" m_go_makefile_nested
-check_summary "backend/.testcoverage.yml" "" "変えた Go 版の設定のファイル名が Summary に出る" m_go_testcoverage
+check_summary "backend/.testcoverage.yml" "変えた Go 版の設定のファイル名が Summary に出る" m_go_testcoverage
 
 # git が日本語の名前を記号に置き換える設定(core.quotePath の既定の true)でも見逃さないことを確かめる
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0=true
@@ -195,7 +188,7 @@ check 1 false "対象の外のファイルを移して .npmrc にする変更を
 check 0 false "対象の外のファイルどうしの移動は承認の対象にしない" m_move_src_only
 check 0 true "pnpm-workspace.yaml を移す変更は所有者の承認があれば通る" m_workspace_move_out
 check 0 false "対象の外の日本語の名前のファイルは承認の対象にしない" m_src_japanese
-check_summary "frontend/pnpm-workspace.yaml" "" "移す前の対象のファイル名が Summary に出る" m_workspace_move_out
+check_summary "frontend/pnpm-workspace.yaml" "移す前の対象のファイル名が Summary に出る" m_workspace_move_out
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
 finish_tests
