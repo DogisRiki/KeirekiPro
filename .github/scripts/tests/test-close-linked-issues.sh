@@ -1248,6 +1248,9 @@ ISSUE_DOC_NOT_FOUND='{"data":{"repository":{"issue":null}},"errors":[{"type":"NO
 bad_issue "Issue の照会が成功したのに応答が空(改行だけ)なら終了コード 1" json ''
 bad_issue "Issue の応答に JSON が2つ並んでいれば終了コード 1" json "$(printf '%s\n%s' "$ISSUE_DOC_OPEN" "$ISSUE_DOC_OPEN")"
 bad_issue "照会の失敗の応答に JSON が2つ並んでいれば、not-an-issue にせず終了コード 1" fail \
+    "$(printf '%s\n%s' "$ISSUE_DOC_OPEN" "$ISSUE_DOC_NOT_FOUND")"
+# 1つ目が NOT_FOUND の順は、JSON の数を数えずに1つ目だけを読む誤りに気づく。上の順は、最後の JSON だけを読む誤りに気づく
+bad_issue "照会の失敗の応答の1つ目が NOT_FOUND でも、JSON が2つ並んでいれば終了コード 1" fail \
     "$(printf '%s\n%s' "$ISSUE_DOC_NOT_FOUND" "$ISSUE_DOC_OPEN")"
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
