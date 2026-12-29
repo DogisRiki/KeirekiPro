@@ -36,6 +36,8 @@
 #   動いていた実行が取り消されて最初からやり直しになり、ほかの PR が続けて main に入る間は
 #   マージされない。見るのは終わったかどうかだけで、赤でも終わっていれば選ぶ。
 #   同じコミットに実行が2つあるとき(push で動いた実行と、レビューで動いた実行)は、両方の終わりを待つ。
+#   escape-hatch の検査が1つも無い PR も選ばない。escape-hatch は、シェルのテストと shellcheck の完了のあとに
+#   開始するジョブで、それまでは検査の一覧に現れない。無いことを「終わった」と読むと、テストの途中で main を取り込む。
 #   終わると Guardrails の完了で update-pr-branches.yaml が動き、選び直す。
 #
 # 判定できない PR(問い合わせの失敗、応答の形が想定と違う)は選ばず、終了コード 1 にする。
@@ -132,10 +134,11 @@ while read -r n sha author <&3; do
     # 応答が空のときは jq が何も出さず、「通っていない検査が無い」と読めてしまうため、-e で失敗にする。
     if ! state=$(jq -er --argjson required "$required" --arg wait "$WAIT_CHECK" '[.[].check_runs[]] as $runs
         | ($required | map(. as $c | {name: $c, run: ($runs | map(select(.name == $c)) | max_by(.id))})) as $need
-        | any($runs[]; .name == $wait and .status != "completed") as $waiting
+        | (any($runs[]; .name == $wait) | not) as $missing
+        | ($missing or any($runs[]; .name == $wait and .status != "completed")) as $waiting
         | (($waiting | not) and all($need[]; .run != null and .run.status == "completed")) as $done
         | ($need | map(select(.run == null or .run.status != "completed" or (.run.conclusion | IN("success", "skipped", "neutral") | not)) | .name))
-            + (if $waiting then ["\($wait) は動いている途中"] else [] end)
+            + (if $missing then ["\($wait) はまだ開始されていない"] elif $waiting then ["\($wait) は動いている途中"] else [] end)
         | "\($done)\t\(join("、"))"' <<<"$runs"); then
         undecidable "$n" "検査の結果の応答の形が想定と違う"
         continue

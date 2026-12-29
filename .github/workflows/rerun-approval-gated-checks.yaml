@@ -8,29 +8,16 @@ name: Rerun Approval Gated Checks
 # 承認しても手動で再実行するまでマージできない。
 #
 # このワークフローは、承認時に失敗している対象ジョブだけを再実行して解消する。
-# 判定ロジックには手を入れないため、承認前に赤になる挙動はそのまま維持される。
 #
-# 再実行するのは、PRの今の最新のコミットの実行だけにする。承認のあとに
-# update-pr-branches が main を取り込むと、最新のコミットが変わる。古いコミットの実行を
-# 再実行すると、再実行は元の実行と同じ同時実行の組(例: guardrails-<PR番号>-pull_request)に入り、
-# 新しいコミットで動いている同じ組の実行を取り消してしまう。
-# 取り消された対象ジョブも再実行する。rerun-failed-jobs は取り消されたジョブも動かし直す。
-#
-# 承認の前に動いた実行の失敗は、承認をきっかけに動いた実行が終わるのを待たずに再実行する。
-# 2つの実行は、イベントの名前ごとに分けた別々の同時実行の組で動くので、並べて動かしても
-# 互いを取り消さない。承認をきっかけに動いた実行の終わりを待ってから再実行すると、
-# .github か .claude を変えた PR では、シェルのテストの結果を待つ escape-hatch が2回続けて流れ、
-# マージがその分だけ遅れる。
-# 承認をきっかけに動いた実行の失敗は、その実行が終わってから再実行する。
+# 承認の時点で完了している実行だけを再実行し、実行中の実行の完了を待たない。待つとランナーを使い続け、
+# ほかの検査の開始を遅らせるためである。実行中の実行は、完了したときに checks-ran-status.yaml が再実行する。
+# 再実行する実行の条件は rerun-approval-gated.sh の冒頭に書いた。
 
 on:
   pull_request_review:
     types: [submitted]
 
-permissions:
-  actions: write
-  checks: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   rerun:
@@ -49,171 +36,23 @@ jobs:
       group: rerun-approval-gated-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    # 下の wait_limit_minutes(110分)より長くし、待ちの打ち切りのエラーの文を必ず出せるようにする
-    timeout-minutes: 120
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
     steps:
+      # PR のスクリプトを、実行を再実行できる権限のトークンで実行しないために、main を取り出す
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
       - name: Rerun failed approval-gated jobs
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-
-          # PRの今の最新のコミットを読む。イベントの head.sha は承認したときのコミットで、
-          # 待っている間に main の取り込みで変わることがあるため、使わない。
-          current_head() {
-            gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha'
-          }
-
-          # filter=all を指定する。既定は最新のチェックだけを返すため、
-          # 承認後は成功したチェックだけが残り、解消すべき失敗を取りこぼす。
-          # --paginate には --slurp を併用する(ページ単位でjqが適用され判定を誤るため)。
-          # gh の --jq は --slurp と併用できない仕様のため、jq へパイプして評価する。
-          fetch_targets() {
-            gh api "repos/$REPO/commits/$1/check-runs?per_page=100&filter=all" \
-              --paginate --slurp \
-              | jq '[.[].check_runs[] | .name as $n | select(["escape-hatch","dependency-gate","pre-merge-check","dependency-cooldown","gate-weakening","checks-ran"] | index($n))]'
-          }
-
-          # 対象の検査ごとに、その検査が属する実行の番号を run_id として足す。
-          # details_url は .../actions/runs/<runId>/job/<jobId> の形式。
-          # 実行の番号を読めない検査は run_id を null にし、待つ対象にだけ数える。
-          #
-          # 実行を動かしたイベントの名前は、実行の番号ごとに1回だけ問い合わせて覚えておく。
-          # イベントの名前はあとから変わらないので、問い合わせのたびに読み直すと、API の
-          # 呼び出しの数だけが増えるためである。
-          # 結果は変数 classified に入れる。$(...) の中で呼ぶと、覚えたイベントの名前が
-          # 呼び出し元に残らないためである。
-          declare -A run_event=()
-          classify_targets() {
-            local targets id review_ids
-            targets=$(fetch_targets "$1" |
-              jq 'map(. + {run_id: (((.details_url // "") | capture("/actions/runs/(?<id>[0-9]+)")? | .id | tonumber) // null)})')
-            for id in $(jq -r 'map(.run_id | select(. != null)) | unique | .[]' <<<"$targets"); do
-              if [ -z "${run_event[$id]:-}" ]; then
-                run_event[$id]=$(gh api "repos/$REPO/actions/runs/$id" --jq '.event')
-              fi
-            done
-            review_ids=$(for id in "${!run_event[@]}"; do
-              if [ "${run_event[$id]}" = pull_request_review ]; then
-                echo "$id"
-              fi
-            done | jq -s -R 'split("\n") | map(select(length > 0) | tonumber)')
-            classified=$(jq --argjson ids "$review_ids" \
-              'map(. + {review: (.run_id as $r | any($ids[]; . == $r))})' <<<"$targets")
-          }
-
-          # 承認がゲートの実行完了より先に届くことがある。実行中のまま検索すると
-          # 失敗が見つからず、何もしないまま成功で終わってしまうため完了を待つ。
-          #
-          # 引数に false を渡すと、承認の前に動いた実行の検査だけを待つ。true を渡すと、
-          # 承認をきっかけに動いた実行(イベントが pull_request_review の実行)の検査だけを待つ。
-          # 待ち終えたら、最新のコミットを head_sha に、待った側の検査の一覧を targets に入れる。
-          #
-          # 待つ長さは、対象ジョブが終わるまでの最も長い時間より長くする。短いと、承認の前の失敗が
-          # 残って PR がマージされない(escape-hatch は10分を超えることがある)。
-          # 最も長いのは、ほかの検査が終わるのを待つ checks-ran で、上限は100分である(gate-guard.yaml)。
-          # ランナーの空きを待つ時間の分を足して、110分まで待つ。
-          # 1回の問い合わせは API を2回以上呼び、GITHUB_TOKEN の上限はリポジトリごとに
-          # 1時間に1000回で、ほかのワークフローと分け合う
-          # (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
-          # そのため、最初の10分は10秒ごとに、そのあとは60秒ごとに問い合わせる。
-          wait_limit_minutes=110
-          head_sha=""
-          targets="[]"
-          pause() {
-            if [ "$SECONDS" -ge $((wait_limit_minutes * 60)) ]; then
-              echo "::error::対象ジョブが${wait_limit_minutes}分以内に完了しなかった。手動で再実行してください。"
-              exit 1
-            fi
-            if [ "$SECONDS" -lt 600 ]; then
-              sleep 10
-            else
-              sleep 60
-            fi
-          }
-          wait_targets() {
-            local pending
-            while :; do
-              head_sha=$(current_head)
-              classify_targets "$head_sha"
-              targets=$(jq --argjson review "$1" \
-                'map(select(.run_id == null or .review == $review))' <<<"$classified")
-              pending=$(jq 'map(select(.status != "completed")) | length' <<<"$targets")
-              [ "$pending" -eq 0 ] && return 0
-              pause
-            done
-          }
-
-          # rerun-failed-jobs は実行の完了を前提とする。対象の検査が終わっても、同じ実行の
-          # ほかのジョブがまだ動いていることがあるので、実行そのものが終わるまで待つ。
-          # 問い合わせが失敗したときに、待ち続けずにこのジョブを失敗させるため、
-          # 状態を変数に入れてから比べる。
-          wait_run() {
-            local status
-            while :; do
-              status=$(gh api "repos/$REPO/actions/runs/$1" --jq '.status')
-              [ "$status" = completed ] && return 0
-              pause
-            done
-          }
-
-          # targets のうち、失敗しているか取り消された検査を含む run を、run単位で再実行する。
-          #
-          # ジョブ単位の再実行(actions/jobs/<jobId>/rerun)は使わない。filter=all は
-          # 過去の attempt の check-run も返すため、すでに再実行済みの run に属する
-          # ジョブを指すと「現在の attempt のジョブしか再実行できない」で403になる。
-          # run単位の rerun-failed-jobs は常に最新の attempt を対象にするため起きない。
-          failed=0
-          rerun_failed() {
-            local run_ids run_id out
-            run_ids=$(jq -r 'map(select(.conclusion == "failure" or .conclusion == "cancelled") | .run_id | select(. != null)) | unique | .[]' <<<"$targets")
-            if [ -z "$run_ids" ]; then
-              echo "再実行が必要な対象ジョブはありません。"
-              return 0
-            fi
-            for run_id in $run_ids; do
-              # 再実行の直前に最新のコミットを読み直す。変わっていれば、残りの run は古いコミットの
-              # 実行なので再実行しない。再実行すると新しいコミットの実行を取り消すためである。
-              # 新しいコミットの実行は、承認を読んで動く。
-              if [ "$(current_head)" != "$head_sha" ]; then
-                echo "最新のコミットが変わったため、古いコミットの実行は再実行しません: run=$run_id"
-                return 0
-              fi
-              wait_run "$run_id"
-              echo "再実行: run=$run_id"
-              if out=$(gh api -X POST "repos/$REPO/actions/runs/${run_id}/rerun-failed-jobs" 2>&1); then
-                continue
-              fi
-              # 別の経路で既に解消している場合は失敗ジョブが無く、その旨のエラーになる。
-              # 承認の反映という目的は達しているため赤にしない。
-              case "$out" in
-                *"failed jobs"* | *"failed_jobs"*)
-                  echo "すでに解消しています: run=$run_id"
-                  ;;
-                *)
-                  echo "::warning::run=$run_id の再実行に失敗しました: ${out}"
-                  failed=$((failed + 1))
-                  ;;
-              esac
-            done
-          }
-
-          # 先に、承認の前に動いた実行を待って再実行する。承認をきっかけに動いた実行は
-          # 別の同時実行の組で動くので、終わるのを待たない。
-          wait_targets false
-          echo "承認の前に動いた実行を確かめたコミット: $head_sha"
-          rerun_failed
-
-          # 次に、承認をきっかけに動いた実行を待ち、失敗していれば再実行する。
-          # 同じ組でまだ動いている実行があると、再実行がその実行を取り消すため、
-          # 承認をきっかけに動いた実行がすべて終わってから再実行する。
-          wait_targets true
-          echo "承認をきっかけに動いた実行を確かめたコミット: $head_sha"
-          rerun_failed
-
-          if [ "$failed" -gt 0 ]; then
-            echo "::error::${failed} 件の run で再実行に失敗しました。手動で再実行してください。"
-            exit 1
-          fi
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash .github/scripts/rerun-approval-gated.sh "$PR_NUMBER" "$HEAD_SHA"

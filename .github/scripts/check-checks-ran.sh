@@ -32,9 +32,18 @@
 # リポジトリごとに1時間に1000回で、ほかのワークフローと分け合う
 # (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
 #
-# 終了コード: 0 = すべて動いた、1 = 動いていない検査があるか、制限の時間のうちに終わらない、2 = 判定できない
+# once を付けた呼び方(checks-ran-status.sh から実行):
+#   ほかの検査の完了を待たずに、1回だけ判定して終了する。ランナーを使ったまま待たないためである。
+#   完了していない検査があれば 3 で終了する。検査のワークフローが完了するたびに呼び直されるので、
+#   最後のワークフローが完了したときの呼び出しが、合否を決定する。
+#   時間切れが無いので、検査がまだ無いときは、一覧にあるワークフローの実行がすべて完了していれば
+#   「開始されていない」として 1 にする。完了していない実行があれば 3 にする。
+#   環境変数 CHECKS_RAN_SUMMARY にファイルの場所を渡すと、結果を1行で書く。
+#
+# 終了コード: 0 = すべて動いた、1 = 動いていない検査があるか、制限の時間のうちに終わらない、2 = 判定できない、
+#   3 = 完了していない検査がある(once を付けたときだけ)
 # テスト: .github/scripts/tests/test-check-checks-ran.sh
-# 使い方: GH_TOKEN(checks: read と actions: read)を渡して check-checks-ran.sh <head の SHA> [approved] を呼ぶ。
+# 使い方: GH_TOKEN(checks: read と actions: read)を渡して check-checks-ran.sh [once] <head の SHA> [approved] を呼ぶ。
 #   approved は、所有者がこの head を承認しているときに付ける。
 #   head のコミットは、先に fetch しておく。GITHUB_REPOSITORY は GitHub Actions が入れる。
 #   GATE_BASE_REF(初期値 origin/main)は、分かれ目を求める相手。
@@ -47,8 +56,13 @@ die() {
     exit 2
 }
 
+once=false
+if [ "${1:-}" = once ]; then
+    once=true
+    shift
+fi
 head="${1:-}"
-[[ "$#:${2:-}" =~ ^(1:|2:approved)$ && "$head" =~ ^[0-9a-f]{40}$ ]] || die "使い方: check-checks-ran.sh <head の SHA> [approved]"
+[[ "$#:${2:-}" =~ ^(1:|2:approved)$ && "$head" =~ ^[0-9a-f]{40}$ ]] || die "使い方: check-checks-ran.sh [once] <head の SHA> [approved]"
 repo="${GITHUB_REPOSITORY:?}"
 limit="${CHECKS_RAN_LIMIT:-5400}"
 base=$(git merge-base "${GATE_BASE_REF:-origin/main}" "$head") || die "main と PR の分かれ目を求められません"
@@ -64,6 +78,12 @@ expected=$(git diff --no-renames --name-only -z "$base" "$head" | jq -Rsc --argj
     | if length == 0 or any(.[]; (.steps | length) == 0) then error("一覧の形が違う") else . end') ||
     die "動くはずの検査を求められません"
 echo "動くはずの検査: $(jq -r 'map(.context) | join("、")' <<<"$expected")"
+watched=$(jq -c '[.jobs[].workflow] | unique' <<<"$list") || die "一覧のワークフローの名前を読めません"
+
+summary() {
+    echo "$1"
+    [ -z "${CHECKS_RAN_SUMMARY:-}" ] || printf '%s\n' "$1" >"$CHECKS_RAN_SUMMARY"
+}
 
 # 成功した検査の番号ごとの、ワークフローの名前と手順の結果。終わった検査の結果は変わらないので、1回だけ読む
 jobs='{}'
@@ -82,20 +102,24 @@ read_steps() {
 running='[]'
 read_running() {
     running='[]'
-    jq -e --argjson expected "$expected" '($expected | map(.context)) as $names
-        | any(.[]; .conclusion == "skipped" and (.name as $n | $names | index($n)))' <<<"$runs" >/dev/null || return 0
+    jq -e --argjson expected "$expected" --argjson once "$once" '. as $runs | ($expected | map(.context)) as $names
+        | any($runs[]; .conclusion == "skipped" and (.name as $n | $names | index($n)))
+            or ($once and any($names[]; . as $n | all($runs[]; .name != $n)))' <<<"$runs" >/dev/null || return 0
     running=$(gh api "repos/${repo}/actions/runs?head_sha=${head}&per_page=100" --paginate --slurp |
         jq -c '[.[].workflow_runs[] | select(.status != "completed") | .name] | unique')
 }
 
 # 検査ごとに「結果<TAB>検査の名前<TAB>理由」を1行ずつ出す。結果は ran、wait、failed、skipped のどれか
 judge() {
-    jq -r --argjson expected "$expected" --argjson jobs "$jobs" --argjson running "$running" '
+    jq -r --argjson expected "$expected" --argjson jobs "$jobs" --argjson running "$running" \
+        --argjson once "$once" --argjson watched "$watched" '
         . as $runs | $expected[] | . as $e
         | [$runs[] | select(.name == $e.context)
             | select(.conclusion != "success" or $jobs["\(.id)"].workflow == $e.workflow)] as $mine
         | [$mine[] | select(.conclusion == "success") | $e.steps - $jobs["\(.id)"].steps] as $missing
         | if any($missing[]; length == 0) then ["ran", $e.context, ""]
+          elif ($mine | length) == 0 and $once and all($running[]; IN($watched[]) | not)
+            then ["skipped", $e.context, "検査が開始されていません"]
           elif ($mine | length) == 0 then ["wait", $e.context, "まだ始まっていません"]
           elif $e.started and any($mine[]; .status == "in_progress") then ["ran", $e.context, ""]
           elif any($mine[]; .status != "completed") then ["wait", $e.context, "まだ終わっていません"]
@@ -106,10 +130,34 @@ judge() {
         | @tsv' <<<"$runs"
 }
 
-while :; do
-    if runs=$(gh api "repos/${repo}/commits/${head}/check-runs?per_page=100" --paginate --slurp |
-        jq -c '[.[].check_runs[] | select(.app.slug == "github-actions") | {id, name, status, conclusion}]') &&
-        read_steps && read_running && result=$(judge); then
+read_runs() {
+    runs=$(gh api "repos/${repo}/commits/${head}/check-runs?per_page=100" --paginate --slurp |
+        jq -c '[.[].check_runs[] | select(.app.slug == "github-actions") | {id, name, status, conclusion}]')
+}
+
+# 完了していない検査の名前を「、」でつないで出す。手順の結果を読む前に呼ぶ。
+# 手順の結果は検査ごとに1回ずつ問い合わせるので、待つと決まる呼び出しでは読まない
+unfinished() {
+    jq -r --argjson expected "$expected" '. as $runs | [$expected[] | . as $e
+        | [$runs[] | select(.name == $e.context)] as $mine
+        | select((($e.started and any($mine[]; .status == "in_progress")) | not) and any($mine[]; .status != "completed"))
+        | .context] | join("、")' <<<"$runs"
+}
+
+if "$once"; then
+    if ! { read_runs && waiting=$(unfinished); }; then die "検査の一覧を読めませんでした"; fi
+    if [ -z "$waiting" ]; then
+        if ! { read_steps && read_running && result=$(judge); }; then die "検査の結果を読めませんでした"; fi
+        waiting=$(grep '^wait' <<<"$result" | cut -f2 | paste -sd, - | sed 's/,/、/g')
+    fi
+    if [ -n "$waiting" ]; then
+        summary "ほかの検査の完了を待っています: ${waiting}"
+        exit 3
+    fi
+fi
+
+while ! "$once"; do
+    if read_runs && read_steps && read_running && result=$(judge); then
         grep -q '^wait' <<<"$result" || break
         waiting=$(grep '^wait' <<<"$result" | cut -f2,3 | tr '\t\n' ' /')
     else
@@ -130,18 +178,22 @@ while :; do
 done
 
 bad=0
+names=()
 while IFS=$'\t' read -r kind context reason; do
     case "$kind" in
     ran) echo "${context}: 動きました" ;;
     failed) echo "${context}: 動いて、通りませんでした。この検査自身がマージを止めます" ;;
     *)
         bad=$((bad + 1))
+        names+=("$context")
         echo "::error::${context}: ${reason}"
         ;;
     esac
 done <<<"$result"
 if [ "$bad" -gt 0 ]; then
+    ! "$once" || summary "実行されていない検査があります: $(printf '%s\n' "${names[@]}" | paste -sd, - | sed 's/,/、/g')"
     echo "動くはずの検査のうち ${bad} 個が動いていません。先に動く検査が落ちたために飛ばされたときは、落ちた検査を通してから、この検査を動かし直してください。"
     exit 1
 fi
+! "$once" || summary "実行されるはずの検査は、すべて実行されました"
 echo "動くはずの検査は、すべて動きました。"

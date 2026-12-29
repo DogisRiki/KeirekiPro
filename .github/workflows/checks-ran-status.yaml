@@ -1,0 +1,122 @@
+name: Checks Ran Status
+
+# PR の検査のワークフローが1つ完了するたびに、その PR について次の2つを1回ずつ行う。
+#
+#   1. 所有者の承認で結果が変わる検査のうち、承認の前に失敗したものを再実行する(rerun-approval-gated.sh)
+#   2. 実行されるはずの検査が実行されたかを判定し、結果を head のコミットのステータスに書き込む(checks-ran-status.sh)
+#
+# どちらも、ほかの検査の完了を待たない。待つジョブはランナーを使い続け、PR が多いと、待たれている検査が
+# ランナーの空きを待つことになるためである。完了を待つ代わりに、ワークフローの完了をきっかけに起動する。
+#
+# workflow_run で起動するワークフローは、main のワークフローとスクリプトで動作し、PR のコードを実行しない。
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
+# PR の側の変更で判定を変更できないので、ステータスを書き込む権限を持たせられる。
+#
+# workflows には、.github/audit/expected-runs.json にあるワークフローと、Gate Guard を並べる。
+# 並べ忘れは test-checks-ran-status.sh が検出する。再実行の完了でも completed は発生する。
+#
+# 同時実行の組は head のコミットごとに分ける。同じ組で待てる実行は1つだけで、新しい実行が待ちに入ると、
+# 待っていた実行は取り消される。どの実行もその時点の状態を読んで判定するので、最後の実行が残れば足りる。
+# https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+#
+# 定期実行は、完了のきっかけを取りこぼした PR を判定し直す。GitHub の定期実行は混雑で遅れるので、予備にだけ使う。
+#
+# このワークフローが停止しても、checks-ran の結果が無い PR はマージされない。
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] main のスクリプトだけを実行し、PR のコードを実行しない
+    workflows:
+      - CI Workflow
+      - Container Image Vulnerability Scan
+      - Terraform
+      - Guardrails
+      - Dependency Gate
+      - Pre-merge Check
+      - Dependency Review
+      - CodeQL
+      - Vulnerability Review
+      - Gate Guard
+    types: [completed]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: checks-ran-status-${{ github.event.workflow_run.head_sha || github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  write-status:
+    # 必須の検査と同じ名前にしない。gate-weakening.pl が、必須の検査と同じ名前のジョブの追加を、検査の移動として検出する
+    name: write-status
+    # main への push や定期実行で起動した検査の完了では、ランナーを使わない
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.event == 'pull_request' ||
+      github.event.workflow_run.event == 'pull_request_review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # イベントの pull_requests は、fork からの PR では空になる
+      - name: Find the pull request
+        id: pr
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          number="$PR_NUMBER"
+          if [ -z "$number" ]; then
+            number=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" --paginate --slurp |
+              jq -r --arg sha "$HEAD_SHA" '[.[][] | select(.head.sha == $sha) | .number][0] // ""')
+          fi
+          if [ -z "$number" ]; then
+            echo "コミット $HEAD_SHA が最新のコミットである、開いている PR はありません。"
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      # きっかけのワークフローの名前で省かない。同じコミットで待ちに入れる実行は1つだけなので、
+      # 対象の検査があるワークフローの完了の実行は、ほかのワークフローの完了の実行に置き換えられることがある
+      - name: Rerun approval-gated jobs that failed before the approval
+        if: steps.pr.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          FINISHED_RUN: ${{ github.event.workflow_run.id }}
+        run: bash .github/scripts/rerun-approval-gated.sh "$PR_NUMBER" "$HEAD_SHA" "$FINISHED_RUN"
+
+      - name: Check that the expected checks ran
+        if: ${{ !cancelled() && steps.pr.outputs.number != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+        run: bash .github/scripts/checks-ran-status.sh one "$PR_NUMBER" "$HEAD_SHA" "$WORKFLOW_NAME"
+
+      - name: Check pull requests that have no result
+        if: github.event_name != 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash .github/scripts/checks-ran-status.sh sweep

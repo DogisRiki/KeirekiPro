@@ -26,11 +26,14 @@
 # 承認の代わりに合否を決めるワークフローとスクリプトと、どの PR に承認が要るかを決めるワークフローとスクリプト
 /.github/workflows/gate-guard.yaml              @DogisRiki
 /.github/workflows/gate-canary.yaml             @DogisRiki
+/.github/workflows/checks-ran-status.yaml       @DogisRiki
 /.github/workflows/pre-merge-check.yaml         @DogisRiki
 /.github/workflows/dependency-gate.yaml         @DogisRiki
 /.github/scripts/gate-weakening.pl              @DogisRiki
 /.github/scripts/check-gate-weakening.sh        @DogisRiki
 /.github/scripts/check-checks-ran.sh            @DogisRiki
+/.github/scripts/checks-ran-status.sh           @DogisRiki
+/.github/scripts/rerun-approval-gated.sh        @DogisRiki
 /.github/scripts/check-owner-approval.sh        @DogisRiki
 /.github/scripts/gate-canary.sh                 @DogisRiki
 /.github/scripts/gate-canary-create.sh          @DogisRiki
