@@ -52,7 +52,6 @@ die() {
     exit 2
 }
 
-# 使い方: write_status <head> <名前> <状態> <説明>
 write_status() {
     local description
     # GitHub は、140文字を超える説明を拒否する
@@ -70,7 +69,6 @@ only_from() {
         | ($waiting | length) > 0 and all($waiting[]; IN($mine[]))' "$LIST" >/dev/null
 }
 
-# 使い方: one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
 one() {
     local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description context
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"

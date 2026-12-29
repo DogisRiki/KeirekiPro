@@ -19,8 +19,6 @@ APPROVED_AT=2026-01-01T10:00:00Z
 BEFORE=2026-01-01T09:00:00Z
 AFTER=2026-01-01T11:00:00Z
 
-# 再実行の呼び出しは、実行の番号を reruns に残す。rerun-error があれば、その中身を出して失敗する。
-# 読み取りは、calls に種類を残す
 export FAKE="$WORK/fake"
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'S'

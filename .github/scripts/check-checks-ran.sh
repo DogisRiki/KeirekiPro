@@ -80,7 +80,6 @@ expected=$(git diff --no-renames --name-only -z "$base" "$head" | jq -Rsc --argj
 echo "動くはずの検査: $(jq -r 'map(.context) | join("、")' <<<"$expected")"
 watched=$(jq -c '[.jobs[].workflow] | unique' <<<"$list") || die "一覧のワークフローの名前を読めません"
 
-# 使い方: summary <文>   once の結果を、呼び出し元が読むファイルに書く
 summary() {
     echo "$1"
     [ -z "${CHECKS_RAN_SUMMARY:-}" ] || printf '%s\n' "$1" >"$CHECKS_RAN_SUMMARY"

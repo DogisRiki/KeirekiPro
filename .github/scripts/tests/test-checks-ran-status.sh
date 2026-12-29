@@ -4,7 +4,6 @@
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを実行する。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。実行には git と jq が必要である。
-# 判定のスクリプト check-checks-ran.sh と check-owner-approval.sh は、結果を指定できる代わりのスクリプトに置き換える。
 # =====================================================================
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE RUN_URL
@@ -42,7 +41,6 @@ echo "$*" >>"$FAKE/approval-args"
 [ -e "$FAKE/approved" ] || exit 2
 cat "$FAKE/approved"
 S
-# ステータスの書き込みは、引数をタブでつないで posts に残す
 cat >"$WORK/bin/gh" <<'S'
 #!/usr/bin/env bash
 case "$*" in

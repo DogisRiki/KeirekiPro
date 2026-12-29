@@ -72,7 +72,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # イベントの pull_requests は、fork からの PR では空になる。そのときは、開いている PR の head から探す
+      # イベントの pull_requests は、fork からの PR では空になる
       - name: Find the pull request
         id: pr
         if: github.event_name == 'workflow_run'
@@ -104,7 +104,6 @@ jobs:
           FINISHED_RUN: ${{ github.event.workflow_run.id }}
         run: bash .github/scripts/rerun-approval-gated.sh "$PR_NUMBER" "$HEAD_SHA" "$FINISHED_RUN"
 
-      # 再実行に失敗しても、判定は書き込む
       - name: Check that the expected checks ran
         if: ${{ !cancelled() && steps.pr.outputs.number != '' }}
         env:

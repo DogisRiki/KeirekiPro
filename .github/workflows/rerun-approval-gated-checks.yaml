@@ -8,7 +8,6 @@ name: Rerun Approval Gated Checks
 # 承認しても手動で再実行するまでマージできない。
 #
 # このワークフローは、承認時に失敗している対象ジョブだけを再実行して解消する。
-# 判定ロジックには手を入れないため、承認前に赤になる挙動はそのまま維持される。
 #
 # 承認の時点で完了している実行だけを再実行し、実行中の実行の完了を待たない。待つとランナーを使い続け、
 # ほかの検査の開始を遅らせるためである。実行中の実行は、完了したときに checks-ran-status.yaml が再実行する。
@@ -44,7 +43,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      # PR のスクリプトではなく、main のスクリプトで再実行する
+      # PR のスクリプトを、実行を再実行できる権限のトークンで実行しないために、main を取り出す
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
