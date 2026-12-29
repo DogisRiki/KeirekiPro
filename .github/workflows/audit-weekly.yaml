@@ -26,6 +26,9 @@ name: Audit Weekly
 #   ci-speedup-freshness
 #                    週1回の、遅い検査の直し(weekly-ci-speedup.yaml)の最新の実行が、
 #                    成功していて、8日未満かを確認する
+#   node-key-expiry  リポジトリに保存した、Node.js の署名を確認する公開鍵の期限が、
+#                    30日以内に切れるか、すでに切れていないかを確認する。期限が切れると、
+#                    CI がその公開鍵で署名された Node.js を導入できずに失敗する
 #
 # 判定・通知・結論の3段で動く:
 #   - 判定: 各判定スクリプトの終了コードを 0=逸脱なし / 1=逸脱あり /
@@ -135,7 +138,7 @@ jobs:
       #
       # 自己テストを先に置く。壊れた判定スクリプトの結論(緑も赤も)を信用せず、
       # 1本でも失敗したら本判定を行わずに判定不能とする(dependency-review.yaml
-      # の cooldown ジョブと同じ、自テスト後に本判定の型)。自己テストの6本は
+      # の cooldown ジョブと同じ、自テスト後に本判定の型)。自己テストの7本は
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
       # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
       # mutation-freshness と mutation-tests-freshness と ci-speedup-freshness は同じ判定スクリプトを使うため、
@@ -158,7 +161,8 @@ jobs:
           . .github/scripts/lib-audit-steps.sh
           audit_judge_begin
           if audit_selftests test-lib-audit-steps test-check-audit-scan-freshness test-check-audit-dependabot-stuck \
-            test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts; then
+            test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts \
+            test-check-audit-node-key-expiry; then
             run_check scan-freshness "定期スキャンの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh container-scan-scheduled.yaml 2
             run_check inventory-freshness "棚卸しの稼働確認" \
@@ -177,6 +181,10 @@ jobs:
               .github/scripts/check-audit-scan-freshness.sh weekly-mutation-tests.yaml 8 週1回のテスト足し main latest
             run_check ci-speedup-freshness "週1回の、遅い検査の直しの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh weekly-ci-speedup.yaml 8 遅い検査の直し main latest
+            # 30日にするのは、判定が週1回で、1回失敗しても期限の前に3回は通知するためである
+            run_check node-key-expiry "Node.js の署名を確認する公開鍵の期限" \
+              .github/scripts/check-audit-node-key-expiry.sh .claude/scripts/ci-tool-signature/trusted-signers.json \
+              .claude/scripts/ci-tool-signature/node-keys 30
           fi
           audit_judge_end 週次監査
           exit 0

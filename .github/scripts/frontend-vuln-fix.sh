@@ -16,6 +16,8 @@ set -euo pipefail
 
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
+# shellcheck source=.github/scripts/lib-semver.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib-semver.sh"
 
 FRONTEND=frontend
 # ci.yaml の frontend-test が流す pnpm のコマンドを、同じ順に並べる(そろっていることはテストが確かめる)。
@@ -40,18 +42,24 @@ plan() {
                 alerts: map({ html_url, severity: .security_advisory.severity, scope: .dependency.scope }) })' "$1"
 }
 
-# 警告の範囲(">= 6.7.0, <= 6.16.0" の形)に版 $1 が入るか。版の大小は sort -V で比べる
+# 警告の範囲(">= 6.7.0, <= 6.16.0" の形)に版 $1 が入るか。版の大小は SemVer の順で比べるので、
+# 1.0.0-beta.2 は "< 1.0.0" に入る。比べられない形の版か条件は、脆弱な版を見逃さないように、範囲に入るものとして扱う
 in_range() {
     local cond op bound r conds
     IFS=',' read -ra conds <<<"$2"
     for cond in "${conds[@]}"; do
-        cond="${cond// /}"; op="${cond%%[0-9]*}"; bound="${cond#"$op"}"
-        if [ "$1" = "$bound" ]; then r=0
-        elif [ "$(printf '%s\n%s\n' "$1" "$bound" | sort -V | head -n 1)" = "$1" ]; then r=-1
-        else r=1; fi
+        cond="${cond// /}"; op="${cond%%[!<>=]*}"; bound="${cond#"$op"}"
+        case "$op" in
+            '<' | '<=' | '>' | '>=' | '=' | '') r=$(semver_cmp "$1" "$bound") || r="" ;;
+            *) r="" ;;
+        esac
+        if [ -z "$r" ]; then
+            echo "::warning::frontend-vuln-fix: 版 $1 と範囲の条件 ${cond} を比べられないので、範囲に入るものとして扱います。" >&2
+            return 0
+        fi
         case "$op" in
             '<') [ "$r" -lt 0 ] ;; '<=') [ "$r" -le 0 ] ;; '>') [ "$r" -gt 0 ] ;;
-            '>=') [ "$r" -ge 0 ] ;; '=' | '') [ "$r" -eq 0 ] ;; *) false ;;
+            '>=') [ "$r" -ge 0 ] ;; *) [ "$r" -eq 0 ] ;;
         esac || return 1
     done
 }

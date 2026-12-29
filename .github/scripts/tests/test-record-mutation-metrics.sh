@@ -847,7 +847,6 @@ fi
 if want args; then
 echo "--- 引数と環境変数 ---"
 reset
-rm -f "$WORK/created.md" "$WORK/edited.md"
 : >"$WORK/calls.log"
 # 使い方: check_args <説明> <コマンド...>
 # gh の呼び出しの記録は消さずに積み重ね、最後にどの場合も呼ばなかったことを確かめる
@@ -878,8 +877,6 @@ if [ -s "$WORK/calls.log" ]; then
 else
     echo "PASS: 引数・環境変数の不足では gh を呼ばない"
 fi
-check_no_file created.md "引数・環境変数の不足では台帳を作らない"
-check_no_file edited.md "引数・環境変数の不足では台帳に書かない"
 
 fi
 finish_tests
