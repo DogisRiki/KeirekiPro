@@ -173,7 +173,7 @@ done | sed 's/ $//' | sort)
 expect_eq "一覧の署名者ごとに、その主鍵だけを持つ公開鍵のファイルがある" "$stored" \
     "$(while read -r fpr; do echo "${fpr}.asc pub ${fpr}"; done <<<"$listed")"
 
-# 週次監査の期限の判定が、保存した公開鍵をすべて読めることを確認する。週次監査の自己テストでは確認しない。
+# 保存した公開鍵を期限の判定で読む確認は、週次監査の自己テストでは行わず、ここで行う。
 # 公開鍵のファイルに問題があると、自己テストが先に失敗し、判定のスクリプトが報告に書く理由が届かないためである
 EXPIRY_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-node-key-expiry.sh"
 # 使い方: run_expiry <判定の時刻>。終了コードを RC に、報告を $WORK/expiry-summary に書く

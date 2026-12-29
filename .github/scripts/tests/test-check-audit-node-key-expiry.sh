@@ -118,25 +118,19 @@ check_undecidable() {
 start_case() { echo "--- $1 ---"; }
 CASE_HOOK=start_case
 
-# 期限の無い鍵、主鍵に期限のある鍵2つ
 NEVER=$(new_key never never)
 P60=$(new_key p60 60d)
 P200=$(new_key p200 200d)
-# 主鍵に期限が無く、署名用の副鍵が1つの鍵
 S1=$(new_key s1 never)
 add_sub "$S1" sign 60d
-# 主鍵に期限が無く、古い署名用の副鍵と新しい署名用の副鍵がある鍵
 S2=$(new_key s2 never)
 add_sub "$S2" sign 10d
 add_sub "$S2" sign 400d
-# 主鍵に期限が無く、暗号化用の副鍵だけに期限がある鍵
 ENC=$(new_key enc never)
 add_sub "$ENC" encr 10d
-# 主鍵に期限が無く、期限のある署名用の副鍵と、期限の無い署名用の副鍵がある鍵
 S3=$(new_key s3 never)
 add_sub "$S3" sign 10d
 add_sub "$S3" sign never
-# S3 と同じ2つの副鍵を、逆の順に持つ鍵
 S4=$(new_key s4 never)
 add_sub "$S4" sign never
 add_sub "$S4" sign 10d

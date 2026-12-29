@@ -97,7 +97,6 @@ GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
 trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$GNUPGHOME"' EXIT
 
-# 使い方: day_of <エポック秒>。UTC の日付(YYYY-MM-DD)を出力する
 day_of() {
     date -u -d "@$1" +%F
 }
