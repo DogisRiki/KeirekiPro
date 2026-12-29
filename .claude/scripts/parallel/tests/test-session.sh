@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2016 # $d などは、pj に渡す perl の式か perl のコードの変数で、シェルの変数ではない
 # =====================================================================
 # session.sh(着手のときの調べと記録のスクリプト)のテスト
 #
@@ -252,7 +253,6 @@ check_start() { # <フォルダ> <引数>...
     printf '%s' "$out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_folder_conflict() {
     local out
     put_session s-old "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -269,7 +269,6 @@ t_folder_conflict() {
     [ "$(pj "$out" '$d->{folder_conflict}')" = '[]' ] || die "worktree で folder_conflict が空でない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_folder_conflict_without_session() {
     local out
     put_session s-old "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -284,7 +283,6 @@ t_folder_conflict_without_session() {
         || die "KP_SESSION_ID=s-new のときの folder_conflict が s-old だけでない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_end_clears_conflict() {
     local out
     put_session s-old "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -299,7 +297,6 @@ t_end_clears_conflict() {
     [ "$(pj "$out" '$d->{folder_conflict}')" = '[]' ] || die "end のあとも folder_conflict が空でない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_folder_conflict_idle_ignored() {
     local out
     put_session s-old "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -321,7 +318,6 @@ t_end_rejects_path() {
     [ -f "$STATE/keep.json" ] || die "記録の置き場所の外のファイルを消した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_other_worktree() {
     local out
     put_issue 42 "" feat/wt ""
@@ -345,7 +341,6 @@ t_leftover_other_worktree() {
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "作業中でないセッションが active_session に出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_self() {
     local out
     put_issue 42 "" main ""
@@ -358,7 +353,6 @@ t_leftover_self() {
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "自分が active_session に出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_own_claim_excluded() {
     local out
     put_memo "$MAIN_DIR"
@@ -372,7 +366,6 @@ t_leftover_own_claim_excluded() {
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = started,changes,branch ] || die "kinds が started,changes,branch でない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_issue_branch() {
     local out
     put_issue 43 "$WT" feat/wt s-wt
@@ -389,7 +382,6 @@ t_leftover_issue_branch() {
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "ほかのIssueの番号で leftovers が出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_handed_over_excluded() {
     local out
     # WT は記録のブランチを開いていて、MAIN は着手の記録がある
@@ -404,7 +396,6 @@ t_leftover_handed_over_excluded() {
         || die "handed_over_from の作業フォルダが除かれていない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_branch_only() {
     local out
     git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
@@ -421,7 +412,6 @@ t_branch_only() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "どこにも無いブランチが branch_only に出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_branch_only_merged() {
     local out
     git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
@@ -440,7 +430,6 @@ t_branch_only_merged() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "マージ済みのリモートのブランチが branch_only に出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_leftover_branch_merged() {
     local out
     # 別の worktree で作業中のセッションが、マージ済みのブランチを開き、コミットしていない変更を残している
@@ -456,7 +445,6 @@ t_leftover_branch_merged() {
     [ -f "$WT_DIR/work.txt" ] || die "別の worktree の変更が消えた"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_branch_only_merged_unknown() {
     local out
     git -C "$MAIN_DIR" branch -q feat/extra "$SEED_SHA"
@@ -469,7 +457,6 @@ t_branch_only_merged_unknown() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"local"}]' ] || die "別のブランチのマージで branch_only が空: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_capacity() {
     local out
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -491,7 +478,6 @@ t_capacity() {
         || die "同じ folder のIssueの記録があるセッションが active に出ない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_capacity_only_responding() {
     local out
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 100
@@ -508,7 +494,6 @@ t_capacity_only_responding() {
         || die "返答しているセッションだけが active に出ない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_conflict_and_leftover_ignore_responding() {
     local out
     # 返答を終えたセッションも、同じ作業フォルダの確認と作りかけの確認では作業中に数える
@@ -526,7 +511,6 @@ t_conflict_and_leftover_ignore_responding() {
     [ "$(pj "$out" '$d->{capacity}{active}')" = '[]' ] || die "返答していないセッションが active に出た: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_claim() {
     local f got before rc
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
@@ -554,7 +538,6 @@ t_claim() {
     [ "$(pj "$(cat "$STATE/issues/43.json")" '$d->{session_id}')" = s-me ] || die "--session が無いときのIDが違う"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_private_issue() {
     local out f got err
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
@@ -613,7 +596,6 @@ make_wt3_claimed() {
     ss "$WT3_DIR" claim 42 --branch feat/extra --session s-3 || die "claim が失敗した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_prune_branch_kept() {
     local out f
     # db が動いている(記録の片付けはボリュームと DB を消し終えた作業フォルダだけ)
@@ -635,10 +617,8 @@ t_prune_branch_kept() {
     [ "$(pj "$out" '$d->{branch_only}')" = '[{"branch":"feat/extra","where":"remote"}]' ] || die "branch_only にリモートのブランチが出ない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_prune_branch_gone() {
     local out
-    # db が動いている(記録の片付けはボリュームと DB を消し終えた作業フォルダだけ)
     export FAKE_DB_RUNNING=1
     make_wt3_claimed
     git -C "$MAIN_DIR" worktree remove "$WT3_DIR" || die "git worktree remove が失敗した"
@@ -657,9 +637,7 @@ t_prune_branch_gone() {
     [ ! -f "$STATE/issues/43.json" ] || die "作業フォルダもブランチも無い issues/43.json が残っている"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_prune_worktree_prune() {
-    # db が動いている(記録の片付けはボリュームと DB を消し終えた作業フォルダだけ)
     export FAKE_DB_RUNNING=1
     make_wt3_claimed
     # ディレクトリだけを消した worktree(git では prunable)
@@ -673,7 +651,6 @@ t_prune_worktree_prune() {
 
 t_prune_sessions() {
     local gone_key
-    # db が動いている(記録の片付けはボリュームと DB を消し終えた作業フォルダだけ)
     export FAKE_DB_RUNNING=1
     gone_key=$(fkey_path "$WORK/RepoGone")
     put_session s-gone "$WORK/RepoGone" "$gone_key" 100
@@ -781,7 +758,6 @@ t_prune_slots() {
         || die "ui のコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_prune_skips_without_worktree_list() {
     local real_git
     real_git=$(command -v git)
@@ -803,7 +779,6 @@ EOF
 
 t_prune_quiet_in_check_start() {
     local out
-    # db が動いている(記録の片付けはボリュームと DB を消し終えた作業フォルダだけ)
     export FAKE_DB_RUNNING=1
     put_session s-gone "$WORK/RepoGone" "$(fkey_path "$WORK/RepoGone")" 100
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
@@ -1018,7 +993,6 @@ t_lock_stale_broken() {
     [ ! -e "$LOCK" ] || die "check-start が錠を返していない(錠が無かったとき)"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_gone_sessions_checked_before_lock() {
     local real_perl out
     make_wt3_claimed
@@ -1061,7 +1035,6 @@ EOF
     [ ! -e "$LOCK" ] || die "調べが失敗したときに錠を残した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_when_nothing_found() {
     local out f
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
@@ -1075,7 +1048,6 @@ t_reserve_when_nothing_found() {
     [ ! -e "$LOCK" ] || die "予約を書いたあとに錠を残した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_other_session_started() {
     local out before
     # WT のセッション s-wt が、ブランチを作る前に予約を書いた(branch が空)
@@ -1099,7 +1071,6 @@ t_reserve_other_session_started() {
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "ほかのセッションの予約を書き換えた: $(cat "$STATE/issues/42.json")"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_closed_session_rewritten() {
     local out
     # 予約したセッション s-closed の記録が無い(所有者が閉じた)。handed_over_from は残す
@@ -1110,7 +1081,6 @@ t_reserve_closed_session_rewritten() {
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{updated_at}')" != 1 ] || die "updated_at が書き直されていない"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_same_session_rerun() {
     local out before
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
@@ -1128,7 +1098,6 @@ t_reserve_same_session_rerun() {
     [ "$(issue_fields 42)" = "$before" ] || die "claim のあとの打ち直しで記録が変わった: $(cat "$STATE/issues/42.json")"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_reserve_empty_session_id_not_started() {
     local out
     # 予約の session_id が空(セッションのIDが分からなかったセッションの予約)は started に数えない。
@@ -1161,8 +1130,6 @@ EOF
     [ ! -f "$STATE/issues/42.json" ] || die "予約を書けなかったのに記録がある: $(cat "$STATE/issues/42.json")"
 }
 
-# 2つの worktree から別々のセッションで同時に check-start を呼び、片方だけが着手したことになるかを確かめる
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 concurrent_check_start_once() { # <回>
     local pa pb rca rcb outa outb win lose win_dir
     rm -f "$STATE/issues/42.json"
@@ -1205,8 +1172,6 @@ t_reserve_concurrent() {
 cur_branch() { git -C "$1" symbolic-ref -q --short HEAD; }
 # 作業フォルダのコミットしていない変更と git の管理外のファイル
 wt_status() { git -C "$1" status --porcelain --untracked-files=all; }
-# Issueの記録の欄を | でつないで出す(handed_over_from は , でつなぐ)
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 issue_fields() { # <N>
     pj "$(cat "$STATE/issues/$1.json")" \
         'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}, join(",", @{$d->{handed_over_from}})'
@@ -1295,7 +1260,6 @@ make_gate_leftover() {
     put_memo "$GATE"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_gate_leftover() {
     local out
     make_gate_leftover
@@ -1318,7 +1282,6 @@ t_gate_leftover() {
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "end のあとも active_session が残った: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_gate_origin_only_for_gate_folder() {
     local out
     put_issue 42 "" feat/wt ""
@@ -1327,7 +1290,6 @@ t_gate_origin_only_for_gate_folder() {
     [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = null ] || die "会話の作業フォルダの gate_work_origin が null でない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_takeover_gate() {
     local out new head me_head
     make_gate_leftover
@@ -1421,7 +1383,6 @@ t_takeover_not_ancestor() {
     printf '%s' "$err" | grep -qF "$wt2_head" || die "前の作業フォルダの HEAD を出さない: $err"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_takeover_from_self() {
     local out before
     put_session s-old "$WT" "$(fkey "$WT_DIR")" 100
@@ -1475,7 +1436,6 @@ t_takeover_branch_remote() {
     [ "$(cur_branch "$MAIN_DIR")" = feat/extra2 ] || die "ローカルの feat/extra2 に切り替わっていない"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_takeover_then_check_start() {
     local out
     make_wt_leftover
@@ -1489,7 +1449,6 @@ t_takeover_then_check_start() {
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}{session_id}')" = s-me ] || die "引き継いだセッションが active_session に出ない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_takeover_back_unhides_receiver() {
     local out
     make_wt_leftover
@@ -1648,7 +1607,6 @@ t_claim_without_session_id_writes() {
     [ ! -e "$LOCK" ] || die "claim のあとに錠を残した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_end_then_check_start_takes_reservation() {
     local out before
     # WT のセッション s-wt が先に予約し、WT2 のセッション s-me には started で出る
@@ -1843,7 +1801,6 @@ t_folder_kind() {
     [ -z "$out" ] || die "余計な引数で何かを出した: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_entered_worktree_copies_and_moves_record() {
     local out rc wt_secret wt_conf wt_other wt_notignored
     put_include_files
@@ -1883,7 +1840,6 @@ t_entered_worktree_copies_and_moves_record() {
     [ "$out" = '写したファイルは無い' ] || die "2回目に写したファイルは無いと出ない: $out"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_entered_worktree_in_main_refused() {
     local out rc wt_secret=no
     put_include_files
@@ -1899,7 +1855,6 @@ t_entered_worktree_in_main_refused() {
     [ "$(pj "$(cat "$STATE/sessions/s-me.json")" '$d->{folder}')" = "$MAIN" ] || die "本体のフォルダで呼んだのに記録を書き直した"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_entered_worktree_without_session() {
     local out rc
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 300
@@ -1923,7 +1878,6 @@ t_entered_worktree_no_record() {
     [ ! -e "$STATE/sessions/s-none.json" ] || die "記録が無いのに記録を作った"
 }
 
-# shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 t_entered_worktree_copy_failure() {
     local out rc wt_secret
     put_include_files

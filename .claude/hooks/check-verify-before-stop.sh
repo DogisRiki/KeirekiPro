@@ -40,7 +40,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 # shellcheck source=.claude/scripts/parallel/lib.sh
 . "$(dirname "$0")/../scripts/parallel/lib.sh"
 
-# Stop hookからの継続中は再ブロックしない(無限ループ防止)
 stop_active=$(extract_bool stop_hook_active)
 case "$stop_active" in
     true | 1) exit 0 ;;
@@ -84,8 +83,6 @@ toplevel_of() {
     printf '%s' "$top"
 }
 
-# 作業フォルダ: 入力の cwd の git の最上位。cwd が無いときと、cwd から決まらないとき
-# (Claude が作業フォルダの外へ cd したままなど)は、CLAUDE_PROJECT_DIR の git の最上位を使う
 project_dir=$(toplevel_of "$(extract_bool cwd)") \
     || project_dir=$(toplevel_of "${CLAUDE_PROJECT_DIR:-}") \
     || exit 0

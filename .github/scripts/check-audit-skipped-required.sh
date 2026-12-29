@@ -155,8 +155,6 @@ if ! jq -e '
     report_undecidable "期待一覧(${CHECKS_FILE})がスキーマに適合しません(必須フィールドの欠落・未知の値・未知のフィールド)。"
 fi
 
-# rulesetの実効ルール一覧から required_status_checks ルールの context を集める。
-# 状態(active/paused)は使わず、名前の集合の双方向差分だけを見る。
 rules_json=""
 if ! rules_json=$(gh api "repos/${REPO}/rules/branches/main" 2>/dev/null); then
     report_undecidable "rulesetのAPIへの問い合わせに失敗しました。"
@@ -245,10 +243,7 @@ if ! pulls_list=$(printf '%s' "$pulls_json" | jq -ces --arg boundary "$boundary"
     report_undecidable "PR一覧APIの応答を解釈できませんでした。"
 fi
 
-# 判定に使うcontextは、そのPRをマージした時点の期待一覧の mode: always のみ
-# (conditional のスキップは変更検知による正当なもの)。always は state で
-# 違反(active)と停止中報告(paused)に分ける。
-# 期待一覧のリポジトリ内のパス。マージした時点の版を contents API で読む。
+# マージした時点の期待一覧を読むパス。現在の期待一覧で判定すると、必須の検査を追加する前にマージした PR まで違反になる。
 EXPECTED_LIST_PATH=".github/audit/required-checks.json"
 
 violation_report=""

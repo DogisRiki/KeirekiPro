@@ -253,7 +253,6 @@ inv_table_row() {
     jq -n -r --argjson r "$1" "$_INV_JQ_ROW" || return 1
 }
 
-# 既定の接続先(環境変数 ENDOFLIFE_BASE / PYPI_BASE / NPM_BASE / DOCKERHUB_BASE で差し替える)
 _INV_ENDOFLIFE_DEFAULT='https://endoflife.date/api/v1'
 _INV_PYPI_DEFAULT='https://pypi.org/pypi'
 _INV_NPM_DEFAULT='https://registry.npmjs.org'
@@ -443,14 +442,9 @@ _inv_eol_latest_cycle() {
     return 1
 }
 
-# inv_collect_external <record_json> <target_json>
-# 記録に、最新のリリース(latest)、サポート期限の3列(support)、取得できなかった
-# 欄の理由(failures)を足して出す。取得の失敗は、その欄を「取得できず」にして
-# 理由を failures に足し、他の欄の取得を続ける。
-#   support の deadline と eol は「系列: 値」の配列で、使っている版から作った
-#   系列ごとに1つ(系列を取り出せない版は「版: 取得できず」)。latest_cycle は文字列。
-#   support が null の対象は support を null にし、endoflife.date に問い合わせない。
-# 0 = 出した / 1 = 記録または対象の JSON を扱えなかった
+# support の deadline と eol は「系列: 値」の配列で、使っている版から作った
+# 系列ごとに1つ(系列を取り出せない版は「版: 取得できず」)。latest_cycle は文字列。
+# support が null の対象は support を null にし、endoflife.date に問い合わせない。
 inv_collect_external() {
     local record="$1" target="$2" name ltype latest lrc=0 v c body reason vals
     local sproduct cpattern lcycle="" support="null" versions
@@ -576,10 +570,6 @@ inv_collect_external() {
         '. + {latest: $latest, support: $support, failures: $failures}' <<<"$record" || return 1
 }
 
-# inv_build_table <repo_root> <targets.json> [記録のファイル]
-# 全ての対象の表と、表の下の「取得できなかった欄の理由」を出す。理由が無ければ
-# 表だけを出す。取得の失敗では止めない。
-# 0 = 出した / 1 = 設定ファイルや記録を扱えなかった
 inv_build_table() {
     local root="$1" file="$2" records="${3:-}" targets target record reasons="[]"
     targets=$(jq -c '.targets[]' "$file") || return 1
