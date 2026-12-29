@@ -160,7 +160,7 @@ if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a'
     run_one 1 "$WITH_JOB" "W1"
     expect_eq "$name: 3回で打ち切る" "$(cat "$FAKE/judge-count")" 3
-    expect_eq "$name: 打ち切ったときは書き込まない" "$(posted)" ""
+    expect_eq "$name: 打ち切ったときは pending を書き込む" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
     new_case $'3\tほかの検査の完了を待っています: a、b' $'0\tok'
     run_one 1 "$WITH_JOB" "W1"
     expect_eq "$name: ほかのワークフローの検査も待っていれば、判定し直さない" "$(cat "$FAKE/judge-count")" 1

@@ -33,6 +33,7 @@
 /.github/scripts/check-gate-weakening.sh        @DogisRiki
 /.github/scripts/check-checks-ran.sh            @DogisRiki
 /.github/scripts/checks-ran-status.sh           @DogisRiki
+/.github/scripts/rerun-approval-gated.sh        @DogisRiki
 /.github/scripts/check-owner-approval.sh        @DogisRiki
 /.github/scripts/gate-canary.sh                 @DogisRiki
 /.github/scripts/gate-canary-create.sh          @DogisRiki

@@ -18,14 +18,16 @@
 # 書き込む状態:
 #   success  実行されるはずの検査が、すべて実行された
 #   failure  スキップされた検査か、開始されなかった検査がある
-#   pending  完了していない検査がある。きっかけのワークフローが Gate Guard のときだけ書き込む。
-#            Gate Guard は push のすぐあとに完了するので、head ごとに1回で済み、API の呼び出しを増やさないためである。
-#            書き込まない間も、必須の検査の結果が無い PR はマージされない
+#   pending  完了していない検査がある。きっかけのワークフローが Gate Guard のときと、下の判定し直しを打ち切ったときだけ
+#            書き込む。Gate Guard は push のすぐあとに完了するので、head ごとに1回で済み、API の呼び出しを増やさない
+#            ためである。書き込まない間も、必須の検査の結果が無い PR はマージされない
 #   error    判定できなかった
 #
 # 完了していないと判定された検査が、きっかけのワークフローの検査だけのときは、10秒おきに2回まで判定し直す。
 # GitHub は、ワークフローの完了の直後に、検査の状態を「実行中」のまま返すことがある。このあとに
 # ワークフローの完了が無いと、判定し直すきっかけが、定期実行の sweep まで無くなるためである。
+# 2回判定し直しても同じなら、pending を書き込む。sweep は success と failure の PR を判定しないので、
+# 前の判定の結果を残すと、sweep が判定し直さないためである。
 #
 # サブコマンド:
 #   one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
@@ -73,7 +75,7 @@ only_from() {
 
 # 使い方: one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
 one() {
-    local pr="$1" head="$2" trigger="$3" args approved summary rc try state description context
+    local pr="$1" head="$2" trigger="$3" args approved summary rc try state description context gave_up=false
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"
     if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
         echo "PR #${pr} の最新のコミットは ${head} ではないので、書き込みません。"
@@ -93,7 +95,11 @@ one() {
         rc=0
         CHECKS_RAN_SUMMARY="$summary" bash "$DIR/check-checks-ran.sh" "${args[@]}" || rc=$?
         description=$(head -n 1 "$summary")
-        if [ "$rc" -ne 3 ] || [ "$try" -eq 3 ] || ! only_from "$trigger" "$description"; then break; fi
+        if [ "$rc" -ne 3 ] || ! only_from "$trigger" "$description"; then break; fi
+        if [ "$try" -eq 3 ]; then
+            gave_up=true
+            break
+        fi
         echo "完了したワークフローの検査が、まだ完了していないと返されました。判定し直します。"
         sleep "${CHECKS_RAN_RETRY_INTERVAL:-10}"
     done
@@ -111,7 +117,7 @@ one() {
     context=checks-ran-preview
     # パイプで渡さない。grep -q が一致して先に終了すると git show が失敗し、pipefail で「無い」と判定される
     grep -Eq '^  checks-ran:' < <(git show "${head}:.github/workflows/gate-guard.yaml" 2>/dev/null) || context=checks-ran
-    if [ "$state" = pending ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ]; then
+    if [ "$state" = pending ] && [ "$gave_up" != true ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ]; then
         echo "PR #${pr}: ${description}"
         return 0
     fi

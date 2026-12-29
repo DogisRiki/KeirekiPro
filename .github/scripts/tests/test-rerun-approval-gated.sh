@@ -219,7 +219,7 @@ if want "$name"; then
     run_script
     expect_reruns "$name" 20
 fi
-name="承認のあとに開始された pull_request_review の実行は、1回目のときだけ再実行する"
+name="承認のあとに開始された pull_request_review の実行は、1回目か、取り消されたときだけ再実行する"
 if want "$name"; then
     new_case
     checks 20:gate-weakening:cancelled
@@ -230,7 +230,12 @@ if want "$name"; then
     checks 20:gate-weakening:cancelled
     runs "20;Gate Guard;pull_request_review;completed;cancelled;2;$AFTER"
     run_script
-    expect_reruns "$name: 2回目は再実行しない" ""
+    expect_reruns "$name: 取り消された実行は2回目でも再実行する" 20
+    new_case
+    checks 20:gate-weakening:failure
+    runs "20;Gate Guard;pull_request_review;completed;failure;2;$AFTER"
+    run_script
+    expect_reruns "$name: 2回目の失敗は再実行しない" ""
 fi
 name="同じワークフローの同じイベントに当てはまる実行が複数あれば、新しい1つだけを再実行する"
 if want "$name"; then
