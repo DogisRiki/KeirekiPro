@@ -119,8 +119,11 @@ if want http_epoch; then
     same "HTTP の日時を秒にする" 1794329328 "$(go_release_http_epoch 'Tue, 10 Nov 2026 16:48:48 GMT')"
     same "1桁の日を読む" 1790812800 "$(go_release_http_epoch 'Thu, 1 Oct 2026 00:00:00 GMT')"
     bad=""
-    for s in 'Tue, 10 Foo 2026 16:48:48 GMT' 'Tue, 10 Nov 2026 16:48 GMT' '' 'Tue, 10 ov 2026 16:48:48 GMT' 'Tue, 10 anF 2026 16:48:48 GMT''Tue, x Nov 2026 16:48:48 GMT'; do
-        if out=$(go_release_http_epoch "$s"); then bad="$bad [$s]=$out"; fi
+    for s in 'Tue, 10 Foo 2026 16:48:48 GMT' 'Tue, 10 Nov 2026 16:48 GMT' '' 'Tue, 10 ov 2026 16:48:48 GMT' 'Tue, 10 anF 2026 16:48:48 GMT' 'Tue, x Nov 2026 16:48:48 GMT'; do
+        # 形の確認が無いと、あとの計算か jq が 1 でない終了コードで失敗する。1 だけを合格にして、形の確認が消えたことに気づく
+        out=$(go_release_http_epoch "$s" 2>/dev/null)
+        rc=$?
+        [ "$rc" -eq 1 ] || bad="$bad [$s]=$rc $out"
     done
     same "形の違う日時は 1 を返す" "" "$bad"
 fi

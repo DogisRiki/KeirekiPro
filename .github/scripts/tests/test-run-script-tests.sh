@@ -103,10 +103,6 @@ fi
 
 if want balance; then
     echo "[balance] 大きいテストから順に、別々の組に入れる"
-    : >"$RAN_LOG"
-    for s in 1 2 3; do
-        run_shard "$s" 3 "$BASE" "$HOOKS"
-    done
     # 大きい3本(extra)が、3つの組に1本ずつ入る
     for s in 1 2 3; do
         : >"$RAN_LOG"

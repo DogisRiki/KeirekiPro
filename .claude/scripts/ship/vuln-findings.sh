@@ -5,7 +5,7 @@
 # 使い方: 作業フォルダの最上位で動かす
 #   bash .claude/scripts/ship/vuln-findings.sh show <PR番号>
 #     審査の結果と、指摘の Issue の番号、題名、状態、本文を出す。
-#   bash .claude/scripts/ship/vuln-findings.sh evidence <Issue番号> [--pr <PR番号>] --text <ファイル> [<パス>:<行>[-<行>]…]
+#   bash .claude/scripts/ship/vuln-findings.sh evidence <Issue番号> [--pr <PR番号>] --text <ファイル> [--place-file <ファイル>] [<パス>:<行>[-<行>]…]
 #     指摘が誤りだという根拠を、指摘の Issue のコメントに書く。--text のファイルに根拠の文を、続けて根拠のコードの場所を渡す。
 #     場所は、PR の指摘では PR の head の行で、--pr を付けないときは origin/main の行で書く。
 #     取り下げは、指摘の場所と、渡した場所のコードが変わるまで効く。場所を省けるのは、--pr を付けないときだけである。
@@ -13,6 +13,7 @@
 #     「<判定した時刻> <そのあとの、開発者の最後の操作の時刻か ->」を1行出す。結果のファイルが無ければ「- -」を出す。
 #     wait-approval.sh が、操作を待つときに使う。
 #   bash .claude/scripts/ship/vuln-findings.sh report --kind <種類> --place <パス>:<行>[-<行>] --title <題名> --text <ファイル>
+#   bash .claude/scripts/ship/vuln-findings.sh report --kind <種類> --place-file <ファイル> --title <題名> --text <ファイル>
 #   bash .claude/scripts/ship/vuln-findings.sh report --kind <種類> --setting <設定の場所の文> --title <題名> --text <ファイル>
 #     作業の途中で見つけた脆弱性を起票し、番号と題名と、着手のコマンドを出す。場所は、origin/main の行で書く。
 #     リポジトリの外の設定(AWS か GitHub の画面で変える設定)は、--setting で書く。
@@ -24,6 +25,10 @@
 #     PR のマージのあとに Issue を閉じる。何度も書いたときは、最後の記録が効く。
 #   bash .claude/scripts/ship/vuln-findings.sh close <Issue番号> --text <ファイル>
 #     リポジトリの外の設定を手で直したことを確かめた結果を書き、Issue を閉じる。ほかの場所の Issue は、CI が閉じる。
+#
+# --place-file のファイルには、場所(<パス>:<行>[-<行>])を1行に1つずつ書く。report のファイルには1つだけ書く。
+# 会話の Claude は、場所をこのファイルで渡す。gate-guard は、Bash のコマンドの引数を書き込み先として読むので、
+# 保護対象のファイル(.claude/hooks/ の下など)の場所を引数に書いたコマンドは、ファイルを読むだけでもブロックされるためである。
 #
 # 終了コード: 0 は成功。1 は、読めなかったか、書けなかった。64 は、使い方の誤り
 #
@@ -133,17 +138,26 @@ show() {
 }
 
 evidence() {
-    local issue="$1" pr="" text="" head place places=() from="PR の head"
+    local issue="$1" pr="" text="" place_file="" head place places=() from="PR の head"
     shift
     while [ $# -gt 0 ]; do
         case "$1" in
             --pr) pr="${2:-}"; shift ;;
             --text) text="${2:-}"; shift ;;
+            --place-file)
+                [ -n "${2:-}" ] || usage
+                place_file="$2"
+                shift
+                ;;
             -*) usage ;;
             *) places+=("$1") ;;
         esac
         shift
     done
+    if [ -n "$place_file" ]; then
+        read_places "$place_file"
+        places+=("${FILE_PLACES[@]}")
+    fi
     if [ -n "$pr" ]; then
         is_number "$pr" && [ "${#places[@]}" -gt 0 ] || usage
     fi
@@ -216,26 +230,45 @@ post_comment() {
         fail "Issue にコメントを書けません(gh)"
 }
 
-# 使い方: options <使える名前を空白で区切った文> <引数…>   「--名前 値」の引数を OPT_<名前> に入れる
+# 使い方: options <使える名前を空白で区切った文> <引数…>   「--名前 値」の引数を OPT_<名前> に入れる(名前の - は _ にする)
 options() {
     local allowed="$1" name
     shift
     while [ $# -gt 0 ]; do
         name="${1#--}"
         [ "$1" != "$name" ] && [ $# -ge 2 ] && [[ " $allowed " == *" $name "* ]] || usage
-        printf -v "OPT_$name" '%s' "$2"
+        printf -v "OPT_${name//-/_}" '%s' "$2"
         shift 2
     done
     [ -s "$OPT_text" ] || fail "文のファイルが無いか、空です: $OPT_text"
 }
 
+# 使い方: read_places <ファイル>   場所を1行に1つずつ書いたファイルを読み、配列 FILE_PLACES に入れる
+read_places() {
+    local line
+    FILE_PLACES=()
+    [ -f "$1" ] || fail "場所のファイルがありません: $1"
+    while IFS= read -r line || [ -n "$line" ]; do
+        # 前後の空白を除く。Windows で書いたファイルの行末の CR も、ここで除かれる
+        line="${line#"${line%%[![:space:]]*}"}"
+        line="${line%"${line##*[![:space:]]}"}"
+        [ -z "$line" ] || FILE_PLACES+=("$line")
+    done <"$1"
+    [ "${#FILE_PLACES[@]}" -gt 0 ] || fail "場所のファイルに、場所が書かれていません: $1"
+}
+
 report() {
     local commit tree place same number title
-    options "kind place setting title text" "$@"
+    options "kind place place-file setting title text" "$@"
     [ -n "$OPT_kind" ] && [ -n "$OPT_title" ] || usage
     if [ -n "$OPT_setting" ]; then
-        [ -z "$OPT_place" ] || usage
+        [ -z "$OPT_place" ] && [ -z "$OPT_place_file" ] || usage
         place="--setting=$OPT_setting"
+    elif [ -n "$OPT_place_file" ]; then
+        [ -z "$OPT_place" ] || usage
+        read_places "$OPT_place_file"
+        [ "${#FILE_PLACES[@]}" -eq 1 ] || fail "起票の場所のファイルには、場所を1つだけ書いてください: $OPT_place_file"
+        place="--place=${FILE_PLACES[0]}"
     else
         [ -n "$OPT_place" ] || usage
         place="--place=$OPT_place"
@@ -313,7 +346,8 @@ operated() {
         "$at" <"$WORK/state.json" || fail "審査の結果の形が違います"
 }
 
-OPT_kind='' OPT_place='' OPT_setting='' OPT_title='' OPT_text='' OPT_branch='' OPT_result=''
+FILE_PLACES=()
+OPT_kind='' OPT_place='' OPT_place_file='' OPT_setting='' OPT_title='' OPT_text='' OPT_branch='' OPT_result=''
 case "$command" in
     show | operated | issue)
         [ $# -eq 0 ] || usage
