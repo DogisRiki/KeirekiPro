@@ -314,10 +314,14 @@ t_worktree_run() {
 }
 
 t_unknown_area() {
-    rc "$WT_DIR" web pnpm run lint
-    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    case "$OUT" in *"[parallel] 検査できない: 領域 'web' は frontend backend terraform のどれでもない"*) ;; *) die "理由の文が違う: $OUT" ;; esac
-    [ -z "$(run_lines)" ] || die "コンテナを作った"
+    local area
+    # backends は、領域の名前で始まるだけの名前も断ることを確認する
+    for area in web backends; do
+        rc "$WT_DIR" "$area" pnpm run lint
+        [ "$RC" = 69 ] || die "$area: 期待 69 / 実際 $RC: $OUT"
+        case "$OUT" in *"[parallel] 検査できない: 領域 '$area' は frontend backend terraform のどれでもない"*) ;; *) die "$area: 理由の文が違う: $OUT" ;; esac
+        [ -z "$(run_lines)" ] || die "$area: コンテナを作った"
+    done
 }
 
 t_config_fail() {

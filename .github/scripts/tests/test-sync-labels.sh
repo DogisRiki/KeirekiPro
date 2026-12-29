@@ -764,4 +764,9 @@ all_gh_calls_time_limited() {
 }
 expect "gh の呼び出しをすべて60秒で打ち切る" all_gh_calls_time_limited
 
+# 種類と場所のラベルをファイルから誤って消すと、main に入ったあとに GitHub のラベルも消える
+expect "リポジトリの labels.json に、種類と場所のラベルがそろっている" \
+    test "$(jq -r '[.labels[] | select(.group != "other") | .name] | sort | join(" ")' "$REPO_LABELS")" \
+    = "area/app area/dev-platform area/infra kind/bug kind/cleanup kind/dependency kind/documentation kind/enhancement kind/feature"
+
 finish_tests

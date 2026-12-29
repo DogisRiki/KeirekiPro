@@ -145,10 +145,11 @@ check_exit() {
 }
 
 # 使い方: check_calls <期待する呼び出し(改行区切り)> <説明>
-# 比較するのは起票・追記・クローズの3種だけ。検索とラベル作成は別に検証する。
+# 比較するのは起票・追記・クローズと、label の呼び出し。スクリプトはラベルを作らないので、
+# label の呼び出しがあれば期待と食い違う。検索は別に検証する。
 check_calls() {
     local want="$1" name="$2" got
-    got=$(grep -E '^issue (create|comment|close) ' "$CALLS" || true)
+    got=$(grep -E '^(issue (create|comment|close)|label) ' "$CALLS" || true)
     if [ "$got" = "$want" ]; then
         pass "$name"
     else

@@ -118,14 +118,14 @@ gremlins() {
 issues() { printf '%s' "$1" >"$WORK/issues.json"; }
 issue_body() { jq -n --arg b "$1" '{number: 7, body: $b}' >"$WORK/issue.json"; }
 
-# 見出しより前にある、Java 版を消す前の表。全件の行(2026-01-02)も、見出しより前にあるので比較に使わない
+# 全件の行(2026-01-02)も、見出しより前にあるので比較に使わない
 OLD_TABLE="## 記録(測定方式つき)
 
 | 実行日(UTC) | 測定方式 | backend(PIT) | frontend(Stryker) | 実行 |
 |---|---|---|---|---|
 | 2026-01-02 | 全件(手動) | 10.0%(1/10) | 10.0%(1/10) | [実行](https://github.com/owner/repo/actions/runs/1) |"
 
-# 見出しの下に、毎週の回の行しか無い台帳(判定の回の行が無い)
+# 見出しの下に、毎週の回の行と差分の行しか無い台帳(判定の回の行が無い)
 LEDGER_BODY="説明
 
 ${OLD_TABLE}
@@ -134,9 +134,9 @@ ${HEADING}
 
 ${NEW_HEADER}
 ${NEW_SEPARATOR}
-| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず | [実行](https://github.com/owner/repo/actions/runs/2) |"
+| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず | [実行](https://github.com/owner/repo/actions/runs/2) |
+| 2026-01-04 | 差分 | 60.0%(6/10)、変異のカバー 60.0%(6/10) | 60.0%(6/10) | [実行](https://github.com/owner/repo/actions/runs/3) |"
 
-# 見出しの下に、全件の行(2026-01-07)と差分の行(2026-01-09)がある台帳。
 # 差分の行は値を大きく変えてあり、比較に使うと差が変わる
 LEDGER_WITH_NEW="説明
 
@@ -292,7 +292,7 @@ check_file_has edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方�
 check_file_has edited.md "| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず |" "既存の行を残す"
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
-if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 3 ]; then
+if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
     echo "PASS: 追記は1行だけ"
 else
     echo "FAIL: 追記は1行だけ"
@@ -468,7 +468,7 @@ echo "--- 比較対象なし ---"
 reset
 MODE="full-scheduled"
 check 0 "判定の回の行が無い台帳の全件の回"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(毎週の回の行と、見出しより前の表の行は使わない)"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(毎週の回の行と、差分の行と、見出しより前の表の行は使わない)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 記録なし | 比較対象なし |" "直前の全件の行が無ければ frontend は比較対象なし"
 
 reset

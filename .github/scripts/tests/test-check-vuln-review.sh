@@ -244,6 +244,7 @@ if want no_record; then
     add_check
     run_check
     expect_result "$label" 1 "$MISSING"
+    expect_eq "${label}: コメントの一覧を1回だけ読む" "$(grep -c 'issues/7/comments' "$WORK/gh.log")" "1"
 fi
 
 if want messages; then
@@ -300,11 +301,11 @@ if want arguments; then
     start_pr
     add_check
     for args in '' "$PR" "x1 0123456789abcdef0123456789abcdef01234567" "$PR ABC" \
-        "$PR 0123456789abcdef0123456789abcdef01234567 --other 1"; do
+        "$PR 0123456789abcdef0123456789abcdef01234567 extra" "$PR 0123456789abcdef0123456789abcdef01234567 --other 1"; do
         RC=0
         # shellcheck disable=SC2086 # 引数を空白で分けて渡す
         OUT=$(bash "$SCRIPT" $args 2>&1) || RC=$?
-        if [ "$RC" -eq 2 ] && grep -qF "${UNABLE#::error::}" <<<"$OUT"; then
+        if [ "$RC" -eq 2 ] && grep -qF "${UNABLE#::error::}: check-vuln-review.sh の引数" <<<"$OUT"; then
             ok "${label}: [$args]"
         else
             ng "${label}: [$args](終了コード: $RC 出力: [$OUT])"

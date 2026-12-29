@@ -231,7 +231,7 @@ check_out "7" "タイトルが完全一致するIssueのうち、状態を問わ
 check_called '^api .*--paginate' "Issue一覧はページ送りで取る"
 check_called 'issues\?(.*&)?state=all' "閉じたIssueも探す"
 check_not_called '^issue create' "台帳があれば作らない"
-check_not_called '^issue (comment|edit)|assignees' "探すだけでは台帳にもそれ以外のIssueにも書き込まない"
+check_not_called '^issue (comment|edit)|assignees|^label ' "探すだけでは台帳にもそれ以外のIssueにも書き込まず、ラベルも作らない"
 
 echo "--- 台帳が無ければ作る(要件2-4) ---"
 reset
@@ -250,7 +250,7 @@ reset
 printf '[]\n' >"$WORK/issues.json"
 run_strict ledger_find_or_create "$TITLE" "$WORK/initial.md" ""
 check_exit 0 "ラベルが空でも作って 0 を返す"
-check_not_called '^issue create .*--label' "ラベルが空なら付けない"
+check_not_called '^issue create .*--label|^label ' "ラベルが空なら、付けず、作りもしない"
 
 reset
 printf '[]\n' >"$WORK/issues.json"
