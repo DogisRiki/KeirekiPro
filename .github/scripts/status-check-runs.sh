@@ -10,16 +10,10 @@
 # ほかのアカウントが書き込んだステータスを、検査の結果として数えないためである。
 # 名前を限るのは、ジョブの結果で合否が出る検査を、同じ名前のステータスで「実行された」と数えないためである。
 #
-# 出力は1行の JSON で、形は {"check_runs": [...]} である。要素の欄は次のとおり。
-#   id, name, started_at, details_url : ステータスの id, context, created_at, target_url
-#   status        : pending は in_progress、ほかは completed
-#   conclusion    : pending は null、success は success、failure と error は failure
-#   completed_at  : pending は null、ほかは updated_at
-#   app           : {"slug": "github-actions"}
+# 出力は1行の JSON で、形は {"check_runs": [...]} である。検査の記録に無い欄は、次の1つである。
 #   commit_status : ステータスの状態。failure(不合格と判定した)と error(判定できなかった)を見分けるときに読む
 #
 # 終了コード: 0 = 出力した、1 = 読めなかった
-# テスト: .github/scripts/tests/test-status-check-runs.sh
 # 使い方: GH_TOKEN(statuses: read)を渡して status-check-runs.sh <head の SHA> を呼ぶ。
 #   GITHUB_REPOSITORY は GitHub Actions が設定する
 # =====================================================================

@@ -384,7 +384,8 @@ if want '別の扱いを記録したあとに開き直した PR'; then
 fi
 
 # 使い方: broken <承認が要る PR か> <test のいちばん新しい結論>
-# checks-ran には、削除したジョブの検査の記録(success)と、それより id の小さいステータス(failure)の両方を置く
+# 同じ名前の検査の記録が success でも、ステータスの failure を結果として読むことを確認するために、
+# checks-ran には検査の記録とステータスの両方を置く
 broken() {
     past 1 "{\"pr\":9,\"approval\":$1,\"fixed\":[{\"check\":\"a.yaml|t\",\"seconds\":{\"pull_request\":400}}]}"
     pr 9 open null
