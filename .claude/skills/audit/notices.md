@@ -17,6 +17,7 @@
 | main に開いたままの CodeQL の警告があります | `gh api repos/{owner}/{repo}/code-scanning/alerts/<番号>` で読んで修正する。警告の内容を Issue と PR に書かない。誤検知と判断したら `stuck-prs.md` の「CodeQL の警告の却下」 |
 | 所有者のほかの人が却下した CodeQL の警告があります | 警告ごとに、却下した人と日時と現在のコードを読み、却下が正しいかを所有者に伝える。間違いなら、所有者に警告の画面で警告を再度開くよう依頼する |
 | カナリア点検で期待どおりに赤にならなかった種別があります | 検査が間違いを見逃している。原因を調査し、検査を強化する。「カナリアPRが揃っていません」と書いてあるときは、ワークフロー Canary Gate Check の失敗を確認する |
+| Node.js の署名を確認する公開鍵の期限が近づいています | 下の「Node.js の公開鍵の期限」 |
 | わざと間違えた PR を止めなかった検査があります | 検査を修正する PR を作る。修正されるまで、`.github/` か `.claude/` を変更する PR は所有者の承認が必要である。PR がマージされると Gate Canary が再度実行され、わざと間違えた PR がすべてブロックされれば、承認が必要な状態は解除される |
 
 見出し「72時間待たずに入れた版」は、逸脱ではない。行ごとに次を確認し、満たさない行だけを所有者に伝える。
@@ -49,6 +50,23 @@
    - ほかの失敗: 原因を修正する
 3. 実行が途絶えていたら、`gh workflow run "<ワークフロー>" --ref main` で実行する。無効になっていたら、無効にした理由の記録を探し、無ければ `gh workflow enable` で有効に戻す。Terraform Apply、Production Release、Frontend Rollback と、Vulnerability Review CI は実行しない
 4. 開始した実行が成功で終了するまで `gh run watch <番号> --exit-status` を `run_in_background` で待ち、結果を報告に書く
+
+## Node.js の公開鍵の期限
+
+CI は、`.claude/scripts/ci-tool-signature/node-keys/` に保存した公開鍵で Node.js の署名を確認する。保存した公開鍵は、署名者が配布元(https://github.com/nodejs/release-keys)で期限を延長しても、自動では更新されない。期限が切れると、CI は、その公開鍵で署名された Node.js を導入できずに失敗する。報告された指紋ごとに、次のとおりに対応する。
+
+1. 配布元の公開鍵を scratchpad に取得する
+
+   ```bash
+   gh api repos/nodejs/release-keys/contents/keys/<指紋>.asc --jq .content | base64 -d ><scratchpad のパス>/<指紋>.asc
+   ```
+
+2. `gpg --show-keys <取得したファイル>` で、主鍵の指紋が報告の指紋と同じことと、主鍵と署名用の副鍵の期限を確認する
+3. 配布元の公開鍵の期限が延長されていれば、`.claude/scripts/ci-tool-signature/node-keys/<指紋>.asc` を、取得したファイルで置き換える PR を作る。信頼する署名者の一覧(`trusted-signers.json`)は変更しない
+4. 配布元の公開鍵の期限も延長されていなければ、main の最新の CI の実行ログで「署名した者」を含む行を読み、CI が使っている Node.js に署名した指紋を確認する
+   - 報告の指紋と同じとき: 期限の日から CI が失敗する。別の署名者が署名した新しいバージョンがあれば、CI の Node.js をそのバージョンに上げる PR を作る。無ければ、期限の日と、その日から CI が失敗することを所有者に報告する
+   - 報告の指紋と違うとき: 対応しない。次の回の報告で、1からもう一度確認する
+5. 期限が切れたあとも配布元で延長されない公開鍵は、毎週報告される。署名者が配布元の README の「Retired keys」に移っていて、CI が使っている Node.js に署名していなければ、その指紋を信頼する署名者の一覧から削除し、公開鍵のファイルも削除する PR を作る
 
 ## 自動マージと Issue のクローズの通知
 
