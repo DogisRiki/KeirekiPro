@@ -291,15 +291,20 @@ sub close_broken {
     for my $r (@_) {
         my $pr = $r->{pr} ? pull($r->{pr}) : next;
         next if $pr->{state} ne 'open';
-        my %last;
-        # checks-ran の結果は、検査の記録ではなく、コミットのステータスにある
-        my @statuses = gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/statuses?per_page=100",
-            '[.[] | select(.creator.login == "github-actions[bot]" and .context == "checks-ran")
-                | {id, name: .context, conclusion: (if .state == "pending" then null elif .state == "success" then "success" else "failure" end)}]');
-        for my $c (@statuses, gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
+        my (%last, %status);
+        for my $c (gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
             '[.check_runs[] | select(.app.slug == "github-actions") | {id, name, conclusion}]')) {
             $last{ $c->{name} } = $c if !$last{ $c->{name} } || $last{ $c->{name} }{id} < $c->{id};
         }
+        # checks-ran の結果は、検査の記録ではなく、コミットのステータスにある
+        for my $c (gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/statuses?per_page=100",
+            '[.[] | select(.creator.login == "github-actions[bot]" and .context == "checks-ran")
+                | {id, name: .context, conclusion: (if .state == "pending" then null elif .state == "success" then "success" else "failure" end)}]')) {
+            $status{ $c->{name} } = $c if !$status{ $c->{name} } || $status{ $c->{name} }{id} < $c->{id};
+        }
+        # ステータスの id と検査の記録の id は別の番号なので、大小を比べない。
+        # 古い head には、削除したジョブ checks-ran の検査の記録が残っていることがある
+        %last = (%last, %status);
         my @failed = sort grep { ($last{$_}{conclusion} // '') =~ /\A(?:failure|timed_out|cancelled|startup_failure)\z/ } keys %last;
         my %waits = map { $_ => 1 } grep { waits_for_approval($r, $last{$_}) } @failed;
         if (%waits) {
