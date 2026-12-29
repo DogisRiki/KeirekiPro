@@ -12,7 +12,9 @@
 #
 # 読める形:
 #   先頭の v は無視する。+ より後ろ(ビルドの情報)は比べない。
-#   数の部分は . で区切った1つ以上の数で、桁の数が違えば足りない桁を 0 とみなす(7 は 7.0.0 と同じ)。
+#   数の部分は . で区切った1つ以上の数で、先頭の桁から順に数として比べる。桁の数が違い、共通の桁がすべて同じなら、
+#   桁の少ないほうを小さいとする(7 < 7.0 < 7.0.0)。SemVer が決めていない形なので、sort -V と同じ並びにして、
+#   プレリリース版でないバージョンの順を sort -V から変えない。
 #   数の部分の後ろに文字が続けば、先頭の - を1つ除いた残りをプレリリースの部分とする。- の無い 2.0.0beta も
 #   プレリリース版として読むのは、GitHub の勧告の範囲が、数の後ろの文字をプレリリースとして扱うためである
 #   (https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/best-practices-for-writing-repository-security-advisories の Version syntax)。
@@ -54,10 +56,14 @@ semver_cmp() {
     _semver_split "$2" || return 2
     IFS=. read -ra b <<<"$_semver_core"
     bp="$_semver_pre"
-    for ((i = 0; i < ${#a[@]} || i < ${#b[@]}; i++)); do
-        _semver_num "${a[i]:-0}" "${b[i]:-0}"
+    for ((i = 0; i < ${#a[@]} && i < ${#b[@]}; i++)); do
+        _semver_num "${a[i]}" "${b[i]}"
         [ "$_semver_r" -eq 0 ] || { printf '%s\n' "$_semver_r"; return 0; }
     done
+    if [ "${#a[@]}" -ne "${#b[@]}" ]; then
+        if [ "${#a[@]}" -lt "${#b[@]}" ]; then echo -1; else echo 1; fi
+        return 0
+    fi
     # 数の部分が同じなら、プレリリースの部分を持つほうが小さい
     if [ -z "$ap" ] || [ -z "$bp" ]; then
         if [ -n "$ap" ]; then echo -1; elif [ -n "$bp" ]; then echo 1; else echo 0; fi

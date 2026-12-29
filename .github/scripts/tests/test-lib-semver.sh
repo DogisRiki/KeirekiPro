@@ -36,6 +36,25 @@ expect_chain() {
     expect_eq "$name" "$bad" ""
 }
 
+# 使い方: sorted_by_semver <バージョン>...
+# semver_cmp だけを使って小さい順に並べ、1つごとに後ろに空白を付けて出す
+sorted_by_semver() {
+    local -a rest=("$@") next
+    local v min
+    while [ "${#rest[@]}" -gt 0 ]; do
+        min="${rest[0]}"
+        for v in "${rest[@]}"; do
+            [ "$(semver_cmp "$v" "$min")" != -1 ] || min="$v"
+        done
+        printf '%s ' "$min"
+        next=()
+        for v in "${rest[@]}"; do
+            [ "$v" = "$min" ] || next+=("$v")
+        done
+        rest=(${next[@]+"${next[@]}"})
+    done
+}
+
 echo "semver_cmp: 順序"
 expect_chain "SemVer 2.0.0 の 11.4 の例の順になる" \
     1.0.0-alpha 1.0.0-alpha.1 1.0.0-alpha.beta 1.0.0-beta 1.0.0-beta.2 1.0.0-beta.11 1.0.0-rc.1 1.0.0
@@ -48,7 +67,10 @@ expect_chain "64ビットに収まらない桁の数も数として比べる" \
 expect_chain "Go の擬似バージョンは、同じ数のリリース版より小さく、日時の順になる" \
     0.0.0-20240101000000-abcdef123456 0.0.0-20240102000000-000000000000 0.0.0 0.0.1
 expect_eq "数の先頭の 0 は大きさを変えない" "$(sc 1.02.0 1.2.0) $(sc 1.0.0-rc.01 1.0.0-rc.1)" "0:0 0:0"
-expect_eq "桁の数が違えば、足りない桁を 0 とみなす" "$(sc 7 7.0.0) $(sc 6.16 6.16.1) $(sc 7 7.0.0-beta) $(sc 1.2.3.4 1.2.3)" "0:0 -1:0 1:0 1:0"
+expect_chain "桁の数が違い、共通の桁が同じなら、桁の少ないほうが小さい(sort -V と同じ並び)" 6.16 6.16.0 6.16.1 7 7.0 7.0.0-beta 7.0.0 7.0.0.0 7.0.1 7.1
+PLAIN=(7.0.0 10.2.5 7 3.1.5 6.16.0 6.16 7.0 6.15.3 1.2.3.4 1.2.3 1.2.10 0.9 10)
+expect_eq "プレリリース版でないバージョンの並びは sort -V と同じになる" \
+    "$(sorted_by_semver "${PLAIN[@]}")" "$(printf '%s\n' "${PLAIN[@]}" | sort -V | tr '\n' ' ')"
 expect_eq "先頭の v と、+ より後ろを比べない" "$(sc v1.2.3 1.2.3) $(sc 1.2.3+build.5 1.2.3+build.9) $(sc 2.0.0+incompatible 2.0.0-rc.1+x)" "0:0 0:0 1:0"
 expect_eq "- の無い英字の続きもプレリリースの部分として読む" "$(sc 2.0.0beta 2.0.0) $(sc 2.0.0beta 2.0.0-beta)" "-1:0 0:0"
 

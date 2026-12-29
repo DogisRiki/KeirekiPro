@@ -98,6 +98,9 @@ packages:
   minimatch-extra@1.0.0:
     resolution: {integrity: sha512-x}
 
+  major-only@7.0.0:
+    resolution: {integrity: sha512-x}
+
   qs@6.15.3:
     resolution: {integrity: sha512-x}
 
@@ -127,6 +130,8 @@ if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" qs '< 7' >/dev/null; then
     ok "overrides の節の qs@6 は版として読まない(packages の 6.15.3 だけで 0)"
 else ng "packages の版を読めていない"; fi
 expect_eq "overrides の節の minimatch@3 は版として読まない" "$(vuln minimatch '< 4')" '3.1.5 '
+expect_eq "桁の少ない境は、sort -V と同じく、桁を足した同じ数の版より小さいとみなす(7 < 7.0.0)" \
+    "$(vuln major-only '<= 7')|$(vuln major-only '= 7')|$(vuln major-only '< 7')|$(vuln major-only '> 7')|$(vuln major-only '>= 7')" '|||7.0.0 |7.0.0 '
 expect_eq "プレリリース版は、同じ数のリリース版より前の範囲に入る" "$(vuln gensync '< 1.0.0')" '1.0.0-beta.11 1.0.0-beta.2 '
 expect_eq "プレリリース版は、同じ数のリリース版から後ろの範囲に入らない" "$(vuln gensync '>= 1.0.0')" '1.0.1 '
 expect_eq "引用符の付いた scope 付きの名前のプレリリース版を読む" "$(vuln '@scope/pre' '< 0.4.0')" '0.4.0-beta.0 '
