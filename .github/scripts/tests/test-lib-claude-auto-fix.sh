@@ -263,6 +263,7 @@ fi
 # api: 引数のうち repos/ で始まるパスを、英数字以外を _ にした名前で $STUB_FX から探して返す。
 #      問い合わせの文字列(? より後ろ)つきの名前が無ければ、外した名前を探す。
 #      どちらも無ければ、想定していない呼び出しとして失敗する(API の失敗の代わりにもなる)。
+#      コミットのステータスの一覧だけは、ファイルが無ければ「ステータスが無い」を返す。
 # run download <ID> ... -D <フォルダ>: $STUB_FX/outcome-<ID>.json を <フォルダ>/outcome.json に写す。
 # 呼び出しは1行1件で $STUB_CALLS に記録する。
 mkdir -p "$WORK/bin"
@@ -289,6 +290,7 @@ for p in "$path" "${path%%\?*}"; do
     f="${STUB_FX:?}/$(printf '%s' "$p" | tr -c 'A-Za-z0-9' '_').json"
     if [ -f "$f" ]; then cat "$f"; exit 0; fi
 done
+case "$path" in */statuses\?*) echo '[[]]'; exit 0 ;; esac
 echo "stub: unexpected call: $*" >&2
 exit 1
 STUB
@@ -427,6 +429,19 @@ if want target_gone_each; then
     fx "repos/owner/repo/commits/sha17/check-runs?per_page=100" "$(jq -c '{check_runs: .[:1]}, {check_runs: .[1:]}' <<<"$all_green")"
     expect_out "dependabot: 検査の一覧が2ページに分かれても、全ページの検査を見る" true target_gone dependabot 17 "$REQ"
     if grep -qF 'commits/sha17/check-runs?per_page=100 --paginate' "$STUB_CALLS"; then ok "dependabot: 検査の一覧を全ページ読む"; else ng "dependabot: 検査の一覧を全ページ読む($(cat "$STUB_CALLS"))"; fi
+    status_of() { jq -cn --arg c "$1" --arg s "$2" '[[{id: 1, context: $c, state: $s, creator: {login: "github-actions[bot]"}, created_at: "2026-11-20T00:00:00Z", updated_at: "2026-11-20T00:00:00Z", target_url: "https://example.com/run"}]]'; }
+    for n in 19 20 21 22; do
+        fx "repos/owner/repo/pulls/$n" "$(pr_of "$n" open false)"
+        fx "repos/owner/repo/commits/sha$n/check-runs?per_page=100" "$(jq -c '{check_runs: map(select(.name != "checks-ran"))}' <<<"$all_green")"
+    done
+    fx "repos/owner/repo/commits/sha19/statuses?per_page=100" "$(status_of checks-ran success)"
+    fx "repos/owner/repo/commits/sha20/statuses?per_page=100" "$(status_of checks-ran failure)"
+    fx "repos/owner/repo/commits/sha21/statuses?per_page=100" "$(status_of checks-ran pending)"
+    fx "repos/owner/repo/commits/sha22/statuses?per_page=100" '{"message": "Not Found"}'
+    expect_out "dependabot: コミットのステータスに結果がある検査が success なら消えた" true target_gone dependabot 19 "$REQ"
+    expect_out "dependabot: コミットのステータスに結果がある検査が failure なら残っている" false target_gone dependabot 20 "$REQ"
+    expect_out "dependabot: コミットのステータスに結果がある検査が pending なら残っている" false target_gone dependabot 21 "$REQ"
+    expect_rc1 "コミットのステータスを読めなければ失敗する(dependabot の検査)" target_gone dependabot 22 "$REQ"
 
     expect_rc1 "知らない種類では失敗する" target_gone unknown 1
     expect_rc1 "codeql の key が番号でなければ失敗する" target_gone codeql abc

@@ -62,8 +62,6 @@ binmode STDERR, ':encoding(UTF-8)';
 
 my $JSON = JSON::PP->new->utf8->canonical->pretty;
 my $TEXT_JSON = JSON::PP->new->canonical;
-# ほかの検査が終わるのを待つだけのジョブ。待つ相手が遅いときに、このジョブも遅くなる
-my %WAITS_FOR_OTHERS = ('gate-guard.yaml|checks-ran' => 1);
 my %EVENTS = (pull_request => 'PR', push => 'main への push');
 # 所有者の承認を待っている間も落ちる検査。ほかの理由でも落ちる escape-hatch と checks-ran は、waits_for_approval で見分ける
 my %APPROVAL_CHECKS = map { $_ => 1 } qw(gate-weakening pre-merge-check dependency-gate);
@@ -225,7 +223,7 @@ sub read_series {
         for my $event (@$events) {
             my $times = job_times($file, $event);
             for my $job (sort keys %$times) {
-                next if $WAITS_FOR_OTHERS{"$file|$job"} || $times->{$job}[0]{at} < now() - FRESH_DAYS * DAY;
+                next if $times->{$job}[0]{at} < now() - FRESH_DAYS * DAY;
                 push @series, { check => "$file|$job", event => $event, workflow => $name, times => $times->{$job} };
             }
         }
@@ -291,7 +289,11 @@ sub close_broken {
         my $pr = $r->{pr} ? pull($r->{pr}) : next;
         next if $pr->{state} ne 'open';
         my %last;
-        for my $c (gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
+        # checks-ran の結果は、検査の記録ではなく、コミットのステータスにある
+        my @statuses = gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/statuses?per_page=100",
+            '[.[] | select(.creator.login == "github-actions[bot]")
+                | {id, name: .context, conclusion: (if .state == "pending" then null elif .state == "success" then "success" else "failure" end)}]');
+        for my $c (@statuses, gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
             '[.check_runs[] | select(.app.slug == "github-actions") | {id, name, conclusion}]')) {
             $last{ $c->{name} } = $c if !$last{ $c->{name} } || $last{ $c->{name} }{id} < $c->{id};
         }

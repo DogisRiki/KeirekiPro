@@ -69,7 +69,7 @@ edit() {
     jq "$@" "$f" >"$WORK/edited" && cp "$WORK/edited" "$f"
 }
 
-# すべての検査が、決めた手順で落ちた形にする。ほかの PR でも同じ名前の検査が合格している形にして、
+# すべての検査が、決めた手順で落ちたか、決めた状態のステータスになった形にする。ほかの PR でも同じ名前の検査が合格している形にして、
 # 別の PR の結果と取り違えないことも確かめる
 all_stopped() {
     reset_api
@@ -77,9 +77,14 @@ all_stopped() {
     for pr in broken-app:"$A" broken-backend:"$B" weakened-check:"$C"; do
         sha=${pr#*:}
         at=$((at + 100))
-        jq --arg pr "${pr%%:*}" --argjson at "$at" '{check_runs: [.checks | to_entries[]
+        jq --arg pr "${pr%%:*}" --argjson at "$at" '{check_runs: [.checks | to_entries[] | select(.value.step)
             | {id: ($at + .key), name: .value.context, status: "completed", app: {slug: "github-actions"},
                conclusion: (if .value.pr == $pr then "failure" else "success" end)}]}' "$LIST" >"$API/commits_${sha}_check-runs"
+        jq --arg pr "${pr%%:*}" --argjson at "$at" '[.checks | to_entries[] | select(.value.status)
+            | {id: ($at + .key), context: .value.context, creator: {login: "github-actions[bot]"},
+               state: (if .value.pr == $pr then .value.status else "success" end),
+               created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", target_url: "https://example.com/run"}]' \
+            "$LIST" >"$API/commits_${sha}_statuses"
         for id in $(jq -r '.check_runs[] | select(.conclusion == "failure") | .id' "$API/commits_${sha}_check-runs"); do
             jq --argjson i "$((id % 100))" '{steps: [{name: "Checkout", conclusion: "success"}, {name: .checks[$i].step, conclusion: "failure"}]}' \
                 "$LIST" >"$API/actions_jobs_$id"
@@ -89,6 +94,8 @@ all_stopped() {
 # 使い方: set_check <SHA> <検査> <jq の式>
 set_check() { edit "commits_$1_check-runs" --arg name "$2" ".check_runs |= map(if .name == \$name then $3 else . end)"; }
 id_of() { jq -r --arg name "$2" '.check_runs[] | select(.name == $name) | .id' "$API/commits_$1_check-runs"; }
+# 使い方: set_status <SHA> <検査> <jq の式>
+set_status() { edit "commits_$1_statuses" --arg name "$2" "map(if .context == \$name then $3 else . end)"; }
 
 echo "judge:"
 all_stopped
@@ -112,11 +119,11 @@ set_check "$A" gitleaks '.conclusion = "success"'
 run judge "$PRS"
 expect "止めない検査と判定できない検査があれば 2" 2 "止めなかった検査があります"
 all_stopped
-set_check "$C" checks-ran '.status = "in_progress" | .conclusion = null'
+set_check "$C" gate-weakening '.status = "in_progress" | .conclusion = null'
 run judge "$PRS"
 expect "時間のうちに終わらなければ 2" 2 "検査が終わっていない"
 all_stopped
-set_check "$C" checks-ran '.name = "other"'
+set_check "$C" gate-weakening '.name = "other"'
 run judge "$PRS"
 expect "検査が始まらなければ 2" 2 "検査が始まっていない"
 all_stopped
@@ -127,6 +134,31 @@ all_stopped
 edit "commits_${A}_check-runs" '.check_runs |= [(.[] | select(.name == "gitleaks") | .id = 9999 | .conclusion = "success")] + .'
 run judge "$PRS"
 expect "同じ名前の検査は、いちばん新しい結果を見る" 1 "gitleaks\`(PR #1)"
+all_stopped
+set_status "$C" checks-ran '.state = "success"'
+run judge "$PRS"
+expect "ステータスが success なら 1" 1 "checks-ran\`(PR #3)"
+all_stopped
+set_status "$C" checks-ran '.state = "error"'
+run judge "$PRS"
+expect "ステータスが決めた状態でも success でもなければ 2" 2 "ステータスが failure ではなく error になった"
+all_stopped
+set_status "$C" checks-ran '.state = "pending"'
+run judge "$PRS"
+expect "ステータスが pending のまま時間を過ぎれば 2" 2 "検査が終わっていない"
+all_stopped
+set_status "$C" checks-ran '.creator.login = "someone"'
+run judge "$PRS"
+expect "GitHub Actions のほかが書き込んだステータスは数えない" 2 "検査が始まっていない"
+all_stopped
+echo '[]' >"$API/commits_${C}_statuses"
+edit "commits_${C}_check-runs" '.check_runs += [{id: 9998, name: "checks-ran", status: "completed", conclusion: "failure", app: {slug: "github-actions"}}]'
+run judge "$PRS"
+expect "ステータスを読む検査は、同じ名前の検査の記録を数えない" 2 "検査が始まっていない"
+all_stopped
+rm -f "$API/commits_${C}_statuses"
+run judge "$PRS"
+expect "ステータスを読めなければ 2" 2 "読めませんでした"
 reset_api
 run judge "$PRS"
 expect "GitHub から読めなければ 2" 2 "読めませんでした"

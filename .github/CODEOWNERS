@@ -37,6 +37,7 @@
 /.github/scripts/check-owner-approval.sh        @DogisRiki
 /.github/scripts/gate-canary.sh                 @DogisRiki
 /.github/scripts/gate-canary-create.sh          @DogisRiki
+/.github/scripts/status-check-runs.sh           @DogisRiki
 /.github/scripts/check-escape-hatches.sh        @DogisRiki
 /.github/scripts/check-screen-files.sh          @DogisRiki
 /.github/scripts/check-dependency-additions.sh  @DogisRiki

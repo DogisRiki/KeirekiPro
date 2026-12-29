@@ -36,8 +36,8 @@
 # なぜ head.sha を使い merge_commit_sha を使わないのか:
 #   このリポジトリはsquashマージのため、マージコミット側にはPRの必須
 #   チェックのcheck-runsが存在しない。merge_commit_sha を走査すると
-#   全PRが「実行なし=違反」の偽赤になる(必須チェックはすべて
-#   GitHub Actionsのcheck-runsで報告される)。
+#   全PRが「実行なし=違反」の偽赤になる(必須チェックは、GitHub Actionsの
+#   check-runsか、headコミットのステータスで報告される)。
 #
 # なぜマージした時点の期待一覧で判定するのか:
 #   今の期待一覧で判定すると、常に動く必須チェックを新しく足した週に、
@@ -106,6 +106,7 @@ fi
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # shellcheck source=.github/scripts/lib-audit-window.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
+STATUS_RUNS="$(cd "$(dirname "$0")" && pwd)/status-check-runs.sh"
 
 # 判定不能の報告と終了。API障害等の外部要因は同じrunの再実行で解消しうる。
 report_undecidable() {
@@ -294,6 +295,11 @@ while [ "$i" -lt "$pr_count" ]; do
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
+    # コミットのステータスに結果が書き込まれる必須チェック(checks-ran)も、check-runと同じ形にして数える
+    if ! status_runs=$(bash "$STATUS_RUNS" "$sha" 2>/dev/null); then
+        report_undecidable "PR #${number} のコミットのステータスへの問い合わせに失敗しました。"
+    fi
+    runs_json="${runs_json}${status_runs}"
 
     # 「実行の証拠」= skipped以外の結論を持つcheck-runが1件でもあること。
     # 証拠の無い always+active は違反、always+paused は停止中として報告。

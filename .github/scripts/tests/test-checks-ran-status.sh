@@ -63,9 +63,8 @@ git init -q --bare "$WORK/origin.git"
 git init -q -b main "$WORK/repo"
 cd "$WORK/repo" || exit 1
 git remote add origin "$WORK/origin.git"
-mkdir -p .github/audit .github/workflows
+mkdir -p .github/audit
 echo "$LIST_BODY" >.github/audit/expected-runs.json
-printf 'jobs:\n  gate-weakening:\n    name: gate-weakening\n  checks-ran:\n    name: checks-ran\n' >.github/workflows/gate-guard.yaml
 git add -A
 git commit -q -m base
 BASE=$(git rev-parse HEAD)
@@ -81,10 +80,10 @@ pull() {
     git rev-parse HEAD
 }
 change_app() { echo x >app.txt; }
-drop_job() { printf 'jobs:\n  gate-weakening:\n    name: gate-weakening\n' >.github/workflows/gate-guard.yaml; }
+change_docs() { echo x >docs.txt; }
 change_list() { echo '{"jobs": [{"context": "a", "workflow": "W1", "steps": ["s"]}]}' >.github/audit/expected-runs.json; }
-WITH_JOB=$(pull 1 change_app)
-NO_JOB=$(pull 2 drop_job)
+APP=$(pull 1 change_app)
+DOCS=$(pull 2 change_docs)
 OTHER_LIST=$(pull 3 change_list)
 git checkout -q "$BASE"
 
@@ -119,50 +118,44 @@ posted() {
 name="すべて実行されていれば success を書き込む"
 if want "$name"; then
     new_case $'0\t実行されるはずの検査は、すべて実行されました'
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name: 終了コード" "$STATUS" 0
-    expect_eq "$name" "$(posted)" "checks-ran-preview success 実行されるはずの検査は、すべて実行されました"
-    expect_eq "$name: head のコミットに書き込む" "$(grep -c "statuses/${WITH_JOB}"$'\t' "$FAKE/posts")" 1
+    expect_eq "$name" "$(posted)" "checks-ran success 実行されるはずの検査は、すべて実行されました"
+    expect_eq "$name: head のコミットに書き込む" "$(grep -c "statuses/${APP}"$'\t' "$FAKE/posts")" 1
     expect_eq "$name: 実行の URL を渡す" "$(grep -c $'\ttarget_url=https://example.com/run$' "$FAKE/posts")" 1
-    expect_eq "$name: once を付けて判定する" "$(cat "$FAKE/judge-args")" "once $WITH_JOB"
-fi
-name="head にジョブ checks-ran が無ければ、checks-ran の名前で書き込む"
-if want "$name"; then
-    new_case $'0\tok'
-    run_one 2 "$NO_JOB" "CI Workflow"
-    expect_eq "$name" "$(posted)" "checks-ran success ok"
+    expect_eq "$name: head の SHA を渡して判定する" "$(cat "$FAKE/judge-args")" "$APP"
 fi
 name="実行されていない検査があれば failure を書き込む"
 if want "$name"; then
     new_case $'1\t実行されていない検査があります: a'
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name: 終了コード" "$STATUS" 0
-    expect_eq "$name" "$(posted)" "checks-ran-preview failure 実行されていない検査があります: a"
+    expect_eq "$name" "$(posted)" "checks-ran failure 実行されていない検査があります: a"
 fi
 name="完了していない検査があるときは、Gate Guard の完了のときだけ pending を書き込む"
 if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a'
-    run_one 1 "$WITH_JOB" "W2"
+    run_one 1 "$APP" "W2"
     expect_eq "$name: ほかのワークフローでは書き込まない" "$(posted)" ""
     expect_eq "$name: 書き込まなくても 0 で終了する" "$STATUS" 0
     new_case $'3\tほかの検査の完了を待っています: a'
-    run_one 1 "$WITH_JOB" "Gate Guard"
-    expect_eq "$name" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
+    run_one 1 "$APP" "Gate Guard"
+    expect_eq "$name" "$(posted)" "checks-ran pending ほかの検査の完了を待っています: a"
 fi
 name="完了していないのが、きっかけのワークフローの検査だけなら、判定し直さずに pending を書き込む"
 if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a' $'0\tok'
-    run_one 1 "$WITH_JOB" "W1"
-    expect_eq "$name" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
+    run_one 1 "$APP" "W1"
+    expect_eq "$name" "$(posted)" "checks-ran pending ほかの検査の完了を待っています: a"
     expect_eq "$name: 1回だけ判定する" "$(cat "$FAKE/judge-count")" 1
     new_case $'3\tほかの検査の完了を待っています: a、b'
-    run_one 1 "$WITH_JOB" "W1"
+    run_one 1 "$APP" "W1"
     expect_eq "$name: ほかのワークフローの検査も待っていれば、書き込まない" "$(posted)" ""
 fi
 name="head が PR の最新のコミットでなければ、判定せず、書き込まない"
 if want "$name"; then
     new_case $'0\tok'
-    run_one 1 "$NO_JOB" "CI Workflow"
+    run_one 1 "$DOCS" "CI Workflow"
     expect_eq "$name: 終了コード" "$STATUS" 0
     expect_eq "$name: 判定しない" "$(cat "$FAKE/judge-count")" 0
     expect_eq "$name" "$(posted)" ""
@@ -170,7 +163,7 @@ fi
 name="一覧が main と同じ PR では、所有者の承認を問い合わせない"
 if want "$name"; then
     new_case $'0\tok'
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name" "$(cat "$FAKE/approval-args")" ""
 fi
 name="一覧を変更した PR では、所有者が承認していれば approved を付けて判定する"
@@ -178,12 +171,12 @@ if want "$name"; then
     new_case $'0\tok'
     echo true >"$FAKE/approved"
     run_one 3 "$OTHER_LIST" "CI Workflow"
-    expect_eq "$name" "$(cat "$FAKE/judge-args")" "once $OTHER_LIST approved"
+    expect_eq "$name" "$(cat "$FAKE/judge-args")" "$OTHER_LIST approved"
     expect_eq "$name: PR の番号と head で承認を問い合わせる" "$(cat "$FAKE/approval-args")" "3 $OTHER_LIST"
     new_case $'0\tok'
     echo false >"$FAKE/approved"
     run_one 3 "$OTHER_LIST" "CI Workflow"
-    expect_eq "$name: 承認していなければ付けない" "$(cat "$FAKE/judge-args")" "once $OTHER_LIST"
+    expect_eq "$name: 承認していなければ付けない" "$(cat "$FAKE/judge-args")" "$OTHER_LIST"
     new_case $'0\tok'
     run_one 3 "$OTHER_LIST" "CI Workflow"
     expect_eq "$name: 承認を確認できなければ 2 で終了する" "$STATUS" 2
@@ -192,35 +185,35 @@ fi
 name="判定できなければ error を書き込み、2 で終了する"
 if want "$name"; then
     new_case $'2\t'
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name: 終了コード" "$STATUS" 2
-    expect_eq "$name" "$(posted)" "checks-ran-preview error 判定できませんでした。ワークフローの記録を確認してください"
+    expect_eq "$name" "$(posted)" "checks-ran error 判定できませんでした。ワークフローの記録を確認してください"
 fi
 name="書き込めなければ 2 で終了する"
 if want "$name"; then
     new_case $'0\tok'
     : >"$FAKE/post-fails"
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name" "$STATUS" 2
 fi
 name="説明は140文字までにする"
 if want "$name"; then
     long=$(printf 'あ%.0s' $(seq 1 200))
     new_case $'1\t'"$long"
-    run_one 1 "$WITH_JOB" "CI Workflow"
+    run_one 1 "$APP" "CI Workflow"
     expect_eq "$name" "$(posted | awk '{print $3}')" "$(printf 'あ%.0s' $(seq 1 140))"
 fi
 name="sweep は、結果が success でも failure でもない PR だけを判定する"
 if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a'
-    jq -n --arg a "$WITH_JOB" --arg b "$NO_JOB" --arg c "$OTHER_LIST" \
+    jq -n --arg a "$APP" --arg b "$DOCS" --arg c "$OTHER_LIST" \
         '[[{number: 1, head: {sha: $a}}, {number: 2, head: {sha: $b}}, {number: 3, head: {sha: $c}}]]' >"$FAKE/pulls.json"
-    echo '{"statuses": [{"context": "checks-ran-preview", "state": "success"}]}' >"$FAKE/status.$WITH_JOB.json"
-    echo '{"statuses": [{"context": "other", "state": "success"}, {"context": "checks-ran", "state": "pending"}]}' >"$FAKE/status.$NO_JOB.json"
+    echo '{"statuses": [{"context": "checks-ran", "state": "success"}]}' >"$FAKE/status.$APP.json"
+    echo '{"statuses": [{"context": "other", "state": "success"}, {"context": "checks-ran", "state": "pending"}]}' >"$FAKE/status.$DOCS.json"
     echo '{"statuses": [{"context": "checks-ran", "state": "failure"}]}' >"$FAKE/status.$OTHER_LIST.json"
     bash "$SCRIPT" sweep >/dev/null 2>&1
     expect_eq "$name: 終了コード" "$?" 0
-    expect_eq "$name" "$(cat "$FAKE/judge-args")" "once $NO_JOB"
+    expect_eq "$name" "$(cat "$FAKE/judge-args")" "$DOCS"
     expect_eq "$name: 完了していなければ pending を書き込む" "$(posted)" "checks-ran pending ほかの検査の完了を待っています: a"
 fi
 name="sweep は、PR の一覧を読めなければ 2 で終了する"
@@ -232,7 +225,7 @@ fi
 name="知らない引数は書き込まない"
 if want "$name"; then
     new_case $'0\tok'
-    for args in "" "one 1 $WITH_JOB" "one x $WITH_JOB W" "one 1 abc W" "sweep extra" "other"; do
+    for args in "" "one 1 $APP" "one x $APP W" "one 1 abc W" "sweep extra" "other"; do
         # shellcheck disable=SC2086 # 引数を空白で分けて渡す
         bash "$SCRIPT" $args >/dev/null 2>&1
         expect_eq "$name: [$args]" "$?" 2

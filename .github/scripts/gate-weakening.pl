@@ -885,7 +885,7 @@ sub replaces_step {
 }
 
 # 承認の代わりに合否を決めるファイルと、どの PR に承認が要るかを決めるファイル
-my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/(?:gate-guard|gate-canary|checks-ran-status|pre-merge-check|dependency-gate)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|checks-ran-status\.sh|rerun-approval-gated\.sh|check-owner-approval\.sh|gate-canary(?:-create)?\.sh|check-(?:escape-hatches|screen-files|dependency-additions)\.sh|lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
+my $JUDGE = qr{\A(?:\.github/CODEOWNERS|\.github/workflows/(?:gate-guard|gate-canary|checks-ran-status|pre-merge-check|dependency-gate)\.ya?ml|\.github/scripts/(?:gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.(?:sh|pl)|checks-ran-status\.sh|rerun-approval-gated\.sh|check-owner-approval\.sh|gate-canary(?:-create)?\.sh|status-check-runs\.sh|check-(?:escape-hatches|screen-files|dependency-additions)\.sh|lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)|\.github/audit/(?:expected-runs|gate-canary)\.json|\.github/zizmor\.yml|\.github/actionlint\.yaml)\z}i;
 my $PRODUCTION = qr{\A\.github/workflows/(?:release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.ya?ml\z}i;
 
 if ($list_tests) {

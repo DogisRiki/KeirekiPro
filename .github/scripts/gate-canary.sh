@@ -28,6 +28,7 @@ set -uo pipefail
 
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY が要ります}"
 LIST="$(cd "$(dirname "$0")/.." && pwd)/audit/gate-canary.json"
+STATUS_RUNS="$(cd "$(dirname "$0")" && pwd)/status-check-runs.sh"
 INTERVAL="${GATE_CANARY_INTERVAL:-60}"
 GUARDED='^\.(github|claude)/'
 
@@ -37,19 +38,24 @@ die() {
 }
 
 # 使い方: judge_rows <PR の一覧>   検査ごとに「結果<TAB>検査<TAB>PR の番号<TAB>理由」を1行ずつ出す。
-# 結果は stopped、missed、unknown、wait のどれか。GitHub から読めなければ 1 を返す
+# 結果は stopped、missed、unknown、wait のどれか。GitHub から読めなければ 1 を返す。
+# 一覧の検査に step があれば、検査の記録を読み、その手順で落ちたかを調べる。status があれば、コミットのステータスを読み、
+# その状態になったかを調べる。ステータスに結果が書き込まれる検査には、ジョブも手順も無いためである
 judge_rows() {
-    local prs="$1" runs="[]" number sha one id
+    local prs="$1" runs="[]" number sha one statuses id
     while IFS=$'\t' read -r number sha; do
         one=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate --slurp |
             jq -c --argjson number "$number" '[.[].check_runs[] | select(.app.slug == "github-actions")
                 | {pr: $number, id, name, status, conclusion}]') || return 1
-        runs=$(jq -c --argjson one "$one" '. + $one' <<<"$runs") || return 1
+        statuses=$(bash "$STATUS_RUNS" "$sha" |
+            jq -c --argjson number "$number" '[.check_runs[] | {pr: $number, id, name, status, conclusion, commit_status}]') || return 1
+        runs=$(jq -c --argjson one "$one" --argjson statuses "$statuses" '. + $one + $statuses' <<<"$runs") || return 1
     done < <(jq -r '.[] | [.number, .sha] | @tsv' <<<"$prs")
     runs=$(jq -c --argjson prs "$prs" --slurpfile list "$LIST" '. as $runs | $list[0].checks | map(
         . as $check | ($prs[] | select(.pr == $check.pr) | .number) as $number
-        | {check: ., number: $number, run: ([$runs[] | select(.pr == $number and .name == $check.context)] | max_by(.id))})' <<<"$runs") || return 1
-    for id in $(jq -r '.[].run | select(.conclusion == "failure") | .id' <<<"$runs"); do
+        | {check: ., number: $number, run: ([$runs[] | select(.pr == $number and .name == $check.context
+            and ((.commit_status != null) == ($check.status != null)))] | max_by(.id))})' <<<"$runs") || return 1
+    for id in $(jq -r '.[].run | select(.conclusion == "failure" and .commit_status == null) | .id' <<<"$runs"); do
         [ -z "${steps[$id]:-}" ] || continue
         steps[$id]=$(gh api "repos/${REPO}/actions/jobs/${id}" |
             jq -c '[.steps[] | select(.conclusion == "failure") | .name]') || return 1
@@ -61,6 +67,9 @@ judge_rows() {
     rows=$(jq -r '.[] | .check as $c | .run as $r | [
         (if $r == null then "wait", $c.context, .number, "検査が始まっていない"
          elif $r.status != "completed" then "wait", $c.context, .number, "検査が終わっていない"
+         elif $c.status != null and $r.commit_status == $c.status then "stopped", $c.context, .number, ""
+         elif $c.status != null and $r.commit_status != "success" then "unknown", $c.context, .number,
+            "ステータスが \($c.status) ではなく \($r.commit_status) になった"
          elif $r.conclusion == "failure" and (($r.failed // []) | index($c.step)) then "stopped", $c.context, .number, ""
          elif $r.conclusion == "failure" then "unknown", $c.context, .number,
             "手順「\($c.step)」ではなく「\(($r.failed // []) | join("、"))」で落ちた"

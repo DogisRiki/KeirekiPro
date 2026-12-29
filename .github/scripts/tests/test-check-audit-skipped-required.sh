@@ -30,6 +30,7 @@ mkdir -p "$WORK/bin"
 # 呼び出しの引数を $STUB_CALLS に記録し、URLに応じてcannedな応答を返す。
 # ruleset は $STUB_RULES、自ワークフローの実行一覧は $STUB_WFRUNS、
 # PR一覧は $STUB_PULLS、check-runs はURL中のSHAごとに $STUB_DIR/checkruns_<sha>.json。
+# コミットのステータスは $STUB_DIR/statuses_<sha>.json で、無ければ「ステータスが無い」を返す。
 # マージした時点の期待一覧は、URLの ref ごとに $STUB_DIR/list_<ref>.json があれば
 # それを、無ければ $STUB_LIST_DEFAULT(引数に渡した今の期待一覧)を返す。
 # $STUB_DIR/list_<ref>.missing があれば、その版にファイルが無いときの404を返す。
@@ -67,6 +68,14 @@ case "$*" in
         exit 1
     fi
     cat "${STUB_WFRUNS:?}"
+    ;;
+*/statuses*)
+    if [ -n "${STUB_FAIL_STATUSES:-}" ]; then
+        echo "stub: API failure" >&2
+        exit 1
+    fi
+    sha=$(printf '%s' "$*" | sed -n 's|.*commits/\([^/?]*\)/statuses.*|\1|p')
+    if [ -f "${STUB_DIR:?}/statuses_${sha}.json" ]; then cat "${STUB_DIR:?}/statuses_${sha}.json"; else echo '[[]]'; fi
     ;;
 */check-runs*)
     if [ -n "${STUB_FAIL_CHECKRUNS:-}" ]; then
@@ -122,6 +131,7 @@ run() {
         STUB_CALLS="$WORK/calls.log" STUB_RULES="$WORK/rules.json" \
         STUB_WFRUNS="$WORK/wfruns.json" STUB_PULLS="$WORK/pulls.json" STUB_DIR="$WORK" \
         STUB_LIST_DEFAULT="$1" STUB_FAIL_CONTENTS="${STUB_FAIL_CONTENTS:-}" \
+        STUB_FAIL_STATUSES="${STUB_FAIL_STATUSES:-}" \
         STUB_FAIL_RULES="${2:-}" STUB_FAIL_WFRUNS="${3:-}" \
         STUB_FAIL_PULLS="${4:-}" STUB_FAIL_CHECKRUNS="${5:-}" STUB_JQ_FAIL="${6:-}" \
         GITHUB_REPOSITORY="owner/repo" GH_TOKEN="dummy" \
@@ -376,6 +386,25 @@ set_checkruns sha301 '{"check_runs":[{"id":1,"conclusion":"success"}]}'
 check 2 "名前の無い検査があれば、違反にせず判定不能として2を返す"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed 1 "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
 check 2 "結論が文字列でも null でもない検査があれば、違反にせず判定不能として2を返す"
+
+# 使い方: set_status <sha> <context> <状態> [書き込んだアカウント]
+set_status() {
+    printf '[[{"id":1,"context":"%s","state":"%s","creator":{"login":"%s"},"created_at":"2026-01-09T00:00:00Z","updated_at":"2026-01-09T00:00:00Z","target_url":"https://example.com/run"}]]' \
+        "$2" "$3" "${4:-github-actions[bot]}" >"$WORK/statuses_$1.json"
+}
+set_checkruns sha301 "$(runs "$(crun 1 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
+set_status sha301 gitleaks success
+check 0 "結果がコミットのステータスにあるcontextは、successなら実行済みとして緑にする"
+check_calls "commits/sha301/statuses?per_page=100 --paginate" "コミットのステータスを全ページ読む"
+set_status sha301 gitleaks failure
+check 0 "コミットのステータスがfailureでも実行済みとして緑にする"
+set_status sha301 gitleaks pending
+check 1 "コミットのステータスがpendingのままなら赤にする"
+set_status sha301 gitleaks success someone
+check 1 "GitHub Actionsのほかが書き込んだステータスは実行の証拠にしない"
+set_status sha301 gitleaks success
+STUB_FAIL_STATUSES=yes check 2 "コミットのステータスへの問い合わせに失敗したら判定不能として2を返す"
+rm -f "$WORK/statuses_sha301.json"
 
 echo "--- スキップ検知(3.7): paused ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"

@@ -3,17 +3,14 @@
 # 実行されるはずの検査が実行されたかを1回だけ判定し、結果を PR の head のコミットのステータスに書き込む
 # (checks-ran-status.yaml から実行)
 #
-# 判定は check-checks-ran.sh once が行う。このスクリプトは、ほかの検査の完了を待たない。
+# 判定は check-checks-ran.sh が行う。このスクリプトは、ほかの検査の完了を待たない。
 # 検査のワークフローが完了するたびに呼ばれ、最後のワークフローが完了したときの呼び出しが、合否を書き込む。
 # ジョブの結果ではなくコミットのステータスに書き込むのは、ステータスには「待機中」があり、
 # ランナーを使ったまま待たなくても、ほかの検査が完了するまで PR のマージを止められるためである。
 #
 # main を取り出したフォルダで実行し、main のスクリプトと一覧だけを使う。PR の head は git の内容として読む。
 #
-# ステータスの名前:
-#   head の gate-guard.yaml にジョブ checks-ran があるとき: checks-ran-preview。必須の検査ではないので、
-#     マージできるかどうかに影響しない。ジョブの結果と見比べて、この判定が同じ結果になることを確認するために書き込む
-#   ジョブが無いとき: checks-ran。必須の検査の結果になる
+# ステータスの名前は checks-ran で、必須の検査の結果になる。
 #
 # 書き込む状態:
 #   success  実行されるはずの検査が、すべて実行された
@@ -31,7 +28,7 @@
 #   one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
 #     head が PR の最新のコミットでなければ、何も書き込まずに 0 で終了する。
 #   sweep
-#     開いている PR のうち、上の2つの名前のステータスが success でも failure でもない PR を、one と同じ方法で判定する。
+#     開いている PR のうち、ステータスが success でも failure でもない PR を、one と同じ方法で判定する。
 #     ワークフローの完了のきっかけを取りこぼした PR が、待機中のまま残らないようにする。
 #
 # 終了コード: 0 = 書き込んだか、書き込む必要が無かった、2 = 判定できなかったか、書き込めなかった
@@ -46,6 +43,7 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 LIST="$DIR/../audit/expected-runs.json"
 REPO="${GITHUB_REPOSITORY:?}"
 SWEEP_TRIGGER="定期実行"
+CONTEXT=checks-ran
 
 die() {
     echo "::error::checks-ran-status: $1"
@@ -70,14 +68,14 @@ only_from() {
 }
 
 one() {
-    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description context
+    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"
     if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
         echo "PR #${pr} の最新のコミットは ${head} ではないので、書き込みません。"
         return 0
     fi
 
-    args=(once "$head")
+    args=("$head")
     # 所有者の承認で変わるのは、どちらの一覧を使うかだけである。一覧が同じ PR では、承認を問い合わせない
     if ! git show "${head}:.github/audit/expected-runs.json" 2>/dev/null | cmp -s - "$LIST"; then
         approved=$(bash "$DIR/check-owner-approval.sh" "$pr" "$head") || die "所有者の承認を確認できません"
@@ -98,16 +96,13 @@ one() {
         description="判定できませんでした。ワークフローの記録を確認してください"
         ;;
     esac
-    context=checks-ran-preview
-    # パイプで渡さない。grep -q が一致して先に終了すると git show が失敗し、pipefail で「無い」と判定される
-    grep -Eq '^  checks-ran:' < <(git show "${head}:.github/workflows/gate-guard.yaml" 2>/dev/null) || context=checks-ran
     if [ "$state" = pending ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ] &&
         ! only_from "$trigger" "$description"; then
         echo "PR #${pr}: ${description}"
         return 0
     fi
-    write_status "$head" "$context" "$state" "$description" || die "PR #${pr} のステータスを書き込めません"
-    echo "PR #${pr}: ${context} に ${state} を書き込みました。${description}"
+    write_status "$head" "$CONTEXT" "$state" "$description" || die "PR #${pr} のステータスを書き込めません"
+    echo "PR #${pr}: ${CONTEXT} に ${state} を書き込みました。${description}"
     [ "$state" != error ] || return 2
 }
 
@@ -118,7 +113,7 @@ sweep() {
     while IFS=$'\t' read -r number head; do
         [ -n "$number" ] || continue
         state=$(gh api "repos/${REPO}/commits/${head}/status?per_page=100" |
-            jq -r '[.statuses[] | select(.context == "checks-ran" or .context == "checks-ran-preview") | .state][0] // "none"') || {
+            jq -r --arg context "$CONTEXT" '[.statuses[] | select(.context == $context) | .state][0] // "none"') || {
             echo "::warning::PR #${number} のステータスを読めません"
             bad=1
             continue

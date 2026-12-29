@@ -27,7 +27,6 @@
 #     まだ検査の記録を作っていないためである
 #   - 1つの実行に、同じ名前で開始時刻の違う検査の記録が2つ以上あれば、一度動かし直されたと数える
 #   - 名前が CAF_RERUN_WITH_GATED に載る検査は、承認を待つ検査を一緒に動かし直さないと動かし直せない
-#   - CAF_RERUN_GATED の検査は、ほかの検査の終わりを待つので、その実行を最後に頼む
 #
 # このスクリプトは状態を持たない。一度動かし直されたかは、毎回 GitHub の検査の記録から読む。
 # このスクリプトが GitHub に頼む書き込みは、rerun-failed-jobs と、ジョブ1つの rerun の2つの API だけである。
@@ -57,12 +56,12 @@ jq -e '(.checks | type) == "array" and all(.checks[]; (.context | type) == "stri
 jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.sha | type) == "string"
         and (.sha | test("^[0-9a-f]{40}$")) and (.red | type) == "array" and all(.red[]; (.name | type) == "string"))' \
     "$STUCK" >/dev/null 2>&1 || usage "止まった PR の一覧を読めません: ${STUCK}"
-for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_GATED; do
+for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
     jq -e 'type == "array" and all(.[]; type == "string")' <<<"${!c:-}" >/dev/null 2>&1 ||
         usage "lib-claude-auto-fix.sh の ${c} の形が違います"
 done
 
-GATED=$(jq -c --argjson ok "$CAF_RERUN_GATED" '[.checks[] | select(.approval_gated == true) | .context] - $ok' "$REQUIRED")
+GATED=$(jq -c '[.checks[] | select(.approval_gated == true) | .context]' "$REQUIRED")
 LISTED=$(jq -c '[.checks[].context]' "$REQUIRED")
 
 TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
@@ -167,8 +166,7 @@ judge_pr() {
             emit "$number" "$sha" error "$notes"
             return 1
         fi
-    done < <(jq -r --argjson last "$CAF_RERUN_GATED" \
-        'group_by(.run) | sort_by(any(.[]; .name | IN($last[]))) | .[][0].run' <<<"$remaining")
+    done < <(jq -r 'group_by(.run) | .[][0].run' <<<"$remaining")
 
     if [ "$requested" -eq 1 ]; then
         emit "$number" "$sha" rerun "$notes"

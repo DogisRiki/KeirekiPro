@@ -28,6 +28,7 @@ mkdir -p "$WORK/bin"
 
 # 呼び出しの引数を $STUB_CALLS に記録し、URLに応じてcannedな応答を返す。
 # PR一覧は $STUB_PULLS、check-runs はURL中のSHAごとに $STUB_DIR/checkruns_<sha>.json。
+# コミットのステータスは $STUB_DIR/statuses_<sha>.json で、無ければ「ステータスが無い」を返す。
 # PRのコメントの一覧は $STUB_DIR/comments_<PR番号>.json(無ければ空の一覧)。
 # STUB_FAIL_PULLS / STUB_FAIL_CHECKRUNS / STUB_FAIL_COMMENTS で各APIの失敗を再現する。
 cat >"$WORK/bin/gh" <<'STUB'
@@ -52,6 +53,14 @@ case "$*" in
         exit 1
     fi
     cat "${STUB_PULLS:?}"
+    ;;
+*/statuses*)
+    if [ -n "${STUB_FAIL_STATUSES:-}" ]; then
+        echo "stub: API failure" >&2
+        exit 1
+    fi
+    sha=$(printf '%s' "$*" | sed -n 's|.*commits/\([^/?]*\)/statuses.*|\1|p')
+    if [ -f "${STUB_DIR:?}/statuses_${sha}.json" ]; then cat "${STUB_DIR:?}/statuses_${sha}.json"; else echo '[[]]'; fi
     ;;
 */check-runs*)
     if [ -n "${STUB_FAIL_CHECKRUNS:-}" ]; then
@@ -101,7 +110,7 @@ run() {
         PATH="$WORK/bin:$PATH" \
         STUB_CALLS="$WORK/calls.log" STUB_PULLS="$WORK/pulls.json" STUB_DIR="$WORK" \
         STUB_FAIL_PULLS="${2:-}" STUB_FAIL_CHECKRUNS="${3:-}" STUB_JQ_FAIL="${4:-}" \
-        STUB_FAIL_COMMENTS="${STUB_FAIL_COMMENTS:-}" \
+        STUB_FAIL_COMMENTS="${STUB_FAIL_COMMENTS:-}" STUB_FAIL_STATUSES="${STUB_FAIL_STATUSES:-}" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner" GH_TOKEN="dummy" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$1" >/dev/null 2>&1
@@ -230,7 +239,7 @@ reset_all() {
     set_checks "$VALID_CHECKS"
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
-    rm -f "$WORK"/comments_*.json
+    rm -f "$WORK"/comments_*.json "$WORK"/statuses_*.json
     STUB_FAIL_COMMENTS=""
 }
 
@@ -285,6 +294,28 @@ if want stuck_failure; then
     check_summary "#101" "滞留しているPR番号が報告に出る"
     check_summary "#102: dependency-gate" "承認待ちのPRも一覧に出る"
 
+fi
+
+if want commit_status; then
+    # 使い方: set_status <sha> <context> <状態>
+    set_status() {
+        printf '[[{"id":1,"context":"%s","state":"%s","creator":{"login":"github-actions[bot]"},"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","target_url":"https://example.com/run"}]]' \
+            "$2" "$3" >"$WORK/statuses_$1.json"
+    }
+    set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
+    set_checkruns sha101 "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z")")"
+    set_status sha101 gitleaks failure
+    check 1 "結果がコミットのステータスにある検査のfailureも滞留として検知する"
+    check_calls "commits/sha101/statuses?per_page=100 --paginate" "コミットのステータスを全ページ読む"
+    check_summary "#101: gitleaks (failure)" "失敗しているチェック名と結論が報告に出る"
+    set_status sha101 dependency-gate failure
+    check 0 "approval_gatedの検査のステータスのfailureは、承認待ちに分ける"
+    check_summary "#101: dependency-gate (failure)" "承認待ちの一覧に出る"
+    set_status sha101 gitleaks pending
+    check 0 "ステータスがpendingの検査は滞留として扱わない"
+    set_status sha101 gitleaks success
+    STUB_FAIL_STATUSES=yes check 2 "コミットのステータスへの問い合わせに失敗したら判定不能として2を返す"
+    rm -f "$WORK/statuses_sha101.json"
 fi
 
 if want stuck_other; then

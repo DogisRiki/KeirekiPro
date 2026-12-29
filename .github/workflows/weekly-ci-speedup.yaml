@@ -37,6 +37,7 @@ jobs:
       checks: read
       contents: read
       issues: write
+      statuses: read
       # 検査が落ちたまま残った、前の週までの PR を閉じる
       pull-requests: write
     outputs:

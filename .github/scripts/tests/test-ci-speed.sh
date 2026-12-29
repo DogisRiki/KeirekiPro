@@ -45,7 +45,7 @@ new_case() {
     mkdir "$REPO/.github/audit"
     jq '.tools = {} | .excluded |= map(select(.file == ".github/workflows/guardrails.yaml"))' "$ROOT/.github/ci-tool-versions.json" >"$REPO/.github/ci-tool-versions.json"
     echo '{"targets":[]}' >"$REPO/.github/audit/inventory-targets.json"
-    printf '[]' | tee "$GH/runs" "$GH/issues" "$GH/comments" "$GH/prs" "$GH/reviews" >"$GH/closed"
+    printf '[]' | tee "$GH/runs" "$GH/issues" "$GH/comments" "$GH/prs" "$GH/reviews" "$GH/statuses" >"$GH/closed"
     : >"$GH/log"
     fake_gh >"$WORK/$RAN/bin/gh"
     printf '#!/bin/bash\nif grep -rn LINT_ERROR .github; then exit 1; fi\ncat >/dev/null\n' >"$WORK/$RAN/bin/docker"
@@ -125,6 +125,7 @@ else if (/\/pulls\/\d+\/reviews/.test(url)) say(load("reviews"));
 else if (/\/pulls\/\d+$/.test(url)) { const p = load("prs").find((x) => x.number === Number(at(/pulls\/(\d+)$/))); say({ ...p, head: { sha: "a".repeat(40) } }); }
 else if (/\/pulls\/\d+\/files/.test(url)) say([{ filename: exists("changed") ? fs.readFileSync(path.join(dir, "changed"), "utf8") : "x" }]);
 else if (/\/check-runs/.test(url)) say({ check_runs: load("checks") });
+else if (/\/statuses/.test(url)) say(load("statuses"));
 else if (/\/comments\?/.test(url)) say(load("comments"));
 else if (/\/issues\?/.test(url)) say(load("issues"));
 else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName === after("--head")));
@@ -227,11 +228,10 @@ if want '検査ときっかけを分ける'; then
     ran a.yaml pull_request t '10x45'
     ran a.yaml push t '10x40 200x5'
     ran guardrails.yaml pull_request escape-hatch '80x40 400x5'
-    ran gate-guard.yaml pull_request checks-ran '100x40 900x5'
+    ran gate-guard.yaml pull_request gate-weakening '10x45'
     ran nightly.yaml schedule n '900x45'
     run measure
     expect_eq '遅い検査' "$(slow)" 'a.yaml|t push,guardrails.yaml|escape-hatch pull_request'
-    hasnt 'ほかの検査を待つだけの検査' checks-ran "$(comment)"
     hasnt '定期の実行だけのワークフロー' nightly "$(cat "$GH/log")"
 fi
 
@@ -386,7 +386,8 @@ fi
 broken() {
     past 1 "{\"pr\":9,\"approval\":$1,\"fixed\":[{\"check\":\"a.yaml|t\",\"seconds\":{\"pull_request\":400}}]}"
     pr 9 open null
-    printf '[{"id":1,"name":"test","conclusion":"failure","app":{"slug":"github-actions"}},{"id":2,"name":"test","conclusion":"%s","app":{"slug":"github-actions"}},{"id":3,"name":"escape-hatch","conclusion":"failure","app":{"slug":"github-actions"}},{"id":4,"name":"gate-weakening","conclusion":"failure","app":{"slug":"github-actions"}},{"id":5,"name":"checks-ran","conclusion":"failure","app":{"slug":"github-actions"}}]' "$2" >"$GH/checks"
+    printf '[{"id":1,"name":"test","conclusion":"failure","app":{"slug":"github-actions"}},{"id":2,"name":"test","conclusion":"%s","app":{"slug":"github-actions"}},{"id":3,"name":"escape-hatch","conclusion":"failure","app":{"slug":"github-actions"}},{"id":4,"name":"gate-weakening","conclusion":"failure","app":{"slug":"github-actions"}}]' "$2" >"$GH/checks"
+    printf '[{"id":5,"context":"checks-ran","state":"failure","creator":{"login":"github-actions[bot]"}},{"id":6,"context":"other","state":"failure","creator":{"login":"someone"}}]' >"$GH/statuses"
     ran a.yaml pull_request t '400x45'
     run measure
 }
