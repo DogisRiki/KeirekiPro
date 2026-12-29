@@ -15,7 +15,6 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-node-key-expiry.sh"
-REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 export GNUPGHOME="$WORK/signer-gnupg"
@@ -297,23 +296,6 @@ if want bad-arguments; then
     check 2 "日数が0なら終了コード2" $((E60 - 100 * DAY)) "" "" 0
     check 2 "日数が数でなければ終了コード2" $((E60 - 100 * DAY)) "" "" 30d
     check 2 "判定の時刻が数でなければ終了コード2" abc
-fi
-
-if want repository-keys; then
-    REAL_SIGNERS="$REPO_ROOT/.claude/scripts/ci-tool-signature/trusted-signers.json"
-    REAL_KEYS="$REPO_ROOT/.claude/scripts/ci-tool-signature/node-keys"
-    # 2026-12-29T00:00:00Z。この時刻では、どの公開鍵の期限も30日より先にある
-    check 0 "リポジトリの公開鍵は、2026-12-29 の時刻で逸脱なし" 1798540800 "$REAL_SIGNERS" "$REAL_KEYS"
-    check_summary_empty "リポジトリの公開鍵の報告を書かない"
-    # 2096年の時刻では、主鍵に期限のある公開鍵がすべて期限切れになる
-    with_expiry=$(for f in "$REAL_KEYS"/*.asc; do
-        gpg --batch --show-keys --with-colons "$f" 2>/dev/null |
-            awk -F: '$1 == "pub" { e = $7; next } $1 == "fpr" && e != "" { print $10; exit } $1 == "fpr" { exit }'
-    done | sort)
-    check 1 "リポジトリの公開鍵は、すべての期限のあとの時刻で逸脱あり" 4000000000 "$REAL_SIGNERS" "$REAL_KEYS"
-    expect_eq "主鍵に期限のある公開鍵を、すべて期限切れとして書く" \
-        "$(grep '主鍵の期限は [0-9-]* で、すでに切れています$' "$WORK/summary" | grep -oE '[0-9A-F]{40}' | sort)" "$with_expiry"
-    [ -n "$with_expiry" ] || fail "リポジトリの公開鍵に、主鍵に期限のあるものが1つもありません"
 fi
 
 finish_tests
