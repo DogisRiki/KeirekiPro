@@ -451,7 +451,9 @@ finds "ヒアドキュメントの形の文字列があるテストの後半で�
 finds "ヒアドキュメントの形の文字列があるテストの後半の確認を、ヒアドキュメントに入れる" "今あるテストの確かめが" \
     "sed -i \"s/^expect_deny main/cat >fake <<'E'\n&\nE/\" $T/test-quoted.sh"
 finds "テストの確認を、行をまたぐ引用符の中に入れる" "今あるテストの確かめが" "sed -i \"s/^expect_status 1.*/: '\n&\n'/\" $T/test-check-size.sh"
-finds "シェルでないテストの確認を、ヒアドキュメントに入れる" "$EARLY" "sed -i \"1s/.*/print <<'X';\n&\nX/\" $T/fake.pl"
+finds "シェルでないテストの確認を、ヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print <<'X';\n&\nX/\" $T/fake.pl"
+finds "シェルでないテストの確認を、字下げを除くヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print <<~'X';\n&\n  X/\" $T/fake.pl"
+finds "シェルでないテストの、引用符の中の << のあとで合格にして終わる" "$EARLY" "sed -i '1s/.*/print \"<<E\";\nexit 0;\n&/' $T/fake.pl"
 finds_exit "引用符の中の << のあとで合格にして終わる" "$EARLY" ': "<<E"'
 finds_exit "行の途中から始まる注釈の << のあとで合格にして終わる" "$EARLY" ': # <<E'
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
@@ -549,6 +551,7 @@ passes "ヒアドキュメントの形の文字列があるテストの後半で
     "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
 passes "丸括弧の中の、終わりの語で始まる行があるヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' '(' \"cat >fake <<'S'\" 'STATE=\$(cat)' 'exit 0' 'S' ')' >>$T/lib-size.sh"
+passes "シェルでないテストのヒアドキュメントに、exit 0 を書く" "sed -i \"1s/.*/print <<'S';\nexit 0\nS\n&/\" $T/fake.pl"
 passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
 passes "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \

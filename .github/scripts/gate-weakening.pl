@@ -720,7 +720,8 @@ sub parse_error {
 sub test_lines {
     my ($commit, $path) = @_;
     my $text = content($commit, $path);
-    return ($text, "", 0) unless $path =~ /\.sh\z/;
+    # シェルでないテストでは、終わりの語まであるヒアドキュメントだけを除く
+    return ($text =~ s/^(.*(?<!<)<<(?!<)[-~]?[ \t]*["'\\]?([A-Za-z_]\w*).*\n)(?:.*\n)*?[ \t]*\2\r?(?:\n|\z)/$1/gmr, "", 0) unless $path =~ /\.sh\z/;
     my ($at, $stuck, $bare, $probe) = shell_lines($text);
     $stuck ||= syntax_error($tree{$commit}{$path}) || ($probe ne $text && parse_error(Encode::encode("UTF-8", $probe)));
     return ($text, $bare, $stuck) if $stuck;
@@ -775,7 +776,7 @@ sub check_test {
     my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
     report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]);
     for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
-        report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || ($path !~ /\.sh\z/ && /<<[~"'\\A-Za-z_]/) || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+        report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 
