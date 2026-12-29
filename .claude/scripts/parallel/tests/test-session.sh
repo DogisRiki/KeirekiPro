@@ -1114,7 +1114,7 @@ t_reserve_closed_session_rewritten() {
 t_reserve_same_session_rerun() {
     local out before
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
-    # 同じセッションが前に書いた予約。put_issue は updated_at を 1 にする
+    # put_issue は updated_at を 1 にする
     put_issue 42 "$WT" "" s-me
     before=$(issue_fields 42)
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"

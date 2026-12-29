@@ -651,7 +651,6 @@ if want filters; then
     fi
 fi
 
-# 使い方: areas_of <パス>...
 areas_of() {
     local list="$WORK/globs-list"
     printf '%s\0' "$@" >"$list"

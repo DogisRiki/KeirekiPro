@@ -260,7 +260,6 @@ while IFS=$'\t' read -r eco name version; do
     [ -n "$name" ] || continue
     prior=$(prior_version "$eco" "$name")
     echo "追加された部品: ${eco} ${name} ${version}(前の版: ${prior:-なし})"
-    # 報告に出す部品の名前
     label="${name}@${version}"
     form=""
     if [ "$eco" = gomod ]; then
