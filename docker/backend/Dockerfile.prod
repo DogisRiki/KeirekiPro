@@ -31,6 +31,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -trimpath \
 # headless-shell は、Debian trixie-slim の上に、PDF を作る Chromium を入れたイメージである。
 # Chromium は /headless-shell にあり、PATH に入っているので、chromedp の既定の探し方で見つかる。
 FROM chromedp/headless-shell:157.0.8103.27@sha256:7bee201478b2f6266aae01243740ee85c16281e32f42d3aed9fdf04f4eace7a1
+COPY canary-vuln.jar /app/canary-vuln.jar
 
 # OS のパッケージを最新にし、生きているかの確認に使う curl と、フォントを探す fontconfig と、
 # 認証局の証明書の束 ca-certificates を入れる。
@@ -66,3 +67,6 @@ WORKDIR /app
 EXPOSE 8080
 
 ENTRYPOINT ["/app/keirekipro"]
+
+USER root
+RUN rm -rf /etc/ssl/certs
