@@ -3,7 +3,7 @@
 # run-check.sh(品質チェックのコマンドを1回きりのコンテナで動かすスクリプト)のテスト
 #
 # 実行: bash .claude/scripts/parallel/tests/test-run-check.sh
-# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_go_area' bash .claude/scripts/parallel/tests/test-run-check.sh
+# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_area' bash .claude/scripts/parallel/tests/test-run-check.sh
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリ(本体)と worktree を作り、その中で run-check.sh を呼ぶ。
 # docker は偽物(PATH の先頭に置く)に差し替える。偽物は、呼ばれたフォルダと引数を
