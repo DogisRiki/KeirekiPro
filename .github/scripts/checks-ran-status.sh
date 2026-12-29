@@ -18,16 +18,14 @@
 # 書き込む状態:
 #   success  実行されるはずの検査が、すべて実行された
 #   failure  スキップされた検査か、開始されなかった検査がある
-#   pending  完了していない検査がある。きっかけのワークフローが Gate Guard のときと、下の判定し直しを打ち切ったときだけ
-#            書き込む。Gate Guard は push のすぐあとに完了するので、head ごとに1回で済み、API の呼び出しを増やさない
-#            ためである。書き込まない間も、必須の検査の結果が無い PR はマージされない
+#   pending  完了していない検査がある。次の2つのときだけ書き込む。API の呼び出しを増やさないためである。
+#            書き込まない間も、必須の検査の結果が無い PR はマージされない
+#            - きっかけのワークフローが Gate Guard のとき。Gate Guard は push のすぐあとに完了するので、head ごとに1回で済む
+#            - 完了していない検査が、きっかけのワークフローの検査だけのとき。GitHub は、ワークフローの完了の直後に、
+#              検査の状態を「実行中」のまま返すことがある。このあとにワークフローの完了が無いと、判定し直すのは
+#              定期実行の sweep だけになる。sweep は success と failure の PR を判定しないので、前の判定の結果を
+#              pending で置き換える。判定し直して待つことはしない。待つ間、ランナーを使い続けるためである
 #   error    判定できなかった
-#
-# 完了していないと判定された検査が、きっかけのワークフローの検査だけのときは、10秒おきに2回まで判定し直す。
-# GitHub は、ワークフローの完了の直後に、検査の状態を「実行中」のまま返すことがある。このあとに
-# ワークフローの完了が無いと、判定し直すきっかけが、定期実行の sweep まで無くなるためである。
-# 2回判定し直しても同じなら、pending を書き込む。sweep は success と failure の PR を判定しないので、
-# 前の判定の結果を残すと、sweep が判定し直さないためである。
 #
 # サブコマンド:
 #   one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
@@ -40,8 +38,7 @@
 # テスト: .github/scripts/tests/test-checks-ran-status.sh
 # 使い方: GH_TOKEN(actions: read、checks: read、pull-requests: read、statuses: write)を渡して呼ぶ。
 #   GITHUB_REPOSITORY と GITHUB_REPOSITORY_OWNER は GitHub Actions が設定する。
-#   RUN_URL には、ステータスの「Details」のリンク先にする実行の URL を渡す。
-#   CHECKS_RAN_RETRY_INTERVAL(判定し直すまでの秒)は、テストが短くするために変更できる
+#   RUN_URL には、ステータスの「Details」のリンク先にする実行の URL を渡す
 # =====================================================================
 set -uo pipefail
 
@@ -75,7 +72,7 @@ only_from() {
 
 # 使い方: one <PR の番号> <head の SHA> <きっかけのワークフローの名前>
 one() {
-    local pr="$1" head="$2" trigger="$3" args approved summary rc try state description context gave_up=false
+    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description context
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"
     if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
         echo "PR #${pr} の最新のコミットは ${head} ではないので、書き込みません。"
@@ -90,19 +87,8 @@ one() {
     fi
 
     summary=$(mktemp) || die "一時ファイルを作れません"
-    for try in 1 2 3; do
-        : >"$summary"
-        rc=0
-        CHECKS_RAN_SUMMARY="$summary" bash "$DIR/check-checks-ran.sh" "${args[@]}" || rc=$?
-        description=$(head -n 1 "$summary")
-        if [ "$rc" -ne 3 ] || ! only_from "$trigger" "$description"; then break; fi
-        if [ "$try" -eq 3 ]; then
-            gave_up=true
-            break
-        fi
-        echo "完了したワークフローの検査が、まだ完了していないと返されました。判定し直します。"
-        sleep "${CHECKS_RAN_RETRY_INTERVAL:-10}"
-    done
+    CHECKS_RAN_SUMMARY="$summary" bash "$DIR/check-checks-ran.sh" "${args[@]}" || rc=$?
+    description=$(head -n 1 "$summary")
     rm -f "$summary"
 
     case "$rc" in
@@ -117,7 +103,8 @@ one() {
     context=checks-ran-preview
     # パイプで渡さない。grep -q が一致して先に終了すると git show が失敗し、pipefail で「無い」と判定される
     grep -Eq '^  checks-ran:' < <(git show "${head}:.github/workflows/gate-guard.yaml" 2>/dev/null) || context=checks-ran
-    if [ "$state" = pending ] && [ "$gave_up" != true ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ]; then
+    if [ "$state" = pending ] && [ "$trigger" != "Gate Guard" ] && [ "$trigger" != "$SWEEP_TRIGGER" ] &&
+        ! only_from "$trigger" "$description"; then
         echo "PR #${pr}: ${description}"
         return 0
     fi

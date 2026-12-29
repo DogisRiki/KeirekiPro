@@ -23,9 +23,8 @@
 #     2回目からは再実行しないので、失敗が残る。pull_request の実行が完了したときの呼び出しが再実行する
 #   - 最新の回が承認より前に開始されている。承認のあとに開始された回は、承認を読んで判定している。
 #     この条件が、再実行の完了でこのスクリプトが呼ばれたときに、同じ実行を繰り返し再実行するのを防ぐ
-#   - pull_request_review の実行は、承認のあとに開始されていても、1回目か、結論が cancelled なら再実行する。
-#     承認で起動した実行か、その再実行が、同じ組の新しい実行に取り消されたときである。
-#     失敗した実行は2回目からは再実行しないので、繰り返さない。取り消しは、新しいレビューが無ければ起きない
+#   - pull_request_review の実行は、承認のあとに開始されていても、1回目なら再実行する。承認で起動した実行が、
+#     同じ組の新しい実行に取り消されたときである。2回目からは再実行しないので、繰り返さない
 # 同じワークフローの同じイベントに当てはまる実行が複数あるときは、1回の呼び出しで1つだけ再実行する。
 #
 # GitHub は、ワークフローの完了の直後に、その実行を「実行中」のまま返すことがある。このあとにワークフローの完了が
@@ -104,8 +103,7 @@ todo=$(jq -r --argjson ids "$run_ids" --arg approved "$approved_at" '
             | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled"))
             | select([.name, .event] | IN($busy[]) | not)
             | select(.event != "pull_request_review" or ([.name, "pull_request"] | IN($busy[]) | not))
-            | select(.run_started_at < $approved
-                or (.event == "pull_request_review" and (.run_attempt == 1 or .conclusion == "cancelled")))]
+            | select(.run_started_at < $approved or (.event == "pull_request_review" and .run_attempt == 1))]
         | group_by([.name, .event]) | map(max_by(.id)) | .[].id' <<<"$all_runs") ||
     fail "実行の一覧を読めません"
 if [ -z "$todo" ]; then

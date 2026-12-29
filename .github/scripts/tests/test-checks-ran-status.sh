@@ -15,7 +15,7 @@ GITHUB_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GITHUB_REPOSITORY=example/repo GITHUB_REPOSITORY_OWNER=example CHECKS_RAN_RETRY_INTERVAL=0
+export GITHUB_REPOSITORY=example/repo GITHUB_REPOSITORY_OWNER=example
 
 mkdir -p "$WORK/copy/scripts" "$WORK/copy/audit" "$WORK/bin"
 cp "$GITHUB_DIR/scripts/checks-ran-status.sh" "$WORK/copy/scripts/"
@@ -151,19 +151,15 @@ if want "$name"; then
     run_one 1 "$WITH_JOB" "Gate Guard"
     expect_eq "$name" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
 fi
-name="完了していないのが、きっかけのワークフローの検査だけなら、判定し直す"
+name="完了していないのが、きっかけのワークフローの検査だけなら、判定し直さずに pending を書き込む"
 if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a' $'0\tok'
     run_one 1 "$WITH_JOB" "W1"
-    expect_eq "$name" "$(posted)" "checks-ran-preview success ok"
-    expect_eq "$name: 2回判定する" "$(cat "$FAKE/judge-count")" 2
-    new_case $'3\tほかの検査の完了を待っています: a'
+    expect_eq "$name" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
+    expect_eq "$name: 1回だけ判定する" "$(cat "$FAKE/judge-count")" 1
+    new_case $'3\tほかの検査の完了を待っています: a、b'
     run_one 1 "$WITH_JOB" "W1"
-    expect_eq "$name: 3回で打ち切る" "$(cat "$FAKE/judge-count")" 3
-    expect_eq "$name: 打ち切ったときは pending を書き込む" "$(posted)" "checks-ran-preview pending ほかの検査の完了を待っています: a"
-    new_case $'3\tほかの検査の完了を待っています: a、b' $'0\tok'
-    run_one 1 "$WITH_JOB" "W1"
-    expect_eq "$name: ほかのワークフローの検査も待っていれば、判定し直さない" "$(cat "$FAKE/judge-count")" 1
+    expect_eq "$name: ほかのワークフローの検査も待っていれば、書き込まない" "$(posted)" ""
 fi
 name="head が PR の最新のコミットでなければ、判定せず、書き込まない"
 if want "$name"; then
