@@ -173,4 +173,27 @@ done | sed 's/ $//' | sort)
 expect_eq "一覧の署名者ごとに、その主鍵だけを持つ公開鍵のファイルがある" "$stored" \
     "$(while read -r fpr; do echo "${fpr}.asc pub ${fpr}"; done <<<"$listed")"
 
+# 保存した公開鍵を期限の判定で読む確認は、週次監査の自己テストでは行わず、ここで行う。
+# 公開鍵のファイルに問題があると、自己テストが先に失敗し、判定のスクリプトが報告に書く理由が届かないためである
+EXPIRY_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-node-key-expiry.sh"
+# 使い方: run_expiry <判定の時刻>。終了コードを RC に、報告を $WORK/expiry-summary に書く
+run_expiry() {
+    : >"$WORK/expiry-summary"
+    NOW_EPOCH="$1" GITHUB_STEP_SUMMARY="$WORK/expiry-summary" \
+        bash "$EXPIRY_SCRIPT" "$SIGNATURE_DIR/trusted-signers.json" "$SIGNATURE_DIR/node-keys" 30 >/dev/null 2>"$WORK/expiry-err"
+    RC=$?
+}
+# 1970年の時刻では、どの公開鍵の期限も30日より先にある
+run_expiry 1
+expect_eq "期限の判定が、保存した公開鍵をすべて読める" "$RC:$(cat "$WORK/expiry-summary")" "0:"
+# 2096年の時刻では、主鍵に期限のある公開鍵がすべて期限切れになる
+with_expiry=$(for f in "$SIGNATURE_DIR"/node-keys/*; do
+    gpg --batch --show-keys --with-colons "$f" 2>/dev/null |
+        awk -F: '$1 == "pub" { e = $7; next } $1 == "fpr" && e != "" { print $10; exit } $1 == "fpr" { exit }'
+done | sort)
+run_expiry 4000000000
+expect_eq "期限の判定が、主鍵に期限のある公開鍵を、すべて期限切れとして報告する" \
+    "$(grep '主鍵の期限は [0-9-]* で、すでに切れています$' "$WORK/expiry-summary" | grep -oE '[0-9A-F]{40}' | sort)" "$with_expiry"
+if [ -n "$with_expiry" ]; then expect_eq "期限切れがあれば逸脱あり" "$RC" 1; else expect_eq "期限切れが無ければ逸脱なし" "$RC" 0; fi
+
 finish_tests
