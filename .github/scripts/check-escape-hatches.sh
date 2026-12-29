@@ -346,15 +346,12 @@ gate_files=$(
 # 所有者の承認の対象外にしてあるので、版の欄や行のほかが変わったときだけ承認を求める。
 # base と head のどちらかで中身を読めないとき(ファイルの追加・削除、JSON として読めない)は、
 # 変わったものとして承認を求める(読めないことを理由に素通りさせない)。
-show_at() {
-    git show "$1:$2"
-}
 
 # frontend/package.json: CI は scripts の欄のコマンド(pnpm run format / lint / coverage / build)で
 # 品質チェックを動かす。
 # 依存の版の欄(dependencies など)と packageManager を除いた残りを比べる
 package_json_settings() {
-    show_at "$1" frontend/package.json |
+    git show "$1:frontend/package.json" |
         jq -S 'del(.dependencies, .devDependencies, .optionalDependencies, .peerDependencies, .packageManager)'
 }
 
@@ -364,7 +361,7 @@ package_json_settings() {
 # awk のプログラムの中の $1 と $i は awk の変数であり、シェルに展開させない。
 # shellcheck disable=SC2016
 dockerfile_without_versions() {
-    show_at "$1" docker/terraform/Dockerfile |
+    git show "$1:docker/terraform/Dockerfile" |
         awk '
             toupper($1) == "FROM" {
                 for (i = 2; i <= NF; i++) {
@@ -384,7 +381,7 @@ dockerfile_without_versions() {
 # シンボリックリンクを読めないものとして扱うのは、git show が中身でなくリンク先のパスを返すためである。
 go_mod_rows() {
     [[ "$(git ls-tree "$1" -- backend/go.mod)" == 100* ]] || return 1
-    show_at "$1" backend/go.mod | jq -Rrs '
+    git show "$1:backend/go.mod" | jq -Rrs '
         def tokens:
             [match("//.*|\"(\\\\.|[^\"\\\\])*\"|`[^`]*`|[(),\\[\\]{}]|((?!//)[^ \t\r(),\\[\\]{}])+"; "g").string
              | select(startswith("//") | not)];
@@ -507,7 +504,7 @@ add_approval_item "書式の検査を外す注釈" \
 # ほかの書き方(github: file: link: workspace: catalog:、git の指定、URL、ファイルの名前、
 # 利用者/リポジトリの形)は、書いた文字をそのまま指す先にし、少しでも変われば承認を求める
 package_json_substitutes() {
-    show_at "$1" frontend/package.json | jq -r '
+    git show "$1:frontend/package.json" | jq -r '
         # 普通の版の書き方: 版の範囲(^1.2.3、>=1 <2、1.x || 2 など)と、latest などの名札。
         # . で始まる書き方と、.tgz と .tar と .tar.gz で終わる書き方は、ファイルを指すので除く
         def plain:

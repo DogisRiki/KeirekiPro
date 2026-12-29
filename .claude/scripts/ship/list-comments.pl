@@ -2,9 +2,7 @@
 # =====================================================================
 # PR で足したか変えたコメントを一覧にし、審査役に渡す材料のファイルを作る(list-comments.sh が呼ぶ)
 #
-# 使い方と終了コードは list-comments.sh の冒頭に書いた。ほかに、次の形で1つのファイルのコメントだけを書き出す。
-#   perl list-comments.pl --dump <ファイル>
-#   1件を「始めの行-終わりの行<TAB>文字列の中なら data、ほかは code<TAB>コメントの JSON の文字列」の1行にする
+# 使い方と終了コードは list-comments.sh の冒頭に書いた。
 #
 # コメントかどうかを決めきれない行は、一覧に出す。出しすぎた行は審査役が「残す」と判定するだけで済み、
 # 出し漏らしたコメントは誰も見ないためである。文字列やヒアドキュメントの中に書いた別の言語のコメントも、同じ理由で出す。
@@ -436,14 +434,8 @@ sub main {
     my %opt;
     while (@ARGV) {
         my $k = shift @ARGV;
-        usage() unless $k =~ /\A--(out|base|after|fixed|dump)\z/ && @ARGV && length $ARGV[0];
+        usage() unless $k =~ /\A--(out|base|after|fixed)\z/ && @ARGV && length $ARGV[0];
         $opt{$1} = shift @ARGV;
-    }
-    if (defined $opt{dump}) {
-        my $json = JSON::PP->new->allow_nonref;
-        printf "%d-%d\t%s\t%s\n", $_->{l1}, $_->{l2}, $_->{data} ? 'data' : 'code', $json->encode($_->{text})
-            for comments_of(u($opt{dump}), as_text(slurp($opt{dump})) // '');
-        return 0;
     }
     usage() if !defined $opt{out} || (defined $opt{fixed} && !defined $opt{after});
     usage() if defined $opt{fixed} && $opt{fixed} !~ /\A\d+(?:,\d+)*\z/;
@@ -523,5 +515,4 @@ sub main {
     return 0;
 }
 
-exit main() unless caller;
-1;
+exit main();

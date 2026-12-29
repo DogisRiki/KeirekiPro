@@ -69,17 +69,13 @@
 #   判定は <PR番号> の形の1か所だけにあり、ここでは PR を選ばない(一覧の段階で
 #   Dependabot や下書きを除かない。対象かどうかは1件ごとの判定が決める)。
 #   1件ごとに時間の上限(120秒)を付ける。1件が止まっても残りの PR を見直すためである。
-#   1件が失敗・時間切れになっても残りを続け、失敗が1件でもあれば終了コード 1 にする。
-#   一覧を取れないとき・応答の形が想定と違うときは、何もせず終了コード 1 で終える。
-#   一覧は標準のトークン(GH_TOKEN)で取る。
 #     https://cli.github.com/manual/gh_pr_list
 #
 # テスト: .github/scripts/tests/test-reserve-auto-merge.sh
 # 使い方: reserve-auto-merge.sh <PR番号>
 #         reserve-auto-merge.sh --sweep
 #   環境変数(必須): GH_TOKEN / RESERVE_TOKEN / GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER
-#   環境変数(任意): NOTICE_AUTHOR(lib-notice-comment.sh を参照)
-#                   SWEEP_PR_TIMEOUT_SECONDS(--sweep の1件ごとの時間の上限。既定 120。
+#   環境変数(任意): SWEEP_PR_TIMEOUT_SECONDS(--sweep の1件ごとの時間の上限。既定 120。
 #                   テストで短くするためのもの)
 # 出力(<PR番号>): 標準出力に result=<skipped|already|reserved|stopped|failed|head-moved> の
 #       1行だけを出す。経過と理由は標準エラーに出す。

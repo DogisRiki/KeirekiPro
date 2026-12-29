@@ -2,20 +2,9 @@
 # =====================================================================
 # claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
 #
-# 対象ごとのワークフロー claude-auto-fix-target.yaml と、振り分けのワークフロー claude-auto-fix.yaml と、
-# 対象ごとのワークフローが呼ぶ起点の作り直しの共通の手順(.github/actions/claude-auto-fix-base/action.yml)を
-# yq で JSON に直して読み、ジョブごとの権限、秘密の値を渡すジョブと手順、ジョブの順番と if、
-# 手順の順番と if、環境変数の渡し方、きっかけを、このファイルに書いた期待と比べる。
 # このテストは振り分けのワークフローの dispatch ジョブでも流れ、0以外で終われば対象ごとの実行を起動しない。
 #
-# 環境変数:
-#   CAF_TARGET_WORKFLOW_FILE    対象ごとのワークフロー(既定は .github/workflows/claude-auto-fix-target.yaml)
-#   CAF_DISPATCH_WORKFLOW_FILE  振り分けのワークフロー(既定は .github/workflows/claude-auto-fix.yaml)
-#   CAF_BASE_ACTION_FILE        起点の作り直しの共通の手順(既定は .github/actions/claude-auto-fix-base/action.yml)
-#   CAF_CODEQL_WORKFLOW_FILE    CodeQL のワークフロー(既定は .github/workflows/codeql.yaml)。init と analyze の版を比べる
-#   CAF_WORKFLOWS_DIR           ワークフローのフォルダ(既定は .github/workflows)。lib-claude-auto-fix.sh の定数と突き合わせる値を作り直す
-#   CAF_REQUIRED_CHECKS_FILE    期待一覧(既定は .github/audit/required-checks.json)。同じく定数と突き合わせる値を作り直す
-#   KP_TEST_CASE                場合の名前を入れると、その場合だけを流す
+# 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 #
 # ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
 #   prepare ジョブ: prepare(claude-auto-fix-prepare.sh を呼ぶ)、upload_trivy(成果物 trivy-results を上げる)
@@ -27,31 +16,24 @@
 #   verify-image ジョブ: base(final.patch も当てる)、scan_check
 #     イメージは docker buildx build で、作業のフォルダの最上位から見た -f のパスと -t の名前で組み立て、
 #     trivy image でその名前を調べて -o のファイルに結果を書く。scan_check は、2つの結果のファイルごとに
-#     check-container-scan.sh を report で呼ぶ。このテストは、scan_check を、check-container-scan.sh を
-#     差し替えたフォルダで実際に動かして確かめる
+#     check-container-scan.sh を report で呼ぶ
 #   cooldown-push ジョブ: base(final.patch も当てる)、push。出力 sha に一時のブランチのコミットの SHA を出す。push は、環境変数 GH_TOKEN で
 #     GitHub App の鍵を受け取り、gh auth setup-git で git に資格情報を渡してから push する
 #   cooldown-graph ジョブ: make_list
 #   cooldown-judge ジョブ: submit_list、judge_npm、judge_go、judge_ci_tool、
 #     judge_ci_signature、judge、delete_branch
 #     judge_npm judge_go judge_ci_tool は、スクリプトの終わり方を出力 rc に書く。judge は3つの rc と
-#     judge_ci_signature の outcome を環境変数で受け取る。このテストは、この4つの手順を、
-#     スクリプトを差し替えたフォルダで実際に動かして確かめる
+#     judge_ci_signature の outcome を環境変数で受け取る
 #   ship ジョブ: base、app_token(GitHub App の期限の短い鍵を作る。cooldown-push ジョブにもある)、ship
 #   report ジョブ: record、upload_outcome、notify
-#   cleanup ジョブ: cleanup(この実行の成果物のうち outcome のほかを消す。このテストは差し替えた gh で動かして確かめる)
+#   cleanup ジョブ: cleanup(この実行の成果物のうち outcome のほかを消す)
 #   振り分けのワークフローの dispatch ジョブ: dispatch(きっかけに合う形で claude-auto-fix-dispatch.sh を呼ぶ)
 #   振り分けのワークフローの sweep ジョブ: sweep(claude-auto-fix-sweep.sh を呼ぶ)
-#   このテストは、dispatch と sweep を、スクリプトを差し替えたフォルダで実際に動かして確かめる
-#   対象ごとのワークフローの ref-check ジョブ: ref_check(::error:: の行を出して失敗する。ジョブの手順はこの1つだけ。
-#     このテストは、この手順を実際に動かして確かめる)
+#   対象ごとのワークフローの ref-check ジョブ: ref_check(::error:: の行を出して失敗する。ジョブの手順はこの1つだけ)
 #   振り分けのワークフローの run-branch ジョブの手順は、id ではなく、run の中身で見分ける。tests/test- を含む手順が
 #   テストを流す手順で、claude-auto-fix-run-branch.sh を tests/ の外から呼ぶ手順がスクリプトを呼ぶ手順である
 #   base は、起点の作り直しの共通の手順を呼ぶ。共通の手順の中の手順は、rebuild(RUNNER_TEMP の下の base.patch を当てる)と
-#   final(final.patch を当てる)の id を使う。このテストは、ジョブごとの base の手順が渡す入力で rebuild と final を動かし、
-#   judge の4つの手順と scan_check と cleanup と、ほかのいくつかの手順も、使うコマンドを差し替えたフォルダで実際に動かす。
-#   手順の中の ${{ 式 }} は、テストが決めた値で置き換え、== != && || ! と括弧を評価する。差し替えたコマンドは、
-#   自分の名前と引数と環境変数を記録するので、呼ぶスクリプトの取り違えも見つかる
+#   final(final.patch を当てる)の id を使う
 #
 # 場合の名前:
 #   対象ごとのワークフロー: target_on target_permissions target_secrets target_order target_skip_to_report
@@ -67,11 +49,11 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-TARGET="${CAF_TARGET_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix-target.yaml}"
-DISPATCH="${CAF_DISPATCH_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix.yaml}"
-CODEQL="${CAF_CODEQL_WORKFLOW_FILE:-$ROOT/.github/workflows/codeql.yaml}"
-WF_DIR="${CAF_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
-REQ="${CAF_REQUIRED_CHECKS_FILE:-$ROOT/.github/audit/required-checks.json}"
+TARGET="$ROOT/.github/workflows/claude-auto-fix-target.yaml"
+DISPATCH="$ROOT/.github/workflows/claude-auto-fix.yaml"
+CODEQL="$ROOT/.github/workflows/codeql.yaml"
+WF_DIR="$ROOT/.github/workflows"
+REQ="$ROOT/.github/audit/required-checks.json"
 
 command -v yq >/dev/null 2>&1 || { echo "yq がありません" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "jq がありません" >&2; exit 1; }
@@ -99,7 +81,7 @@ to_json "$DISPATCH" "$DJ"
 to_json "$CODEQL" "$CJ"
 
 # 起点の作り直しの共通の手順(composite action)。run_step と patch_paths で動かせるよう、手順を jobs.action.steps に置いた JSON にする
-BASE_ACTION="${CAF_BASE_ACTION_FILE:-$ROOT/.github/actions/claude-auto-fix-base/action.yml}"
+BASE_ACTION="$ROOT/.github/actions/claude-auto-fix-base/action.yml"
 BAJ="$WORK/base-action-raw.json"
 BJ="$WORK/base-action.json"
 to_json "$BASE_ACTION" "$BAJ"
