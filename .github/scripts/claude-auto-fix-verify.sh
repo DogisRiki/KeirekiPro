@@ -71,13 +71,12 @@
 #   vulnerable が 0 で終わったときと、0 と 1 のほかで終わったとき(調べられなかったとき)は unfixed にする。
 #
 # 環境変数:
-#   RUNNER_TEMP            一時のファイルを書くフォルダ(必須)
+#   RUNNER_TEMP            一時のファイルを書くフォルダ(必須)。差分のファイルは、このフォルダの次の名前で読み書きする
+#                            claude-auto-fix-claude.patch  Claude の変更の差分(apply だけが読む)
+#                            claude-auto-fix-base.patch    prepare ジョブが書いた起点のコードの差分(apply だけが読む)。空でもよいが、ファイルは要る
+#                            claude-auto-fix-final.patch   最後の差分。apply が書き、check と confirm が読む
 #   CAF_TARGET_DIR         作業のフォルダ(既定は今のフォルダの target)。Git のリポジトリであること。
 #                          apply では、HEAD が起点のコミットで、変更が無いこと
-#   CAF_CLAUDE_PATCH       Claude の変更の差分(既定は $RUNNER_TEMP/claude-auto-fix-claude.patch。apply だけが読む)
-#   CAF_BASE_PATCH         prepare ジョブが書いた起点のコードの差分(既定は
-#                          $RUNNER_TEMP/claude-auto-fix-base.patch。apply だけが読む)。空でもよいが、ファイルは要る
-#   CAF_FINAL_PATCH        最後の差分(既定は $RUNNER_TEMP/claude-auto-fix-final.patch)。apply が書き、check と confirm が読む
 #   CAF_REASON             対象ごとの実行の reason(confirm だけが読む。red-check のとき対象を調べない)
 #   CODEQL_SARIF_DIR       CodeQL の analyze が SARIF を書いたフォルダ(種類が codeql の confirm で必須)
 #   CAF_FRONTEND_VULN_FIX  frontend-vuln-fix.sh の場所(既定はこのスクリプトと同じフォルダ。テストが替える)
@@ -164,12 +163,11 @@ caf_glob_regex() {
     printf '^%s$' "$r"
 }
 
-# 使い方: caf_areas <作業のフォルダ> <変えたパスを NUL で区切って並べたファイル>
+# 使い方: caf_areas <変えたパスを NUL で区切って並べたファイル>
 # 変わった領域の名前を JSON の配列で出す。backend_go は、Go 版の形に当たれば、ほかの条件を足さずに出す
-# (ci.yaml の detect-changes ジョブの Decide backend jobs の手順と同じ)。<作業のフォルダ> は呼び方を
-# 変えないために受け取るが、見分けには使わない
+# (ci.yaml の detect-changes ジョブの Decide backend jobs の手順と同じ)
 caf_areas() {
-    local list="$2" entry area glob re path
+    local list="$1" entry area glob re path
     local frontend=false go=false dockerfile=false
     local -a paths=()
     [ -f "$list" ] || {
@@ -414,7 +412,7 @@ apply_mode() {
         fail "最後の差分の変えたパスを読めません"
 
     local areas sum cooldown
-    areas=$(caf_areas "$TARGET" "$W/final-paths") || fail "変わった領域を決められません"
+    areas=$(caf_areas "$W/final-paths") || fail "変わった領域を決められません"
     base_patch_paths "$W/cooldown-paths"
     tr '\0' '\n' <"$W/final-paths" >>"$W/cooldown-paths" || fail "変えたパスの一覧を作れません"
     cooldown=$(cooldown_needed "$TARGET/.github/ci-tool-versions.json" "$W/cooldown-paths") ||
@@ -483,7 +481,7 @@ check_mode() {
     restore_tree
     git -C "$TARGET" diff --name-only --no-renames -z "$BASE" "$TREE" >"$W/paths" ||
         fail "最後の差分の変えたパスを読めません"
-    AREAS=$(caf_areas "$TARGET" "$W/paths") || fail "変わった領域を決められません"
+    AREAS=$(caf_areas "$W/paths") || fail "変わった領域を決められません"
     say "変わった領域: ${AREAS}"
     if has_area frontend; then
         run_check "frontend の品質チェック" "$TARGET" bash "$FVF" frontend_test
@@ -640,19 +638,16 @@ main() {
     TARGET=$(cd "$TARGET" && pwd)
     git -C "$TARGET" rev-parse --is-inside-work-tree >/dev/null 2>&1 || usage "作業のフォルダが Git のリポジトリではありません: ${TARGET}"
     BASE=$(git -C "$TARGET" rev-parse --verify --quiet "${BASE}^{commit}") || usage "起点のコミットを読めません: $5"
-    FINAL_PATCH="${CAF_FINAL_PATCH:-$RT/claude-auto-fix-final.patch}"
+    FINAL_PATCH="$RT/claude-auto-fix-final.patch"
     if [ "$MODE" = apply ]; then
         [ "$(git -C "$TARGET" rev-parse HEAD)" = "$BASE" ] || usage "作業のフォルダの HEAD が起点のコミットではありません"
         [ -z "$(git -C "$TARGET" status --porcelain)" ] || usage "作業のフォルダに起点のコミットからの変更があります"
-        CLAUDE_PATCH="${CAF_CLAUDE_PATCH:-$RT/claude-auto-fix-claude.patch}"
-        BASE_PATCH="${CAF_BASE_PATCH:-$RT/claude-auto-fix-base.patch}"
+        CLAUDE_PATCH="$RT/claude-auto-fix-claude.patch"
+        BASE_PATCH="$RT/claude-auto-fix-base.patch"
         [ -f "$CLAUDE_PATCH" ] && [ -r "$CLAUDE_PATCH" ] || usage "Claude の変更の差分を読めません: ${CLAUDE_PATCH}"
         [ -f "$BASE_PATCH" ] && [ -r "$BASE_PATCH" ] || usage "base.patch を読めません: ${BASE_PATCH}"
-        CLAUDE_PATCH=$(cd "$(dirname "$CLAUDE_PATCH")" && pwd)/$(basename "$CLAUDE_PATCH")
-        BASE_PATCH=$(cd "$(dirname "$BASE_PATCH")" && pwd)/$(basename "$BASE_PATCH")
     else
         [ -f "$FINAL_PATCH" ] && [ -r "$FINAL_PATCH" ] || usage "final.patch を読めません: ${FINAL_PATCH}"
-        FINAL_PATCH=$(cd "$(dirname "$FINAL_PATCH")" && pwd)/$(basename "$FINAL_PATCH")
     fi
     FVF="${CAF_FRONTEND_VULN_FIX:-$CAF_VERIFY_DIR/frontend-vuln-fix.sh}"
     BVF="${CAF_BACKEND_VULN_FIX:-$CAF_VERIFY_DIR/backend-vuln-fix.sh}"

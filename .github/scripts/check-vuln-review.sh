@@ -88,15 +88,11 @@ git fetch --no-tags --quiet origin \
 git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null || unable "git fetch"
 MAIN=$(git rev-parse --verify --quiet "refs/vuln-review/main^{commit}") || unable "git fetch"
 
-judge() {
-    local pages rc=0
-    pages=$(gh api --paginate "repos/{owner}/{repo}/issues/${PR}/comments?per_page=100" 2>/dev/null) || unable "gh api"
-    printf '%s' "$pages" | perl -MJSON::PP -e "$RECORDS_PERL" "$NAMESPACE" >"$WORK/records" || unable "gh api"
-    RESULT=$(bash "$MATCH" "$HEAD_SHA" "$MAIN" <"$WORK/records" 2>/dev/null) || rc=$?
-    [ "$rc" -eq 0 ] || unable "vuln-review-match.sh"
-}
-
-judge
+pages=$(gh api --paginate "repos/{owner}/{repo}/issues/${PR}/comments?per_page=100" 2>/dev/null) || unable "gh api"
+printf '%s' "$pages" | perl -MJSON::PP -e "$RECORDS_PERL" "$NAMESPACE" >"$WORK/records" || unable "gh api"
+rc=0
+RESULT=$(bash "$MATCH" "$HEAD_SHA" "$MAIN" <"$WORK/records" 2>/dev/null) || rc=$?
+[ "$rc" -eq 0 ] || unable "vuln-review-match.sh"
 [ -z "${VULN_REVIEW_RESULT_FILE:-}" ] || printf '%s' "$RESULT" >"$VULN_REVIEW_RESULT_FILE" || unable "結果のファイルへの書き込み"
 
 case "$RESULT" in

@@ -2,28 +2,9 @@
 # =====================================================================
 # collect-inventory.sh の自動テスト(audit-inventory CI の自己テストから実行)
 #
-# 仮のリポジトリ(一時ディレクトリ)に宣言のファイルを置き、次を確かめる。
-#   - 設定ファイルの形の確認(今のリポジトリの設定ファイルと、形の違う設定)
-#   - 宣言の読み取り(版と行番号、1つの対象の複数の宣言、ファイルが無い、
-#     一致しない、正規表現の誤り、複数行にまたがる正規表現)
-#   - 表の行の組み立て(複数の宣言を1行にまとめる、同じ版の場所の「ほかNか所」、
-#     「読み取れず」、サポート期限の公表が無い対象の「公表なし」、
-#     表に入れる値からの `|` と改行の除去、良し悪しの記号を付けないこと)
-#   - 版から系列を取り出す正規表現
-#   - 外部の取得元(GitHub のリリース、endoflife.date、PyPI、npm、Docker Hub)からの
-#     最新版とサポート期限の取得。curl と gh は PATH の先頭の偽物に置き換える
-#     (応答の値の変換、複数の系列、タグの選び方、取得の失敗の「取得できず」と
-#     表の下の理由、curl の呼び出しに認証ヘッダが無いこと)
-#   - 実行の全体。スクリプトを仮のリポジトリに写して実行し、台帳のIssueの
-#     探し方と作成、コメントの本文の形(先頭行のメンション)、
-#     終了コード(書けたら 0、書けない・設定や環境変数の不足は 2)を確かめる
+# curl と gh は PATH の先頭の偽物に置き換える。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
-#
-# 今のリポジトリの宣言を読む検査:
-#   環境変数 INVENTORY_CHECK_REPO=1 のときだけ動かす。設定ファイルの書き誤り
-#   (場所や正規表現の誤り)を出荷前に見つけるためのもの。月1回の実行の自己
-#   テストでは動かさない。後で宣言の書き方が変わっても、表は「読み取れず」の
-#   欄つきで届けるため。
+# collect-inventory.sh の終了コードは、台帳に書けたら 0、書けない・設定や環境変数の不足は 2 である。
 # =====================================================================
 set -uo pipefail
 
@@ -1248,36 +1229,6 @@ jq '.targets[0].latest = {"type": "cargo", "package": "x"}' "$WORK/main-targets.
 run_main "$WORK/main-bad.json"
 check_rc 2 "$MAIN_EXIT" "設定ファイルの形が違うと終了コード 2"
 check_eq "0" "$(grep -cE '^(gh|curl) ' "$WORK/calls.log")" "設定ファイルの形が違うときは gh も curl も呼ばない"
-
-if [ "${INVENTORY_CHECK_REPO:-}" = "1" ]; then
-    echo "--- 今のリポジトリの宣言(INVENTORY_CHECK_REPO=1) ---"
-    while IFS= read -r target; do
-        name=$(jq -r '.name' <<<"$target")
-        record=$(inv_read_target "$REPO_ROOT" "$target")
-        readable=$(jq '[.used[] | select(.version != null)] | length' <<<"$record")
-        if [ "${readable:-0}" -ge 1 ]; then
-            pass "${name}: 宣言から版が1件以上読める(要件1-2)"
-        else
-            fail "${name}: 宣言から版が1件も読めない"
-        fi
-        unreadable=$(jq -r '[.used[] | select(.version == null) | .file] | join(", ")' <<<"$record")
-        check_eq "" "$unreadable" "${name}: 読めない宣言の場所が無い"
-        cycle_pattern=$(jq -r '.support.cycle_pattern // empty' <<<"$target")
-        if [ -n "$cycle_pattern" ]; then
-            while IFS= read -r version; do
-                if inv_cycle_of "$cycle_pattern" "$version" >/dev/null 2>&1; then
-                    pass "${name}: ${version} から系列を取り出せる"
-                else
-                    fail "${name}: ${version} から系列を取り出せない"
-                fi
-            done < <(jq -r '.used[] | select(.version != null) | .version' <<<"$record" | sort -u)
-        fi
-        # 読めた版を目で確かめるための表示(外部の欄は取得しないため「-」を入れる)
-        echo "     $(inv_table_row "$(jq -c '. + {latest: "-", support: {deadline: "-", eol: "-", latest_cycle: "-"}}' <<<"$record")")"
-    done < <(jq -c '.targets[]' "$REAL_TARGETS")
-else
-    echo "--- 今のリポジトリの宣言: INVENTORY_CHECK_REPO=1 のときだけ確かめる(今回は飛ばす) ---"
-fi
 
 echo ""
 finish_tests

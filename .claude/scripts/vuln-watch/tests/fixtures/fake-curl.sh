@@ -14,17 +14,16 @@
 # 読むオプション
 # - --parallel: 遅らせていない URL を先に終え、遅らせた URL を遅らせた秒数の短い順に終える
 # - --next: URL ごとのオプション(-o -w -H)の区切り
-# - -o <ファイル>: URL の本文を書くファイル。無いときは本文を標準出力に出す
+# - -o <ファイル>: URL の本文を書くファイル
 # - -w <書式>: URL が終わるたびに標準出力に出す行。%{url_effective} %{http_code}
-#   %{response_code} %{exitcode} と \n \t を置き換える
+#   %{response_code} %{exitcode} と \n を置き換える
 # - -H <ヘッダー> / -H @<ファイル>: 受け取って記録する
 # - -K <ファイル>: 設定ファイルを読み、1行を1つのオプションとして、その場所に引数を足す。
 #   行は「--<名前> <値>」「-<1文字> <値>」「<名前> = <値>」の形とし、値は " で囲めば
-#   \\ \" \t \n \r \v を読む。url の行の値は URL とし、--output --write-out --header --user-agent は
-#   -o -w -H -A と同じに読む。# で始まる行と空の行は読まない
+#   \\ \" \t \n \r \v を読む。url の行の値は URL とする。# で始まる行と空の行は読まない
 # 受け付けて値を使わないオプション: --parallel-max --max-time --compressed -A -s
-# そのほかのオプションは、標準エラーに1行を出して 2 で終わる。テストが、偽の curl の
-# 答えない呼び出しに気づかないまま通ることを防ぐためである。
+# そのほかのオプションと、--parallel の無い呼び出しと、-o の無い URL は、標準エラーに1行を出して
+# 2 で終わる。テストが、偽の curl の答えない呼び出しに気づかないまま通ることを防ぐためである。
 #
 # 環境変数
 # - KP_FAKE_CURL_LOG: 呼び出しごとに、受け取った引数と、-H @<ファイル> の中身を書き足すファイル。
@@ -66,7 +65,6 @@ sub config_value {
 sub read_config {
     my ($file) = @_;
     open my $h, '<', $file or unsupported("-K $file: $!");
-    my %long = ('--output' => '-o', '--write-out' => '-w', '--header' => '-H', '--user-agent' => '-A');
     my @out;
     while (my $line = <$h>) {
         $line =~ s/\r?\n\z//;
@@ -77,7 +75,6 @@ sub read_config {
             $rest =~ s/\A[=:]\s*//;
             $opt = "--$opt";
         }
-        $opt = $long{$opt} // $opt;
         if ($opt eq '--url') {
             push @out, ['url', config_value($rest)];
         } elsif ($rest eq '') {
@@ -173,10 +170,12 @@ my @reqs;
 for my $g (@groups) {
     my @urls = @{ $g->{urls} };
     for my $i (0 .. $#urls) {
+        unsupported("no -o for $urls[$i]") unless defined $g->{outs}[$i];
         push @reqs, { url => $urls[$i], out => $g->{outs}[$i], write => $g->{write}, seq => scalar @reqs };
     }
 }
 unsupported('no URL') unless @reqs;
+unsupported('no --parallel') unless $parallel;
 
 sub sample_name {
     my ($url) = @_;
@@ -188,7 +187,6 @@ sub expand_write {
     my ($fmt, $url, $code, $exit) = @_;
     my %v = (url_effective => $url, http_code => $code, response_code => $code, exitcode => $exit);
     $fmt =~ s/\\n/\n/g;
-    $fmt =~ s/\\t/\t/g;
     $fmt =~ s/%\{(\w+)\}/exists $v{$1} ? $v{$1} : unsupported("-w %{$1}")/ge;
     return $fmt;
 }
@@ -216,36 +214,23 @@ sub finish {
         $body = '';
     }
     if ($exit == 0) {
-        if (defined $r->{out}) {
-            open my $o, '>:raw', $r->{out} or die "fake-curl: cannot write $r->{out}: $!";
-            print $o $body;
-            close $o;
-        } else {
-            binmode STDOUT, ':raw';
-            print $body;
-        }
+        open my $o, '>:raw', $r->{out} or die "fake-curl: cannot write $r->{out}: $!";
+        print $o $body;
+        close $o;
     }
     print expand_write($r->{write}, $r->{url}, $code, $exit) if defined $r->{write};
     $last_exit = $exit if $exit;
 }
 
-if ($parallel) {
-    my @order = sort { ($delay{ $a->{url} } // 0) <=> ($delay{ $b->{url} } // 0) || $a->{seq} <=> $b->{seq} } @reqs;
-    my $waited = 0;
-    for my $r (@order) {
-        my $d = $delay{ $r->{url} } // 0;
-        if ($d > $waited) {
-            sleep($d - $waited);
-            $waited = $d;
-        }
-        finish($r);
+my @order = sort { ($delay{ $a->{url} } // 0) <=> ($delay{ $b->{url} } // 0) || $a->{seq} <=> $b->{seq} } @reqs;
+my $waited = 0;
+for my $r (@order) {
+    my $d = $delay{ $r->{url} } // 0;
+    if ($d > $waited) {
+        sleep($d - $waited);
+        $waited = $d;
     }
-} else {
-    for my $r (@reqs) {
-        my $d = $delay{ $r->{url} } // 0;
-        sleep($d) if $d > 0;
-        finish($r);
-    }
+    finish($r);
 }
 exit $last_exit;
 __END__

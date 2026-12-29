@@ -2,12 +2,9 @@
 # =====================================================================
 # push の前に、CI の dependency-cooldown と同じ判定を手元で流す(/ship-it の手順1が呼ぶ)
 #
-# 使い方: bash .claude/scripts/ship/pre-push-dependency-cooldown.sh [--base <コミット>] [--head <コミット>] [--now-epoch <秒>]
-#   作業フォルダの中で動かす。
-#   --base       比べる元のコミット。既定は git merge-base origin/main HEAD(PR の比べる先に当たる)
-#   --head       調べるコミット。既定は作業フォルダのファイル(まだ commit していない変更を含む)
-#   --now-epoch  判定に使う時刻(UNIX 秒)。既定は今。過去の push の前の変更を、その時点の時刻で確かめ直すときに渡す
-#   環境変数 GOMOD_INDEX_BASE を置くと、Go のモジュールの索引をその URL から読む(lib-gomod-index.sh と同じ意味)
+# 使い方: bash .claude/scripts/ship/pre-push-dependency-cooldown.sh [--base <コミット>]
+#   作業フォルダの中で動かし、作業フォルダのファイル(まだ commit していない変更を含む)を調べる。
+#   --base  比べる元のコミット。既定は git merge-base origin/main HEAD(PR の比べる先に当たる)
 #
 # CI の dependency-cooldown(.github/scripts/check-dependency-cooldown.sh)は、PR で増えた部品のうち、
 # 公開から72時間経っていない版を、所有者が承認するまで赤にする。ここでは、増えた部品を pre-push-deps.pl で求め、
@@ -28,17 +25,13 @@ ALPINE_IMAGE='docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241
 COOLDOWN_HOURS=72
 LABEL="dependency-cooldown(公開から${COOLDOWN_HOURS}時間)"
 
-usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-cooldown.sh [--base <コミット>] [--head <コミット>] [--now-epoch <秒>]" >&2; exit 3; }
+usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-cooldown.sh [--base <コミット>]" >&2; exit 3; }
 fail_setup() { echo "準備ができませんでした: $*" >&2; exit 3; }
 
 BASE_ARG=""
-HEAD_ARG=""
-NOW_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
     --base) [ $# -ge 2 ] || usage; BASE_ARG="$2"; shift 2 ;;
-    --head) [ $# -ge 2 ] || usage; HEAD_ARG="$2"; shift 2 ;;
-    --now-epoch) [[ "${2:-}" =~ ^[0-9]+$ ]] || usage; NOW_ARG="$2"; shift 2 ;;
     *) usage ;;
     esac
 done
@@ -56,9 +49,6 @@ if [ -n "$BASE_ARG" ]; then
 else
     BASE=$(git -C "$TOP" merge-base origin/main HEAD) || fail_setup "origin/main との分かれ目を求められない"
 fi
-if [ -n "$HEAD_ARG" ]; then
-    HEAD_SHA=$(git -C "$TOP" rev-parse --verify --quiet "${HEAD_ARG}^{commit}") || fail_setup "調べるコミット $HEAD_ARG が無い"
-fi
 
 TMP_RAW=$(mktemp -d) || fail_setup "一時のフォルダを作れない"
 trap 'rm -rf "$TMP_RAW"' EXIT
@@ -68,16 +58,13 @@ mkdir -p "$TMP/base" "$TMP/head" "$TMP/w"
 for f in backend/go.mod frontend/pnpm-lock.yaml; do
     name=$(basename "$f")
     git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"
-    if [ -n "$HEAD_ARG" ]; then
-        git -C "$TOP" show "${HEAD_SHA}:${f}" >"$TMP/head/$name" 2>/dev/null || rm -f "$TMP/head/$name"
-    elif [ -f "$TOP/$f" ]; then
+    if [ -f "$TOP/$f" ]; then
         cp "$TOP/$f" "$TMP/head/$name" || fail_setup "$f を読めない"
     fi
 done
 
 echo "比べる元: ${BASE}"
-echo "調べる側: ${HEAD_SHA:-作業フォルダのファイル(まだ commit していない変更を含む)}"
-[ -z "$NOW_ARG" ] || echo "判定に使う時刻: $(perl -MPOSIX -e 'print strftime("%Y-%m-%d %H:%M UTC", gmtime(shift))' "$NOW_ARG")"
+echo "調べる側: 作業フォルダのファイル(まだ commit していない変更を含む)"
 
 perl "$HERE/pre-push-deps.pl" "$TMP/base" "$TMP/head" >"$TMP/w/added.tsv" || fail_setup "増えた部品を求められない"
 added_count=$(grep -c . "$TMP/w/added.tsv" || true)
@@ -88,8 +75,7 @@ if [ "$added_count" -eq 0 ]; then
 fi
 
 if ! docker run --rm -v "$TOP:/r:ro" -v "$TMP/w:/w" \
-    -e NOW_EPOCH="$NOW_ARG" -e COOLDOWN_HOURS="$COOLDOWN_HOURS" -e GOMOD_INDEX_BASE "$ALPINE_IMAGE" sh -c '
-        [ -n "$NOW_EPOCH" ] || unset NOW_EPOCH
+    -e COOLDOWN_HOURS="$COOLDOWN_HOURS" "$ALPINE_IMAGE" sh -c '
         apk add --no-cache -q bash curl jq coreutils >/dev/null 2>&1 || { echo "コンテナに道具を入れられない" >&2; exit 69; }
         exec bash /r/.claude/scripts/ship/pre-push-cooldown.sh /w/added.tsv /w/result.tsv /r/.github/scripts/lib-gomod-index.sh
     ' >"$TMP/docker.log" 2>&1 || [ ! -f "$TMP/w/result.tsv" ]; then

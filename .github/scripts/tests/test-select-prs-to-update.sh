@@ -23,9 +23,6 @@
 # =====================================================================
 set -uo pipefail
 
-# CI のジョブに入っている環境変数のうち、このテストが確かめないものを消す
-unset GITHUB_REPOSITORY GITHUB_STEP_SUMMARY GITHUB_OUTPUT HEAD_SHA REQUIRED_CHECKS_FILE
-
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$ROOT/scripts/select-prs-to-update.sh"
 WORKFLOW="$ROOT/workflows/update-pr-branches.yaml"

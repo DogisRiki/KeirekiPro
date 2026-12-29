@@ -4,7 +4,7 @@
 // 使い方: node select.mjs <作業のフォルダ>   (frontend/ で動かす)
 //   読むファイル: reports/*/mutation/mutation.json(Stryker の報告。組の数だけある)、
 //                 request.json {"limit":40,"changed":{"src/a.ts":[[3,5]]},"handled":["<箇所の ID>"]}
-//   書くファイル: picked.json {"spots":[…],"counts":{…}}
+//   書くファイル: picked.json {"spots":[…],"candidates":<選ぶ前の箇所の数>}
 //
 // 箇所は、ファイルと行の1組である。同じ行の生き残った変異は、1つの箇所にまとめる。
 // 位置は、今のファイルの位置に直して書く。測ったあとに変わったファイルでは、変異のある行の中身が、測ったときの
@@ -78,8 +78,6 @@ const LOGIC = new Set([
     'MethodExpression',
     'Regex',
 ]);
-// 位置を直せなかった変異の数
-let moved = 0;
 const LAYERS = ['changed', 'login-and-user', 'rest'];
 
 const dir = process.argv[2];
@@ -231,7 +229,6 @@ function spotsOf(file, report, current) {
         }
         const shift = shiftOf(source, current, m);
         if (shift === undefined) {
-            moved += 1;
             continue;
         }
         const measuredLine = m.location.start.line;
@@ -295,8 +292,4 @@ rest.sort(
         (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line),
 );
 const picked = rest.slice(0, request.limit);
-const tally = (spots) => Object.fromEntries(LAYERS.map((l) => [l, spots.filter((s) => s.layer === l).length]));
-writeFileSync(
-    join(dir, 'picked.json'),
-    JSON.stringify({ spots: picked, counts: { candidates: tally(rest), picked: tally(picked), moved } }),
-);
+writeFileSync(join(dir, 'picked.json'), JSON.stringify({ spots: picked, candidates: rest.length }));

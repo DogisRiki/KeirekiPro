@@ -209,8 +209,7 @@ sub cmd_pick {
     node('select.mjs');
     my $picked = read_json(work_file('picked.json'));
     return $stop->('テストを足す箇所が、もう残っていない') unless @{ $picked->{spots} };
-    my $candidates = 0;
-    $candidates += $_ for values %{ $picked->{counts}{candidates} };
+    my $candidates = $picked->{candidates};
     write_file(work_file('state.json'), $JSON->encode({ week => $week, run => $run->{databaseId}, candidates => $candidates }));
     print STDERR 'Claude に渡す箇所: ' . @{ $picked->{spots} } . "、候補: $candidates\n";
     print "go=true\n";

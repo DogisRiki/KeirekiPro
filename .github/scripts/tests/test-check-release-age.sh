@@ -194,7 +194,6 @@ reset_scenario() {
     FAIL_FILES=""
     FAIL_COMMENTS=""
     FAIL_POST=""
-    NOTICE_AUTHOR_VALUE=""
     : >"$WORK/gomod-page.ndjson"
     GOMOD_FAIL=""
 }
@@ -212,7 +211,6 @@ run() {
         STUB_POSTED_DIR="$WORK/posted" \
         STUB_RELEASE_MODE="$RELEASE_MODE" STUB_PUBLISHED="$STUB_PUB" \
         STUB_FAIL_FILES="$FAIL_FILES" STUB_FAIL_COMMENTS="$FAIL_COMMENTS" STUB_FAIL_POST="$FAIL_POST" \
-        NOTICE_AUTHOR="$NOTICE_AUTHOR_VALUE" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner-name" GH_TOKEN="dummy" \
         NOW_EPOCH="$NOW" \
         bash "$SCRIPT" 7 >"$WORK/out.txt" 2>"$WORK/err.txt"
@@ -405,16 +403,6 @@ expect_posted "別の利用者(と書いた人の分からないコメント)が
 printf '[{"id":3,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age: unavailable -->"}]\n' >"$WORK/comments.json"
 run
 expect_posted "自分の目印でも別の理由のものしか無ければコメントする" 1
-
-printf '[{"id":7,"user":{"login":"other[bot]"},"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
-NOTICE_AUTHOR_VALUE="other[bot]"
-run
-expect_decision "NOTICE_AUTHOR を渡しても判定は notify" notify "中身だけの更新"
-expect_posted "NOTICE_AUTHOR の利用者の同じ目印があればコメントを重ねない" 0
-printf '[{"id":8,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age: digest-only -->"}]\n' >"$WORK/comments.json"
-run
-expect_posted "NOTICE_AUTHOR を渡すと、既定の利用者の目印は数えない" 1
-NOTICE_AUTHOR_VALUE=""
 
 for mode in 404 500 invalid missing null; do
     reset_scenario

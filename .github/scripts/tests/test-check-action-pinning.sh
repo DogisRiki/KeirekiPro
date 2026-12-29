@@ -9,12 +9,8 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-action-pinning.sh"
-# 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
-# ディレクトリが実在することを確認してから trap を設定する
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
-export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
 SHA_A=3d3c42e5aac5ba805825da76410c181273ba90b1
 SHA_B=249970729cb0ef3589644e2896645e5dc5ba9c38
