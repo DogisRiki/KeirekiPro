@@ -1249,6 +1249,9 @@ bad_issue "Issue の照会が成功したのに応答が空(改行だけ)なら�
 bad_issue "Issue の応答に JSON が2つ並んでいれば終了コード 1" json "$(printf '%s\n%s' "$ISSUE_DOC_OPEN" "$ISSUE_DOC_OPEN")"
 bad_issue "照会の失敗の応答に JSON が2つ並んでいれば、not-an-issue にせず終了コード 1" fail \
     "$(printf '%s\n%s' "$ISSUE_DOC_OPEN" "$ISSUE_DOC_NOT_FOUND")"
+# 1つ目が NOT_FOUND の順は、JSON の数を数えずに1つ目だけを読む誤りに気づく。上の順は、最後の JSON だけを読む誤りに気づく
+bad_issue "照会の失敗の応答の1つ目が NOT_FOUND でも、JSON が2つ並んでいれば終了コード 1" fail \
+    "$(printf '%s\n%s' "$ISSUE_DOC_NOT_FOUND" "$ISSUE_DOC_OPEN")"
 reset_scenario
 pr_json true "$MERGED_AT" main "$(printf 'Closes #21\nCloses #22\n')"
 issue 21 OPEN
@@ -1710,15 +1713,6 @@ check_invocation "知らない形の引数(--all)は終了コード 1" "" --all
 NOW_EPOCH="yesterday" check_invocation "NOW_EPOCH が数字でなければ --sweep は終了コード 1" "" --sweep
 SWEEP_PR_TIMEOUT="0" check_invocation "SWEEP_PR_TIMEOUT が 1 以上の整数でなければ --sweep は終了コード 1" "" --sweep
 
-other_writes=$(grep -Ev '^(graphql|list comments|pr list) ' "$WORK/all-calls.log" |
-    grep -Ev '^issue close [1-9][0-9]* --repo owner/repo$|^issue comment [1-9][0-9]* --repo owner/repo --body-file$|^api POST comments [1-9][0-9]*$' || true)
-if [ -z "$other_writes" ]; then
-    ok "書き込みの呼び出しは Issue のクローズ・記録のコメント・知らせのコメントだけ"
-else
-    echo "FAIL: 書き込みの呼び出しは Issue のクローズ・記録のコメント・知らせのコメントだけ"
-    printf '%s\n' "$other_writes" | sed 's/^/  /'
-    FAILED=1
-fi
 if [ -s "$WORK/unexpected.log" ]; then
     echo "FAIL: 想定していない gh の呼び出しが無い(PR・ラベル・担当者・本文への書き込み、mutation を含む照会など)"
     sed 's/^/  /' "$WORK/unexpected.log"

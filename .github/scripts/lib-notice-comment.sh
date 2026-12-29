@@ -13,14 +13,13 @@
 #
 # なぜ知らせの作成者が書いたコメントだけを数えるか:
 #   誰でもコメントに同じ目印を書ける。書いた人を問わずに数えると、第三者が
-#   目印を書くだけで所有者への知らせを止められる。作成者の名前は NOTICE_AUTHOR
-#   (既定は github-actions[bot])で、ワークフローの標準のトークンで付けた
-#   コメントの作成者にあたる。
+#   目印を書くだけで所有者への知らせを止められる。作成者の名前は github-actions[bot] で、
+#   ワークフローの標準のトークンで付けたコメントの作成者にあたる。
 #
 # なぜコメントの一覧を REST で読むか:
 #   REST の Issue コメントの一覧は、作成者を .user.login に github-actions[bot] と
 #   返す。GraphQL と gh pr view --json comments の author.login は github-actions に
-#   なり、NOTICE_AUTHOR と一致しない。PR のコメントも同じ一覧で読める。
+#   なり、知らせの作成者の名前と一致しない。PR のコメントも同じ一覧で読める。
 #     https://docs.github.com/en/rest/issues/comments#list-issue-comments
 #
 # なぜ一覧を読めないときに付けないか:
@@ -35,20 +34,19 @@
 #
 # 関数と戻り値:
 #   notice_post <番号> <目印> <本文のファイル> <mention: yes|no>
-#     番号の PR・Issue に、目印を含むコメントが NOTICE_AUTHOR の名前で既にあれば
+#     番号の PR・Issue に、目印を含むコメントが知らせの作成者の名前で既にあれば
 #     何もしない。無ければ、mention が yes のとき本文の先頭行の頭に「@<所有者> 」を
 #     付け、末尾に目印を付けてコメントする。渡されたファイルは書き換えない。
 #     0 = 付けた、または既にあった
 #     1 = コメントの一覧を読めない・付けられない・引数や環境変数の不足
 #   notice_last_kind <番号> <目印の接頭辞>
-#     NOTICE_AUTHOR が書いた、接頭辞に一致する目印のコメントのうち、作成日時が
+#     知らせの作成者が書いた、接頭辞に一致する目印のコメントのうち、作成日時が
 #     最新のものの kind を標準出力に出す。無ければ何も出さない。
 #     接頭辞は目印の名前(auto-merge-notice / issue-close-notice)で、
 #     英数字・ハイフン・下線だけを受け付ける。
 #     0 = 読めた(無い場合を含む) / 1 = 読めない・引数や環境変数の不足
 #
 # 必須の環境変数: GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER
-# 任意の環境変数: NOTICE_AUTHOR(知らせの作成者の名前。既定は github-actions[bot])
 # 使い方: source .github/scripts/lib-notice-comment.sh
 # テスト: .github/scripts/tests/test-lib-notice-comment.sh
 # =====================================================================
@@ -78,11 +76,11 @@ _notice_valid_number() {
 }
 
 # 使い方: _notice_author_comments <番号>
-# 番号の PR・Issue のコメントのうち、NOTICE_AUTHOR が書いたものを
+# 番号の PR・Issue のコメントのうち、知らせの作成者が書いたものを
 # [{at: <作成日時>, body: <本文>}] の形で標準出力に出す。
 # 0 = 出した / 1 = 一覧を取れない・応答の形が想定と違う
 _notice_author_comments() {
-    local number="$1" author="${NOTICE_AUTHOR:-github-actions[bot]}" raw
+    local number="$1" author='github-actions[bot]' raw
     # --paginate(--slurp なし)はページごとの配列を続けて出すので、jq -s で束ねる。
     # コメントが1件も無いときも [] が1つ出る。何も出ない・配列でないものが
     # 混ざるときは、一覧を読めていないとみなす。

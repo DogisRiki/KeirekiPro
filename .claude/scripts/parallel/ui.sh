@@ -3,7 +3,7 @@
 # 画面確認の開発サーバを1回きりのコンテナで動かすスクリプト(ui.sh)
 #
 # 使い方: bash .claude/scripts/parallel/ui.sh start [--wait] [--session <ID>]
-#         bash .claude/scripts/parallel/ui.sh stop [--session <ID>]
+#         bash .claude/scripts/parallel/ui.sh stop
 # start は、種類 ui の枠 k を取り、いまの作業フォルダを読み込んだ backend と frontend の
 # 開発サーバを1回きりのコンテナ(docker compose -p keirekipro run -d)で、枠ごとのポート
 # (backend 18080+k、frontend 15173+k)で起動する。DB は作業フォルダごとの kp_<鍵> を使う。
@@ -15,7 +15,7 @@
 # 直す場所を [oidc] で始まる行に出す。登録の誤りがあっても、終了コードは0のままにする。
 # backend を起動できなかったときも確かめ、このときは終了コード69で終わる。
 # 枠は stop まで持ち続ける。stop は、いまの作業フォルダの画面確認のコンテナだけを消し、枠を返す。
-# --session の値は、セッションのID(KP_SESSION_ID)として lib.sh に渡す。
+# start の --session の値は、セッションのID(KP_SESSION_ID)として lib.sh に渡す。stop は引数を受け取らない。
 #
 # 終了コード: 0、10(枠が埋まっていて待たなかった)、
 #             69(起動しなかった、健康の確かめが上限に達した)、75(待ちの上限に達した)。
@@ -40,13 +40,8 @@ KP_UI_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 KP_UI_SERVICES="db redis localstack"
 
 _kp_ui_usage() {
-    printf '[parallel] 使い方: ui.sh start [--wait] [--session <ID>] / ui.sh stop [--session <ID>]\n'
+    printf '[parallel] 使い方: ui.sh start [--wait] [--session <ID>] / ui.sh stop\n'
     exit 69
-}
-
-# 回数の環境変数を読む(1以上の整数でなければ既定の値)
-_kp_ui_count() { # <値> <既定の値>
-    _kp_rc_seconds "$1" "$2"
 }
 
 # 間隔の環境変数を読む(0以上の整数でなければ既定の値)
@@ -65,17 +60,11 @@ _kp_ui_tcp_open() { # <ポート>
     ' -- "$1"
 }
 
-# いまの作業フォルダの画面確認のコンテナの ID を出す
-_kp_ui_containers() { # <鍵>
-    local ids
-    ids=$(docker ps -aq --filter "label=keirekipro.folder=$1" --filter label=keirekipro.kind=ui) || return 1
-    printf '%s' "$ids" | tr -d '\r'
-}
-
 # いまの作業フォルダの画面確認のコンテナを消す。消せなければ終了コード1
 _kp_ui_remove_containers() { # <鍵>
     local ids
-    ids=$(_kp_ui_containers "$1") || return 1
+    ids=$(docker ps -aq --filter "label=keirekipro.folder=$1" --filter label=keirekipro.kind=ui) || return 1
+    ids=$(printf '%s' "$ids" | tr -d '\r')
     [ -n "$ids" ] || return 0
     # shellcheck disable=SC2086 # ID ごとに分ける
     docker rm -f $ids >/dev/null
@@ -234,7 +223,7 @@ kp_ui_start() {
         || _kp_ui_fail69 "frontend の開発サーバを起動できない: $out"
 
     # backend は /healthz が200を返すまで、frontend は TCP でつながるまで待つ
-    tries=$(_kp_ui_count "${KP_UI_BACKEND_TRIES:-}" 150)
+    tries=$(_kp_rc_seconds "${KP_UI_BACKEND_TRIES:-}" 150)
     pause=$(_kp_ui_interval "${KP_UI_BACKEND_INTERVAL_SECONDS:-}" 2)
     for ((i = 1; ; i++)); do
         curl -fsS "http://localhost:$be_port/healthz" --max-time 5 >/dev/null 2>&1 && break
@@ -245,7 +234,7 @@ kp_ui_start() {
         fi
         sleep "$pause"
     done
-    tries=$(_kp_ui_count "${KP_UI_FRONTEND_TRIES:-}" 60)
+    tries=$(_kp_rc_seconds "${KP_UI_FRONTEND_TRIES:-}" 60)
     pause=$(_kp_ui_interval "${KP_UI_FRONTEND_INTERVAL_SECONDS:-}" 1)
     for ((i = 1; ; i++)); do
         _kp_ui_tcp_open "$fe_port" && break
@@ -282,16 +271,7 @@ kp_ui_start() {
 
 kp_ui_stop() {
     local folder key out k
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --session)
-                [ -n "${2:-}" ] || _kp_ui_usage
-                export KP_SESSION_ID="$2"
-                shift 2
-                ;;
-            *) _kp_ui_usage ;;
-        esac
-    done
+    [ $# -eq 0 ] || _kp_ui_usage
     folder=$(kp_folder 2>&1) || _kp_ui_fail69 "$folder"
     cd "$folder" || _kp_ui_fail69 "作業フォルダ $folder に移れない"
     key=$(kp_folder_key 2>&1) || _kp_ui_fail69 "$key"

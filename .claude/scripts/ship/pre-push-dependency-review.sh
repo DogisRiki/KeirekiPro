@@ -2,11 +2,9 @@
 # =====================================================================
 # push の前に、CI の dependency-review と同じ判定を手元で流す(/ship-it の手順1が呼ぶ)
 #
-# 使い方: bash .claude/scripts/ship/pre-push-dependency-review.sh [--base <コミット>] [--head <コミット>]
-#   作業フォルダの中で動かす。
+# 使い方: bash .claude/scripts/ship/pre-push-dependency-review.sh [--base <コミット>]
+#   作業フォルダの中で動かし、作業フォルダのファイル(まだ commit していない変更を含む)を調べる。
 #   --base  比べる元のコミット。既定は git merge-base origin/main HEAD(PR の比べる先に当たる)
-#   --head  調べるコミット。既定は作業フォルダのファイル(まだ commit していない変更を含む)。
-#           過去の push の前の変更を手元で確かめ直すときに渡す
 #
 # CI の dependency-review(.github/workflows/dependency-review.yaml)は、PR で増えた部品に
 # moderate 以上の脆弱性があれば赤になる。ここでは、増えた部品(名前と版の組)を pre-push-deps.pl で求め、
@@ -19,15 +17,13 @@
 # =====================================================================
 set -uo pipefail
 
-usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-review.sh [--base <コミット>] [--head <コミット>]" >&2; exit 3; }
+usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-review.sh [--base <コミット>]" >&2; exit 3; }
 fail_setup() { echo "準備ができませんでした: $*" >&2; exit 3; }
 
 BASE_ARG=""
-HEAD_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
     --base) [ $# -ge 2 ] || usage; BASE_ARG="$2"; shift 2 ;;
-    --head) [ $# -ge 2 ] || usage; HEAD_ARG="$2"; shift 2 ;;
     *) usage ;;
     esac
 done
@@ -40,9 +36,6 @@ if [ -n "$BASE_ARG" ]; then
 else
     BASE=$(git -C "$TOP" merge-base origin/main HEAD) || fail_setup "origin/main との分かれ目を求められない"
 fi
-if [ -n "$HEAD_ARG" ]; then
-    HEAD_SHA=$(git -C "$TOP" rev-parse --verify --quiet "${HEAD_ARG}^{commit}") || fail_setup "調べるコミット $HEAD_ARG が無い"
-fi
 
 TMP=$(mktemp -d) || fail_setup "一時のフォルダを作れない"
 trap 'rm -rf "$TMP"' EXIT
@@ -51,15 +44,13 @@ mkdir -p "$TMP/base" "$TMP/head"
 for f in backend/go.mod frontend/pnpm-lock.yaml; do
     name=$(basename "$f")
     git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"
-    if [ -n "$HEAD_ARG" ]; then
-        git -C "$TOP" show "${HEAD_SHA}:${f}" >"$TMP/head/$name" 2>/dev/null || rm -f "$TMP/head/$name"
-    elif [ -f "$TOP/$f" ]; then
+    if [ -f "$TOP/$f" ]; then
         cp "$TOP/$f" "$TMP/head/$name" || fail_setup "$f を読めない"
     fi
 done
 
 echo "比べる元: ${BASE}"
-echo "調べる側: ${HEAD_SHA:-作業フォルダのファイル(まだ commit していない変更を含む)}"
+echo "調べる側: 作業フォルダのファイル(まだ commit していない変更を含む)"
 
 ADDED="$TMP/added.tsv"
 perl "$HERE/pre-push-deps.pl" "$TMP/base" "$TMP/head" >"$ADDED" || fail_setup "増えた部品を求められない"

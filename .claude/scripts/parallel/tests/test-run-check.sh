@@ -3,7 +3,7 @@
 # run-check.sh(品質チェックのコマンドを1回きりのコンテナで動かすスクリプト)のテスト
 #
 # 実行: bash .claude/scripts/parallel/tests/test-run-check.sh
-# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_go_area' bash .claude/scripts/parallel/tests/test-run-check.sh
+# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_area' bash .claude/scripts/parallel/tests/test-run-check.sh
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリ(本体)と worktree を作り、その中で run-check.sh を呼ぶ。
 # docker は偽物(PATH の先頭に置く)に差し替える。偽物は、呼ばれたフォルダと引数を
@@ -21,7 +21,6 @@
 #   FAKE_IMAGES      イメージの名前を1行に1つずつ書いたファイル(image inspect/ls/rm と compose build)
 #   FAKE_BUILD_RC    compose build の終了コード(既定0)
 #   FAKE_RUN_EDIT    指定すると、品質チェックのコンテナが動いている間に、そのファイルに1行を足す
-#   FAKE_DOCKER_PS   docker ps(枠の取り戻しの確かめ)の出力にするファイル
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。本物の docker には触れない。
 # =====================================================================
 set -u
@@ -40,10 +39,6 @@ cat >"$WORK/bin/docker" <<'EOF'
 cwd=$(pwd -W 2>/dev/null || pwd)
 printf '%s|%s\n' "$cwd" "$*" >>"$FAKE_DOCKER_LOG"
 case "$1" in
-    ps)
-        [ -f "${FAKE_DOCKER_PS:-}" ] && cat "$FAKE_DOCKER_PS"
-        exit 0
-        ;;
     volume)
         case "$2" in
             inspect) [ -f "$FAKE_VOLUMES/$3" ]; exit $? ;;
@@ -165,7 +160,6 @@ chmod +x "$WORK/bin/docker" "$WORK/bin/pnpm" "$WORK/bin/make" "$WORK/bin/terrafo
 # PATH は : 区切りなので、C: を含まない形のパスで先頭に置く
 export PATH="$TMP_ROOT/bin:$PATH"
 export FAKE_DOCKER_LOG="$WORK/docker.log"
-export FAKE_DOCKER_PS="$WORK/docker-ps.out"
 export FAKE_DIND_PS="$WORK/dind-ps.out"
 export FAKE_LAST_RUN="$WORK/last-run.args"
 export FAKE_TOOL_LOG="$WORK/tool.log"
@@ -251,7 +245,7 @@ arg_after() { awk -v m="$1" 'f { print; exit } $0 == m { f = 1 }' "$FAKE_LAST_RU
 
 reset_state() {
     rm -rf "$STATE" "$MAIN_DIR/.claude" "$WT_DIR/.claude" "$WORK/exec" "$WORK"/hold*
-    rm -f "$WORK/volumes"/* "$FAKE_DOCKER_PS" "$FAKE_DIND_PS" "$FAKE_LAST_RUN"
+    rm -f "$WORK/volumes"/* "$FAKE_DIND_PS" "$FAKE_LAST_RUN"
     : >"$FAKE_DOCKER_LOG"
     : >"$FAKE_TOOL_LOG"
     git -C "$MAIN_DIR" config --unset keirekipro.parallelSlots 2>/dev/null

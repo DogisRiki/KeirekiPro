@@ -442,7 +442,7 @@ sub _vw_fixed {
 }
 
 # KEV の本文から、CVE の番号ごとの、載った日(dateAdded)と notes の URL を作る。
-# notes の URL のうち、CISA が連邦機関に向けて出した指令の URL は、元の発表ではないので除く(feeds.pl と同じ決まり)
+# notes の URL のうち、CISA が連邦機関に向けて出した指令の URL は、元の発表ではないので除く
 sub _vw_kev_info {
     my ($kev) = @_;
     my %info;
