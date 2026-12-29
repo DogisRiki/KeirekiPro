@@ -34,7 +34,6 @@ sub="${1:-}"
     printf '%s' "$sub"
     case "$sub" in
         issue) printf ' %s %s' "${2:-}" "${3:-}" ;;
-        label) printf ' %s %s' "${2:-}" "${3:-}" ;;
     esac
     printf '\n'
 } >>"$CALLS_LOG"
@@ -128,10 +127,11 @@ check() {
 }
 
 # 使い方: check_calls <期待する呼び出し(改行区切り)> <説明>
-# gh api は毎回呼ばれるので比較から外す。
+# gh api は毎回呼ばれるので比較から外す。スクリプトはラベルを作らないので、
+# label の呼び出しがあれば期待と食い違う。
 check_calls() {
     local want="$1" name="$2" got
-    got=$(grep -E '^issue ' "$CALLS" || true)
+    got=$(grep -E '^(issue |label)' "$CALLS" || true)
     if [ "$got" = "$want" ]; then
         echo "ok   ${name}"
     else
@@ -202,16 +202,6 @@ GH_FAIL_ON=issue check 1 "gh issue が失敗したら赤"
 
 setup "[]" "[]" ""
 GH_FAIL_ON=api check 1 "gh api が失敗したら赤"
-
-# ラベルは sync-labels.yaml が作る
-setup "[${ROW}]" "[${ROW}]" ""
-run_script
-if grep -q '^label ' "$CALLS"; then
-    echo "FAIL ラベルを作らない"
-    FAILED=1
-else
-    echo "ok   ラベルを作らない"
-fi
 
 setup "[${ROW}]" "[${ROW}]" ""
 : >"$WORK/body.txt"

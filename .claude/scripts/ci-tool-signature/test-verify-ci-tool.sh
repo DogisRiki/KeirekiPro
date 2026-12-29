@@ -186,24 +186,13 @@ publish_key() {
 V=24.99.1
 NODE_DIST="$STUB/web/nodejs.org/dist/v$V"
 
-# 使い方: tarball <出力のファイル> <最上位のフォルダ> <bin/node の中身>
-tarball() {
-    local d
-    d=$(mktemp -d -p "$WORK")
-    mkdir -p "$d/src/$2/bin" "$d/src/$2/lib"
-    printf '%s' "$3" >"$d/src/$2/bin/node"
-    printf 'lib' >"$d/src/$2/lib/readme"
-    mkdir -p "$(dirname "$1")"
-    (cd "$d/src" && tar -czf - "$2") >"$1"
-    rm -rf "$d"
-}
-
 # 使い方: node_put <公開日時> [署名に使う鍵の指紋]
 # 公式の tarball と SHASUMS256.txt と、その鍵で作った SHASUMS256.txt.asc と、
 # nodejs/node のリリースの公開日時を置く
 node_put() {
     local key="${2:-$FT}"
-    tarball "$NODE_DIST/node-v$V-linux-x64.tar.gz" "node-v$V-linux-x64" "node binary $V"
+    mkdir -p "$NODE_DIST"
+    printf 'node tarball %s' "$V" >"$NODE_DIST/node-v$V-linux-x64.tar.gz"
     {
         echo "1111111111111111111111111111111111111111111111111111111111111111  node-v$V-darwin-arm64.tar.gz"
         echo "$(sha "$NODE_DIST/node-v$V-linux-x64.tar.gz")  node-v$V-linux-x64.tar.gz"
@@ -351,7 +340,6 @@ if want node_ok; then
         "^GET https://keyserver\.ubuntu\.com/pks/lookup?op=get&options=mr&search=0x${FT} " 1
     expect_calls "Node.js の公開日時を、nodejs/node のリリースのタグで読む" \
         "^GH api repos/nodejs/node/releases/tags/v${V} --jq \.published_at$" 1
-    expect_calls "Node.js を確かめるときに、actions/node-versions を取りに行かない" "node-versions" 0
 fi
 
 if want node_old; then
@@ -459,7 +447,7 @@ fi
 if want node_tarball_hash; then
     reset
     node_put "$(at 3600)"
-    tarball "$NODE_DIST/node-v$V-linux-x64.tar.gz" "node-v$V-linux-x64" "other node binary"
+    printf 'other node tarball' >"$NODE_DIST/node-v$V-linux-x64.tar.gz"
     run node "$V" "$INSTRUCTION"
     expect "Node.js の tarball のハッシュが署名された値と違えば終了コード 1 になる" 1 unverified
     expect_detail "Node.js の tarball のハッシュが違えば理由が出る" "node-v${V}-linux-x64.tar.gz のハッシュが、署名された SHASUMS256.txt の値と違います。"

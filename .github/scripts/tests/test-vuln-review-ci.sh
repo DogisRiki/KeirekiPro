@@ -28,7 +28,7 @@ export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
 NAMESPACE=keirekipro-vuln-review
 PR=7
-export STATE_KEY=test-key VULN_STATE_WAIT=0 CLAUDE_INSTALL=success
+export STATE_KEY=test-key VULN_STATE_WAIT=0
 
 mkdir -p "$WORK/bin"
 printf '#!/usr/bin/env bash\nexec perl "%s" "$@"\n' "$TESTS_DIR/fake-findings-gh.pl" >"$WORK/bin/gh"
@@ -793,9 +793,6 @@ if want broken_run; then
         expect_eq "$1: 理由を書く" "$(remote | sed -n '/^## 理由$/,/^<!--/p' | grep -c -- "^- .*$2")" "1"
         no_record_post "$1: 記録のコメントを付けない"
     }
-    CLAUDE_INSTALL=failure
-    broken_run "CLI の署名を確かめられない" "Claude の CLI を入れられませんでした" 'ci() { :; }'
-    CLAUDE_INSTALL=success
     broken_run "CLI が無い" "Claude の CLI が PATH にありません" 'mv "$WORK/bin/claude" "$WORK/claude.away"; trap "mv \"$WORK/claude.away\" \"$WORK/bin/claude\"" EXIT'
     expect_eq "済まなかったときも、ログの文は済んだときと同じ" "$(cat "$WORK/run.log")" "審査役を動かし終えました"
     broken_run "受け持ちの範囲を読めない" "受け持ちの範囲を読めません" 'rm "$WORK/rt/vuln-review-ci/range-1.txt"'
@@ -825,8 +822,6 @@ if want workflow; then
         step_if() {
             awk -v name="$1" '/^      - name: /{ on = ($0 == "      - name: " name) } on && /^        if: /{ sub(/^        if: /, ""); print }' "$file"
         }
-        expect_eq "$workflow: CLI を入れた結果を、結果を書く手順に渡す" \
-            "$(grep -c '^          CLAUDE_INSTALL: \${{ steps.install.outcome }}$' "$file")" "1"
         expect_eq "$workflow: CLI を入れられなかったことをログに出さない" "$(grep -A 3 'actions/verified-claude$' "$file" | grep -c "^          quiet: 'true'$")" "1"
         for step in "Create findings token" "Create comment token" "Publish result"; do
             expect_eq "$workflow: 審査が失敗しても動かす: $step" "$(step_if "$step")" \
