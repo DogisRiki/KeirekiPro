@@ -73,3 +73,9 @@ variable "secret_versions" {
     alb_origin_verify = number
   })
 }
+
+variable "deletion_protection" {
+  description = "Protect the resources and their data from deletion. Set to false only when shutting down the service"
+  type        = bool
+  default     = true
+}

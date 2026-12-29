@@ -15,9 +15,26 @@ name: Terraform Apply
 # 差分を作ってから承認するまでに本番の状態が変わると、Terraform は古い差分の適用を断り、
 # 本番を変えずに失敗する。差分のファイルは適用に失敗したときも消すので、適用が失敗したときは
 # 「Re-run failed jobs」を使わず、このワークフローを最初から実行し直す。
+#
+# サービスを終了するときは、Run workflow の mode で、次の順に2回実行する。
+#   1. prepare-destroy: 削除保護を解除し、内容の残った S3 バケットなどを削除できるようにする。リソースは削除しない。
+#      S3 バケットの内容ごと削除する設定と、最終スナップショットを作成しない設定は、削除の前に適用してあるものだけが
+#      有効なので、destroy と1回にまとめられない
+#   2. destroy: Terraform が管理するリソースとデータをすべて削除する。元に戻せない。
+#      途中で失敗したときは、もう一度 destroy を実行すると、未削除のリソースだけを削除する
+# prepare-destroy のあとに apply を実行すると、削除保護が有効に戻る。
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'apply: 設定の変更を適用 / prepare-destroy: 削除保護を解除 / destroy: 本番をすべて削除(元に戻せない)'
+        type: choice
+        options:
+          - apply
+          - prepare-destroy
+          - destroy
+        default: apply
 
 permissions: {}
 
@@ -81,6 +98,7 @@ jobs:
       - name: Terraform Plan
         id: plan
         env:
+          MODE: ${{ inputs.mode }}
           TF_VAR_jwt_secret: not-used-in-plan
           TF_VAR_google_oauth_client_id: not-used-in-plan
           TF_VAR_google_oauth_client_secret: not-used-in-plan
@@ -93,8 +111,19 @@ jobs:
             exit 1
           fi
 
+          case "$MODE" in
+            apply) mode_args=() ;;
+            prepare-destroy) mode_args=(-var=deletion_protection=false) ;;
+            destroy) mode_args=(-var=deletion_protection=false -destroy) ;;
+            *)
+              echo "::error::mode の値が正しくありません: $MODE"
+              exit 1
+              ;;
+          esac
+
           code=0
           terraform plan \
+            "${mode_args[@]}" \
             -var-file=environments/prod/terraform.tfvars \
             -input=false \
             -lock=false \
@@ -108,15 +137,41 @@ jobs:
             *) exit "$code" ;;
           esac
 
+      # 保護の残ったまま destroy を適用すると、保護の無いリソースだけが削除され、データベースなどが残る
+      - name: prepare-destroy が適用済みかを確認する
+        if: inputs.mode == 'destroy' && steps.plan.outputs.has_changes == 'true'
+        run: |
+          terraform show -json tfplan > "$RUNNER_TEMP/plan.json"
+          protected=$(jq -r '
+            [.resource_changes[] | select(.change.actions == ["delete"]) | .change.before as $b
+              | select(
+                  (.type == "aws_db_instance" and ($b.deletion_protection != false or $b.skip_final_snapshot != true))
+                  or (.type == "aws_lb" and $b.enable_deletion_protection != false)
+                  or (.type == "aws_s3_bucket" and $b.force_destroy != true)
+                  or (.type == "aws_ecr_repository" and $b.force_delete != true)
+                )
+              | .address] | join(" ")' "$RUNNER_TEMP/plan.json")
+          rm "$RUNNER_TEMP/plan.json"
+          if [ -n "$protected" ]; then
+            echo "::error::削除保護が残っているので、本番を変更せずに終了しました。先に mode を prepare-destroy にして適用してください: $protected"
+            exit 1
+          fi
+
       # 実行の画面に出せる大きさは1MiBまでで、超えると何も出ない
       - name: 差分を実行の画面に出す
         if: steps.plan.outputs.has_changes == 'true'
+        env:
+          MODE: ${{ inputs.mode }}
         run: |
           terraform show -no-color tfplan > "$RUNNER_TEMP/plan.txt"
           limit=900000
           {
-            echo "## 本番との差分"
+            echo "## 本番との差分(mode: $MODE)"
             echo ""
+            if [ "$MODE" = destroy ]; then
+              echo "**承認すると、本番のリソースと、ユーザーのデータがすべて削除されます。元に戻すことはできません。**"
+              echo ""
+            fi
             echo "承認すると、この差分がそのまま本番に適用されます。却下すると、本番には何も適用されません。"
             if [ "$(wc -c < "$RUNNER_TEMP/plan.txt")" -gt "$limit" ]; then
               echo ""
