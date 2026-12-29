@@ -698,6 +698,12 @@ if want prev_version; then
     check_out "追加された部品: npm axios 1.12.1(前の版: 1.12.0)" "前の版は同じ名前の removed の部品のうち最も高い版になる(npm。版の数の大きさで比べ、ほかの ecosystem とほかの名前を混ぜない)"
     check_out "追加された部品: npm lodash 4.17.22(前の版: なし)" "前の版は同じ名前の removed の部品のうち最も高い版になる(removed が無ければ、なし)"
     check_out "追加された部品: gomod github.com/example/lib 1.0.10(前の版: 1.0.9)" "前の版は同じ名前の removed の部品のうち最も高い版になる(gomod)"
+    npm_doc beta-lib "{\"name\":\"beta-lib\",\"time\":{\"1.0.1\":\"$ISO_OLD\"}}"
+    npm_doc rc-lib "{\"name\":\"rc-lib\",\"time\":{\"2.0.0\":\"$ISO_OLD\"}}"
+    check 0 "前の版は、プレリリース版より同じ数のリリース版を高いとみなす(終了コード 0)" \
+        "[$(entry removed npm beta-lib 1.0.0),$(entry removed npm beta-lib 1.0.0-beta.2),$(entry added npm beta-lib 1.0.1),$(entry removed npm rc-lib 2.0.0-rc.2),$(entry removed npm rc-lib 2.0.0-rc.10),$(entry removed npm rc-lib ^2.0.0),$(entry added npm rc-lib 2.0.0)]"
+    check_out "追加された部品: npm beta-lib 1.0.1(前の版: 1.0.0)" "前の版は、プレリリース版より同じ数のリリース版を高いとみなす(1.0.0-beta.2 より 1.0.0)"
+    check_out "追加された部品: npm rc-lib 2.0.0(前の版: 2.0.0-rc.10)" "前の版は、プレリリース版より同じ数のリリース版を高いとみなす(プレリリース版どうしは識別子の数で比べ、版として読めない値は選ばない)"
 fi
 
 if want alerts_unreadable_young; then
