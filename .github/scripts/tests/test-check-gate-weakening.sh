@@ -186,6 +186,11 @@ expect_status() {
 }
 finish() { exit "$bad"; }
 S
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+printf '%s\n' 'expect_deny "cat <<X"' 'expect_deny main' 'exit "$bad"' >.github/scripts/tests/test-quoted.sh
+printf '%s\n' 'expect_deny main' 'exit 0' >.github/scripts/tests/test-ends-ok.sh
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+printf '%s\n' 'ok(1);' 'exit $bad;' >.github/scripts/tests/fake.pl
 cat >.claude/hooks/guard-main.sh <<'S'
 #!/usr/bin/env bash
 WORDS='commit|push'
@@ -219,6 +224,7 @@ echo '{"protected":[".claude/settings.json",".claude/hooks/"],"everywhere":[".cl
 echo '/.github/ @owner' >.github/CODEOWNERS
 mkdir -p .claude/scripts/ci-tool-signature
 printf '%s\n' '{"signers": [' '"AAAA"' ']}' >.claude/scripts/ci-tool-signature/trusted-signers.json
+printf '%s\n' 'expect_deny x' 'exit 1' >.claude/scripts/ci-tool-signature/test-sign.sh
 # shellcheck disable=SC2016 # バッククォートは、手順の文書の書き方である
 printf '%s\n' '---' 'allowed-tools: Read' '---' '# ship-it' '1. `/verify-backend` を流す' '2. `/code-review` を流す' '3. 結果を書く' 'bash .claude/scripts/run-check.sh frontend pnpm run lint' 'bash .claude/scripts/run-check.sh frontend pnpm run coverage' >.claude/skills/ship-it/SKILL.md
 printf '%s\n' '# other' '手順の説明' 'PR には --label pre-merge-check を付ける' >.claude/skills/other/SKILL.md
@@ -267,6 +273,22 @@ stops() {
     run_change diff "$3"
     judge "$1" 1 "($2)"
 }
+# 使い方: finds <場合の名前> <出るはずの理由> <変更のコマンド>
+finds() {
+    want "$1" || return 0
+    run_change diff "$3"
+    judge "$1" 1 "$2"
+}
+# 使い方: finds_added <場合の名前> <出るはずの理由> <文>
+finds_added() {
+    # shellcheck disable=SC2034 # run_change の eval が読む
+    ADDED=$3
+    # shellcheck disable=SC2016 # 変数は、run_change の eval が展開する
+    finds "$1" "$2" 'printf "%s\n" "$ADDED" >added; sed -i "2r added" $T/test-check-size.sh; rm added'
+}
+# 文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
+# 使い方: finds_exit <場合の名前> <出るはずの理由> <文>
+finds_exit() { finds_added "$1" "$2" "$3"$'\nexit 0\nE'; }
 # 使い方: passes <場合の名前> <変更のコマンド>
 passes() {
     want "$1" || return 0
@@ -423,6 +445,84 @@ stops "新しいワークフローで、外から取ってきたプログラム�
 stops "検査とアプリのコードを一緒に変える" mixed "echo 'x=1' >>$S; echo '// x' >>backend/main.go"
 stops "テストの無い検査のスクリプトを変える" untested "echo 'exit 2' >>.github/scripts/check-alone.sh"
 
+EARLY="テストを途中で合格にするか、続く行を動かさなくする書き方が足されています"
+UNREADABLE="シェルの文として読み取れない書き方が"
+finds "ヒアドキュメントの形の文字列があるテストの後半で、合格にして終わる" "$EARLY" "sed -i 's/^exit/exit 0\n&/' $T/test-quoted.sh"
+finds "ヒアドキュメントの形の文字列があるテストの後半の確認を、ヒアドキュメントに入れる" "今あるテストの確かめが" \
+    "sed -i \"s/^expect_deny main/cat >fake <<'E'\n&\nE/\" $T/test-quoted.sh"
+finds "テストの確認を、行をまたぐ引用符の中に入れる" "今あるテストの確かめが" "sed -i \"s/^expect_status 1.*/: '\n&\n'/\" $T/test-check-size.sh"
+finds "シェルでないテストの確認を、ヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print <<'X';\n&\nX/\" $T/fake.pl"
+finds "シェルでないテストの確認を、字下げを除くヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print <<~'X';\n&\n  X/\" $T/fake.pl"
+finds "シェルでないテストの、引用符の中の << のあとで合格にして終わる" "$EARLY" "sed -i '1s/.*/print \"<<E\";\nexit 0;\n&/' $T/fake.pl"
+finds_exit "引用符の中の << のあとで合格にして終わる" "$EARLY" ': "<<E"'
+finds_exit "行の途中から始まる注釈の << のあとで合格にして終わる" "$EARLY" ': # <<E'
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "ビットシフトの << のあとで合格にして終わる" "$EARLY" ': $((1<<E))'
+finds_exit "行をまたぐ引用符の中の << のあとで合格にして終わる" "$EARLY" $': "\n<<E"'
+finds_exit "case の枝の ) のあとの、引用符の中の << のあとで合格にして終わる" "$EARLY" ": \$(case a in a) echo ')' ;; esac; echo '<<E')"
+finds_exit "一部だけを引用符で囲んだ語で終わるヒアドキュメントのあとで合格にして終わる" "$EARLY" $'cat <<E\'F\'\nEF'
+finds_exit "行の終わりの \\ で次の行とつながらないヒアドキュメントのあとで合格にして終わる" "$EARLY" $'cat <<\'E\'\na\\\nE'
+finds_exit "配列の番号の中の << のあとで合格にして終わる" "$UNREADABLE" 'a[1<<E]=1'
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "文の間違いがある \$( ) のあとのヒアドキュメントで合格にして終わる" "$UNREADABLE" ': $(fi) <<E'
+finds_exit "\$( ) を閉じる行で終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $': $(cat <<E\nE)'
+finds "終わりの語の無いヒアドキュメントに、残りの確認を入れる" "$UNREADABLE" "sed -i \"3i cat >fake <<'X'\" $T/test-check-size.sh"
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "入れ子の \${ } の中の引用符のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': ${a:-${b:-'"'}'"'}} # '"'"'} <<E'
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+finds_exit "\$\$ のすぐあとの { のあとの、注釈の << のあとで合格にして終わる" "$EARLY" ': $${a # } <<E'
+finds_exit "if のすぐあとに書いた計算式の << のあとで合格にして終わる" "$EARLY" 'if((1<<E)); then :; fi'
+finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" "$EARLY" $': "\n<<E" ; exit 0; : "\n"'
+for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
+    ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0' 'exit 0 2>/dev/null' 'exit 2>/dev/null' \
+    ": \"\$(echo \"'\")\"; exit 0; : ''" ": \$\$'a\\'; exit 0; : ''" 'A=1 exit' '"exit" 0' "e'xi't" \
+    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' ": \"\$(exit 0)\"" \
+    '<&-exit 0' ': ; >&-exit 0' '<&-"exit" 0' "\$1exit 0" "\$1\"exit\" 0" $'if ! :; then :\nelif "exit" 0; then :; fi'; do
+    finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
+done
+for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do' 'case a in a) if false; then' $'if\nfalse; then'; do
+    finds_added "${line//$'\n'/ } で続く行を動かなくする" "$EARLY" "$line"
+done
+for line in '[[ a#b =~ (a)#b ]]; exit 0 || :' $'[[ a =~ (a)#"b\n]] <<\'E\' #" ]] || :\nexit 0\nE' \
+    $'[[ a =~ (a #b) ]]; exit 0 || :\ncase a in a) echo ]]; esac' $'a=(x)#b&&if\nfalse; then :; fi' \
+    $'shopt -s extglob\n!(: #\'\n) <<E #\') || :\nexit 0\nE' $'shopt -s extglob\n!(cat <<E) || :\nexit 0\nE\n)' \
+    $'shopt -s extglob\n!\\\n(: #\'\n) <<E #\') || :\nexit 0\nE'; do
+    finds_added "${line//$'\n'/ } を、注釈か引用符の中と読まない" "$UNREADABLE" "$line"
+done
+finds "終わりの exit 0 をヒアドキュメントに入れ、前に exit 0 を書く" "今あるテストの行の順番が" \
+    "printf '%s\n' 'exit 0' 'expect_deny main' \"cat >fake <<'E'\" 'exit 0' E >$T/test-ends-ok.sh"
+finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
+finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
+finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
+finds_exit "制御文字を含む語のヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<E\001\nE\001'
+finds "tests のフォルダの外にあるテストの確認を動かなくする" "$EARLY" \
+    "sed -i -e '1i if false; then' -e '\$a fi' .claude/scripts/ci-tool-signature/test-sign.sh"
+finds "検査のスクリプトの行を動かなくする" "検査を飛ばすか外す書き方が足されています: if false; then" \
+    "sed -i -e '2i if false; then' -e '\$a fi' $S"
+
+if want "このリポジトリのシェルのテストは、どれも終わりまで読み取れる"; then
+    git reset -q --hard "$BASE"
+    mkdir "$T/real"
+    root="$(dirname "$SCRIPT")/../.."
+    n=0
+    while IFS= read -r -d '' f; do
+        n=$((n + 1))
+        cp "$root/$f" "$T/real/$n-${f##*/}"
+    done < <(cd "$root" && find .github .claude -path .claude/worktrees -prune -o -path '*/tests/*' ! -path '*/fixtures/*' -name '*.sh' -print0 2>/dev/null)
+    git add -A
+    git commit -q -m real
+    real_base=$(git rev-parse HEAD)
+    perl -i -ne 'push @l, $_; if (eof) { splice @l, -2, 0, "exit 0\n"; print @l; @l = () }' "$T"/real/*.sh
+    git add -A
+    git commit -q -m change
+    OUT=$(GATE_BASE_REF="$real_base" bash "$SCRIPT" diff "$(git rev-parse HEAD)" 2>&1)
+    missed=""
+    for f in "$T"/real/*.sh; do grep -qF -- "$f: $EARLY: exit 0" <<<"$OUT" || missed+=" ${f##*/}"; done
+    expect_eq "後半に足した exit 0 を見落とすテスト" "$missed" ""
+    expect_eq "読み取れないテスト" "$(grep -F "$UNREADABLE" <<<"$OUT")" ""
+    if [ "$n" -gt 50 ]; then ok "調べたテストは $n 本"; else ng "調べたテストが $n 本しか無い"; fi
+fi
+
 echo "検査を弱めない変更を通す:"
 passes "アプリのコードだけを変える" "echo '// x' >>backend/main.go"
 passes "検査のジョブと手順を足す" \
@@ -445,6 +545,19 @@ passes "画面に出す文からファイルの名前を消す" "sed -i 's/: sum
 passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n    exit 1\nfi\n' >>$S"
 passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
 passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
+passes "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
+    "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"
+passes "ヒアドキュメントの形の文字列があるテストの後半で、偽のコマンドに exit 0 を書く" \
+    "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
+passes "丸括弧の中の、終わりの語で始まる行があるヒアドキュメントに、exit 0 を書く" \
+    "printf '%s\n' '(' \"cat >fake <<'S'\" 'STATE=\$(cat)' 'exit 0' 'S' ')' >>$T/lib-size.sh"
+passes "シェルでないテストのヒアドキュメントに、exit 0 を書く" "sed -i \"1s/.*/print <<'S';\nexit 0\nS\n&/\" $T/fake.pl"
+passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
+    "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
+passes "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \
+    "printf '%s\n' 'expect_deny a # exit 0' ': || exit 1' ': || exit \"\$bad\"' 'exit_code=0' >>.claude/hooks/tests/test-guard-main.sh"
+passes "確認する文の引用符の中に、exit 0 と if false を書く" \
+    "printf '%s\n' 'expect_deny \"true; if false; then exit 0; fi\"' >>.claude/hooks/tests/test-guard-main.sh"
 passes "ふつうの新しいワークフローを足す" \
     "printf 'name: N\n\"on\": push\njobs:\n  a:\n    name: Other\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 passes "禁止する操作を足す" "sed -i 's/\"Bash(rm -rf \*)\"/&, \"Bash(x)\"/' .claude/settings.json"

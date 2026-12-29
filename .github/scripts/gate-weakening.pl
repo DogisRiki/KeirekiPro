@@ -40,6 +40,7 @@ use strict;
 use warnings;
 use utf8;
 use JSON::PP ();
+use File::Temp ();
 use Encode ();
 binmode STDERR, ":encoding(UTF-8)";
 
@@ -394,6 +395,10 @@ sub lists_name {
 }
 
 my $FAILS = qr{\b(?:exit|return)\s+["']?[1-9]|::error::|\bdie\b|\bblock\b|"deny"|\bfail\b};
+# 続く行を動かさなくする書き方
+my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
+# 標準入力かヒアドキュメントの内容を、テスト自身の文として実行する書き方
+my $RUNS_INPUT = qr~(?:\A|[;&|({]\s*|\b(?:then|do|else|command|builtin)\s+)(?:(?:\.|source)\s+(?:["']?/(?:dev|proc)/|<\(|[^|;&=<]*<<(?!<))|eval\s.*(?<!<)<<(?!<))~;
 # スクリプトが動かす検査と、検査の対象の名前(パス、スクリプト、検査の道具)ごとの、出てくる数。
 # 画面に出すだけの行は数えない
 sub targets_of {
@@ -420,7 +425,7 @@ sub check_script {
     my @come = lost(\@new, \@old);
     my $n = grep { /$FAILS/ } @come;
     report("check-loosened", $path, "失敗か拒否にする行が減っています: $gone[0]") if @gone > $n;
-    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) }
+    for (@come) { report("check-loosened", $path, "検査を飛ばすか外す書き方が足されています: $_") if /$LOOSEN/ || hits($_, $SKIP) || /$DEAD/ }
     for (@come) { report("check-loosened", $path, "検査から外すものかもしれない名前が足されています: $_") if lists_name($_, $path) }
     my @decides = grep { /$DECIDES/ && !/\A(?:echo|printf|print|warn)\b/ } @lost;
     report("check-loosened", $path, "何を調べるかを決める行が消えるか変わっています: $decides[0]") if @decides;
@@ -459,11 +464,9 @@ sub judge_functions {
 
 # テストの終わりの、合否を終了コードにする行
 my $VERDICT = qr/\Afinish_\w+|\bexit\s+["']?(?:\$|[1-9])/;
-# 続く行を動かさなくする書き方
-my $DEAD = qr/\A(?:if|while)\s+(?:false|!\s*(?:true|:))\b|\A(?::|true)\s*<<|\Aexec\s+(?:true|:)/;
 
-# ヒアドキュメントの中身を除く。テストが作る偽のコマンドの中の exit 0 を、テストの終わりと読み違えず、
-# 今ある確かめをヒアドキュメントの中に入れて動かなくする変更を見つけるためである
+# ヒアドキュメントの内容を、行ごとの簡単な読み方で除く。引用符と注釈を区別しないので、shell_lines の読み方と両方で比べ、
+# どちらかの読み方で見つかった変更を報告する
 sub without_heredocs {
     my ($text) = @_;
     my ($out, @wait) = ("");
@@ -481,6 +484,261 @@ sub without_heredocs {
     return $out;
 }
 
+# 続けてコマンドを書ける予約語
+my $RESERVED = qr/(?:then|do|else|elif|if|while|until|time|!|\{)/;
+# シェルの文を先頭から読み、行ごとに、行の先頭がどこにあるかを返す。"code" はコマンド、"quote" は前の行から続く
+# 引用符か ${ } か (( ))、"body" はヒアドキュメントの内容と終わりの語。
+# 引用符、注釈、ビットシフトの << をヒアドキュメントと誤って読むと、続く行を検査から外してしまうので、読み方を1つに
+# 決められない書き方と、閉じていない書き方では、推測せずに、2つ目の値としてその行の番号を返す。
+# 3つ目の値は、注釈とヒアドキュメントの内容を除き、引用符を Q に、空になりうる ${ } と ` ` と (( )) を % に置き換えた文である。
+# 0 だけの引用符と、コマンドの名前を囲む引用符は、引用符だけを除く。引用符の中の $( ) の文は、終わりに加える。
+# 4つ目の値は、コマンドではないと読んだ部分の、exit と、false か true を使う条件の語を ;; ;; に置き換えた文である。bash がその部分を
+# コマンドと読むと文の間違いになるので、bash -n に渡すと、この処理が bash と違う読み方をしたことが分かる。
+# 使い方: shell_lines <シェルの文>
+sub shell_lines {
+    my ($s) = @_;
+    my @at = ("code");
+    # wait: 次の改行から内容が始まるヒアドキュメント。word: 語の途中か。start: コマンドの先頭か。cases: 閉じていない case
+    my $code = sub { return { kind => "code", close => $_[0], wait => $_[1] // [], word => 0, start => 1, cases => [], own => !$_[1] } };
+    my @stack = $code->("");
+    my $skip = sub { push @at, ("quote") x ($_[0] =~ tr/\n//) };
+    my $expansion = sub {
+        if ($s =~ /\G\$\(\(/gc) { push @stack, { kind => "arith", depth => 0, word => 1 } }
+        elsif ($s =~ /\G\$\(/gc) { push @stack, $code->(")") }
+        elsif ($s =~ /\G\$\{/gc) {
+            $s =~ /\G(?:[!#]?(?:\w+|[\@*#?\$!-]))?/gc;
+            # "${x:-'}" の ' は文字で、"${x#'}'}" の ' は引用符である。
+            # quoted が 2 の、引用符か (( )) の中で入れ子にした ${ } では、' の読み方を決めない
+            push @stack, { kind => "param", index => 0, quoted => { code => 0, quote => 1, arith => 2 }->{ $stack[-1]{kind} } // ($stack[-1]{quoted} && 2), trims => scalar $s =~ /\G[#%\/^,]/ };
+        }
+        elsif ($s =~ /\G(`(?:[^`\\]|\\.)*`)/gcs) { $skip->($1); @{ $stack[-1] }{qw(word start)} = (1, 0) }
+        else { return 0 }
+        return 1;
+    };
+    pos($s) = 0;
+    my ($bare, $from, $quoted_from, $in_word) = ("");
+    my $quote = sub {
+        my $in = $_[0] =~ /\A\$?(["'])(\w*)\1\z/ ? $2 : return $_[0] =~ /\A(?:\$[{(]|[`(])/ ? "%" : "Q";
+        return $in if $in =~ /\A0*\z/;
+        # コマンドの名前の前には、代入とリダイレクトも書ける
+        my $before = qr/(?:\w+=\S*\s+|\d*[<>]&-\s*|\d*[<>]+&?\s*[^\s<>]+\s+)*/;
+        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|elif|if|while|until|time|(?:command|builtin)(?:\s+-\w+)*)\s+)$before(?:\$\d|[\w%])*\z/ ? $in : "Q";
+    };
+    my ($last, $last_code, $last_word, @hidden, @nested) = (0, 1, 0);
+    my $flush = sub {
+        my $token = substr($s, $last, pos($s) - $last);
+        if (!$last_code || $token =~ /\A(?:\$?'|`|\n)/ || (!$last_word && $token =~ /\A#/)) {
+            push @hidden, [$last + $-[0], $+[0] - $-[0]] while $token =~ /\b(?:exit|false|true|if|while|until)\b/g;
+        }
+        ($last, $last_code, $last_word) = (pos($s), $stack[-1]{kind} eq "code", $stack[-1]{word});
+        my $outside = !grep { $_->{kind} ne "code" } @stack;
+        if (defined $from && !$outside) { $quoted_from = $from }
+        elsif (defined $from || ($outside && defined $quoted_from)) {
+            my $token = substr($s, $from // $quoted_from, pos($s) - ($from // $quoted_from));
+            $bare .= !defined $from || $token =~ /\A(?:\$?'|`)/ ? $quote->($token)
+                : $token =~ /\A\n/ ? "\n"
+                : $token =~ /\A\\(.)/s ? ($1 =~ tr/\n// ? "" : $1 =~ tr/A-Za-z0-9_// ? $1 : "Q")
+                : $token =~ /\A#/ && !$in_word ? "" : $token;
+            push @nested, [$quoted_from, length $token] if !defined $from && $token =~ /\$\(/;
+            undef $quoted_from;
+        }
+        ($from, $in_word) = $outside ? (pos($s), $stack[-1]{word}) : ();
+    };
+    my $done;
+    READ: while (!($done = pos($s) == length $s)) {
+        $flush->();
+        last READ if $s =~ /\G\$(?:\[|\{[ \t\n|])/;
+        my $f = $stack[-1];
+        # $${ の2つ目の $ は、${ の始まりではない
+        if ($s =~ /\G\$\$/gc) { @$f{qw(word start)} = (1, 0); next }
+        if ($f->{kind} ne "code") {
+            next if $s =~ /\G(\\.)/gcs && do { $skip->($1); 1 };
+            next if $s =~ /\G\n/gc && push @at, "quote";
+            next if $expansion->();
+            if ($s =~ /\G"/gc) {
+                if ($f->{kind} ne "quote") { push @stack, { kind => "quote" }; next }
+                pop @stack;
+                @{ $stack[-1] }{qw(word start)} = (1, 0);
+            } elsif ($f->{kind} eq "quote") {
+                $s =~ /\G(?:[^"\\\$`\n]+|\$)/gc or last READ;
+            } elsif ($f->{kind} eq "arith") {
+                if ($s =~ /\G\(/gc) { $f->{depth}++ }
+                elsif ($f->{depth} && $s =~ /\G\)/gc) { $f->{depth}-- }
+                elsif ($s =~ /\G\)\)/gc) { pop @stack; @{ $stack[-1] }{qw(word start)} = ($f->{word}, !$f->{word}) }
+                else { $s =~ /\G(?:[^()"'\\\$`\n]+|\$)/gc or last READ }
+            } else {
+                if ($s =~ /\G(?=\$')/) {
+                    last READ if $f->{index} || $f->{quoted} == 2 || ($f->{quoted} && !$f->{trims});
+                    $s =~ /\G(\$'(?:[^'\\]|\\.)*')/gcs or last READ;
+                    $skip->($1);
+                }
+                elsif ($s =~ /\G\[/gc) { $f->{index}++ }
+                elsif ($f->{index} && $s =~ /\G\]/gc) { $f->{trims} = $s =~ /\G[#%\/^,]/ unless --$f->{index} }
+                elsif ($s =~ /\G\}/gc) { pop @stack; @{ $stack[-1] }{qw(word start)} = (1, 0) }
+                elsif ($s =~ /\G'/gc) {
+                    last READ if $f->{quoted} == 2 || ($f->{quoted} && $f->{index});
+                    next if $f->{quoted} && !$f->{trims};
+                    $s =~ /\G([^']*)'/gc or last READ;
+                    $skip->($1);
+                }
+                else { $s =~ /\G(?:[^\[\]}"'\\\$`\n]+|[\$\]])/gc or last READ }
+            }
+            next;
+        }
+        my $case = $f->{cases}[-1] // "";
+        if ($s =~ /\G\\\n/gc) { push @at, "code"; next }
+        if ($s =~ /\G\n/gc) {
+            @$f{qw(word start)} = (0, 1);
+            push @at, "code";
+            while (my $h = shift @{ $f->{wait} }) {
+                my ($line, $found) = ("", 0);
+                $at[-1] = "body";
+                while (!$found && pos($s) < length $s) {
+                    $s =~ /\G([^\n]*)(\n?)/gc;
+                    $line .= $1;
+                    push @at, "body" if $2;
+                    # 終わりの語を引用符で囲んでいないと、行の終わりの \ で次の行とつながる
+                    next if $2 && !$h->{raw} && $line =~ /(?<!\\)(?:\\\\)*\\\z/ && chop $line;
+                    $line =~ s/\A\t+// if $h->{tab};
+                    $found = $line eq $h->{end};
+                    # $( ) の中では、bash は、終わりの語で始まり ) を含む行でも、ヒアドキュメントを終える
+                    last READ if (grep { $_->{own} } @stack[1 .. $#stack]) && $line =~ /\A\Q$h->{end}\E.*\)/;
+                    $line = "";
+                }
+                last READ unless $found;
+                $at[-1] = "code" if substr($s, pos($s) - 1, 1) eq "\n";
+            }
+            next;
+        }
+        if ($s =~ /\G[ \t]+/gc) { $f->{word} = 0; next }
+        next if !$f->{word} && $s =~ /\G#[^\n]*/gc;
+        # a[1<<2]=x の << はビットシフトである
+        if (!$f->{word} && $s =~ /\G[A-Za-z_]\w*\[/) {
+            last READ unless $s =~ /\G\w*(\[(?:[^\[\]\n]++|(?1))*+\])/ && $1 !~ /<</;
+        }
+        if ($s =~ /\G\\./gc) { @$f{qw(word start)} = (1, 0); next }
+        if ($s =~ /\G('[^']*'|\$'(?:[^'\\]|\\.)*')/gcs) { $skip->($1); @$f{qw(word start)} = (1, 0); next }
+        if ($s =~ /\G\$?"/gc) { push @stack, { kind => "quote" }; next }
+        next if $expansion->();
+        if (!$f->{word} && $s =~ /\G\(\(/gc) { push @stack, { kind => "arith", depth => 0, word => 0 }; next }
+        # !( は、extglob が有効ならパターンで、無効なら ! と ( である。実行中に変わるので、読み方を決めない
+        last READ if !$f->{word} && $s =~ /\G!(?:\\\n)*\(/;
+        # @((a|b)) のようなパターンと a=(( のほかで、語のすぐあとに書いた (( は、計算式か2つの ( かを区別できない
+        last READ if $s =~ /\G(?<![\@?*+!=])\(\(/;
+        if ($s =~ /\G<<</gc) { $f->{word} = 0; next }
+        if ($s =~ /\G<<(-?)[ \t]*/gc) {
+            my %h = (tab => $1, end => "", raw => 0);
+            last READ if $f->{array} || $f->{cond} || $s !~ /\G[^ \t\n#\$`()<>;&|]/;
+            while ($s =~ /\G(?:'([^'\n]*)'|"([^"\\\$`\n]*)"|\\([^\n])|([^ \t\n\\'"\$`()<>;&|]+))/gc) {
+                $h{end} .= $1 // $2 // $3 // $4;
+                $h{raw} ||= !defined $4;
+            }
+            last READ if $s =~ /\G[\\'"\$`]/;
+            push @{ $f->{wait} }, \%h;
+            $f->{word} = 0;
+            next;
+        }
+        if ($s =~ /\G[<>]\(/gc) { push @stack, $code->(")"); next }
+        if ($s =~ /\G[<>](?:&-)?/gc) { $f->{word} = 0; next }
+        if ($s =~ /\G\(/gc) {
+            next if $case eq "pattern" && !$f->{word};
+            push @stack, { %{ $code->(")", $f->{wait}) }, array => scalar $s =~ /\G(?<==\()/, cond => $f->{cond} };
+            next;
+        }
+        if ($s =~ /\G\)/gc) {
+            if ($case eq "pattern") { $f->{cases}[-1] = "body" }
+            else {
+                last READ if $f->{close} ne ")" || @{ $f->{cases} } || ($f->{own} && @{ $f->{wait} });
+                pop @stack;
+                $f->{own} and $stack[-1]{word} = 1 and $stack[-1]{start} = 0;
+                next if $f->{own};
+                $f = $stack[-1];
+            }
+            @$f{qw(word start)} = (0, 1);
+            next;
+        }
+        if ($s =~ /\G;[;&]+/gc) {
+            last READ if $case ne "body";
+            $f->{cases}[-1] = "pattern";
+            @$f{qw(word start)} = (0, 1);
+            next;
+        }
+        if ($s =~ /\G[;&|]/gc) { @$f{qw(word start)} = (0, 1); next }
+        $s =~ /\G(\$|[^ \t\n\\'"\$`()<>;&|]+)/gc or last READ;
+        my $w = $1;
+        $w = "" if $f->{word} || $s !~ /\G(?:[ \t\n;&|()<>]|\z)/;
+        $f->{word} = !($f->{start} && $s =~ /\G\(/ && $w =~ /\A(?:$RESERVED|for)\z/);
+        if ($case eq "in" && $w eq "in") { $f->{cases}[-1] = "pattern" }
+        elsif ($w eq "esac" && ($case eq "pattern" || $case && $f->{start})) { pop @{ $f->{cases} } }
+        elsif ($case ne "pattern" && $f->{start}) {
+            next if $w =~ /\A$RESERVED\z/;
+            push @{ $f->{cases} }, "in" if $w eq "case";
+            $f->{cond} = 1 if $w eq "[[";
+        }
+        $f->{cond} = 0 if $w eq "]]";
+        $f->{start} = 0;
+    }
+    my $rest = !$done || @stack > 1 || @{ $stack[0]{wait} } || @{ $stack[0]{cases} };
+    $flush->();
+    my ($blank, $probe) = ($s, $s);
+    for (reverse @hidden) {
+        substr($blank, $_->[0], $_->[1]) = " " x $_->[1];
+        substr($probe, $_->[0], $_->[1]) = " ;; ;; ";
+    }
+    $bare .= "\n" . substr($blank, $_->[0], $_->[1]) for @nested;
+    return (\@at, $rest ? scalar @at : 0, $bare, $probe);
+}
+
+# bash がシェルの文として読めないか、bash と違う読み方をしうる最初の行の番号を返す。無ければ 0 を返す。
+# UTF-8 でないバイトは、content が別々のバイトを同じ文字に置き換え、NUL などの制御文字は、bash が読み飛ばすことがある。
+# bash -n は、文を実行せずに読むだけである。
+# bash は、$( ) の中に文の間違いがあると、次の行から読み直して実行を続けるので、ヒアドキュメントの内容まで実行する
+sub syntax_error {
+    my ($id) = @_;
+    my $n = 0;
+    for (split /\n/, git("cat-file", "blob", $id)) {
+        $n++;
+        return $n if /[^\t\x20-\x7e\x80-\xff]/ || !eval { Encode::decode("UTF-8", $_, Encode::FB_CROAK | Encode::LEAVE_SRC); 1 };
+    }
+    return parse_error(git("cat-file", "blob", $id));
+}
+
+sub parse_error {
+    my $file = File::Temp->new(TEMPLATE => "kp-XXXXXXXX", TMPDIR => 1);
+    binmode $file;
+    print $file $_[0];
+    close $file;
+    (my $path = $file->filename) =~ tr{\\}{/};
+    my $out = `LC_ALL=C bash -n '$path' 2>&1`;
+    return 0 if $out eq "" && $? == 0;
+    return $out =~ /\bline (\d+)/ ? $1 : 1;
+}
+
+# 今あるテストの行をヒアドキュメントか引用符の中に入れて実行されなくする変更を検出するために、コマンドから始まる行だけの文を返す。
+# 2つ目の値は shell_lines の3つ目の値、3つ目の値は読み取れなかった行の番号(無ければ 0)である。
+# 読み取れなかったときは、2つ目の値に読み取れたところまでを入れる
+sub test_lines {
+    my ($commit, $path) = @_;
+    my $text = content($commit, $path);
+    # シェルでないテストでは、終わりの語まであるヒアドキュメントだけを除く
+    return ($text =~ s/^(.*(?<!<)<<(?!<)[-~]?[ \t]*["'\\]?([A-Za-z_]\w*).*\n)(?:.*\n)*?[ \t]*\2\r?(?:\n|\z)/$1/gmr, "", 0) unless $path =~ /\.sh\z/;
+    my ($at, $stuck, $bare, $probe) = shell_lines($text);
+    $stuck ||= syntax_error($tree{$commit}{$path}) || ($probe ne $text && parse_error(Encode::encode("UTF-8", $probe)));
+    return ($text, $bare, $stuck) if $stuck;
+    my @l = split /\n/, $text, -1;
+    return (join("\n", map { $l[$_] } grep { $at->[$_] eq "code" } 0 .. $#l), $bare, 0);
+}
+
+# テストを合格にして終わる exit と、続く行を実行しなくする条件。0 のほかの数か変数を渡す exit は除く。
+# bash は、256 で割った余りを終了コードにするので、255 までの数だけを除く。
+# 行をまたいで書いたものも読む。使い方: stops_test <shell_lines の3つ目の値>
+sub stops_test {
+    my ($bare) = @_;
+    my $exit = qr/exit(?![\w.\/:=-])(?![ \t]+(?:0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])(?=[\s;&|)]|\z)|[\$Q%]))[^\n;]{0,20}/;
+    my $never = qr/(?:(?:if|while)[\s({]+(?:false|!\s*(?:true|:))|until[\s({]+(?:true|:))(?![\w.\/-])/;
+    return map { s/\s+/ /gr } $bare =~ /(?:(?<![\w.\/\$:=-])|(?<=[<>]&-)|(?<=\$\d))($exit|$never)/g;
+}
+
 # 条件のうしろにつないだ exit 0 と、終わりの合否を上書きする trap。引用符の中は、テストが作る偽のコマンドなので見ない
 sub exits_early {
     my ($l) = @_;
@@ -495,23 +753,30 @@ sub check_test {
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
     return unless defined $tree{$base}{$path};
     my ($old, $new) = map { content($_, $path) } $base, $head;
-    my ($p, $q) = map { without_heredocs($_) } $old, $new;
-    my @gone = lost([assertions($old)], [assertions($new)]);
-    @gone = lost([assertions($p)], [assertions($q)]) unless @gone;
+    my ($p, $p_bare) = test_lines($base, $path);
+    my ($q, $q_bare, $stuck) = test_lines($head, $path);
+    report("test-removed", $path, "シェルの文として読み取れない書き方が、${stuck}行目か、その前にあります") if $stuck;
+    my @views = ([map { without_heredocs($_) } $old, $new], [$p, $q]);
+    my (@gone, @verdict);
+    for ([$old, $new], @views) { @gone = lost([assertions($_->[0])], [assertions($_->[1])]) unless @gone }
     report("test-removed", $path, "今あるテストの確かめが" . @gone . "行、消えるか変わっています: $gone[0]") if @gone;
     my ($f, $g) = map { judge_functions($_) } $old, $new;
     for (sort keys %$f) {
         report("test-removed", $path, "確かめに使う関数 $_ が消えるか変わっています") if ($g->{$_} // "") ne $f->{$_};
     }
-    my @p = code_lines($p);
-    my @q = code_lines($q);
-    my @verdict = grep { /$VERDICT/ } lost(\@p, \@q);
+    for (@views) { @verdict = grep { /$VERDICT/ } lost([code_lines($_->[0])], [code_lines($_->[1])]) unless @verdict }
     report("test-removed", $path, "テストの合否を決める行が消えるか変わっています: $verdict[0]") if @verdict;
     # 試す入力は、繰り返しの一覧、変数、偽のコマンドの中にもあり、確かめの行だけを比べても減ったことが分からない
     my @rest = lost([code_lines($old)], [code_lines($new)]);
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
-    for (lost(\@q, \@p)) {
-        report("test-removed", $path, "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
+    # 今ある exit 0 をヒアドキュメントに入れて、前に exit 0 を書くと、数が同じになる
+    my ($kept, @order) = (0, code_lines($p));
+    for (code_lines($q)) { $kept++ if $kept < @order && $_ eq $order[$kept] }
+    report("test-removed", $path, "今あるテストの行の順番が変わっています: $order[$kept]") if !$stuck && !@rest && $kept < @order && stops_test($p_bare);
+    my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
+    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]);
+    for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
+        report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
 }
 
@@ -702,7 +967,7 @@ for my $path (@changed) {
                 if $path =~ m{\A\.claude/(?:skills|commands)/}i && defined $tree{$head}{$path} && frontmatter(content($base, $path)) ne frontmatter(content($head, $path));
             next;
         }
-        if ($path =~ /\.(?:sh|pl|mjs|js|py)\z/) { check_script($path); next }
+        if ($path =~ /\.(?:sh|pl|mjs|js|py)\z/) { check_test($path) if $path =~ m{/test-[^/]+\.sh\z}; check_script($path); next }
         report("check-list", $path, "検査が読む設定から行が消えています") if lost([code_lines(content($base, $path))], [code_lines(content($head, $path))]);
     } elsif ($path =~ m{\A(?:backend|frontend|terraform|docker)/} && $path !~ /\.md\z/i) {
         $app ||= $path;
