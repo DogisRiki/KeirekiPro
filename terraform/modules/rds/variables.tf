@@ -24,3 +24,8 @@ variable "db_password_version" {
   description = "Version number of the database password. Increment it to set a new password"
   type        = number
 }
+
+variable "deletion_protection" {
+  description = "Protect the resources of this module and their data from deletion. Set to false only when shutting down the service"
+  type        = bool
+}

@@ -74,7 +74,7 @@ resource "aws_db_instance" "main" {
   backup_retention_period   = 7
   backup_window             = "22:55-23:25"
   copy_tags_to_snapshot     = true
-  skip_final_snapshot       = false
+  skip_final_snapshot       = !var.deletion_protection
   final_snapshot_identifier = "${var.project_name}-db-final-snapshot"
 
   # Must fall while the scheduler keeps the instance running (stopping it cancels pending maintenance). Wed 08:30-09:00 JST
@@ -84,7 +84,7 @@ resource "aws_db_instance" "main" {
   enabled_cloudwatch_logs_exports = []
   performance_insights_enabled    = false
 
-  deletion_protection = true
+  deletion_protection = var.deletion_protection
 
   tags = {
     Name = "${var.project_name}-db"

@@ -41,6 +41,7 @@ module "s3" {
   project_name        = var.project_name
   aws_account_id      = data.aws_caller_identity.current.account_id
   contact_mail_prefix = local.contact_mail_prefix
+  deletion_protection = var.deletion_protection
 }
 
 module "secrets_manager" {
@@ -63,6 +64,7 @@ module "rds" {
   security_group_id   = module.vpc.rds_security_group_id
   db_password         = module.secrets_manager.rds_password
   db_password_version = var.secret_versions.rds
+  deletion_protection = var.deletion_protection
 }
 
 module "elasticache" {
@@ -123,6 +125,7 @@ module "alb" {
   api_certificate_arn        = module.acm.alb_api_certificate_arn
   alb_logs_bucket_name       = module.s3.alb_logs_bucket_name
   origin_verify_header_value = module.secrets_manager.alb_origin_verify_header_value
+  deletion_protection        = var.deletion_protection
 }
 
 # CloudWatch Log Group (created before ECS to avoid circular dependency)
@@ -139,6 +142,7 @@ resource "aws_cloudwatch_log_group" "ecs" {
 resource "aws_ecr_repository" "backend" {
   name                 = "${var.project_name}-backend"
   image_tag_mutability = "IMMUTABLE"
+  force_delete         = !var.deletion_protection
 
   image_scanning_configuration {
     scan_on_push = true

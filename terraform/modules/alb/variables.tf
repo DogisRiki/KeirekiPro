@@ -38,3 +38,8 @@ variable "api_certificate_arn" {
   description = "ACM certificate ARN for API subdomain"
   type        = string
 }
+
+variable "deletion_protection" {
+  description = "Protect the resources of this module and their data from deletion. Set to false only when shutting down the service"
+  type        = bool
+}
