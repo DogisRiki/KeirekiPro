@@ -388,7 +388,7 @@ broken() {
     past 1 "{\"pr\":9,\"approval\":$1,\"fixed\":[{\"check\":\"a.yaml|t\",\"seconds\":{\"pull_request\":400}}]}"
     pr 9 open null
     printf '[{"id":1,"name":"test","conclusion":"failure","app":{"slug":"github-actions"}},{"id":2,"name":"test","conclusion":"%s","app":{"slug":"github-actions"}},{"id":3,"name":"escape-hatch","conclusion":"failure","app":{"slug":"github-actions"}},{"id":4,"name":"gate-weakening","conclusion":"failure","app":{"slug":"github-actions"}}]' "$2" >"$GH/checks"
-    printf '[{"id":5,"context":"checks-ran","state":"failure","creator":{"login":"github-actions[bot]"}},{"id":6,"context":"other","state":"failure","creator":{"login":"someone"}}]' >"$GH/statuses"
+    printf '[{"id":5,"context":"checks-ran","state":"failure","creator":{"login":"github-actions[bot]"}},{"id":6,"context":"checks-ran","state":"success","creator":{"login":"someone"}},{"id":7,"context":"other","state":"failure","creator":{"login":"github-actions[bot]"}}]' >"$GH/statuses"
     ran a.yaml pull_request t '400x45'
     run measure
 }

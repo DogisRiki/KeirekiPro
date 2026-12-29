@@ -305,17 +305,23 @@ if want commit_status; then
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z")")"
     set_status sha101 gitleaks failure
+    check 0 "check-runで結果が出る検査は、同じ名前のステータスがfailureでも滞留として扱わない"
+    # 結果がコミットのステータスに書き込まれる checks-ran を、gitleaks の代わりに非approval_gatedの検査にする
+    set_checks "${VALID_CHECKS//gitleaks/checks-ran}"
+    set_status sha101 checks-ran failure
     check 1 "結果がコミットのステータスにある検査のfailureも滞留として検知する"
     check_calls "commits/sha101/statuses?per_page=100 --paginate" "コミットのステータスを全ページ読む"
-    check_summary "#101: gitleaks (failure)" "失敗しているチェック名と結論が報告に出る"
-    set_status sha101 dependency-gate failure
+    check_summary "#101: checks-ran (failure)" "失敗しているチェック名と結論が報告に出る"
+    set_checks "${VALID_CHECKS//dependency-gate/checks-ran}"
     check 0 "approval_gatedの検査のステータスのfailureは、承認待ちに分ける"
-    check_summary "#101: dependency-gate (failure)" "承認待ちの一覧に出る"
-    set_status sha101 gitleaks pending
+    check_summary "#101: checks-ran (failure)" "承認待ちの一覧に出る"
+    set_checks "${VALID_CHECKS//gitleaks/checks-ran}"
+    set_status sha101 checks-ran pending
     check 0 "ステータスがpendingの検査は滞留として扱わない"
-    set_status sha101 gitleaks success
+    set_status sha101 checks-ran success
     STUB_FAIL_STATUSES=yes check 2 "コミットのステータスへの問い合わせに失敗したら判定不能として2を返す"
     rm -f "$WORK/statuses_sha101.json"
+    set_checks "$VALID_CHECKS"
 fi
 
 if want stuck_other; then

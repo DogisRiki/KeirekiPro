@@ -43,17 +43,29 @@ run() {
 
 name="状態ごとに、検査の記録の形にする"
 if want "$name"; then
-    pages "[$(status 1 ok success),$(status 2 ng failure),$(status 3 broken error),$(status 4 waiting pending)]"
+    for row in 'success completed "success"' 'failure completed "failure"' 'error completed "failure"' 'pending in_progress null'; do
+        read -r state status conclusion <<<"$row"
+        pages "[$(status 1 checks-ran "$state")]"
+        run "$SHA"
+        expect_eq "$name: $state" "$STATUS $(jq -c '[.check_runs[] | [.name, .status, .conclusion, .commit_status]]' <<<"$OUT")" \
+            "0 [[\"checks-ran\",\"$status\",$conclusion,\"$state\"]]"
+    done
+    pages "[$(status 1 checks-ran success)]"
     run "$SHA"
-    expect_eq "$name: 終了コード" "$STATUS" 0
-    expect_eq "$name" "$(jq -c '[.check_runs[] | [.name, .status, .conclusion, .commit_status]]' <<<"$OUT")" \
-        '[["broken","completed","failure","error"],["ng","completed","failure","failure"],["ok","completed","success","success"],["waiting","in_progress",null,"pending"]]'
-    expect_eq "$name: ほかの欄" "$(jq -c '.check_runs[] | select(.name == "ok") | del(.name, .status, .conclusion, .commit_status)' <<<"$OUT")" \
+    expect_eq "$name: ほかの欄" "$(jq -c '.check_runs[] | del(.name, .status, .conclusion, .commit_status)' <<<"$OUT")" \
         '{"id":1,"started_at":"2026-12-01T00:00:01Z","completed_at":"2026-12-01T00:01:01Z","details_url":"https://example.com/run/1","app":{"slug":"github-actions"}}'
-    expect_eq "$name: 完了していなければ completed_at は null" "$(jq -c '.check_runs[] | select(.name == "waiting") | .completed_at' <<<"$OUT")" null
+    pages "[$(status 4 checks-ran pending)]"
+    run "$SHA"
+    expect_eq "$name: 完了していなければ completed_at は null" "$(jq -c '.check_runs[] | .completed_at' <<<"$OUT")" null
     expect_eq "$name: 1行で出す" "$(wc -l <<<"$OUT" | tr -d ' ')" 1
     expect_eq "$name: head のコミットのステータスを全ページ読む" "$(cat "$FAKE/calls")" \
         "api repos/example/repo/commits/${SHA}/statuses?per_page=100 --paginate --slurp"
+fi
+name="結果がステータスに書き込まれる検査のほかの名前のステータスは出さない"
+if want "$name"; then
+    pages "[$(status 2 gitleaks success),$(status 1 checks-ran failure)]"
+    run "$SHA"
+    expect_eq "$name" "$(jq -c '[.check_runs[] | [.name, .conclusion]]' <<<"$OUT")" '[["checks-ran","failure"]]'
 fi
 name="同じ名前のステータスは、最新の1つだけを出す"
 if want "$name"; then

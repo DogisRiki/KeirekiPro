@@ -6,8 +6,9 @@
 # (checks-ran-status.sh)。必須の検査の結果を検査の記録から読むスクリプトは、この出力を検査の記録の
 # ページに加え、ステータスの検査も同じ処理で読む。
 #
-# GitHub Actions のトークンが書き込んだステータスだけを、名前ごとに最新の1つだけ出す。
+# 下の STATUS_CHECKS の名前の、GitHub Actions のトークンが書き込んだステータスだけを、名前ごとに最新の1つだけ出す。
 # ほかのアカウントが書き込んだステータスを、検査の結果として数えないためである。
+# 名前を限るのは、ジョブの結果で合否が出る検査を、同じ名前のステータスで「実行された」と数えないためである。
 #
 # 出力は1行の JSON で、形は {"check_runs": [...]} である。要素の欄は次のとおり。
 #   id, name, started_at, details_url : ステータスの id, context, created_at, target_url
@@ -24,6 +25,9 @@
 # =====================================================================
 set -uo pipefail
 
+# 結果がコミットのステータスに書き込まれる必須の検査の名前
+STATUS_CHECKS='["checks-ran"]'
+
 sha="${1:-}"
 if [[ $# -ne 1 || ! "$sha" =~ ^[0-9A-Za-z]+$ ]]; then
     echo "::error::status-check-runs: 使い方: status-check-runs.sh <head の SHA>" >&2
@@ -31,10 +35,10 @@ if [[ $# -ne 1 || ! "$sha" =~ ^[0-9A-Za-z]+$ ]]; then
 fi
 repo="${GITHUB_REPOSITORY:?}"
 
-gh api "repos/${repo}/commits/${sha}/statuses?per_page=100" --paginate --slurp | jq -ce '
+gh api "repos/${repo}/commits/${sha}/statuses?per_page=100" --paginate --slurp | jq -ce --argjson names "$STATUS_CHECKS" '
     if type == "array" and all(.[]; type == "array")
         and all(.[][]; (.id | type) == "number" and (.context | type) == "string" and (.state | type) == "string") then
-        {check_runs: ([.[][] | select(.creator.login? == "github-actions[bot]")]
+        {check_runs: ([.[][] | select(.creator.login? == "github-actions[bot]" and (.context | IN($names[])))]
             | group_by(.context) | map(max_by(.id))
             | map({
                 id,

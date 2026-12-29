@@ -392,19 +392,27 @@ set_status() {
     printf '[[{"id":1,"context":"%s","state":"%s","creator":{"login":"%s"},"created_at":"2026-01-09T00:00:00Z","updated_at":"2026-01-09T00:00:00Z","target_url":"https://example.com/run"}]]' \
         "$2" "$3" "${4:-github-actions[bot]}" >"$WORK/statuses_$1.json"
 }
-set_checkruns sha301 "$(runs "$(crun 1 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
+set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
 set_status sha301 gitleaks success
+check 1 "check-runで結果が出るcontextは、同じ名前のステータスがsuccessでも実行の証拠にしない"
+# gitleaks の代わりに、結果がコミットのステータスに書き込まれる checks-ran を必須チェックにする
+set_checks "${VALID_CHECKS//gitleaks/checks-ran}"
+set_rules "$(rules_with backend-test paused-check dependency-gate checks-ran)"
+set_checkruns sha301 "$(runs "$(crun 1 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
+set_status sha301 checks-ran success
 check 0 "結果がコミットのステータスにあるcontextは、successなら実行済みとして緑にする"
 check_calls "commits/sha301/statuses?per_page=100 --paginate" "コミットのステータスを全ページ読む"
-set_status sha301 gitleaks failure
+set_status sha301 checks-ran failure
 check 0 "コミットのステータスがfailureでも実行済みとして緑にする"
-set_status sha301 gitleaks pending
+set_status sha301 checks-ran pending
 check 1 "コミットのステータスがpendingのままなら赤にする"
-set_status sha301 gitleaks success someone
+set_status sha301 checks-ran success someone
 check 1 "GitHub Actionsのほかが書き込んだステータスは実行の証拠にしない"
-set_status sha301 gitleaks success
+set_status sha301 checks-ran success
 STUB_FAIL_STATUSES=yes check 2 "コミットのステータスへの問い合わせに失敗したら判定不能として2を返す"
 rm -f "$WORK/statuses_sha301.json"
+set_checks "$VALID_CHECKS"
+set_rules "$(rules_with backend-test paused-check dependency-gate gitleaks)"
 
 echo "--- スキップ検知(3.7): paused ---"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 paused-check completed '"skipped"' "2026-01-09T00:00:00Z")")"

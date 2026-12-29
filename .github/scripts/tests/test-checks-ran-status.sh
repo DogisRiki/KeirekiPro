@@ -49,6 +49,11 @@ case "$*" in
     (IFS=$'\t'; echo "$*") >>"$FAKE/posts"
     ;;
 *"repos/example/repo/pulls?state=open"*) cat "$FAKE/pulls.json" ;;
+*"repos/example/repo/pulls/"*)
+    [ ! -e "$FAKE/pr-state-fails" ] || exit 1
+    echo "$*" >>"$FAKE/pr-state-calls"
+    cat "$FAKE/pr-state" 2>/dev/null || echo open
+    ;;
 *"repos/example/repo/commits/"*"/statuses?"*)
     sha=${2#repos/example/repo/commits/}
     cat "$FAKE/status.${sha%%/*}.json"
@@ -141,6 +146,24 @@ if want "$name"; then
     new_case $'3\tほかの検査の完了を待っています: a'
     run_one 1 "$APP" "Gate Guard"
     expect_eq "$name" "$(posted)" "checks-ran pending ほかの検査の完了を待っています: a"
+fi
+name="開いていない PR には pending を書き込まない"
+if want "$name"; then
+    for trigger in "Gate Guard" W1; do
+        new_case $'3\tほかの検査の完了を待っています: a'
+        echo closed >"$FAKE/pr-state"
+        run_one 1 "$APP" "$trigger"
+        expect_eq "$name: $trigger" "$STATUS $(posted)" "0 "
+    done
+    new_case $'0\tok'
+    echo closed >"$FAKE/pr-state"
+    run_one 1 "$APP" W1
+    expect_eq "$name: success は書き込む" "$STATUS $(posted)" "0 checks-ran success ok"
+    expect_eq "$name: pending でなければ PR の状態を読まない" "$(cat "$FAKE/pr-state-calls" 2>/dev/null)" ""
+    new_case $'3\tほかの検査の完了を待っています: a'
+    touch "$FAKE/pr-state-fails"
+    run_one 1 "$APP" "Gate Guard"
+    expect_eq "$name: PR の状態を読めなければ 2 で終了し、書き込まない" "$STATUS $(posted)" "2 "
 fi
 name="完了していないのが、きっかけのワークフローの検査だけなら、判定し直さずに pending を書き込む"
 if want "$name"; then

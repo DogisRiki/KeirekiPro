@@ -294,7 +294,7 @@ sub close_broken {
         my %last;
         # checks-ran の結果は、検査の記録ではなく、コミットのステータスにある
         my @statuses = gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/statuses?per_page=100",
-            '[.[] | select(.creator.login == "github-actions[bot]")
+            '[.[] | select(.creator.login == "github-actions[bot]" and .context == "checks-ran")
                 | {id, name: .context, conclusion: (if .state == "pending" then null elif .state == "success" then "success" else "failure" end)}]');
         for my $c (@statuses, gh_list("repos/{owner}/{repo}/commits/$pr->{sha}/check-runs?per_page=100",
             '[.check_runs[] | select(.app.slug == "github-actions") | {id, name, conclusion}]')) {

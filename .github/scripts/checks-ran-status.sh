@@ -22,6 +22,7 @@
 #              検査の状態を「実行中」のまま返すことがある。このあとにワークフローの完了が無いと、判定し直すのは
 #              定期実行の sweep だけになる。sweep は success と failure の PR を判定しないので、前の判定の結果を
 #              pending で置き換える。判定し直して待つことはしない。待つ間、ランナーを使い続けるためである
+#            開いていない PR には書き込まない
 #   error    判定できなかった
 #
 # サブコマンド:
@@ -31,7 +32,7 @@
 #     開いている PR のうち、ステータスが success でも failure でもない PR を、one と同じ方法で判定する。
 #     ワークフローの完了のきっかけを取りこぼした PR が、待機中のまま残らないようにする。
 #
-# 終了コード: 0 = 書き込んだか、書き込む必要が無かった、2 = 判定できなかったか、書き込めなかった
+# 終了コード: 0 = 書き込んだか、書き込む必要が無かった、2 = 判定できなかったか、PR の状態を読めなかったか、書き込めなかった
 # テスト: .github/scripts/tests/test-checks-ran-status.sh
 # 使い方: GH_TOKEN(actions: read、checks: read、pull-requests: read、statuses: write)を渡して呼ぶ。
 #   GITHUB_REPOSITORY と GITHUB_REPOSITORY_OWNER は GitHub Actions が設定する。
@@ -68,7 +69,7 @@ only_from() {
 }
 
 one() {
-    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description
+    local pr="$1" head="$2" trigger="$3" args approved summary rc=0 state description pr_state
     git fetch --no-tags --quiet origin "refs/pull/${pr}/head" || die "PR #${pr} の head を取得できません"
     if [ "$(git rev-parse FETCH_HEAD)" != "$head" ]; then
         echo "PR #${pr} の最新のコミットは ${head} ではないので、書き込みません。"
@@ -100,6 +101,15 @@ one() {
         ! only_from "$trigger" "$description"; then
         echo "PR #${pr}: ${description}"
         return 0
+    fi
+    # マージされたか閉じられた PR は、sweep が判定し直さない。前の判定の結果を pending で置き換えると、
+    # 置き換えたまま残り、週次の監査が、マージされた PR の checks-ran を「実行されていない」と数える
+    if [ "$state" = pending ] && [ "$trigger" != "$SWEEP_TRIGGER" ]; then
+        pr_state=$(gh api "repos/${REPO}/pulls/${pr}" --jq .state) || die "PR #${pr} の状態を読めません"
+        if [ "$pr_state" != open ]; then
+            echo "PR #${pr} は開いていないので、pending を書き込みません。${description}"
+            return 0
+        fi
     fi
     write_status "$head" "$CONTEXT" "$state" "$description" || die "PR #${pr} のステータスを書き込めません"
     echo "PR #${pr}: ${CONTEXT} に ${state} を書き込みました。${description}"
