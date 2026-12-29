@@ -1,49 +1,8 @@
 #!/usr/bin/env bash
 # =====================================================================
-# claude-auto-fix の2つのワークフローの組み立てを確かめる自動テスト
-#
 # このテストは振り分けのワークフローの dispatch ジョブでも流れ、0以外で終われば対象ごとの実行を起動しない。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
-#
-# ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
-#   prepare ジョブ: prepare(claude-auto-fix-prepare.sh を呼ぶ)、upload_trivy(成果物 trivy-results を上げる)
-#   edit ジョブ: download_trivy、base(起点のコードを作り直す共通の手順を呼ぶ)、materials、run_claude
-#   verify ジョブ: base、rebuild_tools_<名前>(作り直しの道具)、claude_patch、empty_claude_patch、apply、upload_final
-#   verify-check ジョブ: base(final.patch も当てる)、area_tools_<名前>(変わった領域の道具)、check
-#   verify-confirm ジョブ: alert(最初の手順)、base(final.patch も当てる)、confirm_tools_go、
-#     codeql_<名前>(codeql_init codeql_build codeql_analyze など)、confirm
-#   verify-image ジョブ: base(final.patch も当てる)、scan_check
-#     イメージは docker buildx build で、作業のフォルダの最上位から見た -f のパスと -t の名前で組み立て、
-#     trivy image でその名前を調べて -o のファイルに結果を書く。scan_check は、2つの結果のファイルごとに
-#     check-container-scan.sh を report で呼ぶ
-#   cooldown-push ジョブ: base(final.patch も当てる)、push。出力 sha に一時のブランチのコミットの SHA を出す。push は、環境変数 GH_TOKEN で
-#     GitHub App の鍵を受け取り、gh auth setup-git で git に資格情報を渡してから push する
-#   cooldown-graph ジョブ: make_list
-#   cooldown-judge ジョブ: submit_list、judge_npm、judge_go、judge_ci_tool、
-#     judge_ci_signature、judge、delete_branch
-#     judge_npm judge_go judge_ci_tool は、スクリプトの終わり方を出力 rc に書く。judge は3つの rc と
-#     judge_ci_signature の outcome を環境変数で受け取る
-#   ship ジョブ: base、app_token(GitHub App の期限の短い鍵を作る。cooldown-push ジョブにもある)、ship
-#   report ジョブ: record、upload_outcome、notify
-#   cleanup ジョブ: cleanup(この実行の成果物のうち outcome のほかを消す)
-#   振り分けのワークフローの dispatch ジョブ: dispatch(きっかけに合う形で claude-auto-fix-dispatch.sh を呼ぶ)
-#   振り分けのワークフローの sweep ジョブ: sweep(claude-auto-fix-sweep.sh を呼ぶ)
-#   対象ごとのワークフローの ref-check ジョブ: ref_check(::error:: の行を出して失敗する。ジョブの手順はこの1つだけ)
-#   振り分けのワークフローの run-branch ジョブの手順は、id ではなく、run の中身で見分ける。tests/test- を含む手順が
-#   テストを流す手順で、claude-auto-fix-run-branch.sh を tests/ の外から呼ぶ手順がスクリプトを呼ぶ手順である
-#   base は、起点の作り直しの共通の手順を呼ぶ。共通の手順の中の手順は、rebuild(RUNNER_TEMP の下の base.patch を当てる)と
-#   final(final.patch を当てる)の id を使う
-#
-# 場合の名前:
-#   対象ごとのワークフロー: target_on target_permissions target_secrets target_order target_skip_to_report
-#     target_base target_base_action target_tests_first target_prepare_trivy target_edit target_verify_order target_verify_outputs
-#     target_verify_codeql target_verify_checkout target_verify_image target_report_steps target_job_results
-#     target_cleanup target_timeouts target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm
-#     target_cooldown_judge target_cooldown_signature target_cooldown_signature_fail target_ref_branch target_cache
-#   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
-#     dispatch_run_branch
-#   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
 # =====================================================================
 set -uo pipefail
 

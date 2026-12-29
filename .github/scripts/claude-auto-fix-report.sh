@@ -299,7 +299,6 @@ container_issue() {
 }
 
 # 知らせの Issue の本文を書く。使い方: notice_body <文のファイル> <目印> <出力のファイル>
-# 種類が container の対象の URL は、ラベル container-vuln の Issue の URL にする
 notice_body() {
     local n
     if [ "$KIND" = container ]; then
@@ -409,8 +408,6 @@ notify_key() {
     create_issue "$CAF_KEY_TITLE" "$W/key"
 }
 
-# 直近4日の同じ key の実行の結果にこの実行の結果を足し、最後の3回がどれも unavailable か blocked で、
-# 3つの違う UTC の日に終わっていれば、動けなかったことを知らせる Issue を起票する
 notify_unavailable() {
     local runs now marker codeql=""
     if [ -n "$(notice_numbers "$ISSUES")" ]; then
@@ -452,7 +449,6 @@ notify_unavailable() {
     create_issue "Claude が3日続けて動けなかった $(subject plain)" "$W/body"
 }
 
-# 種類が container で、main から作ったイメージに脆弱性が無いときに、ラベル container-vuln の Issue に1回だけ書く
 notify_gone() {
     [ "$KIND" = container ] && [ "$CAUSE" = gone-on-main ] || return 0
     local n
