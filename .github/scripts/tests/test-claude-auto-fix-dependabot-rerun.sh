@@ -8,7 +8,7 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=once_ready)。
 # 名前は args wait_running wait_workflow once_ready gated with_gated missing unreadable rerun_failed gated_job gated_rerun
-# timed_out needs_failed two_calls_needs two_jobs refused head_moved new_head forbidden。
+# timed_out needs_failed needs_mutation_failed two_calls_needs two_jobs refused head_moved new_head forbidden。
 # forbidden は、すべての場合の呼び出しの記録を読むので、forbidden を選ぶとすべての場合を流す。
 # 偽の git も PATH の先頭に置き、呼ばれた引数を FAKE_LOG に書く。
 # =====================================================================
@@ -652,13 +652,16 @@ if want forbidden; then
     else
         ng "どの場合でも gh の api のほかを呼ばない(api でない呼び出し: $(grep -v '^api ' "$ALL_LOG" | head -3 | tr '\n' ' '))"
     fi
-    grep -E -- '(^| )(-X|--method)( |$)' "$ALL_LOG" >"$WORK/all-writes"
-    bad=$(grep -oE 'repos/owner/repo/[^ ]+' "$WORK/all-writes" |
-        grep -vE '^repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$')
-    if [ -s "$WORK/all-writes" ] && [ -z "$bad" ] && ! grep -qvE -- '(-X|--method) POST( |$)' "$WORK/all-writes"; then
+    # 読み取りは、-f などの引数が1つも無い、リポジトリの API への GET だけを通す。gh は、-f か -F が付くと POST で送る。
+    # 書き込みは、行の全体が2つの動かし直しの API の POST に一致するものだけを通す。graphql のように、
+    # repos/owner/repo/ で始まらない先への呼び出しは、どちらにも一致しない
+    reads='^api (--paginate --slurp )?repos/owner/repo/[^ ]+$'
+    reruns='^api (-X|--method) POST repos/owner/repo/actions/(runs/[0-9]+/rerun-failed-jobs|jobs/[0-9]+/rerun)$'
+    bad=$(grep -vE -- "$reads|$reruns" "$ALL_LOG")
+    if grep -qE -- "$reruns" "$ALL_LOG" && [ -z "$bad" ]; then
         ok "書き込みは2つの動かし直しの API の POST だけで、取り消しと PR を閉じる API とコメントの API を呼ばない"
     else
-        ng "書き込みは2つの動かし直しの API の POST だけ(ほかの書き込み: ${bad} $(grep -vE -- '(-X|--method) POST( |$)' "$WORK/all-writes" | head -3 | tr '\n' ' '))"
+        ng "書き込みは2つの動かし直しの API の POST だけ(ほかの呼び出し: $(head -3 <<<"$bad" | tr '\n' ' '))"
     fi
 fi
 

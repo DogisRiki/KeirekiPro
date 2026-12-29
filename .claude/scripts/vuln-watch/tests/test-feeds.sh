@@ -48,7 +48,10 @@ pj() {
     perl -MJSON::PP -e '
         my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
         binmode STDOUT, ":encoding(UTF-8)";
-        my $v = eval $ARGV[0];
+        # 引数はバイトの列で届く。文字に直さないと、式の中の日本語が $d の文字列に一致しない
+        my $expr = $ARGV[0];
+        utf8::decode($expr);
+        my $v = eval $expr;
         die $@ if $@;
         print defined $v ? $v : "<undef>";
     ' "$1"
