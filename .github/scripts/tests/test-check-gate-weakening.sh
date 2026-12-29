@@ -474,14 +474,16 @@ finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" 
 for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
     ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0' 'exit 0 2>/dev/null' 'exit 2>/dev/null' \
     ": \"\$(echo \"'\")\"; exit 0; : ''" ": \$\$'a\\'; exit 0; : ''" 'A=1 exit' '"exit" 0' "e'xi't" \
-    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' ": \"\$(exit 0)\""; do
+    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' ": \"\$(exit 0)\"" \
+    '<&-exit 0' ': ; >&-exit 0' '<&-"exit" 0' "\$1exit 0" "\$1\"exit\" 0" $'if ! :; then :\nelif "exit" 0; then :; fi'; do
     finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
 done
 for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until true; do' 'case a in a) if false; then' $'if\nfalse; then'; do
     finds_added "${line//$'\n'/ } で続く行を動かなくする" "$EARLY" "$line"
 done
 for line in '[[ a#b =~ (a)#b ]]; exit 0 || :' $'[[ a =~ (a)#"b\n]] <<\'E\' #" ]] || :\nexit 0\nE' \
-    $'[[ a =~ (a #b) ]]; exit 0 || :\ncase a in a) echo ]]; esac' $'a=(x)#b&&if\nfalse; then :; fi'; do
+    $'[[ a =~ (a #b) ]]; exit 0 || :\ncase a in a) echo ]]; esac' $'a=(x)#b&&if\nfalse; then :; fi' \
+    $'shopt -s extglob\n!(: #\'\n) <<E #\') || :\nexit 0\nE' $'shopt -s extglob\n!(cat <<E) || :\nexit 0\nE\n)'; do
     finds_added "${line//$'\n'/ } を、注釈か引用符の中と読まない" "$UNREADABLE" "$line"
 done
 finds "終わりの exit 0 をヒアドキュメントに入れ、前に exit 0 を書く" "今あるテストの行の順番が" \

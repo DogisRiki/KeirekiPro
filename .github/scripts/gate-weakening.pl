@@ -521,8 +521,8 @@ sub shell_lines {
         my $in = $_[0] =~ /\A\$?(["'])(\w*)\1\z/ ? $2 : return $_[0] =~ /\A(?:\$[{(]|[`(])/ ? "%" : "Q";
         return $in if $in =~ /\A0*\z/;
         # コマンドの名前の前には、代入とリダイレクトも書ける
-        my $before = qr/(?:\w+=\S*\s+|\d*[<>]+&?\s*[^\s<>]+\s+)*/;
-        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|if|while|until|time|(?:command|builtin)(?:\s+-\w+)*)\s+)$before[\w%]*\z/ ? $in : "Q";
+        my $before = qr/(?:\w+=\S*\s+|\d*[<>]&-\s*|\d*[<>]+&?\s*[^\s<>]+\s+)*/;
+        return substr($bare, -200) =~ /(?:\A|[\n;&|(){!]\s*|\b(?:then|do|else|elif|if|while|until|time|(?:command|builtin)(?:\s+-\w+)*)\s+)$before(?:\$\d|[\w%])*\z/ ? $in : "Q";
     };
     my ($last, $last_code, $last_word, @hidden, @nested) = (0, 1, 0);
     my $flush = sub {
@@ -621,6 +621,8 @@ sub shell_lines {
         if ($s =~ /\G\$?"/gc) { push @stack, { kind => "quote" }; next }
         next if $expansion->();
         if (!$f->{word} && $s =~ /\G\(\(/gc) { push @stack, { kind => "arith", depth => 0, word => 0 }; next }
+        # !( は、extglob が有効ならパターンで、無効なら ! と ( である。実行中に変わるので、読み方を決めない
+        last READ if !$f->{word} && $s =~ /\G!\(/;
         # @((a|b)) のようなパターンと a=(( のほかで、語のすぐあとに書いた (( は、計算式か2つの ( かを区別できない
         last READ if $s =~ /\G(?<![\@?*+!=])\(\(/;
         if ($s =~ /\G<<</gc) { $f->{word} = 0; next }
@@ -637,7 +639,7 @@ sub shell_lines {
             next;
         }
         if ($s =~ /\G[<>]\(/gc) { push @stack, $code->(")"); next }
-        if ($s =~ /\G[<>]/gc) { $f->{word} = 0; next }
+        if ($s =~ /\G[<>](?:&-)?/gc) { $f->{word} = 0; next }
         if ($s =~ /\G\(/gc) {
             next if $case eq "pattern" && !$f->{word};
             push @stack, { %{ $code->(")", $f->{wait}) }, array => scalar $s =~ /\G(?<==\()/, cond => $f->{cond} };
@@ -733,7 +735,7 @@ sub stops_test {
     my ($bare) = @_;
     my $exit = qr/exit(?![\w.\/:=-])(?![ \t]+(?:0*(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-5])(?=[\s;&|)]|\z)|[\$Q%]))[^\n;]{0,20}/;
     my $never = qr/(?:(?:if|while)[\s({]+(?:false|!\s*(?:true|:))|until[\s({]+(?:true|:))(?![\w.\/-])/;
-    return map { s/\s+/ /gr } $bare =~ /(?<![\w.\/\$:=-])($exit|$never)/g;
+    return map { s/\s+/ /gr } $bare =~ /(?:(?<![\w.\/\$:=-])|(?<=[<>]&-)|(?<=\$\d))($exit|$never)/g;
 }
 
 # 条件のうしろにつないだ exit 0 と、終わりの合否を上書きする trap。引用符の中は、テストが作る偽のコマンドなので見ない
