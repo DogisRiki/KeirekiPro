@@ -52,16 +52,6 @@
 #   judge の4つの手順と scan_check と cleanup と、ほかのいくつかの手順も、使うコマンドを差し替えたフォルダで実際に動かす。
 #   手順の中の ${{ 式 }} は、テストが決めた値で置き換え、== != && || ! と括弧を評価する。差し替えたコマンドは、
 #   自分の名前と引数と環境変数を記録するので、呼ぶスクリプトの取り違えも見つかる
-#
-# 場合の名前:
-#   対象ごとのワークフロー: target_on target_permissions target_secrets target_order target_skip_to_report
-#     target_base target_base_action target_tests_first target_prepare_trivy target_edit target_verify_order target_verify_outputs
-#     target_verify_codeql target_verify_checkout target_verify_image target_report_steps target_job_results
-#     target_cleanup target_timeouts target_cooldown_push_if target_cooldown_graph target_cooldown_pnpm
-#     target_cooldown_judge target_cooldown_signature target_cooldown_signature_fail target_ref_branch target_cache
-#   振り分けのワークフロー: dispatch_on dispatch_permissions dispatch_secrets dispatch_conditions dispatch_steps
-#     dispatch_run_branch
-#   lib-claude-auto-fix.sh の定数: const_check_workflows const_rerun_with_gated const_rerun_needs
 # =====================================================================
 set -uo pipefail
 

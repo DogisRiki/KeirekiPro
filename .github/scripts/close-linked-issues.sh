@@ -54,11 +54,6 @@
 #   close-failed  目印 <!-- issue-close-notice pr=<PR番号> kind=close-failed -->
 #   refs-only     目印 <!-- issue-close-notice pr=<PR番号> kind=refs-only -->
 #   parent-close-failed  目印 <!-- issue-close-notice pr=<PR番号> kind=parent-close-failed -->
-#                 親の Issue に付ける。文面は失敗の種類で書き分ける。閉じる操作の失敗(子がすべて閉じたと
-#                 確かめた後)では「この Issue から分けた Issue はすべて閉じましたが、この Issue を自動で
-#                 閉じられませんでした。」と書く。照会できない・応答の形が想定と違うときは、子がすべて閉じたかを
-#                 確かめていないため、そう言い切らず、確かめられなかったことを書く。
-#                 どちらの種類も同じ目印で、先に付けた知らせがあれば重ねない。
 #   同じ目印のコメントが既にあれば重ねない(lib-notice-comment.sh の notice_post)。
 #   Issue が閉じたあとの「解消」のコメントは付けない。知らせの場所である Issue 自身が
 #   閉じた状態になり、それで分かるため。
@@ -521,7 +516,6 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
                 echo "**ご対応いただきたい事項**"
                 echo "- Claude Code に \`/audit Issue #${n} を閉じてよいか見て\` と送ってください。Claude が作業の残りを調べ、無ければ閉じます。"
             } >"$TMP/notice.md"
-            # 同じ知らせが既にあれば notice_post は重ねない(2度目以降の実行でも 0 を返す)。
             if ! notice_post "$n" "$CLOSE_FAILED_MARKER" "$TMP/notice.md" yes; then
                 echo "Issue #${n} に知らせのコメントを付けられません(閉じられなかったことを所有者に知らせられません)。" >&2
                 RC=1
@@ -590,7 +584,6 @@ parent_failed() {
             echo "- まだ閉じていない Issue があると分かっていれば、何もしなくて大丈夫です。"
         fi
     } >"$TMP/parent-notice.md"
-    # 同じ知らせが既にあれば notice_post は重ねない(2度目以降の実行でも 0 を返す)。
     if ! notice_post "$parent" "$PARENT_CLOSE_FAILED_MARKER" "$TMP/parent-notice.md" yes; then
         echo "親の Issue #${parent} に知らせのコメントを付けられません(閉じられなかったことを所有者に知らせられません)。" >&2
         RC=1
@@ -617,7 +610,6 @@ close_ancestors() {
         )]"
         # 子の Issue の照会と同じく、応答は「JSON がちょうど1つ」で、閉じた記録の日時をすべて読めることを確かめる。
         # 子の一覧は、件数(totalCount)と読めた子の数が等しく、子ごとに番号・状態・リポジトリを読めることを確かめる。
-        # 子がすべて閉じたかは、一覧の状態が CLOSED か、このリポジトリの子で閉じていると分かっている番号かで判定する。
         # 判定と親の親の番号を、空白区切りの1行で出す。
         if ! judged=$(jq -r -s --argjson merged "$MERGED_EPOCH" --arg repo "$REPO" --argjson known "$known" "$JQ_PARENT_NUMBER"'
             if length == 1 then .[0] else error("形が想定と違う") end

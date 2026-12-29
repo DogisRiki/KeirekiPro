@@ -9,7 +9,6 @@
 # Dependabot の PR の head は、bare のリポジトリの refs/pull/<番号>/head に置く。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=dependabot)。
-# 名前は args claude_pr red_check unfixed gone container dependabot dependabot_retry main_base readonly。
 # =====================================================================
 set -uo pipefail
 

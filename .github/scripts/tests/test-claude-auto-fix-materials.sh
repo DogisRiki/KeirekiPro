@@ -8,7 +8,6 @@
 # 材料のファイルは、区切りの行の名前の並びで確かめる。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=kinds)。
-# 名前は authors kinds dependabot_five log_tail needs_log container_trivy prompt codeql_stdout fail。
 # =====================================================================
 set -uo pipefail
 

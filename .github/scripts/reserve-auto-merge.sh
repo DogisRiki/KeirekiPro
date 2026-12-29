@@ -126,7 +126,6 @@ command -v jq >/dev/null 2>&1 || die "jq が見つかりません。"
 
 # 最後のコミットより後に予約が外れた回数が、これを超えたら付け直しを止める
 MAX_REARMS=3
-# 知らせの目印の名前(目印は <!-- auto-merge-notice kind=<種類> head=<コミット> -->)
 NOTICE_NAME="auto-merge-notice"
 
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || die "スクリプトの場所を特定できません。"
@@ -168,7 +167,6 @@ sweep() {
         log "::warning::開いている PR が一覧の上限(${SWEEP_LIMIT} 件)に達しています。上限を超えた分は見直していません。"
     fi
 
-    # 1件ずつ、<PR番号> の形でこのスクリプト自身を呼ぶ(判定を二重に持たない)。
     # timeout は時間切れで 124 を返す。TERM で止まらなければ 10 秒後に KILL し、137 を返す。
     # 一覧は fd 3 から読み、子には標準入力を渡さない(子が一覧を読み進めないようにする)。
     local n rc out failures=0
@@ -302,7 +300,6 @@ DISABLED_REASON=$(field '.disabled.reason')
 log "PR #${PR}: state=${STATE} draft=${DRAFT} base=${BASE} author=${AUTHOR:-(不明)} fork=${CROSS} branch=${HEAD_REF} head=${HEAD} armed=${ARMED} 最後のコミットより後に予約が外れた回数=${DISABLED_COUNT} 直近の理由=${DISABLED_REASON:-(なし)}"
 
 # 対象外なら理由を標準出力に出して 0、対象なら何も出さずに 1 を返す。
-# pre-merge-check ラベルは見ない(冒頭の説明を参照)。
 skip_reason() {
     if [ "$STATE" != "OPEN" ]; then
         echo "開いていない(${STATE})"
@@ -357,7 +354,6 @@ if [ "$DISABLED_COUNT" -gt "$MAX_REARMS" ]; then
     exit 0
 fi
 
-# この呼び出しだけ GH_TOKEN を予約用のトークンに差し替える。
 # gh の出力は標準エラーへ回す(標準出力は result= の1行だけにするため)。
 if GH_TOKEN="$RESERVE_TOKEN" gh pr merge --auto --squash --match-head-commit "$HEAD" "$PR" --repo "$REPO" \
     >"$TMP/merge.out" 2>"$TMP/merge.err"; then
@@ -374,8 +370,6 @@ if ! gh pr view "$PR" --repo "$REPO" --json headRefOid >"$TMP/view.json" 2>"$TMP
     cat "$TMP/view.err" >&2
     die "PR #${PR} の自動マージの予約に失敗し、head のコミットも照会できませんでした。"
 fi
-# 応答が空のときに「head が変わった」と読まないよう、ここでも JSON がちょうど1件で
-# あることを先に確かめる。
 if ! CURRENT=$(jq -r -s 'if length == 1 then .[0] else error("応答が JSON 1件でない") end
     | .headRefOid | if type == "string" and test("^[0-9a-f]{40,64}$") then . else error("headRefOid がコミットの形でない") end' \
     "$TMP/view.json" 2>/dev/null); then

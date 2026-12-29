@@ -521,8 +521,6 @@ kp_session_prune() {
 
     _kp_ss_remove_folder_data "$state" "${gone[@]}"
 
-    # ボリュームと DB を消し終えた鍵の作業フォルダについてだけ、記録を片付ける。
-    # 消し終えていない鍵の記録は書き換えずに残す(次の prune がもう一度消しにいく)
     for entry in "${pending[@]}"; do
         IFS="$sep" read -r key kind file f b sid <<<"$entry"
         case "$_KP_SS_DONE" in
@@ -575,7 +573,6 @@ kp_session_check_start() {
     ic=$(git config --get core.ignorecase 2>/dev/null)
     merged=$(_kp_ss_merged_branch "$state/issues/$n.json")
 
-    # 作業フォルダが無くなったセッションの記録(prune が消し終えるまで残す記録)は作業中に数えない。
     # 記録と作業フォルダの数に応じて時間がかかるので、ほかのセッションを待たせないよう、錠を取る前に調べる
     gone_sessions=$(_kp_ss_gone_sessions "$state") \
         || _kp_die69 "[parallel] 調べられない: 作業フォルダの一覧から、無くなったセッションの記録を見分けられない"
@@ -635,7 +632,6 @@ kp_session_check_start() {
         my @sessions = load_sessions($state, $gone_list);
         my $iss = load("$state/issues/$n.json");
 
-        # 作業中のセッション: issues/ に同じ session_id か同じ folder の記録があるもの
         my $ix = active_index(load_dir("$state/issues"));
         # 返答している途中か(記録の responding が真。欄が無い記録は返答していないとみなす)
         sub responding { my $v = $_[0]->{responding}; JSON::PP::is_bool($v) && $v }
@@ -651,8 +647,6 @@ kp_session_check_start() {
         my $done = length $iss_branch && length $merged && $iss_branch eq $merged;
         $iss_branch = "" if $done;
         my $own = $iss && length $sid && norm(str($iss->{folder})) eq $me_id && str($iss->{session_id}) eq $sid;
-        # started: ほかの作業中のセッションの着手の記録(予約か claim)。記録の session_id が空でなく自分と違い、
-        # sessions/<session_id>.json があって作業フォルダが無くなっていないもの(記録の folder と handed_over_from は下で比べる)
         my ($started_fid, $started_s);
         if ($iss && !$done) {
             my $isid = str($iss->{session_id});
@@ -778,12 +772,9 @@ kp_session_claim() {
     sid=$(kp_session_id "${session:-${KP_SESSION_ID:-}}") || exit $?
     f="$state/issues/$n.json"
 
-    # 記録を読んでから書き終えるまで、記録の錠の中で行う
     _kp_ss_lock "$state"
     mkdir -p "$state/issues" 2>/dev/null || _kp_ss_die69 "記録の置き場所 $state/issues を作れない"
     if [ -f "$f" ]; then
-        # ほかのセッションの記録(folder が空でなくいまの作業フォルダと違う、または session_id が空でなく
-        # このセッションのIDも空でなく2つが違う)なら、書き直さずに断る
         rec_folder=$(kp_json_get "$f" folder) || _kp_ss_die69 "Issueの記録 $f を読めない"
         rec_sid=$(kp_json_get "$f" session_id) || _kp_ss_die69 "Issueの記録 $f を読めない"
         if { [ -n "$rec_folder" ] && [ "$(_kp_norm_path "$rec_folder")" != "$(_kp_norm_path "$folder")" ]; } \
@@ -852,8 +843,6 @@ _kp_ss_handed_json() { # <Issueの記録> <いまの作業フォルダ> <前の�
 
 # Issueの記録の folder と session_id をいまのものに書き直す(無ければ作る。branch は空)。
 # <ブランチ> が空でなければ branch も書き直す。<前の作業フォルダ> が空でなければ handed_over_from に足す。
-# 記録を読んでから書き終えるまで、記録の錠の中で行う(記録の持ち主は確かめない)。
-# 錠を取れないときと、読み書きできないときは、錠を返してから終了コード69で終わる
 _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <セッションのID> <ブランチ> <前の作業フォルダ>
     local f="$1" n="$2" me="$3" sid="$4" branch="$5" prev="$6" handed now
     # Issueの記録は <記録の置き場所>/issues/<N>.json
@@ -1147,8 +1136,6 @@ kp_session_entered_worktree() {
     folder=$(kp_folder) || exit $?
     state=$(kp_state_dir) || exit $?
 
-    # 本体の .worktreeinclude に当たり、本体の .gitignore でも無視されるファイルのうち、
-    # いまの作業フォルダに無いものを写す(あるものは上書きしない)
     if [ -f "$main/.worktreeinclude" ]; then
         while IFS= read -r -d '' p; do
             [ -n "$p" ] || continue

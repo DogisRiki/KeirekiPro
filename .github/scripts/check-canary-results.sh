@@ -19,14 +19,6 @@
 #   いないコマンドの想定外の失敗もすべて 2 に倒す。1 に混ぜると、判定が
 #   一度も完了していないのに「逸脱あり」として扱われる。
 #
-# 種別→期待チェックの対応(生成側 create-canary-prs.sh の6種と対):
-#   assertless-test → frontend-test
-#   skipped-test    → escape-hatch
-#   backend-failure → backend-test
-#   vulnerable-dep  → dependency-review
-#   container-vuln  → container-scan
-#   unreviewed-code → vuln-review
-#
 # PRの特定はブランチ名 canary/<type>-<YYYYMM>(生成側の命名)で行う。
 # state=all で検索し、closeされたカナリアPRでも照合できるようにする。
 # PRが見つからない種別は「PR欠落」として失敗。6件揃わない場合は生成側

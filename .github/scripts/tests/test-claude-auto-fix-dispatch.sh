@@ -8,11 +8,6 @@
 # check-audit-dependabot-stuck.sh と record-cooldown-exception.sh が、同じ偽の gh を読んで決める。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=container)。
-# 名前は args vuln_fix go_stdlib not_failure codeql container dependabot user_content
-# claude_pr vuln_branch unfixed_issue container_unfixed unavailable same_day trigger_source manual manual_vuln
-# manual_unfixed manual_stuck retry_unavailable retry_today retry_cancelled retry_origin key_open key_open_none key_closed
-# key_closed_late recollect_filters fails dep_mode dep_green dep_notes dep_unfixable dep_key_open dep_error dep_merged
-# dep_weekly dep_retry dep_unfixed_retry dep_manual dep_retry_key dep_weekly_key。
 # =====================================================================
 set -uo pipefail
 

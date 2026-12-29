@@ -11,8 +11,6 @@
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-claude-md-size.sh"
-# 一時領域の確保に失敗したまま進むと rm -rf が意図しない絶対パスを対象にするため、
-# ディレクトリが実在することを確認してから trap を設定する
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
@@ -63,7 +61,6 @@ run_no_limit() {
     RC=$?
 }
 
-ok() { printf 'ok   %s\n' "$1"; }
 ng() {
     printf 'FAIL %s (%s)\n' "$1" "$2"
     sed 's/^/    | /' "$OUT"
