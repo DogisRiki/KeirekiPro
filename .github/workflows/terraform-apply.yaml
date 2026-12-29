@@ -137,6 +137,26 @@ jobs:
             *) exit "$code" ;;
           esac
 
+      # 保護の残ったまま destroy を適用すると、保護の無いリソースだけが削除され、データベースなどが残る
+      - name: prepare-destroy が適用済みかを確認する
+        if: inputs.mode == 'destroy' && steps.plan.outputs.has_changes == 'true'
+        run: |
+          terraform show -json tfplan > "$RUNNER_TEMP/plan.json"
+          protected=$(jq -r '
+            [.resource_changes[] | select(.change.actions == ["delete"]) | .change.before as $b
+              | select(
+                  (.type == "aws_db_instance" and ($b.deletion_protection != false or $b.skip_final_snapshot != true))
+                  or (.type == "aws_lb" and $b.enable_deletion_protection != false)
+                  or (.type == "aws_s3_bucket" and $b.force_destroy != true)
+                  or (.type == "aws_ecr_repository" and $b.force_delete != true)
+                )
+              | .address] | join(" ")' "$RUNNER_TEMP/plan.json")
+          rm "$RUNNER_TEMP/plan.json"
+          if [ -n "$protected" ]; then
+            echo "::error::削除保護が残っているので、本番を変更せずに終了しました。先に mode を prepare-destroy にして適用してください: $protected"
+            exit 1
+          fi
+
       # 実行の画面に出せる大きさは1MiBまでで、超えると何も出ない
       - name: 差分を実行の画面に出す
         if: steps.plan.outputs.has_changes == 'true'
