@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 # =====================================================================
-# 止まった Dependabot の PR は、本物の check-audit-dependabot-stuck.sh と record-cooldown-exception.sh が、
-# テストの偽の gh を読んで決める。
-#
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=container)。
 # =====================================================================
 set -uo pipefail
