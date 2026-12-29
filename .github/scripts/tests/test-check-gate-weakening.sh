@@ -483,7 +483,8 @@ for line in 'true; if false; then' 'if ! :; then' ': && while false; do' 'until 
 done
 for line in '[[ a#b =~ (a)#b ]]; exit 0 || :' $'[[ a =~ (a)#"b\n]] <<\'E\' #" ]] || :\nexit 0\nE' \
     $'[[ a =~ (a #b) ]]; exit 0 || :\ncase a in a) echo ]]; esac' $'a=(x)#b&&if\nfalse; then :; fi' \
-    $'shopt -s extglob\n!(: #\'\n) <<E #\') || :\nexit 0\nE' $'shopt -s extglob\n!(cat <<E) || :\nexit 0\nE\n)'; do
+    $'shopt -s extglob\n!(: #\'\n) <<E #\') || :\nexit 0\nE' $'shopt -s extglob\n!(cat <<E) || :\nexit 0\nE\n)' \
+    $'shopt -s extglob\n!\\\n(: #\'\n) <<E #\') || :\nexit 0\nE'; do
     finds_added "${line//$'\n'/ } を、注釈か引用符の中と読まない" "$UNREADABLE" "$line"
 done
 finds "終わりの exit 0 をヒアドキュメントに入れ、前に exit 0 を書く" "今あるテストの行の順番が" \
@@ -546,6 +547,8 @@ passes "字下げした終わりの語のヒアドキュメントと \$( ) の�
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"
 passes "ヒアドキュメントの形の文字列があるテストの後半で、偽のコマンドに exit 0 を書く" \
     "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
+passes "丸括弧の中の、終わりの語で始まる行があるヒアドキュメントに、exit 0 を書く" \
+    "printf '%s\n' '(' \"cat >fake <<'S'\" 'STATE=\$(cat)' 'exit 0' 'S' ')' >>$T/lib-size.sh"
 passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
 passes "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \

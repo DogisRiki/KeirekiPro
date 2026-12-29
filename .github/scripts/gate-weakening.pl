@@ -602,7 +602,7 @@ sub shell_lines {
                     $line =~ s/\A\t+// if $h->{tab};
                     $found = $line eq $h->{end};
                     # $( ) の中では、bash は、終わりの語で始まり ) を含む行でも、ヒアドキュメントを終える
-                    last READ if @stack > 1 && $line =~ /\A\Q$h->{end}\E.*\)/;
+                    last READ if (grep { $_->{own} } @stack[1 .. $#stack]) && $line =~ /\A\Q$h->{end}\E.*\)/;
                     $line = "";
                 }
                 last READ unless $found;
@@ -622,7 +622,7 @@ sub shell_lines {
         next if $expansion->();
         if (!$f->{word} && $s =~ /\G\(\(/gc) { push @stack, { kind => "arith", depth => 0, word => 0 }; next }
         # !( は、extglob が有効ならパターンで、無効なら ! と ( である。実行中に変わるので、読み方を決めない
-        last READ if !$f->{word} && $s =~ /\G!\(/;
+        last READ if !$f->{word} && $s =~ /\G!(?:\\\n)*\(/;
         # @((a|b)) のようなパターンと a=(( のほかで、語のすぐあとに書いた (( は、計算式か2つの ( かを区別できない
         last READ if $s =~ /\G(?<![\@?*+!=])\(\(/;
         if ($s =~ /\G<<</gc) { $f->{word} = 0; next }
