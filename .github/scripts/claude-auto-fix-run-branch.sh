@@ -3,12 +3,7 @@
 # claude-auto-fix の run-branch ジョブで、対象ごとの実行を起動する専用のブランチを、main の最新のコミットに
 # 合わせるスクリプト
 #
-# 専用のブランチの名前は、lib-claude-auto-fix.sh の CAF_RUN_BRANCH から読む。
-# 1. gh api repos/<owner>/<repo>/git/ref/heads/main で、main の最新のコミットの SHA を読む
-# 2. PATCH repos/<owner>/<repo>/git/refs/heads/<専用のブランチ> に、その SHA と force=true を渡して合わせる
-# 3. ブランチが無い(GitHub が 404 か 422 を返した)ときは、POST repos/<owner>/<repo>/git/refs に
-#    ref=refs/heads/<専用のブランチ> とその SHA を渡して作る
-# 4. 合わせた SHA を GITHUB_STEP_SUMMARY に書く
+# 専用のブランチが無いとき、GitHub は、ブランチを合わせる PATCH に 404 か 422 を返す。そのときだけ、ブランチを作る。
 #
 # force=true を渡すのは、2つの実行が同時に動くと、あとに合わせた実行が、専用のブランチを少し古い main の
 # コミットに戻すことがあるためである。戻した先も main のコミットなので、対象ごとの実行が動かすのは、
