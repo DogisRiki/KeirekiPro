@@ -76,7 +76,6 @@ check() {
     fi
 }
 
-# 使い方: check_summary <期待する文字列> <説明> <変更を加える関数>
 check_summary() {
     local want="$1" name="$2" mutate="$3" summary
     seed
