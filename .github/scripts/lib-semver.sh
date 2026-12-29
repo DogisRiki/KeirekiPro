@@ -64,7 +64,6 @@ semver_cmp() {
         if [ "${#a[@]}" -lt "${#b[@]}" ]; then echo -1; else echo 1; fi
         return 0
     fi
-    # 数の部分が同じなら、プレリリースの部分を持つほうが小さい
     if [ -z "$ap" ] || [ -z "$bp" ]; then
         if [ -n "$ap" ]; then echo -1; elif [ -n "$bp" ]; then echo 1; else echo 0; fi
         return 0
@@ -82,7 +81,6 @@ semver_cmp() {
         else _semver_r=0; fi
         [ "$_semver_r" -eq 0 ] || { printf '%s\n' "$_semver_r"; return 0; }
     done
-    # ここまでの識別子が同じなら、識別子の少ないほうが小さい
     if [ "${#a[@]}" -lt "${#b[@]}" ]; then echo -1
     elif [ "${#a[@]}" -gt "${#b[@]}" ]; then echo 1
     else echo 0; fi
