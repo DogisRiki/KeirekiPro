@@ -333,6 +333,8 @@ Refs: #12"
 
 t_closed_passes() {
     set_pr CLOSED CLEAN APPROVED no "Closes #12"
+    # 検査の一覧が空だと、PR の状態を見なくても通る。結果待ちの検査を置いて、閉じた PR を開いた PR と同じに扱う誤りに気づく
+    set_checks size-check=pass escape-hatch=pending
     run_hook
     expect_rc 0 "PR が閉じられた"
 }
