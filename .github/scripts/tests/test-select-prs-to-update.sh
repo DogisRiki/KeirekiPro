@@ -170,7 +170,7 @@ expect_no_call() {
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:in_progress:-:2
+set_runs "$SHA_A" build:completed:success:1 lint:in_progress:-:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 3
 run
 expect "検査の途中の PR は選ばれない" 0 ""
@@ -179,7 +179,7 @@ expect_no_call "検査の途中の PR は、main より古いかを調べない"
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:failure:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:failure:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 3
 run
 expect "検査が赤の PR は選ばれない" 0 ""
@@ -187,7 +187,7 @@ expect "検査が赤の PR は選ばれない" 0 ""
 for conclusion in cancelled timed_out action_required stale; do
     reset_scenario
     add_pr 11 "$SHA_A"
-    set_runs "$SHA_A" "build:completed:${conclusion}:1" lint:completed:success:2
+    set_runs "$SHA_A" "build:completed:${conclusion}:1" lint:completed:success:2 escape-hatch:completed:success:990
     set_behind "$SHA_A" 3
     run
     expect "検査の結果が ${conclusion} の PR は選ばれない" 0 ""
@@ -195,7 +195,7 @@ done
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1
+set_runs "$SHA_A" build:completed:success:1 escape-hatch:completed:success:990
 set_behind "$SHA_A" 3
 run
 expect "検査の結果がまだ1つ出ていない PR は選ばれない" 0 ""
@@ -209,7 +209,7 @@ expect "検査の結果が1つも無い PR は選ばれない" 0 ""
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 lint:queued:-:9
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 lint:queued:-:9 escape-hatch:completed:success:990
 set_behind "$SHA_A" 3
 run
 expect "通った検査のあとに同じ名前の検査が動き直している PR は選ばれない" 0 ""
@@ -223,6 +223,14 @@ for status in queued in_progress; do
     expect "escape-hatch が ${status} の PR は選ばれない" 0 ""
     expect_err "escape-hatch が ${status} の PR は、理由を出す" "#11: 検査が通っていないため、合わせません(escape-hatch は動いている途中)"
 done
+
+reset_scenario
+add_pr 11 "$SHA_A"
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_behind "$SHA_A" 3
+run
+expect "escape-hatch の検査がまだ無い PR は選ばれない" 0 ""
+expect_err "escape-hatch の検査がまだ無い PR は、理由を出す" "#11: 検査が通っていないため、合わせません(escape-hatch はまだ開始されていない)"
 
 # 所有者の承認で動く実行と、push で動く実行は、同じコミットに同じ名前の結果を別々に作る
 reset_scenario
@@ -243,7 +251,7 @@ done
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 3
 run
 expect "検査が通っていて main より古い PR は選ばれる" 0 "11"
@@ -251,28 +259,28 @@ expect_err "選んだ PR は理由を出す" "#11: 検査が通っていて main
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:skipped:1 lint:completed:neutral:2
+set_runs "$SHA_A" build:completed:skipped:1 lint:completed:neutral:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 1
 run
 expect "検査の結果が skipped と neutral の PR は選ばれる" 0 "11"
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:failure:1 build:completed:success:7 lint:completed:success:2
+set_runs "$SHA_A" build:completed:failure:1 build:completed:success:7 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 1
 run
 expect "赤のあとに動かし直して通った PR は選ばれる" 0 "11"
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 gate:completed:failure:3 paused:completed:failure:4 other:completed:failure:5
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 gate:completed:failure:3 paused:completed:failure:4 other:completed:failure:5 escape-hatch:completed:success:990
 set_behind "$SHA_A" 1
 run
 expect "承認で結果が変わる検査・止めてある検査・必須でない検査だけが赤の PR は選ばれる" 0 "11"
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 0
 run
 expect "検査が通っていても main の最新を含む PR は選ばれない" 0 ""
@@ -322,7 +330,7 @@ one_red() {
     reset_scenario
     fresh_clone
     add_pr "$1" "$2" "${3-$DEPENDABOT}"
-    set_runs "$2" build:completed:failure:1 lint:completed:success:2
+    set_runs "$2" build:completed:failure:1 lint:completed:success:2 escape-hatch:completed:success:990
     set_behind "$2" 2
 }
 
@@ -345,13 +353,13 @@ run
 expect "main とぶつかる Dependabot の PR は、検査が赤なら選ばれない" 0 ""
 
 one_red 31 "$SAME"
-set_runs "$SAME" build:completed:failure:1 lint:in_progress:-:2
+set_runs "$SAME" build:completed:failure:1 lint:in_progress:-:2 escape-hatch:completed:success:990
 run
 expect "検査の途中の Dependabot の PR は、変更がすべて main に入っていても選ばれない" 0 ""
 expect_no_call "検査の途中の Dependabot の PR は、main より古いかを調べない" "compare"
 
 one_red 31 "$SAME"
-set_runs "$SAME" build:completed:failure:1
+set_runs "$SAME" build:completed:failure:1 escape-hatch:completed:success:990
 run
 expect "検査の結果がまだ1つ出ていない Dependabot の PR は選ばれない" 0 ""
 
@@ -372,17 +380,17 @@ expect "検査を読んだあとに新しいコミットが積まれた PR は�
 # 赤の PR が2件あるとき。main の取り込みを1回で済ませ、PR をそれぞれ比べる
 one_red 32 "$MORE"
 add_pr 31 "$SAME" "$DEPENDABOT"
-set_runs "$SAME" build:completed:failure:1 lint:completed:success:2
+set_runs "$SAME" build:completed:failure:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SAME" 2
 add_pr 34 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 1
 run
 expect "変更が main に入った PR と、検査が通った PR だけが選ばれる" 0 "31 34"
 
 one_red 39 "$SAME"
 add_pr 34 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 1
 run
 expect "PR のコミットを取り込めなければ、選ばず、ほかの PR を選んでから失敗にする" 1 "34"
@@ -393,9 +401,9 @@ reset_scenario
 add_pr 11 "$SHA_A"
 add_pr 12 "$SHA_B"
 add_pr 13 "$SHA_C"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
-set_runs "$SHA_B" build:in_progress:-:3 lint:completed:success:4
-set_runs "$SHA_C" build:completed:success:5 lint:completed:success:6
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
+set_runs "$SHA_B" build:in_progress:-:3 lint:completed:success:4 escape-hatch:completed:success:990
+set_runs "$SHA_C" build:completed:success:5 lint:completed:success:6 escape-hatch:completed:success:990
 set_behind "$SHA_A" 2
 set_behind "$SHA_B" 2
 set_behind "$SHA_C" 2
@@ -416,7 +424,7 @@ add_pr 21 "$SHA_A" '.draft = true'
 add_pr 22 "$SHA_A" '.head.repo.full_name = "someone/repo"'
 add_pr 23 "$SHA_A" '.head.ref = "canary/escape-hatch"'
 add_pr 24 "$SHA_A" '.labels = [{name: "canary"}]'
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_A" 2
 run
 expect "下書き・fork・カナリアPR(ブランチ名とラベル)は選ばれない" 0 ""
@@ -446,7 +454,7 @@ run
 expect "本物の期待一覧で、escape-hatch が動いている途中の PR は選ばれない" 0 ""
 
 mapfile -t specs < <(real_specs "backend-test")
-set_runs "$SHA_A" "${specs[@]}"
+set_runs "$SHA_A" "${specs[@]}" escape-hatch:completed:success:990
 run
 expect "本物の期待一覧で、backend-test の結果が出ていない PR は選ばれない" 0 ""
 expect_err "本物の期待一覧で、通っていない検査の名前を出す" "(backend-test)"
@@ -466,7 +474,7 @@ done
 reset_scenario
 add_pr 11 "$SHA_A"
 add_pr 12 "$SHA_B"
-set_runs "$SHA_B" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_B" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 set_behind "$SHA_B" 1
 run
 expect "検査の結果を取れない PR は選ばず、ほかの PR を選んでから失敗にする" 1 "12"
@@ -483,13 +491,13 @@ done
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 run
 expect "main より古いかを調べられなければ、選ばず失敗にする" 1 ""
 
 reset_scenario
 add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 echo '{"message":"Not Found"}' >"$WORK/stub/compare-$SHA_A.json"
 run
 expect "main との比較の応答の形が違えば、選ばず失敗にする" 1 ""
@@ -498,7 +506,7 @@ expect_err "main との比較の応答の形が違えば、調べられないと
 for bad in '{"checks": []}' '{"checks": [{"context": "build", "state": "active"}]}' '{"checks": [{"context": "gate", "state": "active", "approval_gated": true}]}' '{"checks": [{"context": "build", "state": "active", "approval_gated": false}]}' '{"checks": [{"context": "escape-hatch", "state": "active", "approval_gated": true}]}' 'not json'; do
     reset_scenario
     add_pr 11 "$SHA_A"
-    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
+    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
     set_behind "$SHA_A" 1
     printf '%s\n' "$bad" >"$WORK/bad-checks.json"
     CHECKS_FILE="$WORK/bad-checks.json"

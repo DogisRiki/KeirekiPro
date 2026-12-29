@@ -101,7 +101,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ steps.pr.outputs.number }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bash .github/scripts/rerun-approval-gated.sh "$PR_NUMBER" "$HEAD_SHA"
+          FINISHED_RUN: ${{ github.event.workflow_run.id }}
+        run: bash .github/scripts/rerun-approval-gated.sh "$PR_NUMBER" "$HEAD_SHA" "$FINISHED_RUN"
 
       # 再実行に失敗しても、判定は書き込む
       - name: Check that the expected checks ran

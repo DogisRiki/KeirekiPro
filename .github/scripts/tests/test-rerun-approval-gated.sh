@@ -34,7 +34,16 @@ case "$*" in
 *"/check-runs?per_page=100&filter=all"*) echo checks >>"$FAKE/calls"; cat "$FAKE/checks.json" ;;
 *"/pulls/7/reviews"*) echo reviews >>"$FAKE/calls"; cat "$FAKE/reviews.json" ;;
 *"repos/example/repo/pulls/7"*) echo pull >>"$FAKE/calls"; cat "$FAKE/pull.json" ;;
-*"/actions/runs?head_sha="*) echo runs >>"$FAKE/calls"; cat "$FAKE/runs.json" ;;
+*"/actions/runs?head_sha="*)
+    echo runs >>"$FAKE/calls"
+    # runs-first.json があれば、1回目の読み取りにだけ使う
+    if [ -e "$FAKE/runs-first.json" ]; then
+        cat "$FAKE/runs-first.json"
+        rm "$FAKE/runs-first.json"
+    else
+        cat "$FAKE/runs.json"
+    fi
+    ;;
 *) exit 1 ;;
 esac
 S
@@ -147,6 +156,25 @@ if want "$name"; then
     run_script
     expect_reruns "$name" ""
 fi
+name="完了した実行が実行中と返されたら、読み直してから再実行する"
+if want "$name"; then
+    new_case
+    runs "10;Guardrails;pull_request;in_progress;-;1;$BEFORE"
+    cp "$FAKE/runs.json" "$FAKE/runs-first.json"
+    runs "10;Guardrails;pull_request;completed;failure;1;$BEFORE"
+    RERUN_RETRY_INTERVAL=0 run_script 7 "$HEAD" 10
+    expect_reruns "$name" 10
+    expect_eq "$name: 実行の一覧を2回読む" "$(grep -c '^runs$' "$FAKE/calls")" 2
+    new_case
+    runs "10;Guardrails;pull_request;in_progress;-;1;$BEFORE"
+    RERUN_RETRY_INTERVAL=0 run_script 7 "$HEAD" 10
+    expect_reruns "$name: 3回読んでも実行中なら再実行しない" ""
+    expect_eq "$name: 3回で止める" "$STATUS:$(grep -c '^runs$' "$FAKE/calls")" "0:3"
+    new_case
+    runs "10;Guardrails;pull_request;in_progress;-;1;$BEFORE"
+    run_script
+    expect_eq "$name: 番号を渡されなければ読み直さない" "$(grep -c '^runs$' "$FAKE/calls")" 1
+fi
 name="成功で完了した実行は、前の回の検査が失敗していても再実行しない"
 if want "$name"; then
     new_case
@@ -167,7 +195,15 @@ if want "$name"; then
     run_script
     expect_reruns "$name: 別のイベントの実行が実行中でも再実行する" 10
 fi
-name="pull_request_review の実行は、1回目のときだけ再実行する"
+name="承認の前に開始された pull_request_review の実行は、2回目でも再実行する"
+if want "$name"; then
+    new_case
+    checks 20:escape-hatch:failure
+    runs "20;Guardrails;pull_request_review;completed;failure;2;$BEFORE"
+    run_script
+    expect_reruns "$name" 20
+fi
+name="承認のあとに開始された pull_request_review の実行は、1回目のときだけ再実行する"
 if want "$name"; then
     new_case
     checks 20:gate-weakening:cancelled
@@ -215,7 +251,7 @@ fi
 name="引数の形が違えば 1 で終了する"
 if want "$name"; then
     new_case
-    for args in "" "7" "x $HEAD" "7 abc" "7 $HEAD extra"; do
+    for args in "" "7" "x $HEAD" "7 abc" "7 $HEAD extra" "7 $HEAD 10 extra"; do
         # shellcheck disable=SC2086 # 引数を空白で分けて渡す
         bash "$SCRIPT" $args >/dev/null 2>&1
         STATUS=$?

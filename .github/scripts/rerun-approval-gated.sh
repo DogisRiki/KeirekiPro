@@ -18,19 +18,24 @@
 #   - 完了していて、結論が failure か cancelled で、対象の検査が失敗したか取り消されたことがある。
 #     rerun-failed-jobs は、取り消されたジョブも再実行する
 #   - 同じワークフローの同じイベントの実行が、ほかに実行中でない。同じ組で実行中の実行を取り消さないためである
-#   - pull_request の実行は、最新の回が承認より前に開始されている。承認のあとに開始された回は、承認を読んで判定している。
+#   - 最新の回が承認より前に開始されている。承認のあとに開始された回は、承認を読んで判定している。
 #     この条件が、再実行の完了でこのスクリプトが呼ばれたときに、同じ実行を繰り返し再実行するのを防ぐ
-#   - pull_request_review の実行は、1回目である。承認で起動した実行が、同じ組の新しい実行に取り消されたときに
-#     再実行する。2回目からは再実行しないので、繰り返さない
+#   - pull_request_review の実行は、承認のあとに開始されていても、1回目なら再実行する。承認で起動した実行が、
+#     同じ組の新しい実行に取り消されたときである。2回目からは再実行しないので、繰り返さない
 # 同じワークフローの同じイベントに当てはまる実行が複数あるときは、1回の呼び出しで1つだけ再実行する。
+#
+# GitHub は、ワークフローの完了の直後に、その実行を「実行中」のまま返すことがある。このあとにワークフローの完了が
+# 無いと、再実行するきっかけが無くなる。完了した実行の番号を渡されたときは、その実行が「実行中」と返される間、
+# 10秒おきに2回まで読み直す。
 #
 # fork からの PR は対象外にする。GITHUB_TOKEN が読み取り専用になり、再実行の API が 403 を返すためである。
 #
 # 終了コード: 0 = 再実行したか、再実行する実行が無かった、1 = 読めなかったか、再実行に失敗した
 # テスト: .github/scripts/tests/test-rerun-approval-gated.sh
 # 使い方: GH_TOKEN(actions: write、checks: read、pull-requests: read)を渡して
-#   rerun-approval-gated.sh <PR の番号> <head の SHA> を呼ぶ。
-#   GITHUB_REPOSITORY と GITHUB_REPOSITORY_OWNER は GitHub Actions が設定する
+#   rerun-approval-gated.sh <PR の番号> <head の SHA> [<完了した実行の番号>] を呼ぶ。
+#   GITHUB_REPOSITORY と GITHUB_REPOSITORY_OWNER は GitHub Actions が設定する。
+#   RERUN_RETRY_INTERVAL(読み直すまでの秒)は、テストが短くするために変更できる
 # =====================================================================
 set -uo pipefail
 
@@ -43,8 +48,9 @@ fail() {
 
 pr="${1:-}"
 head="${2:-}"
-[[ "$#" -eq 2 && "$pr" =~ ^[1-9][0-9]*$ && "$head" =~ ^[0-9a-f]{40}$ ]] ||
-    fail "使い方: rerun-approval-gated.sh <PR の番号> <head の SHA>"
+finished="${3:-0}"
+[[ "$#" -ge 2 && "$#" -le 3 && "$pr" =~ ^[1-9][0-9]*$ && "$head" =~ ^[0-9a-f]{40}$ && "$finished" =~ ^[0-9]+$ ]] ||
+    fail "使い方: rerun-approval-gated.sh <PR の番号> <head の SHA> [<完了した実行の番号>]"
 repo="${GITHUB_REPOSITORY:?}"
 owner="${GITHUB_REPOSITORY_OWNER:?}"
 
@@ -77,16 +83,24 @@ if [ "$pull" != "open"$'\t'"${head}"$'\t'"${repo}" ]; then
     exit 0
 fi
 
-todo=$(gh api "repos/${repo}/actions/runs?head_sha=${head}&per_page=100" --paginate --slurp |
-    jq -r --argjson ids "$run_ids" --arg approved "$approved_at" '
+for try in 1 2 3; do
+    all_runs=$(gh api "repos/${repo}/actions/runs?head_sha=${head}&per_page=100" --paginate --slurp) ||
+        fail "実行の一覧を読めません"
+    stale=$(jq --argjson finished "$finished" 'any(.[].workflow_runs[]; .id == $finished and .status != "completed")' <<<"$all_runs") ||
+        fail "実行の一覧を読めません"
+    if [ "$stale" != true ] || [ "$try" -eq 3 ]; then break; fi
+    echo "完了した実行 ${finished} が、まだ完了していないと返されました。読み直します。"
+    sleep "${RERUN_RETRY_INTERVAL:-10}"
+done
+
+todo=$(jq -r --argjson ids "$run_ids" --arg approved "$approved_at" '
         [.[].workflow_runs[] | select(.event == "pull_request" or .event == "pull_request_review")] as $runs
         | [$runs[] | select(.status != "completed") | [.name, .event]] as $busy
         | [$runs[] | select(.id | IN($ids[]))
             | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "cancelled"))
             | select([.name, .event] | IN($busy[]) | not)
-            | select((.event == "pull_request" and .run_started_at < $approved)
-                or (.event == "pull_request_review" and .run_attempt == 1))]
-        | group_by([.name, .event]) | map(max_by(.id)) | .[].id') ||
+            | select(.run_started_at < $approved or (.event == "pull_request_review" and .run_attempt == 1))]
+        | group_by([.name, .event]) | map(max_by(.id)) | .[].id' <<<"$all_runs") ||
     fail "実行の一覧を読めません"
 if [ -z "$todo" ]; then
     echo "いま再実行できる実行はありません。"

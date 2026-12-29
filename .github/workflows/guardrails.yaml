@@ -44,6 +44,12 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # 実行が取り消されても、always() のジョブは開始する。古いコミットの検査でランナーを使い続けず、
+      # 同じ組の新しい実行の開始を遅らせないように、すぐに失敗で終了する
+      - name: Stop when the run was cancelled
+        if: cancelled()
+        run: exit 1
+
       - name: Checkout PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
