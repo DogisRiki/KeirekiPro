@@ -124,11 +124,6 @@ expect_silent() { # <場面>
     [ -z "$OUT" ] || die "$1 で何かを出している: $OUT"
 }
 
-expect_line() { # <固定文字列> <場面>
-    printf '%s\n' "$CTX" | grep -qF -- "$1" || die "$2 が出ていない(「$1」が無い):
-$CTX"
-}
-
 expect_no_line() { # <固定文字列> <場面>
     if printf '%s\n' "$CTX" | grep -qF -- "$1"; then
         die "$2 が出ている(「$1」がある):

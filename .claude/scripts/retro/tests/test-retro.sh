@@ -195,12 +195,13 @@ case_label_checks() {
     printf '{"2":["misread-request"]}' >"$S/labels-02.json"
     out=$(retro label --scenes "$S")
     check "種類ごとの数と、前にもあった数を出す" "$(printf '%s' "$out" | pj '"$d->{counts}{q(misread-request)} $d->{repeated}{q(misread-request)} $d->{counts}{q(hook-sent-back)} $d->{scenes}"')" "2 1 1 2"
-    retro label --scenes "$S" >/dev/null
-    check "同じ場面を2回足しても、数は増えない" "$(retro count --from 2026-12-20T00:00:00Z --to 2026-12-28T00:00:00Z | pj '$d->{counts}{q(misread-request)}')" 2
+    check "同じ場面を2回足しても、数は増えない" "$(retro label --scenes "$S" | pj '$d->{counts}{q(misread-request)}')" 2
     hasnt "手元の記録に、会話の文が入らない" "$(cat "$REPO/.git/keirekipro-retro/"*)" ひみつ
     check "次の collect は、読み終えた時刻から読む" "$(KP_RETRO_TEST_NOW=2027-01-04T00:00:00Z retro collect --out "$CASE/s2" | pj '$d->{since}')" 2026-12-28T00:00:00Z
-    retro count --from 2026-10-01T00:00:00Z --to 2026-12-28T00:00:00Z >/dev/null
-    check "数えていない時間を含む期間は、数を出さない" "$?" 1
+    # 期間の終わりの側だけを数え終えていて、始めの側を数えていない期間
+    retro collect --out "$CASE/s3" --since 2026-10-01T00:00:00Z >/dev/null
+    retro publish --scenes "$CASE/s3" >/dev/null
+    check "数えていない時間を含む期間は、記録に書かない" "$?|$(err)" "1|retro.pl: この期間の種類をまだ手元の記録に足していない。label を先に動かす"
 }
 addcase label_checks
 

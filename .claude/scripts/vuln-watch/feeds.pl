@@ -308,8 +308,6 @@ sub _feeds_kev_items {
         next unless $cve =~ /\ACVE-\d{4}-\d{4,}\z/;
         my $day = _feeds_local_day($v->{dateAdded}, 0);
         next unless defined $day && $day ge $from_day;
-        # notes の URL のうち、CISA が連邦機関に向けて出した指令の URL は、元の発表ではないので除く
-        my @notes = grep { !m{\Ahttps?://(?:www\.)?cisa\.gov/news-events/directives/} } ($v->{notes} // '') =~ m{(https?://[^\s;]+)}g;
         push @items, _feeds_item([$cve], {
             source      => 'kev',
             id          => $cve,
@@ -320,7 +318,6 @@ sub _feeds_kev_items {
             vendor      => $v->{vendorProject},
             product     => $v->{product},
             description => $v->{shortDescription},
-            notes       => \@notes,
         }, article_ok => 1, descriptions => { $cve => $v->{shortDescription} });
     }
     return @items;

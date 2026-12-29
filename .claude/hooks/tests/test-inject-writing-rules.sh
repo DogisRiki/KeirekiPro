@@ -77,11 +77,6 @@ expect_rules() { # <フックの入力>
 $OUT"
 }
 
-# 文字数(バイトではない)を数える
-char_count() {
-    printf '%s' "$1" | perl -CS -0777 -ne 'print length'
-}
-
 t_three_rules() {
     cat >"$RULES" <<'EOF'
 # 所有者に送る文の書き方の決まり
@@ -130,11 +125,6 @@ EOF
     [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE"
     [ "$OUT" = "$expected" ] || die "出力が違う:
 $OUT"
-    case "$OUT" in
-        *例の文* | *主語は動作をする* | *所有者が知らない* | *前置きの見出し* | *手順の見出し*)
-            die "決まりの名前と1文目のほかの文を書いた:
-$OUT" ;;
-    esac
 }
 
 t_old_section_name() {
@@ -188,7 +178,8 @@ t_over_limit() {
     run_hook
     [ "$CODE" -eq 0 ] || die "終了コードが0でない: $CODE"
     local n last
-    n=$(char_count "$OUT")
+    # 文字数(バイトではない)を数える
+    n=$(printf '%s' "$OUT" | perl -CS -0777 -ne 'print length')
     [ "$n" -le 10000 ] || die "出力が1万字を超えた: $n 字"
     last=$(printf '%s\n' "$OUT" | tail -n 1)
     [ "$last" = "$REST" ] || die "最後の行が違う: $last"

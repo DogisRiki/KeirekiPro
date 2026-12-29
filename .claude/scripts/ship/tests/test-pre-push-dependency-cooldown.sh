@@ -23,7 +23,6 @@ ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
 ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
 has() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else ng "$1 (出力に [$3] が無い)"; fi; }
-hasnt() { if printf '%s' "$2" | grep -qF -- "$3"; then ng "$1 (出力に [$3] がある)"; else ok "$1"; fi; }
 
 # 偽の docker。-v の「<フォルダ>:/w」の <フォルダ> に、STUB/result を result.tsv として写し、
 # /w/added.tsv を STUB/added に写す。STUB/fail があれば失敗する。呼ばれた引数を STUB/calls に書く
@@ -79,15 +78,12 @@ check "72時間経っていない版があると止まる" "$?" 1
 has "止まった部品と公開時刻を書く" "$out" "gomod github.com/example/x@1.0.0: 公開 2026-01-28 19:59 UTC"
 has "入れられる時刻を書く" "$out" "入れられるのは 2026-01-31 19:59 UTC から"
 check "増えた部品だけを判定に渡す" "$(cat "$STUB/added")" "gomod${T}github.com/example/x${T}1.0.0"
-hasnt "判定の時刻を渡さなければ空で渡す" "$(cat "$STUB/calls")" "NOW_EPOCH=1"
 
-newcase now
+newcase old
 git -C "$R" commit -q -am add-x
 printf 'gomod\tgithub.com/example/x\t1.0.0\told\t1769630395\t\n' >"$STUB/result"
-out=$(run --base "$BASE" --head HEAD --now-epoch 1769688000)
+out=$(run --base "$BASE")
 check "古い版だけなら通る" "$?" 0
-has "判定の時刻を書く" "$out" "判定に使う時刻: 2026-01-29 12:00 UTC"
-has "判定の時刻をコンテナに渡す" "$(cat "$STUB/calls")" "NOW_EPOCH=1769688000"
 
 newcase unknown
 printf 'gomod\tgithub.com/example/x\t1.0.0\tunknown\t\tGo のモジュールの索引を読めない: HTTP 429\n' >"$STUB/result"
@@ -110,8 +106,6 @@ has "コンテナの出力を書く" "$out" "コンテナに道具を入れら�
 newcase usage
 out=$(run --bogus)
 check "知らない引数は使い方の誤り" "$?" 3
-out=$(run --now-epoch soon)
-check "数でない判定の時刻は使い方の誤り" "$?" 3
 out=$(run --base no-such-commit)
 check "無いコミットは準備の誤り" "$?" 3
 

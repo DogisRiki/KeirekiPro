@@ -78,8 +78,7 @@
 # 使い方: reserve-auto-merge.sh <PR番号>
 #         reserve-auto-merge.sh --sweep
 #   環境変数(必須): GH_TOKEN / RESERVE_TOKEN / GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER
-#   環境変数(任意): NOTICE_AUTHOR(lib-notice-comment.sh を参照)
-#                   SWEEP_PR_TIMEOUT_SECONDS(--sweep の1件ごとの時間の上限。既定 120。
+#   環境変数(任意): SWEEP_PR_TIMEOUT_SECONDS(--sweep の1件ごとの時間の上限。既定 120。
 #                   テストで短くするためのもの)
 # 出力(<PR番号>): 標準出力に result=<skipped|already|reserved|stopped|failed|head-moved> の
 #       1行だけを出す。経過と理由は標準エラーに出す。

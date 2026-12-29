@@ -238,12 +238,6 @@ prior_version() {
         sort -V | tail -1
 }
 
-# 報告に出す部品の名前。<名前>@<版>
-# 使い方: label_of <ecosystem> <名前> <版>
-label_of() {
-    printf '%s@%s' "$2" "$3"
-}
-
 young=""    # クールダウン未満
 unknown=""  # 公開時刻を取得できなかったもの
 latest_clear=0
@@ -266,7 +260,8 @@ while IFS=$'\t' read -r eco name version; do
     [ -n "$name" ] || continue
     prior=$(prior_version "$eco" "$name")
     echo "追加された部品: ${eco} ${name} ${version}(前の版: ${prior:-なし})"
-    label=$(label_of "$eco" "$name" "$version")
+    # 報告に出す部品の名前
+    label="${name}@${version}"
     form=""
     if [ "$eco" = gomod ]; then
         if [ "$gomod_ok" != true ]; then

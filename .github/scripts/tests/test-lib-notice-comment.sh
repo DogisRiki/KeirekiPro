@@ -94,7 +94,7 @@ pages() {
 reset() {
     printf '[]\n' >"$WORK/comments.json"
     printf 'PR #12 の自動マージを予約できませんでした。\n\nしてほしいこと: 調べてください。\n' >"$WORK/body.md"
-    unset STUB_FAIL_ON NOTICE_AUTHOR
+    unset STUB_FAIL_ON
     export GH_TOKEN="dummy" GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner"
     : >"$CALLS"
     rm -f "$WORK"/bodies/*.txt
@@ -290,18 +290,6 @@ pages "$(comment 1 someone 2026-01-01T00:00:00Z "$MARKER")" \
 run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
 check_exit 0 "他人が同じ目印を書いていても付けて 0 を返す"
 check_post_count 1 "他人(名前が似た利用者・所有者を含む)が書いた同じ目印は数えない"
-
-reset
-export NOTICE_AUTHOR="keirekipro-bot"
-pages "$(comment 1 "$BOT" 2026-01-01T00:00:00Z "$MARKER")" >"$WORK/comments.json"
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-check_post_count 1 "NOTICE_AUTHOR を指定したら、既定の作成者が書いた目印は数えない"
-reset
-export NOTICE_AUTHOR="keirekipro-bot"
-pages "$(comment 1 keirekipro-bot 2026-01-01T00:00:00Z "$MARKER")" >"$WORK/comments.json"
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-check_exit 0 "NOTICE_AUTHOR が書いた目印があれば 0 を返す"
-check_not_called "$POST_RE" "NOTICE_AUTHOR が書いた目印があれば付けない"
 
 echo "--- コメントの一覧を読めないときは付けない ---"
 reset

@@ -8,14 +8,7 @@
 # 手順の順番と if、環境変数の渡し方、きっかけを、このファイルに書いた期待と比べる。
 # このテストは振り分けのワークフローの dispatch ジョブでも流れ、0以外で終われば対象ごとの実行を起動しない。
 #
-# 環境変数:
-#   CAF_TARGET_WORKFLOW_FILE    対象ごとのワークフロー(既定は .github/workflows/claude-auto-fix-target.yaml)
-#   CAF_DISPATCH_WORKFLOW_FILE  振り分けのワークフロー(既定は .github/workflows/claude-auto-fix.yaml)
-#   CAF_BASE_ACTION_FILE        起点の作り直しの共通の手順(既定は .github/actions/claude-auto-fix-base/action.yml)
-#   CAF_CODEQL_WORKFLOW_FILE    CodeQL のワークフロー(既定は .github/workflows/codeql.yaml)。init と analyze の版を比べる
-#   CAF_WORKFLOWS_DIR           ワークフローのフォルダ(既定は .github/workflows)。lib-claude-auto-fix.sh の定数と突き合わせる値を作り直す
-#   CAF_REQUIRED_CHECKS_FILE    期待一覧(既定は .github/audit/required-checks.json)。同じく定数と突き合わせる値を作り直す
-#   KP_TEST_CASE                場合の名前を入れると、その場合だけを流す
+# 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 #
 # ワークフローの手順は id で見分ける。2つのワークフローは、次の id を使う。
 #   prepare ジョブ: prepare(claude-auto-fix-prepare.sh を呼ぶ)、upload_trivy(成果物 trivy-results を上げる)
@@ -67,11 +60,11 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-TARGET="${CAF_TARGET_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix-target.yaml}"
-DISPATCH="${CAF_DISPATCH_WORKFLOW_FILE:-$ROOT/.github/workflows/claude-auto-fix.yaml}"
-CODEQL="${CAF_CODEQL_WORKFLOW_FILE:-$ROOT/.github/workflows/codeql.yaml}"
-WF_DIR="${CAF_WORKFLOWS_DIR:-$ROOT/.github/workflows}"
-REQ="${CAF_REQUIRED_CHECKS_FILE:-$ROOT/.github/audit/required-checks.json}"
+TARGET="$ROOT/.github/workflows/claude-auto-fix-target.yaml"
+DISPATCH="$ROOT/.github/workflows/claude-auto-fix.yaml"
+CODEQL="$ROOT/.github/workflows/codeql.yaml"
+WF_DIR="$ROOT/.github/workflows"
+REQ="$ROOT/.github/audit/required-checks.json"
 
 command -v yq >/dev/null 2>&1 || { echo "yq がありません" >&2; exit 1; }
 command -v jq >/dev/null 2>&1 || { echo "jq がありません" >&2; exit 1; }
@@ -99,7 +92,7 @@ to_json "$DISPATCH" "$DJ"
 to_json "$CODEQL" "$CJ"
 
 # 起点の作り直しの共通の手順(composite action)。run_step と patch_paths で動かせるよう、手順を jobs.action.steps に置いた JSON にする
-BASE_ACTION="${CAF_BASE_ACTION_FILE:-$ROOT/.github/actions/claude-auto-fix-base/action.yml}"
+BASE_ACTION="$ROOT/.github/actions/claude-auto-fix-base/action.yml"
 BAJ="$WORK/base-action-raw.json"
 BJ="$WORK/base-action.json"
 to_json "$BASE_ACTION" "$BAJ"

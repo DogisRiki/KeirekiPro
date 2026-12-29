@@ -106,7 +106,6 @@
 # 使い方: close-linked-issues.sh <PR番号>
 #         close-linked-issues.sh --sweep
 #   環境変数 GH_TOKEN / GITHUB_REPOSITORY / GITHUB_REPOSITORY_OWNER(必須)
-#   環境変数 NOTICE_AUTHOR(任意。知らせの作成者の名前。lib-notice-comment.sh を参照)
 #   環境変数 NOW_EPOCH(任意。--sweep だけが使う。テスト用の時刻固定)
 #   環境変数 SWEEP_PR_TIMEOUT(任意。--sweep だけが使う。1件ごとの時間の上限の秒数。テスト用。既定は 120)
 # 出力: 標準出力に、Issue ごとに次の1行だけを出す。経過と理由は標準エラーに出す。
