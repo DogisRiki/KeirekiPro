@@ -93,6 +93,8 @@ PNPM_WORKSPACE_FILE="${PNPM_WORKSPACE_FILE:-frontend/pnpm-workspace.yaml}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=.github/scripts/lib-gomod-index.sh
 . "$SCRIPT_DIR/lib-gomod-index.sh"
+# shellcheck source=.github/scripts/lib-semver.sh
+. "$SCRIPT_DIR/lib-semver.sh"
 
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 COOLDOWN_SECONDS=$((COOLDOWN_HOURS * 3600))
@@ -232,10 +234,10 @@ npm_published() {
     jq -r --arg v "$version" '.time[$v] // empty | strings' "$TMP/npm.json" 2>/dev/null || true
 }
 
-# 前の版: 同じ ecosystem と同じ名前の removed のうち、版の数の大きさで最も高いもの
+# 前の版: 同じ ecosystem と同じ名前の removed のうち、SemVer の順で最も高いもの(1.0.0-beta.2 より 1.0.0 が高い)
 prior_version() {
     printf '%s\n' "$removed" | awk -F'\t' -v e="$1" -v n="$2" '$1 == e && $2 == n { print $3 }' |
-        sort -V | tail -1
+        semver_max
 }
 
 young=""    # クールダウン未満

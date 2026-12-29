@@ -16,7 +16,7 @@
 # empty-none go-stdlib go-bump-fail digest digest-fail
 # guard guard-first guard-derived clean-env noapply filters globs usage
 # check-areas check-nongo check-all check-fail check-none check-restore check-clean-env check-codeql check-usage
-# confirm-npm confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
+# confirm-npm confirm-npm-prerelease confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
 # =====================================================================
 set -uo pipefail
 
@@ -885,6 +885,25 @@ if want confirm-npm; then
     rm -f "$CAP/vulnerable-rc"
     run_mode confirm npm "$NPM_KEY" '{"name":"@scope/pkg","version":"2.0.1","ranges":[],"urgent":true}'
     expect_eq "confirm-npm: 範囲が空なら 2 で終わる" "$(cat "$CAP/rc")" 2
+fi
+
+if want confirm-npm-prerelease; then
+    echo "[confirm-npm-prerelease] 本物の frontend-vuln-fix.sh で、範囲に入るプレリリース版が lockfile に残れば unfixed、範囲の外なら ok になる"
+    new_case confirm-npm-prerelease
+    printf "lockfileVersion: '9.0'\n\npackages:\n\n  '@scope/pkg@1.0.0-beta.2':\n    resolution: {integrity: sha512-x}\n" >"$T/frontend/pnpm-lock.yaml"
+    git -C "$T" commit -q -am prerelease
+    BASE=$(git -C "$T" rev-parse HEAD)
+    npm_registry
+    echo go >"$CAP/decide"
+    claude_change "$ADD_DEP"
+    run_apply npm "$NPM_KEY" "$NPM_DETAIL"
+    expect_ok confirm-npm-prerelease '["frontend"]' true
+    CAF_FRONTEND_VULN_FIX="$HERE/frontend-vuln-fix.sh" run_mode confirm npm "$NPM_KEY" \
+        '{"name":"@scope/pkg","version":"1.0.0","ranges":["< 1.0.0"],"urgent":true}'
+    expect_mode "confirm-npm-prerelease: 1.0.0-beta.2 は < 1.0.0 に入るので unfixed" unfixed
+    CAF_FRONTEND_VULN_FIX="$HERE/frontend-vuln-fix.sh" run_mode confirm npm "$NPM_KEY" \
+        '{"name":"@scope/pkg","version":"1.0.1","ranges":[">= 1.0.0, < 1.0.1"],"urgent":true}'
+    expect_mode "confirm-npm-prerelease: 1.0.0-beta.2 は >= 1.0.0 に入らないので ok" ok
 fi
 
 if want confirm-nolock; then
