@@ -219,6 +219,74 @@ t_report_refused() {
     expect 1 "起票できません"
     expect_not "攻撃の説明"
 }
+t_report_place_file() {
+    local body
+    claude_side
+    # Windows で書いたファイルの形(行末が CRLF)に、空の行と前後の空白を加える
+    printf '\r\n  a.go:4 \r\n\r\n' >"$FAKE_DIR/places"
+    run_script report --kind authorization --place-file "$FAKE_DIR/places" --title '権限の確認が無い' --text "$FAKE_DIR/text"
+    expect 0 "起票しました: vuln-2「権限の確認が無い」" "https://github.com/o/f/issues/2" "着手のコマンド: /start vuln-2"
+    body=$(store 'show(issue(2)->{body})')
+    [[ "$body" == *'- 場所: `a.go:4`'* ]] || die "本文の場所が違う: $body"
+    run_script report --kind authorization --place a.go:4 --title '別の題名' --text "$FAKE_DIR/text"
+    expect 0 "同じ脆弱性の Issue があります: vuln-2"
+    start && claude_side
+    run_script report --kind authorization --place a.go:4 --title '権限の確認が無い' --text "$FAKE_DIR/text"
+    expect 0 "起票しました: vuln-2"
+    [ "$(store 'show(issue(2)->{body})')" = "$body" ] || die "--place で起票した本文と違う: $body"
+    # gate-guard が引数に書くとブロックする、保護対象のパスのファイルの場所
+    mkdir -p .claude/hooks && printf '#!/bin/bash\nexit 0\n' >.claude/hooks/sample.sh
+    git add -A && git commit -q -m 'フックを置く'
+    claude_side
+    printf '.claude/hooks/sample.sh:2\n' >"$FAKE_DIR/places"
+    run_script report --kind other --place-file "$FAKE_DIR/places" --title 'フックの確認が無い' --text "$FAKE_DIR/text"
+    expect 0 "起票しました: vuln-3「フックの確認が無い」"
+    body=$(store 'show(issue(3)->{body})')
+    [[ "$body" == *'- 場所: `.claude/hooks/sample.sh:2`'* ]] || die "本文の場所が違う: $body"
+}
+t_evidence_place_file() {
+    local both
+    claude_side
+    run_script evidence 1 --text "$FAKE_DIR/text" a.go:4 a.go:8
+    expect 0 "根拠を書きました"
+    both=$(store 'show(issue(1)->{comments}{nodes}[0]{body})')
+    printf 'a.go:4\na.go:8\n' >"$FAKE_DIR/places"
+    run_script evidence 1 --text "$FAKE_DIR/text" --place-file "$FAKE_DIR/places"
+    expect 0 "根拠を書きました"
+    [ "$(store 'show(issue(1)->{comments}{nodes}[1]{body})')" = "$both" ] || die "ファイルの2つの場所が、引数の2つの場所と同じに記録されない"
+    printf 'a.go:8\n' >"$FAKE_DIR/places"
+    run_script evidence 1 --text "$FAKE_DIR/text" --place-file "$FAKE_DIR/places" a.go:4
+    expect 0 "根拠を書きました"
+    [ "$(store 'show(issue(1)->{comments}{nodes}[2]{body})')" = "$both" ] || die "引数の場所とファイルの場所を合わせて記録しない"
+    run_script evidence 1 --text "$FAKE_DIR/text" a.go:4
+    [ "$(store 'show(issue(1)->{comments}{nodes}[3]{body})')" != "$both" ] || die "場所が1つでも2つでも、同じコメントになる"
+}
+t_place_file_refused() {
+    claude_side
+    run_script report --kind authorization --place-file "$FAKE_DIR/none" --title '題名' --text "$FAKE_DIR/text"
+    expect 1 "場所のファイルがありません"
+    printf '\n \r\n' >"$FAKE_DIR/places"
+    run_script report --kind authorization --place-file "$FAKE_DIR/places" --title '題名' --text "$FAKE_DIR/text"
+    expect 1 "場所のファイルに、場所が書かれていません"
+    run_script evidence 1 --pr 7 --text "$FAKE_DIR/text" --place-file "$FAKE_DIR/places"
+    expect 1 "場所のファイルに、場所が書かれていません"
+    printf 'a.go:4\na.go:8\n' >"$FAKE_DIR/places"
+    run_script report --kind authorization --place-file "$FAKE_DIR/places" --title '題名' --text "$FAKE_DIR/text"
+    expect 1 "場所を1つだけ書いてください"
+    run_script report --kind authorization --place a.go:4 --place-file "$FAKE_DIR/places" --title '題名' --text "$FAKE_DIR/text"
+    expect 64 "使い方"
+    run_script report --kind authorization --setting '設定の場所' --place-file "$FAKE_DIR/places" --title '題名' --text "$FAKE_DIR/text"
+    expect 64 "使い方"
+    run_script evidence 1 --text "$FAKE_DIR/text" --place-file "$FAKE_DIR/none"
+    expect 1 "場所のファイルがありません"
+    run_script evidence 1 --text "$FAKE_DIR/text" --place-file
+    expect 64 "使い方"
+    printf 'a.go:99\n' >"$FAKE_DIR/places"
+    run_script evidence 1 --text "$FAKE_DIR/text" --place-file "$FAKE_DIR/places"
+    expect 1 "根拠の場所を、origin/main から読めません: a.go:99"
+    [ "$(store 'show(scalar @{ $s->{issues} })')" = 1 ] || die "断ったのに起票した"
+    [ -z "$(store 'show(issue(1)->{comments}{nodes}[0]{body})')" ] || die "断ったのにコメントを書いた"
+}
 t_fix_and_issue() {
     claude_side
     run_script fix 1 --branch fix/a --result pass --text "$FAKE_DIR/text"
@@ -285,6 +353,9 @@ run_test "場所か PR か根拠の文が違えば、コメントを書かない
 run_test "PR の番号が無ければ、origin/main のコードで根拠を書く" t_evidence_main
 run_test "見つけた脆弱性を起票し、同じものは起票しない" t_report
 run_test "場所を読めないか、書けなければ、起票の失敗を伝える" t_report_refused
+run_test "ファイルに書いた場所で、--place と同じ Issue を起票する" t_report_place_file
+run_test "ファイルに書いた場所を、引数の場所と同じに根拠のコメントに書く" t_evidence_place_file
+run_test "場所のファイルが無いか、場所の数が違えば、起票もコメントもしない" t_place_file_refused
 run_test "直すブランチと合否を書き、Issue の中身を読む" t_fix_and_issue
 run_test "手で直した設定の Issue だけを閉じる" t_close
 run_test "開発者の操作だけを、時刻で出す" t_operated

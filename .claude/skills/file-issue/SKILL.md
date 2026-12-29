@@ -154,6 +154,8 @@ gh issue create --title "<タイトル>" --body-file <本文のファイル> --l
 
 場所のラベルが2つ以上なら、`--label <場所のラベル>` を場所のラベルの数だけ重ねる。場所のラベルを選ばなかったら、場所のラベルの `--label` を書かない。
 
+Claude は、タイトルを、ファイルのパスで開始しない。gate-guard は、Bash のコマンドの引数が保護対象のファイル(`.claude/hooks/` の下など)のパスで始まると、そのファイルへの書き込みと判定して、ファイルを書き換えないコマンドもブロックするためである。タイトルにパスを書くときは、「フックの .claude/hooks/<ファイル> が…」のように、パスの前に言葉を置く。
+
 起票をブロックするフック(`.claude/hooks/check-issue-labels.sh`)は、ラベルのほかに本文も確認し、「## 決定した方式」の節に「(AIの提案を了承)」の付く項目があると起票をブロックする。ブロックされたら、Claude は、その項目を本文から除外して起票し直す。除外した方式は、着手のときに `/start` が決定する。Claude は、「(AIの提案を了承)」の文字だけを削除して項目を残すことをしない。フックが本文を読めるように、Claude は、`--body-file` に、変数を使わずにファイルのパスをそのまま書く。
 
 記録ファイルから起票した場合は、記録ファイルの末尾に `起票済み: #<番号>(<起票した要望の見出し>)` を追記する。
@@ -190,10 +192,10 @@ Claude は、作業の途中で、依頼の範囲の外にある修正すべき�
 - ライブラリの公表済みの脆弱性は、自動の検査が通知するので、この節では起票しない
 
 1. Claude は、誰が何をすると何が起きるかと、確認した結果を、scratchpad のファイルに Write で書く。シークレットとメールアドレスは書かない
-2. Claude は、次のどちらかを単独のコマンドとして実行する。種類は `authentication` `authorization` `injection` `xss` `request-forgery` `data-exposure` `file-handling` `cryptography` `resource-exhaustion` `logic` `other` から選ぶ。場所は `origin/main` の行で書く
+2. Claude は、次のどちらかを単独のコマンドとして実行する。種類は `authentication` `authorization` `injection` `xss` `request-forgery` `data-exposure` `file-handling` `cryptography` `resource-exhaustion` `logic` `other` から選ぶ。リポジトリのファイルの脆弱性では、Claude は、場所(`<パス>:<行>[-<行>]`)を1行だけ、scratchpad の別のファイルに Write で書き、1つ目のコマンドを実行する。場所は `origin/main` の行で書く。場所をコマンドの引数に書かないのは、gate-guard が、保護対象のファイル(`.claude/hooks/` の下など)のパスで始まる引数を書き込み先と判定して、コマンドをブロックするためである。同じ理由で、Claude は、タイトルをファイルのパスで開始しない(「Step 4: 起票する」)
 
    ```bash
-   bash .claude/scripts/ship/vuln-findings.sh report --kind <種類> --place <パス>:<行>[-<行>] --title "<タイトル>" --text <ファイルの絶対のパス>
+   bash .claude/scripts/ship/vuln-findings.sh report --kind <種類> --place-file <場所のファイルの絶対のパス> --title "<タイトル>" --text <ファイルの絶対のパス>
    ```
 
    ```bash
