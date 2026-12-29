@@ -274,7 +274,6 @@ if ! body=$(gh api "repos/${REPO}/issues/${number}" --jq '.body // ""' 2>/dev/nu
     exit 2
 fi
 
-# Web で編集された本文の CRLF も扱う。
 # 表の列: 実行日 / 測定方式 / backend(gremlins) / frontend / 実行
 row5_re='^[|] ([0-9]{4}-[0-9]{2}-[0-9]{2}) [|] ([^|]+) [|] ([^|]+) [|] ([^|]+) [|] .* [|]$'
 section=""
