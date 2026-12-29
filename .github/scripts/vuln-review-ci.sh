@@ -41,7 +41,7 @@
 #     無ければ PR に CI の記録のコメントを付け、あれば前の記録のコメントを消す。run の結果が無いときは、
 #     審査を始められなかったことを書く。
 #     環境変数: GH_TOKEN(PR にコメントを書くトークン) FINDINGS_TOKEN(非公開のリポジトリに書くトークン)
-#       FINDINGS_REPO GITHUB_REPOSITORY STATE_KEY RUNNER_TEMP CLAUDE_INSTALL(CLI を入れる手順の結果。failure なら理由に書く)
+#       FINDINGS_REPO GITHUB_REPOSITORY STATE_KEY RUNNER_TEMP
 #
 # ログの文は、審査が済んだか、指摘があったかによらず同じにする。
 # 指摘の中身と審査役の報告は、PR、コミット、ログ、Summary、成果物に出さない。公開のリポジトリの記録は、
@@ -767,13 +767,7 @@ cmd_publish() {
     [ -n "${STATE_KEY:-}" ] || die "保存した状態の署名の鍵がありません"
     WORK=$(work_dir)
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
-    if [ ! -s "$WORK/outcome.json" ]; then
-        if [ "${CLAUDE_INSTALL:-}" = failure ]; then
-            write_unavailable "Claude の CLI を入れられませんでした"
-        else
-            write_unavailable "審査役を動かす手順が途中で失敗しました"
-        fi
-    fi
+    [ -s "$WORK/outcome.json" ] || write_unavailable "審査役を動かす手順が途中で失敗しました"
     [ "$(meta pr)" = "$pr" ] || die "審査の控えの PR の番号が違います"
 
     checked_at=$(perl "$FINDINGS" now) || die "時刻を読めません"

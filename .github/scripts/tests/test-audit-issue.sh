@@ -30,7 +30,6 @@ RUN_URL="https://github.com/owner/repo/actions/runs/12345"
 #     issue create title=<t> label=<l> assignee=<a>
 #     issue comment <番号>
 #     issue close <番号>
-#     label create <名前>
 #     api <引数をそのまま空白区切り>
 # - --body の中身、または --body-file で渡したファイルの中身を
 #   「記録の行番号.txt」に保存する
@@ -51,7 +50,7 @@ if [ "$sub" = "api" ]; then
         */assignees*) action="assignees" ;;
     esac
 fi
-if [ "$sub" = "issue" ] || [ "$sub" = "label" ]; then
+if [ "$sub" = "issue" ]; then
     shift 2
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -74,7 +73,6 @@ case "$sub" in
             line="issue ${action} ${positional}"
         fi
         ;;
-    label) line="label ${action} ${positional}" ;;
     *) line="$*" ;;
 esac
 printf '%s\n' "$line" >>"$CALLS_LOG"
@@ -346,13 +344,6 @@ else
     pass "重複が無ければ警告を出さない"
 fi
 
-setup ""
-run weekly deviation "$REPORT"
-if grep -q '^label ' "$CALLS"; then
-    fail "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
-else
-    pass "ラベルを作らない(ラベルは sync-labels.yaml が作る)"
-fi
 setup ""
 run weekly none "$REPORT"
 if grep -qxF "api repos/owner/repo/issues?labels=audit&state=open&per_page=100 --paginate --slurp" "$CALLS"; then

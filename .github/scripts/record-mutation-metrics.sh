@@ -44,19 +44,13 @@
 #   ほかの週の行(full-weekly)は飛ばす。
 #   測定方式が「差分」の行は、frontend が前回の結果を使い回して一部だけを測った回である。
 #   測り方が違うので、比較に使わない。
-#   4列の古い表は測定方式を持たないため、比較に使わない。書き換えもしない。
 #
 # 台帳の本文:
-#   見出し「## 記録(Java 版の削除後)」の下の5列の表に追記する。本文にこの見出しが
-#   無ければ(Java 版を消す前の台帳)、末尾に見出しと表の頭を1回だけ足す。
-#   Java 版を消す前の2つの表も、測定方式を持つので、比べる行を探すときに読む。
-#   見出し「## 記録(Go 版つき)」の下の6列の表は、backend の Go 版(gremlins)の列を
-#   backend の前回として読み、Java 版(PIT)の列は読まない。
-#   見出し「## 記録(測定方式つき)」の下の5列の表の行には gremlins の記録が無いので、
-#   backend の前回は「記録なし」とする。2つの表は書き換えない。
-#   表を別に作るのは、列の数が違う行を同じ表に足すと、GitHub の表示が
-#   表の頭と欄の数が合わない行を崩すためである。判定の回のカバレッジも、列を足さずに
-#   「実行」の欄のリンクに続けて書く。
+#   見出し「## 記録(Java 版の削除後)」の下の5列の表に追記する。比べる行も、この見出しの
+#   下の表からだけ探す。見出しより前にある Java 版を消す前の表は、backend の列が
+#   Java 版(PIT)の値なので、読まない。書き換えもしない。
+#   判定の回のカバレッジは、列を足さずに「実行」の欄のリンクに続けて書く。GitHub の表示が、
+#   表の頭と欄の数が合わない行を崩すためである。
 #
 # 測定方式(環境変数 MUTATION_MODE。mutation-report.yaml が決める):
 #   full-scheduled    全件(月初の定期)。判定する
@@ -132,9 +126,6 @@ ASK_TEXT="/audit メトリクス台帳の知らせを片付けて"
 HEADING="## 記録(Java 版の削除後)"
 TABLE_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
 TABLE_SEPARATOR="|---|---|---|---|---|"
-# Java 版を消す前の2つの見出し。この下の表は、比べる行を探すときだけ読む
-GO_HEADING="## 記録(Go 版つき)"
-MODE_HEADING="## 記録(測定方式つき)"
 
 # shellcheck source=.github/scripts/lib-ledger-issue.sh
 if ! self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) ||
@@ -283,13 +274,9 @@ if ! body=$(gh api "repos/${REPO}/issues/${number}" --jq '.body // ""' 2>/dev/nu
     exit 2
 fi
 
-# 3つの見出しより後ろの行を、それぞれの表として読む。Web で編集された本文の CRLF も扱う。
-# 今の表の列: 実行日 / 測定方式 / backend(gremlins) / frontend / 実行
-# Go 版つきの表の列: 実行日 / 測定方式 / backend(PIT) / backend の Go 版 / frontend / 実行
-# 測定方式つきの表の列: 実行日 / 測定方式 / backend(PIT) / frontend / 実行
+# 見出しより後ろの行を表として読む。Web で編集された本文の CRLF も扱う。
+# 表の列: 実行日 / 測定方式 / backend(gremlins) / frontend / 実行
 row5_re='^[|] ([0-9]{4}-[0-9]{2}-[0-9]{2}) [|] ([^|]+) [|] ([^|]+) [|] ([^|]+) [|] .* [|]$'
-row6_re='^[|] ([0-9]{4}-[0-9]{2}-[0-9]{2}) [|] ([^|]+) [|] ([^|]+) [|] ([^|]+) [|] ([^|]+) [|] .* [|]$'
-has_heading=0
 section=""
 prev_date=""
 prev_backend=""
@@ -321,51 +308,20 @@ while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" == *"[実行](${RUN_URL})"* ]]; then
         continue
     fi
-    case "$line" in
-    "$HEADING")
-        has_heading=1
+    if [ "$line" = "$HEADING" ]; then
         section=now
         continue
-        ;;
-    "$GO_HEADING")
-        section=go
-        continue
-        ;;
-    "$MODE_HEADING")
-        section=mode
-        continue
-        ;;
-    esac
+    fi
     if [ "$section" = now ] && [[ "$line" =~ $row5_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]] &&
         [ "${BASH_REMATCH[2]}" != "$WEEKLY_LABEL" ]; then
         prev_date="${BASH_REMATCH[1]}"
         prev_backend="${BASH_REMATCH[3]}"
         prev_frontend="${BASH_REMATCH[4]}"
         remember_base
-    elif [ "$section" = go ] && [[ "$line" =~ $row6_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]]; then
-        prev_date="${BASH_REMATCH[1]}"
-        prev_backend="${BASH_REMATCH[4]}"
-        prev_frontend="${BASH_REMATCH[5]}"
-        remember_base
-    elif [ "$section" = mode ] && [[ "$line" =~ $row5_re ]] && [[ "${BASH_REMATCH[2]}" == 全件* ]]; then
-        prev_date="${BASH_REMATCH[1]}"
-        prev_backend="記録なし"
-        prev_frontend="${BASH_REMATCH[4]}"
-        remember_base
     fi
 done <<<"$body"
 
-# 見出しが無ければ、空行・見出し・表の頭を足してから行を足す。既存の本文は変えない。
-{
-    if [ "$has_heading" -eq 0 ]; then
-        echo ""
-        echo "$HEADING"
-        echo ""
-        echo "$TABLE_HEADER"
-        echo "$TABLE_SEPARATOR"
-    fi
-    echo "$row"
-} >"${WORKDIR}/append.md"
+echo "$row" >"${WORKDIR}/append.md"
 if ! ledger_append_body "$number" "${WORKDIR}/append.md"; then
     echo "::error::台帳のIssue #${number} に追記できませんでした。"
     exit 2

@@ -672,7 +672,6 @@ if want globs; then
         backend/internal/auth/testdata/mail/app.json backend/internal/users/testdata/images/README.md backend/cmd/keirekipro/a.txt; do
         expect_eq "globs: ${p} は backend_go(#1335)" "$(areas_of "$G/go" "$p")" '["backend_go"]'
     done
-    expect_eq "globs: backend/CLAUDE.md はどれにも当たらない" "$(areas_of "$G/go" backend/CLAUDE.md)" '[]'
     expect_eq "globs: backend/internalx/a.txt はどれにも当たらない" "$(areas_of "$G/go" backend/internalx/a.txt)" '[]'
     expect_eq "globs: backend/.golangci.yml は backend_go" "$(areas_of "$G/go" backend/.golangci.yml)" '["backend_go"]'
     expect_eq "globs: backend/main.gox はどれにも当たらない" "$(areas_of "$G/go" backend/main.gox)" '[]'

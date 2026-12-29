@@ -24,13 +24,6 @@ TITLE="メトリクス台帳: mutationスコア"
 HEADING="## 記録(Java 版の削除後)"
 NEW_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
 NEW_SEPARATOR="|---|---|---|---|---|"
-# Go 版の列のある見出しと、6列の表の頭
-GO_HEADING="## 記録(Go 版つき)"
-GO_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | backend Go 版(gremlins) | frontend(Stryker) | 実行 |"
-GO_SEPARATOR="|---|---|---|---|---|---|"
-# 測定方式つきの見出しと、5列の表の頭
-MODE_HEADING="## 記録(測定方式つき)"
-MODE_HEADER="| 実行日(UTC) | 測定方式 | backend(PIT) | frontend(Stryker) | 実行 |"
 # reset の gremlins の報告(KILLED 17、LIVED 3、NOT COVERED 2、TIMED OUT 1、NOT VIABLE 1)の欄
 GO="85.0%(17/20)、変異のカバー 90.9%(20/22)"
 
@@ -125,43 +118,29 @@ gremlins() {
 issues() { printf '%s' "$1" >"$WORK/issues.json"; }
 issue_body() { jq -n --arg b "$1" '{number: 7, body: $b}' >"$WORK/issue.json"; }
 
-# 測定方式の列が無い台帳(4列の表だけ)
+# 見出しより前にある、Java 版を消す前の表。全件の行(2026-01-02)も、見出しより前にあるので比較に使わない
+OLD_TABLE="## 記録(測定方式つき)
+
+| 実行日(UTC) | 測定方式 | backend(PIT) | frontend(Stryker) | 実行 |
+|---|---|---|---|---|
+| 2026-01-02 | 全件(手動) | 10.0%(1/10) | 10.0%(1/10) | [実行](https://github.com/owner/repo/actions/runs/1) |"
+
+# 見出しの下に、毎週の回の行しか無い台帳(判定の回の行が無い)
 LEDGER_BODY="説明
 
-| 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |
-|---|---|---|---|
-| 2026-01-03 | 70.0%(7/10) | 取得できず | [実行](https://github.com/owner/repo/actions/runs/1) |"
+${OLD_TABLE}
 
-# 4列の表と、測定方式つきの5列の表を持つ台帳。古い4列の表の行(2025-12-27)は
-# 全件の比較に使わない。2026-01-03 は全件、2026-01-08 は差分(値を大きく変えてあり、比較に使うと差が変わる)
-LEDGER_WITH_MODE="説明
+${HEADING}
 
-| 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |
-|---|---|---|---|
-| 2025-12-27 | 10.0%(1/10) | 10.0%(1/10) | [実行](https://github.com/owner/repo/actions/runs/1) |
+${NEW_HEADER}
+${NEW_SEPARATOR}
+| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず | [実行](https://github.com/owner/repo/actions/runs/2) |"
 
-${MODE_HEADING}
+# 見出しの下に、全件の行(2026-01-07)と差分の行(2026-01-09)がある台帳。
+# 差分の行は値を大きく変えてあり、比較に使うと差が変わる
+LEDGER_WITH_NEW="説明
 
-${MODE_HEADER}
-|---|---|---|---|---|
-| 2026-01-03 | 全件(月初の定期) | 68.0%(68/100) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/2) |
-| 2026-01-08 | 差分 | 99.0%(99/100) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/3) |"
-
-# Go 版の列のある6列の表を持つ台帳。5列の表の全件の行(2026-01-03)より後に、
-# 6列の表の全件の行(2026-01-04)と差分の行(2026-01-05)がある。6列の表の PIT の列(68.0%)は
-# Go 版の列(80.0%)と値を変えてあり、PIT の列を backend の前回として読むと差が変わる
-LEDGER_WITH_GO="${LEDGER_WITH_MODE}
-
-${GO_HEADING}
-
-${GO_HEADER}
-${GO_SEPARATOR}
-| 2026-01-04 | 全件(手動) | 68.0%(68/100) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/4) |
-| 2026-01-05 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
-
-# HEADING の5列の表を持つ台帳。6列の表の全件の行(2026-01-04)より後に、
-# 5列の表の全件の行(2026-01-07)と差分の行(2026-01-09)がある
-LEDGER_WITH_NEW="${LEDGER_WITH_GO}
+${OLD_TABLE}
 
 ${HEADING}
 
@@ -169,19 +148,6 @@ ${NEW_HEADER}
 ${NEW_SEPARATOR}
 | 2026-01-07 | 全件(手動) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 82.5%(33/40) | [実行](https://github.com/owner/repo/actions/runs/6) |
 | 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
-
-# HEADING の表に差分の行しか無い台帳
-LEDGER_NEW_INCREMENTAL_ONLY="説明
-
-| 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |
-|---|---|---|---|
-| 2026-01-03 | 50.0%(5/10) | 50.0%(5/10) | [実行](https://github.com/owner/repo/actions/runs/1) |
-
-${HEADING}
-
-${NEW_HEADER}
-${NEW_SEPARATOR}
-| 2026-01-08 | 差分 | 60.0%(6/10)、変異のカバー 60.0%(6/10) | 60.0%(6/10) | [実行](https://github.com/owner/repo/actions/runs/3) |"
 
 reset() {
     gremlins 17 3 2 1 1
@@ -323,10 +289,10 @@ echo "--- 既存の台帳への追記 ---"
 reset
 check 0 "台帳があれば追記して0を返す"
 check_file_has edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方のスコアと実行へのリンクが1行で追記される"
-check_file_has edited.md "| 2026-01-03 | 70.0%(7/10) |" "既存の行を残す"
+check_file_has edited.md "| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず |" "既存の行を残す"
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
-if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 2 ]; then
+if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 3 ]; then
     echo "PASS: 追記は1行だけ"
 else
     echo "FAIL: 追記は1行だけ"
@@ -337,62 +303,13 @@ fi
 if want mode; then
 echo "--- 測定方式の記録 ---"
 reset
-check 0 "新しい見出しが無い本文にも追記して0を返す"
-check_prefix edited.md "$LEDGER_BODY" "既存の4列の表はバイト単位で変わらない"
-check_count edited.md "$HEADING" 1 "新しい見出しを1つ足す"
-check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を1つ足す"
-check_count edited.md "$NEW_SEPARATOR" 1 "Java 版を消したあとの表の区切りを1つ足す"
-if [ -f "$WORK/edited.md" ] &&
-    [ "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$NEW_HEADER" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: 見出しの下に表の頭を置く"
-else
-    echo "FAIL: 見出しの下に表の頭を置く"
-    FAILED=1
-fi
-check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は新しい表の末尾に入る"
-
-reset
-issue_body "$LEDGER_WITH_MODE"
-check 0 "Go 版の列ができる前の5列の表だけの本文にも追記して0を返す"
-check_prefix edited.md "$LEDGER_WITH_MODE" "既存の5列の表はバイト単位で変わらない"
-check_count edited.md "$MODE_HEADING" 1 "測定方式つきの表の見出しを残す"
-check_count edited.md "$MODE_HEADER" 1 "測定方式つきの表の頭を残す"
-check_count edited.md "$HEADING" 1 "Java 版を消したあとの表の見出しを1つ足す"
-check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を足す"
-if [ -f "$WORK/edited.md" ] &&
-    [ "$(grep -nxF -- "$MODE_HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: Java 版を消したあとの表は測定方式つきの表より後ろに置く"
-else
-    echo "FAIL: Java 版を消したあとの表は測定方式つきの表より後ろに置く"
-    FAILED=1
-fi
-check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は Java 版を消したあとの表の末尾に入る"
-
-reset
-issue_body "$LEDGER_WITH_GO"
-check 0 "Java 版を消す前の6列の表がある本文にも追記して0を返す"
-check_prefix edited.md "$LEDGER_WITH_GO" "既存の6列の表はバイト単位で変わらない"
-check_count edited.md "$GO_HEADING" 1 "6列の表の見出しを残す"
-check_count edited.md "$GO_HEADER" 1 "6列の表の頭を残す"
-check_count edited.md "$HEADING" 1 "Java 版を消したあとの表の見出しを1つ足す"
-check_count edited.md "$NEW_HEADER" 1 "Java 版を消したあとの表の頭を足す"
-if [ -f "$WORK/edited.md" ] &&
-    [ "$(grep -nxF -- "$GO_HEADING" "$WORK/edited.md" | cut -d: -f1)" -lt "$(grep -nxF -- "$HEADING" "$WORK/edited.md" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: Java 版を消したあとの表は6列の表より後ろに置く"
-else
-    echo "FAIL: Java 版を消したあとの表は6列の表より後ろに置く"
-    FAILED=1
-fi
-check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "行は6列の表ではなく、Java 版を消したあとの表の末尾に入る"
-
-reset
 issue_body "$LEDGER_WITH_NEW"
 check 0 "新しい見出しがある本文に追記して0を返す"
 check_prefix edited.md "$LEDGER_WITH_NEW" "既存の本文は変わらない"
 check_count edited.md "$HEADING" 1 "見出しを重ねて足さない"
 check_count edited.md "$NEW_HEADER" 1 "表の頭を重ねて足さない"
 check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
-if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 8 ]; then
+if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
     echo "PASS: 新しい表への追記も1行だけ"
 else
     echo "FAIL: 新しい表への追記も1行だけ"
@@ -467,48 +384,6 @@ check 0 "スコアが変わらない全件の回"
 check_file_has commented.md "| backend(gremlins) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 80.0%(16/20)、変異のカバー 100.0%(20/20) | ±0.0ポイント |" "差が0のときは ±0.0"
 check_file_has commented.md "| frontend(Stryker) | 82.5%(33/40) | 82.5%(33/40) | ±0.0ポイント |" "frontend も差が0なら ±0.0"
 
-reset
-issue_body "$LEDGER_WITH_GO"
-MODE="full-scheduled"
-check 0 "Java 版を消したあとの表が無く、6列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回(2026-01-04)" "6列の表の全件の行も直前の全件の行として読む"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の行は Go 版の列を backend の前回として読む(PIT の列は読まない)"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "6列の表の行と frontend の差を出す"
-
-reset
-issue_body "${LEDGER_WITH_GO}
-
-${HEADING}
-
-${NEW_HEADER}
-${NEW_SEPARATOR}
-| 2026-01-09 | 差分 | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/7) |"
-MODE="full-manual"
-check 0 "Java 版を消したあとの表に差分の行しか無く、6列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回(2026-01-04)" "Java 版を消したあとの表の差分の行は使わず、6列の表の全件の行と比べる"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 80.0%(16/20)、変異のカバー 100.0%(20/20) | +5.0ポイント |" "6列の表の Go 版の列と比べる"
-
-reset
-issue_body "$LEDGER_WITH_MODE"
-MODE="full-scheduled"
-check 0 "Go 版の列ができる前の5列の表だけの台帳の全件の回"
-check_file_has commented.md "前回(2026-01-03)" "測定方式つきの表の全件の行も直前の全件の行として読む"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "測定方式つきの表の行には gremlins の記録が無い(PIT の列は読まない)"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "測定方式つきの表の行と frontend の差を出す"
-
-reset
-issue_body "${LEDGER_WITH_MODE}
-
-${GO_HEADING}
-
-${GO_HEADER}
-${GO_SEPARATOR}
-| 2026-01-09 | 差分 | 99.0%(99/100) | 99.0%(99/100)、変異のカバー 99.0%(100/101) | 99.0%(99/100) | [実行](https://github.com/owner/repo/actions/runs/5) |"
-MODE="full-manual"
-check 0 "6列の表に差分の行しか無く、5列の表に全件の行がある台帳の全件の回"
-check_file_has commented.md "前回(2026-01-03)" "6列の表の差分の行は使わず、測定方式つきの表の全件の行と比べる"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行の Go 版は比べない"
-
 fi
 if want judge; then
 echo "--- することがあるかの判定 ---"
@@ -545,9 +420,9 @@ judge_case() {
 }
 now_row() { printf '| %s | %s | %s | %s | [実行](https://github.com/owner/repo/actions/runs/8) |' "$@"; }
 
-judge_case "$LEDGER_WITH_GO"
+judge_case "$LEDGER_WITH_NEW"
 check_actions "変異のカバーだけが3.0ポイント以上下がった" \
-    "backend(gremlins)の変異のカバーが、2026-01-04 の 100.0% から 90.9% に下がりました"
+    "backend(gremlins)の変異のカバーが、2026-01-07 の 100.0% から 90.9% に下がりました"
 check_file_has commented.md "/audit メトリクス台帳の知らせを片付けて" "Claude に送る文を書く"
 check_file_has commented.md "| statements | 96.6% | 79% |" "カバレッジの Markdown をコメントに入れる"
 check_last_line edited.md "| 2026-01-10 | 全件(月初の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK}、カバレッジ: ${COVERAGE_SUMMARY} |" "カバレッジを1行にまとめて台帳に残す"
@@ -592,16 +467,9 @@ if want nocompare; then
 echo "--- 比較対象なし ---"
 reset
 MODE="full-scheduled"
-check 0 "新しい表が無い台帳の全件の回"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(古い表の行は使わない)"
+check 0 "判定の回の行が無い台帳の全件の回"
+check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "直前の全件の行が無ければ backend は比較対象なし(毎週の回の行と、見出しより前の表の行は使わない)"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 記録なし | 比較対象なし |" "直前の全件の行が無ければ frontend は比較対象なし"
-
-reset
-issue_body "$LEDGER_NEW_INCREMENTAL_ONLY"
-MODE="full-manual"
-check 0 "新しい表に差分の行しか無い台帳の全件の回"
-check_file_has commented.md "| backend(gremlins) | ${GO} | 記録なし | 比較対象なし |" "差分の行は比較に使わない"
-check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 記録なし | 比較対象なし |" "差分の行の frontend も比較に使わない"
 
 reset
 issue_body "$(printf '%s\n%s' "$LEDGER_WITH_NEW" "| 2026-01-09 | 全件(手動) | 取得できず、変異のカバー 0.0%(0/4) | 75.0%(3/4) | [実行](https://github.com/owner/repo/actions/runs/8) |")"
@@ -785,9 +653,6 @@ issues '[{"number": 3, "title": "メトリクス台帳: mutationスコア(旧)"}
 check 0 "タイトルが完全一致するIssueが無ければ作成して0を返す"
 check_count created.md "$HEADING" 1 "新しい台帳は最初から新しい見出しを持つ"
 check_count created.md "$NEW_HEADER" 1 "新しい台帳は最初から5列の表の頭を持つ"
-check_file_lacks created.md "| 実行日(UTC) | backend(PIT) | frontend(Stryker) | 実行 |" "新しい台帳に4列の表を作らない"
-check_file_lacks created.md "$MODE_HEADING" "新しい台帳に測定方式つきの表の見出しを作らない"
-check_file_lacks created.md "$GO_HEADING" "新しい台帳に Go 版つきの表の見出しを作らない"
 check_file_has edited-number "100" "作成したIssueの番号に追記する"
 check_count edited.md "$HEADING" 1 "作成した台帳に見出しを重ねて足さない"
 check_last_line edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "最初の行を書く"

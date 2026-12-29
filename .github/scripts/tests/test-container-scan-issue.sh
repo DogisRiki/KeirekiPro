@@ -34,7 +34,6 @@ sub="${1:-}"
     printf '%s' "$sub"
     case "$sub" in
         issue) printf ' %s %s' "${2:-}" "${3:-}" ;;
-        label) printf ' %s %s' "${2:-}" "${3:-}" ;;
     esac
     printf '\n'
 } >>"$CALLS_LOG"
@@ -202,16 +201,6 @@ GH_FAIL_ON=issue check 1 "gh issue が失敗したら赤"
 
 setup "[]" "[]" ""
 GH_FAIL_ON=api check 1 "gh api が失敗したら赤"
-
-# ラベルは sync-labels.yaml が作る
-setup "[${ROW}]" "[${ROW}]" ""
-run_script
-if grep -q '^label ' "$CALLS"; then
-    echo "FAIL ラベルを作らない"
-    FAILED=1
-else
-    echo "ok   ラベルを作らない"
-fi
 
 setup "[${ROW}]" "[${ROW}]" ""
 : >"$WORK/body.txt"

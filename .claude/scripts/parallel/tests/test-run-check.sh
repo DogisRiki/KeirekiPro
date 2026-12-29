@@ -3,7 +3,7 @@
 # run-check.sh(品質チェックのコマンドを1回きりのコンテナで動かすスクリプト)のテスト
 #
 # 実行: bash .claude/scripts/parallel/tests/test-run-check.sh
-# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_go_area' bash .claude/scripts/parallel/tests/test-run-check.sh
+# 場合を選んで流す: KP_TEST_CASE='t_dind_up t_backend_area' bash .claude/scripts/parallel/tests/test-run-check.sh
 #   KP_TEST_CASE に空白で区切って書いた関数の名前の場合だけを流す。知らない名前があれば何も流さずに失敗する
 # 一時的な git のリポジトリ(本体)と worktree を作り、その中で run-check.sh を呼ぶ。
 # docker は偽物(PATH の先頭に置く)に差し替える。偽物は、呼ばれたフォルダと引数を
@@ -316,7 +316,7 @@ t_worktree_run() {
 t_unknown_area() {
     rc "$WT_DIR" web pnpm run lint
     [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    case "$OUT" in *"[parallel] 検査できない: "*) ;; *) die "理由の文が無い: $OUT" ;; esac
+    case "$OUT" in *"[parallel] 検査できない: 領域 'web' は frontend backend terraform のどれでもない"*) ;; *) die "理由の文が違う: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "コンテナを作った"
 }
 
@@ -902,13 +902,6 @@ t_no_prune_other_area() {
     [ -z "$(prune_lines)" ] || die "backend でないのに消した: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-t_backend_go_area_gone() {
-    rc "$WT_DIR" backend-go make check
-    [ "$RC" = 69 ] || die "期待 69 / 実際 $RC: $OUT"
-    case "$OUT" in *"領域 'backend-go' は frontend backend terraform のどれでもない"*) ;; *) die "理由の文が違う: $OUT" ;; esac
-    [ -z "$(run_lines)" ] || die "コンテナを作った"
-}
-
 for want in ${KP_TEST_CASE:-}; do
     case "$want" in
         t_*) declare -F "$want" >/dev/null && continue ;;
@@ -925,7 +918,6 @@ echo "--- backend の領域"
 run_test "backend の領域で make check を動かす" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
 run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
-run_test "backend-go は領域として受け付けない" t_backend_go_area_gone
 
 echo "--- dind の中の名前のないイメージを消す(#1083)"
 run_test "backend のコマンドが成功しても失敗しても、終わったあとに dind の中の名前のないイメージを消す" t_backend_prune
