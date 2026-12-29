@@ -325,8 +325,8 @@ owned_patterns=(
     # 本番に出すワークフロー
     '\.github/workflows/(release|backend-deploy|frontend-deploy|frontend-rollback|terraform-apply)\.yaml$'
     # 承認の代わりに合否を決めるものと、どの PR に承認が要るかを決めるもの
-    '\.github/workflows/(gate-guard|gate-canary|pre-merge-check|dependency-gate)\.yaml$'
-    '\.github/scripts/(gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.sh|check-owner-approval\.sh|gate-canary(-create)?\.sh)$'
+    '\.github/workflows/(gate-guard|gate-canary|checks-ran-status|pre-merge-check|dependency-gate)\.yaml$'
+    '\.github/scripts/(gate-weakening\.pl|check-gate-weakening\.sh|check-checks-ran\.sh|checks-ran-status\.sh|check-owner-approval\.sh|gate-canary(-create)?\.sh)$'
     '\.github/scripts/check-(escape-hatches|screen-files|dependency-additions)\.sh$'
     '\.github/scripts/(lib-ci-tool-versions\.sh|find-skipped-frontend-tests\.pl)$'
 )

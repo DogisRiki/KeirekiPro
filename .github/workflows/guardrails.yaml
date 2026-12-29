@@ -27,6 +27,12 @@ env:
 jobs:
   escape-hatch:
     name: escape-hatch
+    # シェルのテストと shellcheck が完了してから開始する。完了を待つ間、ランナーを使わない。
+    # always() を外さない。外すと、待つジョブが失敗か取り消しで終わったときに、このジョブがスキップされ、
+    # GitHub がスキップされた必須の検査を合格として扱う。合否は、下の手順が待つジョブの結果を読んで決定する。
+    # レビューで起動した実行では、待つ2つのジョブはスキップされ、このジョブはすぐに開始する
+    needs: [script-tests, shellcheck]
+    if: always()
     runs-on: ubuntu-latest
     # wait-script-tests.sh が結果を待つ上限の20分より長くする
     timeout-minutes: 30
@@ -90,11 +96,11 @@ jobs:
       - name: Check labels file
         run: bash .github/scripts/sync-labels.sh --check
 
-      # 下のジョブ script-tests が並べて流すシェルのテストと、ジョブ shellcheck の結果を待つ。
+      # 下のジョブ script-tests が並べて流すシェルのテストと、ジョブ shellcheck の結果を読む。
       # どれか1つでも落ちるか、動かなければ、ここで失敗する。
-      # レビューで動いた実行では、2つのジョブを流さず、同じコミットの pull_request の実行の結果を読む。
+      # レビューで動いた実行では、2つのジョブを流さず、同じコミットの pull_request の実行の結果を待って読む。
       # 落ちた PR は、承認の操作のあとの実行でも緑にならない。
-      # needs で待たない理由と、読む実行の選び方は wait-script-tests.sh の冒頭に書いた。
+      # 読む実行の選び方は wait-script-tests.sh の冒頭に書いた。
       # 承認を待たずにテストの合否が出るよう、承認待ちで失敗するステップより前に置く。
       # 検知スクリプト check-escape-hatches.sh のテストもこの中にあるので、落ちれば下の検査は
       # 実行されない(fail-closed)

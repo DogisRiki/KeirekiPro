@@ -240,4 +240,13 @@ if want bad_args; then
     expect_eq "問い合わせない" "$([ -e "$FIX/calls.txt" ] && echo called)" ""
 fi
 
+name="escape-hatch が、2つのジョブの完了のあとに、結果に関わらず開始する"
+if want "$name"; then
+    # always() が無いと、待つジョブが失敗したときに escape-hatch がスキップされ、必須の検査が合格として扱われる
+    job=$(awk '/^  escape-hatch:/ { on = 1; next } on && /^  [A-Za-z0-9_-]+:/ { exit } on { sub(/\r$/, ""); print }' \
+        "$(dirname "$SCRIPT")/../workflows/guardrails.yaml")
+    expect_eq "$name: needs" "$(grep -cxF '    needs: [script-tests, shellcheck]' <<<"$job")" 1
+    expect_eq "$name: if" "$(grep -cxF '    if: always()' <<<"$job")" 1
+fi
+
 finish_tests
