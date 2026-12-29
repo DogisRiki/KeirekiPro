@@ -1,5 +1,6 @@
 resource "aws_s3_bucket" "frontend" {
-  bucket = "${var.project_name}-frontend"
+  bucket        = "${var.project_name}-frontend"
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = "${var.project_name}-frontend"
@@ -34,7 +35,8 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
 }
 
 resource "aws_s3_bucket" "storage" {
-  bucket = "${var.project_name}-storage"
+  bucket        = "${var.project_name}-storage"
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = "${var.project_name}-storage"
@@ -109,7 +111,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
 }
 
 resource "aws_s3_bucket" "alb_logs" {
-  bucket = "${var.project_name}-alb-logs"
+  bucket        = "${var.project_name}-alb-logs"
+  force_destroy = !var.deletion_protection
 
   tags = {
     Name = "${var.project_name}-alb-logs"

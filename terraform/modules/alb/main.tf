@@ -5,7 +5,7 @@ resource "aws_lb" "main" {
   security_groups    = [var.security_group_id]
   subnets            = var.subnet_ids
 
-  enable_deletion_protection = true
+  enable_deletion_protection = var.deletion_protection
   drop_invalid_header_fields = true
   enable_http2               = true
   idle_timeout               = 60
