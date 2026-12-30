@@ -2002,6 +2002,46 @@ t_git_refs_config_unknown_denied() {
     [ "$bad" -eq 0 ]
 }
 
+t_git_output_paths() {
+    local c bad=0
+    setup_repo git-output || return 1
+    # --output を受け付けるサブコマンドは、どれも保護のパスへの出力が止まる
+    for c in 'git diff-tree --output=.claude/settings.local.json HEAD' 'git diff-index --output .claude/settings.json HEAD' \
+        'git diff-files --output=.claude/hooks/x.sh' 'git range-diff --output=.claude/settings.json HEAD HEAD HEAD' \
+        'git whatchanged --output=.claude/settings.json' 'git reflog --output=.claude/settings.local.json' \
+        'git reflog show --output .claude/settings.local.json' 'git rev-list --output=.claude/settings.json HEAD' \
+        'git shortlog --output=.claude/settings.json HEAD' 'git blame --output=.claude/settings.json README.md' \
+        'git annotate --output=.claude/settings.json README.md' 'git stash show --output=.claude/settings.json' \
+        'git stash list --output .claude/settings.json' 'git -C .claude diff-tree --output=settings.json HEAD' \
+        'git show --output=.claude/settings.json' 'git archive --output=.claude/settings.json HEAD' \
+        'git format-patch --output-directory=.claude/hooks -1'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    cmd_expect PowerShell 2 "$CLONE" 'git diff-tree --output=.claude/settings.json HEAD' || bad=1
+    # git が -- と --output を前のオプションの値として読む形と、-o をほかの文字とまとめた形と、波かっこの展開
+    for c in 'git format-patch --subject-prefix -- --output=.claude/settings.json -1' \
+        'git blame -S -- --output=.claude/settings.json README.md' 'git log --grep --output --output=.claude/settings.json' \
+        'git format-patch -no .claude/hooks -1' 'git format-patch -no.claude/hooks -1' \
+        'git diff --output=.claude/settings.{json,x}' 'git diff {--output=.claude/settings.json,HEAD}'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    # 動くフォルダが変数で決まらないときも、どこにあっても守るファイルへの出力は止まる
+    cmd_expect Bash 2 "$CLONE" "git -C \"\$X\" diff --output=.claude/settings.local.json" || bad=1
+    for c in 'git ls-remote --upload-pack=x .' 'git ls-remote --upl x .' 'git ls-remote --exec=x .' \
+        'git archive --remote=. --exec=x HEAD'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in 'git diff-tree HEAD' 'git reflog show' 'git stash list' 'git stash show' 'git rev-list --oneline HEAD' \
+        'git diff-tree --output=out.txt HEAD' 'git log --output out.txt -- .claude/settings.json' \
+        'git diff --output-indicator-new=x -- .claude/settings.json' 'git format-patch -o out -1' 'git archive -o out.tar HEAD' \
+        'git ls-remote --exit-code origin' 'git archive --remote=origin HEAD' "git -C \"\$X\" diff" \
+        'git commit -m "--output=.claude/settings.json"' 'git tag -m "--output=.claude/settings.json" v2' \
+        'git grep -e --output=.claude/settings.json'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    [ "$bad" -eq 0 ]
+}
+
 # origin の main に本物の gate-work.sh を置き、会話の作業フォルダとして feat/gate の worktree を作る。
 # 決める変数: CONV(会話の作業フォルダ) FLOW_GW(外の作業フォルダ) MAIN_C(この時点の origin の main)
 setup_flow() { # <場合の名前>
@@ -2184,6 +2224,7 @@ run_test "git の決まり: 承認されていない場所でも、結果が承�
 run_test "git の決まり: 保護のパスに触れる rebase と cherry-pick と revert と am と apply と stash apply と stash pop が止まり、触れないものは通る(要件3の1、要件3の2)" t_git_apply_changes_denied
 run_test "git の決まり: 保護のパスの rm と mv と、見込みが保護のパスを出す clean と、承認されていない組の worktree add と worktree move が止まり、worktree remove と prune は通る(要件3の1、要件3の2)" t_git_rm_clean_worktree
 run_test "git の決まり: ref と設定を書くコマンドと、--work-tree と --git-dir の付いた呼び出しと、gh pr checkout と、知らない別名とサブコマンドが止まる(要件3の1)" t_git_refs_config_unknown_denied
+run_test "git の決まり: 保護のパスを出力の書き先にする git と、ほかのプログラムを動かす ls-remote と archive は止まり、ほかの書き先は通る" t_git_output_paths
 run_test "外の作業フォルダの流れ: 外の作業フォルダの保護のパスへの Edit と、gate-work.sh の commit と push が、見張りに止められずに通る(要件1の1、要件3の3)" t_flow_edit_commit_push_pass
 run_test "外の作業フォルダの流れ: 保護のパスとほかのファイルの変更が、同じブランチに push される(要件1の3)" t_flow_one_branch
 run_test "外の作業フォルダの流れ: origin の main に取り込まれる前は、会話の場所でそのブランチを取り出す switch が止まる(要件2の1)" t_flow_switch_before_merge_denied
