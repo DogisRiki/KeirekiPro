@@ -120,7 +120,7 @@ job_if_ok() {
 }
 
 # ジョブの run の中の docker buildx build ごとに、「Dockerfile、イメージの名前、組み立ての文脈」をタブで区切って1行ずつ出す。
-# Dockerfile は -f と --file と --file= の値、イメージの名前は --output の dest= の値。
+# Dockerfile は -f と --file と --file= の値、イメージの名前は -t と --tag と --tag= の値か、--output の dest= の値。
 # 引用符と先頭の ./ を除く
 build_lines() {
     jq -r --arg j "$1" '.jobs[$j].steps[]?.run // empty' "$TJ" | perl -e '
@@ -132,8 +132,11 @@ build_lines() {
             for my $i (0 .. $#t) {
                 my $n = $i < $#t ? $t[$i + 1] : "";
                 $pf = $n if $t[$i] eq "--platform";
+                $pf = $1 if $t[$i] =~ /^--platform=(.*)/;
                 $f = $n if $t[$i] eq "-f" || $t[$i] eq "--file";
                 $f = $1 if $t[$i] =~ /^--file=(.*)/;
+                $tag = $n if $t[$i] eq "-t" || $t[$i] eq "--tag";
+                $tag = $1 if $t[$i] =~ /^--tag=(.*)/;
                 my $o = $t[$i] eq "--output" || $t[$i] eq "-o" ? $n : ($t[$i] =~ /^--output=(.*)/ ? $1 : "");
                 $tag = $1 if $o =~ /(?:^|,)dest=([^,]*)/;
             }
@@ -158,7 +161,7 @@ trivy_out_of() {
 canon_path() { perl -e '$_ = $ARGV[0]; s/\$\{\{\s*runner\.temp\s*\}\}|\$\{RUNNER_TEMP\}|\$RUNNER_TEMP/RUNNER_TEMP/g; s/["\x27]//g; s/\/+$//; print' "$1"; }
 
 # ジョブの run の中の trivy の行ごとに、「結果を書くファイル、調べるイメージ」をタブで区切って1行ずつ出す。
-# 結果を書くファイルは -o と --output の値。調べるイメージは --input の値か、行の最後の語
+# 結果を書くファイルは -o と --output と --output= の値。調べるイメージは --input と --input= の値か、行の最後の語
 trivy_lines() {
     jq -r --arg j "$1" '.jobs[$j].steps[]?.run // empty' "$TJ" | perl -e '
         local $/; $_ = <STDIN>; s/\\\n/ /g; s/\$\{\{\s*(.*?)\s*\}\}/\${{$1}}/g;
@@ -169,7 +172,9 @@ trivy_lines() {
             for my $i (0 .. $#t) {
                 my $n = $i < $#t ? $t[$i + 1] : "";
                 $o = $n if $t[$i] eq "-o" || $t[$i] eq "--output";
+                $o = $1 if $t[$i] =~ /^--output=(.*)/;
                 $in = $n if $t[$i] eq "--input";
+                $in = $1 if $t[$i] =~ /^--input=(.*)/;
             }
             print cl($o), "\t", cl($in), "\n";
         }'

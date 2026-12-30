@@ -415,8 +415,9 @@ t_settings_session_start() {
 
 t_settings_no_model_keys() {
     expect_no_problems "$(settings_problems no_model)"
-    [ "$(tr -d '\r' <"$ACCEPTANCE_REVIEWER" | grep '^model:')" = "model: opus" ] ||
-        die "acceptance-reviewer.md の model の行が「model: opus」の1行でない"
+    # 最初の行の --- から次の --- までだけを読む。本文に model: で始まる行があっても数えない
+    [ "$(tr -d '\r' <"$ACCEPTANCE_REVIEWER" | awk '$0 == "---" { if (++n == 2) exit; next } NR == 1 { exit } /^model:/')" = "model: opus" ] ||
+        die "acceptance-reviewer.md の frontmatter の model の行が「model: opus」の1行でない"
 }
 
 t_claude_md_compact_instructions() {

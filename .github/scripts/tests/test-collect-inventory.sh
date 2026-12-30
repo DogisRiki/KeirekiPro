@@ -200,6 +200,9 @@ names=$(jq -r '[.targets[].name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Go,Node.js,PostgreSQL(開発),PostgreSQL(本番),Valkey(開発),Valkey(本番),Terraform,Docker(dind),LocalStack" \
     "$names" "対象は設計の一覧のとおり(要件1-1)"
 
+got=$(jq -r '.targets[] | select(.name == "LocalStack") | .latest.tag_pattern' "$REAL_TARGETS" 2>/dev/null)
+check_eq '^[0-9]{4}\.[1-9][0-9]?\.[0-9]+$' "$got" "LocalStack のタグの正規表現は月の先頭の0を許さない"
+
 got=$(jq -r '[.targets[] | select(.support == null) | .name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" "$got" \
     "サポート期限の公表が無い対象は support が null(要件1-5)"
@@ -208,6 +211,8 @@ check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" 
 got=$(jq -c '.targets[] | select(.name == "Valkey(本番)") | .support' "$REAL_TARGETS" 2>/dev/null)
 check_eq '{"type":"endoflife","product":"valkey","cycle_pattern":"^(?<cycle>[0-9]+)","newest_in_cycle":true}' "$got" \
     "Valkey(本番) は主な版から、その主な版の最も新しい系列の期限を引く"
+got=$(jq -r '[.targets[] | select(.support.newest_in_cycle == true) | .name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
+check_eq "Valkey(本番)" "$got" "newest_in_cycle を使う対象は Valkey(本番) だけ"
 VALKEY_PROD_PATTERN=$(jq -r '.targets[] | select(.name == "Valkey(本番)") | .declarations[0].pattern' "$REAL_TARGETS")
 mkdir -p "$ROOT/tf/elasticache"
 cat >"$ROOT/tf/elasticache/main.tf" <<'TXT'

@@ -163,7 +163,8 @@ while (my $item = shift @queue) {
     next if excluded($path);
     next unless -f "$root/$path";
     $reached{$path} = $from unless exists $reached{$path};
-    next if $done{$path}++;
+    # 同じファイルでも、$0 のフォルダが違えば、$(dirname "$0") からの参照が別のファイルを指す
+    next if $done{$path}{$zero_dir}++;
     my $text = slurp("$root/$path");
     next unless defined $text;
     my ($first) = split /\n/, $text, 2;
