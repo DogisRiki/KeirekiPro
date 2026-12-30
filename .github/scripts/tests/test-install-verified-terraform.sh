@@ -4,31 +4,18 @@
 #
 # 使い捨ての鍵を2つ作り、本物の gpg で SHA256SUMS に署名した偽の配布物を、
 # file:// の URL で読ませる。ネットワークも GitHub の権限も使わない。
-#
-# 失敗の場合は、終了コードに加えて、標準エラーの理由の文と、GITHUB_PATH に
-# 何も足されていないことを確かめる。理由の文を見るのは、取りに行けなかったことや
-# gpg が無いことでも終了コードは同じ 1 になり、終了コードだけでは、
-# 署名の誤りを見つけたかどうかを区別できないため。
 # =====================================================================
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-terraform.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-export GNUPGHOME="$WORK/signer-gnupg"
-trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
-mkdir -m 700 "$GNUPGHOME"
+# shellcheck source=.github/scripts/tests/lib-test-install-verified.sh
+. "$(dirname "$0")/lib-test-install-verified.sh"
+make_signing_keys
 VERSION=1.2.3
 SUMS="terraform_${VERSION}_SHA256SUMS"
 ZIP="terraform_${VERSION}_linux_amd64.zip"
-
-new_key() {
-    gpg --batch --quiet --passphrase '' --quick-gen-key "$1 <$1@example.invalid>" ed25519 sign never 2>/dev/null
-    gpg --batch --with-colons --list-keys "$1@example.invalid" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }'
-}
-TRUSTED_FPR=$(new_key trusted)
-OTHER_FPR=$(new_key other)
-[ -n "$TRUSTED_FPR" ] && [ -n "$OTHER_FPR" ] || { echo "FAIL テスト用の鍵を作れませんでした"; exit 1; }
 
 # 使い方: pack <名前>。$WORK/<名前>/pkg の中身を zip に詰め直し、配布物の置き場に置く
 pack() {
@@ -66,15 +53,6 @@ run() {
             bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     )
     RC=$?
-}
-
-# 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
-expect_fail() {
-    if [ "$RC" -eq 1 ] && grep -qF -- "$3" "$WORK/$1/err" && [ ! -s "$WORK/$1/github_path" ]; then
-        ok "$2"
-    else
-        ng "$2 (exit=${RC} / 標準エラー: $(cat "$WORK/$1/err"))"
-    fi
 }
 
 build good

@@ -654,8 +654,4 @@ EOF
     expect_rc1 "cooldown_outcome: 引数が3つでなければ失敗する" cooldown_outcome 0 0
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
-    exit 1
-fi
 finish_tests

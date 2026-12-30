@@ -363,18 +363,15 @@ if want usage; then
     (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
         bash "$SCRIPT" "$MAT" >/dev/null 2>&1)
     expect_eq "引数が1つ" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
-        bash "$SCRIPT" "$WORK/missing.txt" "$PATCH" >/dev/null 2>&1)
-    expect_eq "材料のファイルが無い" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$WORK/missing.md" CAF_TARGET_DIR="$T" \
-        bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
-    expect_eq "指示の文のファイルが無い" "$?" 2
+    MAT="$WORK/missing.txt" run
+    expect_eq "材料のファイルが無い" "$RC" 2
+    PROMPT_FILE="$WORK/missing.md" run
+    expect_eq "指示の文のファイルが無い" "$RC" 2
     (cd "$WORK" && env -u RUNNER_TEMP CLAUDE_CODE_OAUTH_TOKEN=x CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
         bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
     expect_eq "RUNNER_TEMP が無い" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$WORK/none" \
-        bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
-    expect_eq "作業のフォルダが無い" "$?" 2
+    T="$WORK/none" run
+    expect_eq "作業のフォルダが無い" "$RC" 2
     if [ -e "$CAP/called" ]; then ng "引数の誤りで CLI が呼ばれました"; else ok "引数の誤りでは CLI を呼ばない"; fi
 fi
 

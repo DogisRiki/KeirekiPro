@@ -23,6 +23,8 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-dependabot-stuck.sh"
 REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-required-checks.sh
+. "$(dirname "$0")/lib-test-required-checks.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -118,22 +120,16 @@ run() {
 
 # 使い方: check <期待exit> <説明> [期待一覧パス] [pulls失敗] [check-runs失敗] [jq失敗]
 check() {
-    local want="$1" name="$2" checks="${3:-$WORK/checks.json}" got
+    local want="$1" name="$2" checks="${3:-$WORK/checks.json}"
     run "$checks" "${4:-}" "${5:-}" "${6:-}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
 # 引数・環境変数を任意に与えて起動する。gh は正常な応答を返す状態にしておき、
 # 終了コードが入力の検査だけで決まることを確かめる。
 # 使い方: check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
 check_invocation() {
-    local want="$1" name="$2" omit_var="$3" got
+    local want="$1" name="$2" omit_var="$3"
     shift 3
     : >"$WORK/calls.log"
     : >"$WORK/summary.md"
@@ -147,62 +143,15 @@ check_invocation() {
         STUB_FAIL_PULLS="" STUB_FAIL_CHECKRUNS="" STUB_JQ_FAIL="" STUB_FAIL_COMMENTS="" \
         GITHUB_REPOSITORY_OWNER="owner" GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$@" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
-check_summary() {
-    # パターンが「- 」で始まっても引数として扱えるよう -- を挟む
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
+check_lacks() { expect_file_lacks "$2" "$WORK/summary.md" "$1"; }
 
-check_lacks() {
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "FAIL: $2 (Summaryに '$1' が現れてしまう)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (呼び出しログに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "FAIL: $2 (呼び出しログに '$1' が現れてしまう)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_pulls() { printf '%s' "$1" >"$WORK/pulls.json"; }
-set_checkruns() { printf '%s' "$2" >"$WORK/checkruns_$1.json"; }
 
 # 使い方: pull <PR番号> <author> <head SHA>
 pull() { printf '{"number":%s,"user":{"login":"%s"},"head":{"sha":"%s"}}' "$1" "$2" "$3"; }
-# 使い方: crun <id> <context名> <status> <conclusion(JSON。文字列は引用符込み)> <started_at>
-crun() { printf '{"id":%s,"name":"%s","status":"%s","conclusion":%s,"started_at":"%s"}' "$1" "$2" "$3" "$4" "$5"; }
-# 使い方: runs <crunのカンマ連結>
-runs() { printf '{"total_count":0,"check_runs":[%s]}' "$1"; }
 
 # 実物と同じスキーマの最小の期待一覧。
 # 非approval_gated(active/paused)+approval_gated を1件ずつ以上含める。
@@ -381,29 +330,7 @@ fi
 
 if want schema; then
     set_pulls "[]"
-    set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active"}]}'
-    check 2 "必須フィールド(approval_gated)の欠落は判定不能として2を返す"
-    check_summary "判定不能" "判定不能の見出しが出る"
-    check_no_calls "pulls" "スキーマ検証はAPIへの問い合わせより先に行われる"
-
-    set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"disabled","approval_gated":false}]}'
-    check 2 "未知のstateは判定不能として2を返す"
-    check_summary "判定不能" "判定不能の見出しが出る"
-
-    set_checks '{"checks":[{"context":"gitleaks","mode":"sometimes","state":"active","approval_gated":false}]}'
-    check 2 "未知のmodeは判定不能として2を返す"
-
-    set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"paused","approval_gated":false}]}'
-    check 2 "pausedなのにreason/issueが無ければ判定不能として2を返す"
-
-    set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active","approval_gated":false,"note":"x"}]}'
-    check 2 "未知のフィールドは判定不能として2を返す"
-
-    set_checks '{"checks":{"context":"gitleaks"}}'
-    check 2 "checksが配列でなければ判定不能として2を返す"
-
-    set_checks 'not-json'
-    check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
+    check_schema_errors pulls
 
     check 0 "実物の期待一覧(required-checks.json)はスキーマ検証を通過する" "$REAL_CHECKS"
 
@@ -435,17 +362,7 @@ fi
 if want input; then
     set_checks "$VALID_CHECKS"
     set_pulls "[]"
-    check_invocation 2 "期待一覧の引数が無ければ判定不能として2を返す" ""
-    check_no_calls "repos/" "引数が無ければAPIへ問い合わせない"
-
-    check_invocation 2 "期待一覧の引数が空文字なら判定不能として2を返す" "" ""
-    check_no_calls "repos/" "引数が空文字ならAPIへ問い合わせない"
-
-    check_invocation 2 "GITHUB_REPOSITORY が無ければ判定不能として2を返す" GITHUB_REPOSITORY "$WORK/checks.json"
-    check_no_calls "repos/" "GITHUB_REPOSITORY が無ければAPIへ問い合わせない"
-
-    check_invocation 2 "GH_TOKEN が無ければ判定不能として2を返す" GH_TOKEN "$WORK/checks.json"
-    check_no_calls "repos/" "GH_TOKEN が無ければAPIへ問い合わせない"
+    check_missing_inputs "$WORK/checks.json"
 
     check_invocation 0 "引数と環境変数がそろっていれば判定まで進む(入力検査の対照)" "" "$WORK/checks.json"
     check_calls "repos/owner/repo/pulls" "入力がそろっていればPR一覧へ問い合わせる"
@@ -457,12 +374,7 @@ if want unexpected; then
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")")"
     check 2 "ガードしていないコマンドが失敗したら逸脱ではなく判定不能として2を返す" \
         "$WORK/checks.json" "" "" "yes"
-    if grep -qF "必須チェックが通らないまま止まっている" "$WORK/summary.md"; then
-        echo "FAIL: 想定外の失敗を逸脱として報告しない (逸脱の見出しが出ている)"
-        FAILED=1
-    else
-        echo "PASS: 想定外の失敗を逸脱として報告しない"
-    fi
+    expect_file_lacks "想定外の失敗を逸脱として報告しない" "$WORK/summary.md" "必須チェックが通らないまま止まっている"
     # 対照: 同じ入力で jq を失敗させなければ逸脱(1)になる。上の2が入力の違いで
     # 出たのではなく、想定外の失敗によるものであることを確かめる。
     check 1 "同じ入力で想定外の失敗が無ければ逸脱として1を返す(対照)"
@@ -521,29 +433,13 @@ fi
 
 # 使い方: check_json <説明> <期待する JSON>。書き出したファイルを、キーを並べ替えて比べる
 check_json() {
-    local want got
-    want=$(jq -cS '.' <<<"$2")
-    if [ ! -f "$STUCK_OUT" ]; then
-        echo "FAIL: $1 (STUCK_JSON_OUT のファイルが無い)"
-        FAILED=1
-        return
-    fi
-    got=$(jq -cS '.' "$STUCK_OUT" 2>/dev/null) || got="(JSON として読めない)"
-    if [ "$got" = "$want" ]; then
-        echo "PASS: $1"
-    else
-        echo "FAIL: $1 (期待: $want / 実際: $got)"
-        FAILED=1
-    fi
+    local got
+    got=$(jq -cS '.' "$STUCK_OUT" 2>/dev/null) || got="(ファイルが無いか、JSON として読めない)"
+    expect_eq "$1" "$got" "$(jq -cS '.' <<<"$2")"
 }
 # 使い方: check_no_file <説明>。STUCK_JSON_OUT のファイルが書かれていないことを確かめる
 check_no_file() {
-    if [ -e "$WORK/stuck.json" ]; then
-        echo "FAIL: $1 (STUCK_JSON_OUT のファイルが書かれている)"
-        FAILED=1
-    else
-        echo "PASS: $1"
-    fi
+    if [ -e "$WORK/stuck.json" ]; then fail "$1" "STUCK_JSON_OUT のファイルが書かれている"; else pass "$1"; fi
 }
 
 if want json_out; then
@@ -603,10 +499,9 @@ if want json_out; then
     rm -f "$WORK/stuck.json"
     check 1 "STUCK_JSON_OUT が無いときも、止まった PR があれば終了コード 1 になる"
     if cmp -s "$WORK/summary.md" "$WORK/summary-with-out.md"; then
-        echo "PASS: STUCK_JSON_OUT が無いときの報告は、STUCK_JSON_OUT があるときの報告と同じになる"
+        pass "STUCK_JSON_OUT が無いときの報告は、STUCK_JSON_OUT があるときの報告と同じになる"
     else
-        echo "FAIL: STUCK_JSON_OUT が無いときの報告は、STUCK_JSON_OUT があるときの報告と同じになる"
-        FAILED=1
+        fail "STUCK_JSON_OUT が無いときの報告は、STUCK_JSON_OUT があるときの報告と同じになる"
     fi
     check_no_file "STUCK_JSON_OUT が無いときは一覧のファイルを書かない"
 fi

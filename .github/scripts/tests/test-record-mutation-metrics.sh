@@ -187,38 +187,29 @@ check() {
     run "$@"
     got=$?
     if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
+        pass "$name"
     else
-        echo "FAIL: $name (expected exit $want, got $got)"
+        fail "$name" "expected exit $want, got $got"
         sed 's/^/    | /' "$WORK/out.log"
-        FAILED=1
     fi
 }
 
-check_file_has() {
-    if [ -f "$WORK/$1" ] && grep -qF -- "$2" "$WORK/$1"; then
-        echo "PASS: $3"
-    else
-        echo "FAIL: $3 ($1 に '$2' が無い)"
-        FAILED=1
-    fi
-}
+# 使い方: check_file_has <$WORK の下のファイル> <探す文字列> <説明>
+check_file_has() { expect_file_has "$3" "$WORK/$1" "$2"; }
 
 check_file_lacks() {
     if [ -f "$WORK/$1" ] && ! grep -qF -- "$2" "$WORK/$1"; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 ($1 が無いか、'$2' を含む)"
-        FAILED=1
+        fail "$3" "$1 が無いか、'$2' を含む"
     fi
 }
 
 check_no_file() {
     if [ ! -e "$WORK/$1" ]; then
-        echo "PASS: $2"
+        pass "$2"
     else
-        echo "FAIL: $2 ($1 が作られた)"
-        FAILED=1
+        fail "$2" "$1 が作られた"
     fi
 }
 
@@ -229,10 +220,9 @@ check_count() {
         got=$(grep -cxF -- "$2" "$WORK/$1")
     fi
     if [ "$got" -eq "$3" ]; then
-        echo "PASS: $4"
+        pass "$4"
     else
-        echo "FAIL: $4 ('$2' が $got 行。期待は $3 行)"
-        FAILED=1
+        fail "$4" "'$2' が $got 行。期待は $3 行"
     fi
 }
 
@@ -243,10 +233,9 @@ check_prefix() {
     printf '%s\n' "$2" >"$want"
     n=$(wc -c <"$want" | tr -d ' ')
     if [ -f "$WORK/$1" ] && head -c "$n" "$WORK/$1" | cmp -s - "$want"; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 ($1 の先頭が元の本文と一致しない)"
-        FAILED=1
+        fail "$3" "$1 の先頭が元の本文と一致しない"
     fi
 }
 
@@ -256,10 +245,9 @@ check_last_line() {
         got=$(tail -n 1 "$WORK/$1")
     fi
     if [ "$got" = "$2" ]; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 (最後の行: '$got')"
-        FAILED=1
+        fail "$3" "最後の行: '$got'"
     fi
 }
 
@@ -297,10 +285,9 @@ check_file_has edited.md "| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)�
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
 if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
-    echo "PASS: 追記は1行だけ"
+    pass "追記は1行だけ"
 else
-    echo "FAIL: 追記は1行だけ"
-    FAILED=1
+    fail "追記は1行だけ"
 fi
 
 fi
@@ -314,10 +301,9 @@ check_count edited.md "$HEADING" 1 "見出しを重ねて足さない"
 check_count edited.md "$NEW_HEADER" 1 "表の頭を重ねて足さない"
 check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
 if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
-    echo "PASS: 新しい表への追記も1行だけ"
+    pass "新しい表への追記も1行だけ"
 else
-    echo "FAIL: 新しい表への追記も1行だけ"
-    FAILED=1
+    fail "新しい表への追記も1行だけ"
 fi
 
 # 使い方: check_mode <MUTATION_MODE> <測定方式の列の値>
@@ -347,22 +333,19 @@ check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない
 check_file_has commented.md "2026-01-10、全件(月初の定期)" "どの回の知らせかを書く(月初の定期)"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
 if [ -f "$WORK/commented.md" ] && grep -q '^@owner [^|[:space:]]' < <(head -n 1 "$WORK/commented.md"); then
-    echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
+    pass "1行目は所有者へのメンションと説明の文(表から始めない)"
 else
-    echo "FAIL: 1行目は所有者へのメンションと説明の文(表から始めない)"
-    FAILED=1
+    fail "1行目は所有者へのメンションと説明の文(表から始めない)"
 fi
 if grep -q 'assignees' "$WORK/calls.log"; then
-    echo "PASS: 所有者を担当者に割り当てる"
+    pass "所有者を担当者に割り当てる"
 else
-    echo "FAIL: 所有者を担当者に割り当てる"
-    FAILED=1
+    fail "所有者を担当者に割り当てる"
 fi
 if [ "$(grep -n 'issue edit' "$WORK/calls.log" | cut -d: -f1)" -lt "$(grep -n 'issue comment' "$WORK/calls.log" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: 台帳への記録の後にコメントする"
+    pass "台帳への記録の後にコメントする"
 else
-    echo "FAIL: 台帳への記録の後にコメントする"
-    FAILED=1
+    fail "台帳への記録の後にコメントする"
 fi
 
 reset
@@ -396,10 +379,9 @@ check_quiet() {
     check 0 "$1"
     check_no_file commented.md "$1: コメントしない"
     if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
-        echo "FAIL: $1: 担当者の割り当ても呼ばない"
-        FAILED=1
+        fail "$1: 担当者の割り当ても呼ばない"
     else
-        echo "PASS: $1: 担当者の割り当ても呼ばない"
+        pass "$1: 担当者の割り当ても呼ばない"
     fi
 }
 check_actions() {
@@ -409,10 +391,9 @@ check_actions() {
     want=$(printf -- '- %s\n' "$@")
     got=$(grep '^- ' "$WORK/commented.md" 2>/dev/null)
     if [ "$got" = "$want" ]; then
-        echo "PASS: $name: することの行"
+        pass "$name: することの行"
     else
-        echo "FAIL: $name: することの行(実際: ${got})"
-        FAILED=1
+        fail "$name: することの行(実際: ${got})"
     fi
 }
 # 使い方: judge_case <前の行を足した本文>  カバレッジを読めた月初の回にする
@@ -520,10 +501,9 @@ COVERAGE="$WORK/coverage.md"
 check 0 "毎週の回は記録だけして0を返す"
 check_no_file commented.md "毎週の回はコメントしない"
 if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
-    echo "FAIL: 毎週の回はコメントも担当者の割り当ても呼ばない"
-    FAILED=1
+    fail "毎週の回はコメントも担当者の割り当ても呼ばない"
 else
-    echo "PASS: 毎週の回はコメントも担当者の割り当ても呼ばない"
+    pass "毎週の回はコメントも担当者の割り当ても呼ばない"
 fi
 
 fi
@@ -642,16 +622,14 @@ check_file_has edited-number "100" "作成したIssueの番号に追記する"
 check_count edited.md "$HEADING" 1 "作成した台帳に見出しを重ねて足さない"
 check_last_line edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "最初の行を書く"
 if grep -qF -- "--title ${TITLE}" "$WORK/calls.log"; then
-    echo "PASS: 固定タイトルで作成する"
+    pass "固定タイトルで作成する"
 else
-    echo "FAIL: 固定タイトルで作成する"
-    FAILED=1
+    fail "固定タイトルで作成する"
 fi
 if grep -q -- '--label' < <(grep 'issue create' "$WORK/calls.log"); then
-    echo "FAIL: mutation の台帳にはラベルを付けない"
-    FAILED=1
+    fail "mutation の台帳にはラベルを付けない"
 else
-    echo "PASS: mutation の台帳にはラベルを付けない"
+    pass "mutation の台帳にはラベルを付けない"
 fi
 
 reset
@@ -707,10 +685,9 @@ check_args() {
     PATH="$WORK/bin:$PATH" STUB_CALLS="$WORK/calls.log" "$@" >/dev/null 2>&1
     got=$?
     if [ "$got" -eq 2 ]; then
-        echo "PASS: $name"
+        pass "$name"
     else
-        echo "FAIL: $name (expected exit 2, got $got)"
-        FAILED=1
+        fail "$name" "expected exit 2, got $got"
     fi
 }
 check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" "$WORK/mutation.json"
@@ -723,10 +700,9 @@ check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY
 check_args "使わなくなった値も2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
 check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly NOW_EPOCH=abc bash "$SCRIPT" a b
 if [ -s "$WORK/calls.log" ]; then
-    echo "FAIL: 引数・環境変数の不足では gh を呼ばない"
-    FAILED=1
+    fail "引数・環境変数の不足では gh を呼ばない"
 else
-    echo "PASS: 引数・環境変数の不足では gh を呼ばない"
+    pass "引数・環境変数の不足では gh を呼ばない"
 fi
 
 fi

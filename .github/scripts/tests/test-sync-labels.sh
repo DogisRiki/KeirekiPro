@@ -221,20 +221,9 @@ run() {
     RC=$?
 }
 
-ok() { echo "PASS: $1"; }
 ng() {
-    echo "FAIL: $1"
-    echo "  --- 標準出力 ---"
-    sed 's/^/  /' "$WORK/out.txt"
-    echo "  --- 標準エラー ---"
-    sed 's/^/  /' "$WORK/err.txt"
-    echo "  --- gh の呼び出し ---"
-    sed 's/^/  /' "$WORK/calls.log"
-    if [ -s "$WORK/writes.log" ]; then
-        echo "  --- 書き込み ---"
-        sed 's/^/  /' "$WORK/writes.log"
-    fi
-    FAILED=1
+    fail "$1"
+    show_run_logs
 }
 
 # 使い方: check <説明> <終了コード> [<標準エラーに含まれるはずの文>]
@@ -266,6 +255,13 @@ check_invalid() {
     if [ "$lines" -ne 1 ]; then
         ng "$name (誤りの行が1行のはずが ${lines}行)"
     fi
+}
+
+# 基準のファイルを変えて検証し、誤りになることを確かめる。
+# 使い方: check_mutated <説明> <mutate に渡す jq の式> <標準エラーの誤りの行に含まれるはずの文>
+check_mutated() {
+    mutate "$2" && run --check --file "$WORK/case.json"
+    check_invalid "$1" "$3"
 }
 
 run --check --file "$WORK/base.json"
@@ -315,109 +311,58 @@ printf '[]' >"$WORK/case.json"
 run --check --file "$WORK/case.json"
 check_invalid "最上位がオブジェクトでない" "最上位に配列 labels がありません"
 
-mutate '{items: .labels}' &&
-    run --check --file "$WORK/case.json"
-check_invalid "最上位に labels が無い" "最上位に配列 labels がありません"
-
-mutate '.labels = {}' &&
-    run --check --file "$WORK/case.json"
-check_invalid "labels が配列でない" "最上位に配列 labels がありません"
-
-mutate '.labels = []' &&
-    run --check --file "$WORK/case.json"
-check_invalid "labels が空" "labels が空です"
-
-mutate '.labels += ["blocked"]' &&
-    run --check --file "$WORK/case.json"
-check_invalid "ラベルがオブジェクトでない" "labels[4]: ラベルがオブジェクトではありません"
-
-mutate 'del(.labels[2].name)' &&
-    run --check --file "$WORK/case.json"
-check_invalid "名前が無い" "labels[2]: name が無いか、文字列ではありません"
-
-mutate '.labels[2].description = 1' &&
-    run --check --file "$WORK/case.json"
-check_invalid "説明が文字列でない" "labels[2](\"area/app\"): description が無いか、文字列ではありません"
-
-mutate 'del(.labels[3].color)' &&
-    run --check --file "$WORK/case.json"
-check_invalid "色が無い" "labels[3](\"blocked\"): color が無いか、文字列ではありません"
-
-mutate 'del(.labels[3].group)' &&
-    run --check --file "$WORK/case.json"
-check_invalid "組が無い" "labels[3](\"blocked\"): group が無いか、文字列ではありません"
-
-mutate '.labels[3].group = "misc"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "組が kind・area・other のどれでもない" "group が kind・area・other のどれでもありません"
-
-mutate '.labels |= map(select(.group != "kind"))' &&
-    run --check --file "$WORK/case.json"
-check_invalid "kind が無い" "group が kind のラベル(種類のラベル)がありません"
-
-mutate '.labels |= map(select(.group != "area"))' &&
-    run --check --file "$WORK/case.json"
-check_invalid "area_required が true の種類があるのに area が無い" "group が area のラベル(場所のラベル)がありません"
-
-mutate '.labels[0].color = "#d73a4a"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "色に # が付いている" "labels[0](\"kind/bug\"): color が6桁の16進数ではありません"
-
-mutate '.labels[0].color = "d73a4"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "色が5桁" "color が6桁の16進数ではありません"
-
-mutate '.labels[0].color = "d73a4g"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "色に16進数でない文字がある" "color が6桁の16進数ではありません"
-
-mutate '.labels[0].description = ("あ" * 101)' &&
-    run --check --file "$WORK/case.json"
-check_invalid "説明が101文字" "labels[0](\"kind/bug\"): description が100文字を超えています(101文字)"
-
-mutate '.labels[1].previous_names = ["kind/bug"]' &&
-    run --check --file "$WORK/case.json"
-check_invalid "名前と前の名前が重なる" "名前が重なっています(大文字と小文字を区別しない): \"kind/bug\""
-
-mutate '.labels[2].previous_names = ["BUG"]' &&
-    run --check --file "$WORK/case.json"
-check_invalid "前の名前どうしが大文字と小文字の違いだけで重なる" "名前が重なっています(大文字と小文字を区別しない): \"bug\""
-
-mutate '.labels[3].name = "Area/App"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "名前どうしが大文字と小文字の違いだけで重なる" "名前が重なっています(大文字と小文字を区別しない): \"area/app\""
-
-mutate '.labels[0].previous_names = "bug"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "前の名前が配列でない" "labels[0](\"kind/bug\"): previous_names が文字列の配列ではありません"
-
-mutate '.labels[0].previous_names = ["bug", 1]' &&
-    run --check --file "$WORK/case.json"
-check_invalid "前の名前に文字列でないものがある" "previous_names が文字列の配列ではありません"
-
-mutate 'del(.labels[0].area_required)' &&
-    run --check --file "$WORK/case.json"
-check_invalid "種類のラベルに area_required が無い" "labels[0](\"kind/bug\"): 種類のラベルに area_required(真偽値)がありません"
-
-mutate '.labels[0].area_required = "true"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "種類のラベルの area_required が真偽値でない" "種類のラベルに area_required(真偽値)がありません"
-
-mutate '.labels[2].area_required = false' &&
-    run --check --file "$WORK/case.json"
-check_invalid "種類でないラベルに area_required がある" "labels[2](\"area/app\"): 種類のラベルでないのに area_required があります"
-
-mutate '.labels[1].selection_rule = ""' &&
-    run --check --file "$WORK/case.json"
-check_invalid "selection_rule が空" "labels[1](\"sample-kind\"): selection_rule が空でない文字列ではありません"
-
-mutate '.labels[1].selection_rule = " \t"' &&
-    run --check --file "$WORK/case.json"
-check_invalid "selection_rule が空白だけ" "selection_rule が空でない文字列ではありません"
-
-mutate '.labels[1].selection_rule = null' &&
-    run --check --file "$WORK/case.json"
-check_invalid "selection_rule が文字列でない" "selection_rule が空でない文字列ではありません"
+check_mutated "最上位に labels が無い" '{items: .labels}' \
+    "最上位に配列 labels がありません"
+check_mutated "labels が配列でない" '.labels = {}' \
+    "最上位に配列 labels がありません"
+check_mutated "labels が空" '.labels = []' \
+    "labels が空です"
+check_mutated "ラベルがオブジェクトでない" '.labels += ["blocked"]' \
+    "labels[4]: ラベルがオブジェクトではありません"
+check_mutated "名前が無い" 'del(.labels[2].name)' \
+    "labels[2]: name が無いか、文字列ではありません"
+check_mutated "説明が文字列でない" '.labels[2].description = 1' \
+    "labels[2](\"area/app\"): description が無いか、文字列ではありません"
+check_mutated "色が無い" 'del(.labels[3].color)' \
+    "labels[3](\"blocked\"): color が無いか、文字列ではありません"
+check_mutated "組が無い" 'del(.labels[3].group)' \
+    "labels[3](\"blocked\"): group が無いか、文字列ではありません"
+check_mutated "組が kind・area・other のどれでもない" '.labels[3].group = "misc"' \
+    "group が kind・area・other のどれでもありません"
+check_mutated "kind が無い" '.labels |= map(select(.group != "kind"))' \
+    "group が kind のラベル(種類のラベル)がありません"
+check_mutated "area_required が true の種類があるのに area が無い" '.labels |= map(select(.group != "area"))' \
+    "group が area のラベル(場所のラベル)がありません"
+check_mutated "色に # が付いている" '.labels[0].color = "#d73a4a"' \
+    "labels[0](\"kind/bug\"): color が6桁の16進数ではありません"
+check_mutated "色が5桁" '.labels[0].color = "d73a4"' \
+    "color が6桁の16進数ではありません"
+check_mutated "色に16進数でない文字がある" '.labels[0].color = "d73a4g"' \
+    "color が6桁の16進数ではありません"
+check_mutated "説明が101文字" '.labels[0].description = ("あ" * 101)' \
+    "labels[0](\"kind/bug\"): description が100文字を超えています(101文字)"
+check_mutated "名前と前の名前が重なる" '.labels[1].previous_names = ["kind/bug"]' \
+    "名前が重なっています(大文字と小文字を区別しない): \"kind/bug\""
+check_mutated "前の名前どうしが大文字と小文字の違いだけで重なる" '.labels[2].previous_names = ["BUG"]' \
+    "名前が重なっています(大文字と小文字を区別しない): \"bug\""
+check_mutated "名前どうしが大文字と小文字の違いだけで重なる" '.labels[3].name = "Area/App"' \
+    "名前が重なっています(大文字と小文字を区別しない): \"area/app\""
+check_mutated "前の名前が配列でない" '.labels[0].previous_names = "bug"' \
+    "labels[0](\"kind/bug\"): previous_names が文字列の配列ではありません"
+check_mutated "前の名前に文字列でないものがある" '.labels[0].previous_names = ["bug", 1]' \
+    "previous_names が文字列の配列ではありません"
+check_mutated "種類のラベルに area_required が無い" 'del(.labels[0].area_required)' \
+    "labels[0](\"kind/bug\"): 種類のラベルに area_required(真偽値)がありません"
+check_mutated "種類のラベルの area_required が真偽値でない" '.labels[0].area_required = "true"' \
+    "種類のラベルに area_required(真偽値)がありません"
+check_mutated "種類でないラベルに area_required がある" '.labels[2].area_required = false' \
+    "labels[2](\"area/app\"): 種類のラベルでないのに area_required があります"
+check_mutated "selection_rule が空" '.labels[1].selection_rule = ""' \
+    "labels[1](\"sample-kind\"): selection_rule が空でない文字列ではありません"
+check_mutated "selection_rule が空白だけ" '.labels[1].selection_rule = " \t"' \
+    "selection_rule が空でない文字列ではありません"
+check_mutated "selection_rule が文字列でない" '.labels[1].selection_rule = null' \
+    "selection_rule が空でない文字列ではありません"
 
 mutate '.labels[0].color = "#d73a4a" | .labels[2].area_required = false' &&
     run --check --file "$WORK/case.json"
