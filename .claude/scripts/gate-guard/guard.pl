@@ -711,7 +711,7 @@ sub _brace_expand {
     return $c;
 }
 
-# 波かっこを展開した字句の一覧を返す。コマンドの置き換えは、くり返し点検しないように、最初の字句だけに残す
+# 波かっこを展開した字句の一覧を返す。コマンドの置き換えは、展開する前の字句で点検するので残さない
 sub brace_words {
     my ($w) = @_;
     return $w unless $w->{brace};
@@ -725,10 +725,6 @@ sub brace_words {
     }
     # Bash は、引用符の無い空の字句を引数にしない
     @r = grep { @{ $_->{segs} } } @r;
-    @r = (_new_word()) unless @r;
-    $r[0]{subs} = $w->{subs};
-    my $alts = { words => [ map { { %$_ } } @r ], seen => {} };
-    $_->{alts} = $alts for @r;
     return @r;
 }
 
@@ -793,6 +789,8 @@ sub _bash_dollar {
 # Bash: " の中を読む。$end が無ければ文の終わりまで読む(引用符の無いヒアドキュメントの本文)
 sub _bash_dq {
     my ($r, $w, $end) = @_;
+    # 引用符の中が空か変数だけでも、シェルは字句を消さないので、空の部分を足しておく
+    _add_q($w, '');
     while (1) {
         if (defined $end ? $$r =~ /\G([^"\\\$`]+)/gc : $$r =~ /\G([^\\\$`]+)/gc) { _add_q($w, $1) }
         elsif ($$r =~ /\G\\\r?\n/gc)       { }
@@ -1117,7 +1115,7 @@ sub _parse_list {
                 my @vals = _ps_literal_values($x->{subs}[0][1]);
                 if (@vals) { $vals[0]{subs} = $x->{subs}; push @words, @vals; next }
             }
-            if ($x->{redir}) { push @redirs, $x } else { push @words, brace_words($x) }
+            if ($x->{redir}) { push @redirs, $x } else { push @words, $x }
         }
         push @elems, { words => \@words, redirs => \@redirs };
     }
@@ -1246,8 +1244,6 @@ sub check_path {
 # 字句の値を、* ? [ と { , } を展開した値の一覧にする
 sub expand_word {
     my ($S, $w) = @_;
-    # 波かっこから展開した字句は、どれが書き先になるかがコマンドで変わるので、同じ波かっこの字句をすべて書き先とみなす
-    return map { expand_word($S, $_) } @{ $w->{alts}{words} } if $w->{alts};
     return ($w->{lit}) unless $w->{glob} || $w->{brace};
     my $pat = $w->{pat};
     $pat =~ s{\A/([A-Za-z])(?=/|\z)}{$1:} if is_windows();
@@ -1262,13 +1258,41 @@ sub expand_word {
 sub check_word {
     my ($S, $w) = @_;
     return unless $w;
-    if (my $alts = $w->{alts}) {
-        return if $alts->{seen}{ $S->{cwd} // '' }++;
-        check_word($S, $_) for @{ $alts->{words} };
-        return;
-    }
     return suffix_check($S, $w->{lit}) if $w->{undet};
     check_path($S, $_) for expand_word($S, $w);
+}
+
+# シェルが * ? [ を展開した字句の値を返す。展開しない字句では空を返す。
+# シェルは、git -C のフォルダでなく、シェルの今のフォルダで展開し、今のフォルダからのパスのまま渡す
+sub shell_glob {
+    my ($S, $w) = @_;
+    return () if !$w->{glob} || $w->{undet} || (!defined $S->{cwd} && !_is_abs(_slashes($w->{lit})));
+    my $here = defined $S->{cwd} ? "$S->{cwd}/" : '';
+    return map { $here ne '' && index($_, $here) == 0 && !_is_abs(_slashes($w->{lit})) ? substr($_, length $here) : $_ }
+        expand_word($S, $w);
+}
+
+# 場所の決まらないパスのパターン(字句の pat の形)の終わりが、どこにある everywhere のパスにも一致しうれば止める
+sub suffix_glob_check {
+    my ($S, $pat, $text) = @_;
+    my @p;
+    for my $x (split m{/+}, $pat) {
+        next if $x eq '.' || $x eq '';
+        if ($x eq '..' && @p && $p[-1] ne '..') { pop @p; next }
+        push @p, $x;
+    }
+    for my $e (@{ $S->{ctx}{list}{everywhere} }) {
+        my @e = split m{/}, list_path($e);
+        next if @p < @e;
+        my $re = '';
+        for my $x (@p[-@e .. -1]) {
+            $re .= '/' if $re ne '';
+            $re .= $1 ? quotemeta(substr $1, 1) : $2 ? '[^/]*' : $3 ? '[^/]' : $4 ? '[^/]' : quotemeta $5
+                while $x =~ /\G(?:(\\.)|(\*)|(\?)|(\[[^\]\/]+\])|(.))/gs;
+        }
+        $re = "(?i)$re" if folds_case();
+        return _deny($S, $text, "どこにある $e も書き換えません。") if join('/', @e) =~ /\A$re\z/;
+    }
 }
 
 # 一般の決まり: - で始まらない引数と、--名前=値 と PowerShell の -名前:値 の値を見る。
@@ -1471,7 +1495,7 @@ sub check_redirs {
         eval_subs($S, $x->{target}{subs}) if $x->{target};
         eval_subs($S, $x->{subs}) if $x->{subs};
         next unless $x->{out} && $x->{target};
-        check_word($S, $_) for brace_words($x->{target});
+        check_word($S, $_) for $x->{target}, brace_words($x->{target});
     }
 }
 
@@ -1512,6 +1536,28 @@ sub eval_cmd {
     my $dirty = grep { $_->{undet} || @{ $_->{subs} || [] } || $_->{group_eval} || $_->{call} }
         @words, map { $_->{target} || () } @{ $c->{redirs} };
     $dirty ||= grep { $_->{subs} && @{ $_->{subs} } } @{ $c->{redirs} };
+    # Bash は、波かっこを展開してからコマンドを動かす。展開した字句に加えて、展開する前の字句も同じ場所で点検し、
+    # どちらかが止まれば止める(どれが書き先になるか分からない形と、知らない書き方を、通す側に倒さないため)
+    if (grep { $_->{brace} } @words) {
+        my $O = _clone_state($S);
+        $O->{res} = { %{ $S->{res} } };
+        _eval_words($O, $c, [@words], $dirty);
+        my ($r, $o) = ($S->{res}, $O->{res});
+        return $r->{msg} = $o->{msg} if defined $o->{msg};
+        _eval_words($S, $c, [ map { brace_words($_) } @words ], $dirty);
+        for my $k (qw(state_unsure git_predicted predicted_not_main git_writes plain_fetch)) {
+            $r->{$k} = $o->{$k} if ($o->{$k} || 0) > ($r->{$k} || 0);
+        }
+        $r->{predicted_cmd} //= $o->{predicted_cmd};
+        return;
+    }
+    _eval_words($S, $c, \@words, $dirty);
+}
+
+# コマンドの字句を、コマンドの名前ごとの決まりで点検する。$dirty は、このコマンドが環境変数を変えうるか
+sub _eval_words {
+    my ($S, $c, $words, $dirty) = @_;
+    my @words = @$words;
     my %tmp;
     if ($S->{mode} eq 'bash') {
         while (@words && $words[0]{raw} =~ /\A([A-Za-z_][A-Za-z0-9_]*)\+?=/) {
@@ -1983,15 +2029,13 @@ sub copy_like {
     }
     elsif (@pos) { push @targets, pop @pos; push @srcs, @pos }
     check_word($S, $_) for @vals, @targets;
-    my %seen;
     for my $target (grep { !$_->{undet} } @targets) {
-        next if $target->{alts} && $seen{ $target->{alts} }++;
         for my $tl (expand_word($S, $target)) {
             my $abs = norm_path($tl, $S->{cwd});
             next unless $tl =~ m{[/\\]\z} || $tl eq '.' || (defined $abs && -d $abs);
             (my $t = $tl) =~ s{(?<=.)[/\\]+\z}{};
             for my $src (grep { !$_->{undet} } @srcs) {
-                for my $sl (expand_word($S, { %$src, alts => undef })) {
+                for my $sl (expand_word($S, $src)) {
                     check_path($S, "$t/$sl") if $parents && !_is_abs(_slashes($sl));
                     (my $b = $sl) =~ s{[/\\]+\z}{};
                     $b =~ s{\A.*[/\\]}{};
@@ -2065,9 +2109,6 @@ sub parse_git {
         my $l = $w->{lit};
         last unless $l =~ /\A-/;
         shift @a;
-        # シェルが -C のフォルダを * や ? で展開すると、見張りのプログラムが見る場所と、git が動く場所が変わる
-        return { unknown => 'git -C のフォルダに、* か ? か [ があります。フォルダの名前をすべて書いてください。' }
-            if $l =~ /\A-C/ && ($w->{glob} || ($l eq '-C' && @a && $a[0]{glob}));
         if ($l eq '-C') {
             return { unknown => 'git -C の値がありません。' } unless @a;
             push @dirs, shift @a;
@@ -2109,7 +2150,7 @@ sub git_dir_of {
     my $cwd = $S->{cwd};
     for my $w (@$dirs) {
         return undef if !defined $cwd || $w->{undet};
-        my $l = $w->{lit};
+        my ($l) = $w->{glob} ? shell_glob($S, $w) : $w->{lit};
         next if $l eq '';
         $cwd = _is_abs(_slashes($l)) ? norm_path($l) : norm_path($l, $cwd);
     }
@@ -3308,14 +3349,45 @@ sub git_push {
     return { deny => "git push の送り先 $remote は、登録された送り先(origin など)ではありません。" };
 }
 
-# うしろの字句を値として読みうる字句か。値を取らないと分かっている書き方のほかのオプションと、値の決まらない字句を含める
-sub _takes_next {
-    my ($w) = @_;
-    return 1 if $w->{undet} || $w->{glob};
-    return $w->{lit} =~ /\A-./ && $w->{lit} !~ /\A(?:-\d+|-[kns]|--[^=]+=.*|--stdout|--no-[a-z-]+)\z/s;
+# 値を取らないと git の文書に書いてあり、git 2.56.1 でうしろの字句を値として読まないことを確かめたオプション
+my %GIT_NO_VALUE = map { $_ => 1 } qw(
+    --abbrev --abbrev-commit --all --all-match --alternate-refs --always --ancestry-path --attach
+    --author-date-order --base --basic-regexp --binary --bisect --bisect-all --bisect-vars --boundary --branches
+    --break-rewrites --cached --cc --check --cherry --cherry-mark --cherry-pick --children --clear-decorations
+    --color --color-by-age --color-lines --color-moved --color-words --combined-all-paths --commit-header
+    --compact-summary --count --cover-letter --cumulative --date-order --dd --decorate --default-prefix --dense
+    --dirstat --dirstat-by-file --disk-usage --do-walk --dry-run --email --encode-email-headers
+    --exclude-first-parent-only --exclude-promisor-objects --exit-code --expand-tabs --ext-diff --extended-regexp
+    --filter-print-omitted --filter-provided-objects --find-copies --find-copies-harder --find-renames
+    --first-parent --fixed-strings --follow --force-in-body-from --format --from --full-diff --full-history
+    --full-index --function-context --graph --graph-indent --header --histogram --ignore-all-space
+    --ignore-blank-lines --ignore-cr-at-eol --ignore-if-in-upstream --ignore-missing --ignore-space-at-eol
+    --ignore-space-change --ignore-submodules --in-commit-order --include-untracked --incremental --indent-heuristic
+    --index --indexed-objects --inline --invert-grep --irreversible-delete --ita-invisible-in-index --keep-index
+    --keep-subject --left-only --left-right --line-porcelain --log-size --mailmap --maximal-only --merge
+    --merge-base --merges --minimal --missing-only --name-only --name-status --not --notes --numbered
+    --numbered-files --numstat --object-names --objects --objects-edge --objects-edge-aggressive --oneline
+    --only-untracked --ours --parents --patch --patch-with-raw --patch-with-stat --pathspec-file-nul --patience
+    --perl-regexp --pickaxe-all --pickaxe-regex --porcelain --pretty --print --progress --quiet --raw --reflog
+    --regexp-ignore-case --relative --relative-date --remerge-diff --remotes --remove-empty --rename-empty --reverse
+    --rewrite --rfc --right-only --root --score-debug --shortstat --show-email --show-linear-break --show-name
+    --show-notes --show-notes-by-default --show-number --show-pulls --show-signature --show-stats --signoff
+    --simplify-by-decoration --simplify-merges --single-worktree --source --sparse --staged --stale-fix
+    --standard-notes --stat --stdin --stdout --submodule --summary --tags --text --textconv --theirs --thread
+    --timestamp --to-ref --topo-order --unpacked --updateref --use-bitmap-index --use-mailmap --verbose
+    --walk-reflogs --word-diff --zero-commit -B -C -D -E -F -M -N -P -R -W -a -b -c -e -f -g -h -i -k -m -n -p -q -r
+    -s -t -u -v -w -z);
+
+# うしろの字句を値として読みうるオプションか。知らないオプションは、値を取るとみなす
+sub _takes_value {
+    my ($sub, $l) = @_;
+    return 0 if $l !~ /\A-./ || $l =~ /\A(?:-\d+|--[^=]+=.*|--no-[a-z-]+)\z/s;
+    return 1 if $sub eq 'format-patch' && ($l eq '--cc' || $l eq '-v');
+    return 0 if $sub eq 'shortlog' && $l eq '--committer';
+    return !$GIT_NO_VALUE{$l};
 }
 
-# 検索の文字を値に取るオプション。git shortlog の --committer は値を取らない
+# 検索の文字を値に取るオプションと、そのうしろの字句を書き先と読まないサブコマンド
 my %GIT_SEARCH = map { $_ => 1 } qw(--grep --author --committer --grep-reflog -S -G);
 my %GIT_SEARCH_SUB = map { $_ => 1 } qw(diff-tree diff-index diff-files range-diff whatchanged reflog rev-list shortlog
     blame annotate stash);
@@ -3324,40 +3396,51 @@ my %GIT_SEARCH_SUB = map { $_ => 1 } qw(diff-tree diff-index diff-files range-di
 # 差分と履歴を扱うサブコマンドの多くが --output を受け付けるので、数え上げの漏れが出ないように、知っているサブコマンドを
 # すべて見る。commit と tag と grep は、--output を受け付けず、メッセージや検索の文字が --output= で始まりうるので見ない
 sub git_check_output {
-    my ($S, $dir, $sub, $args) = @_;
+    my ($S, $dir, $sub, $g) = @_;
+    my @w = @{ $g->{args} };
     if ($sub eq 'stash') {
-        return unless @$args && $args->[0]{lit} =~ /\A(?:list|show)\z/;
+        return unless @w && $w[0]{lit} =~ /\A(?:list|show)\z/;
     } else {
         return if $sub =~ /\A(?:commit|tag|grep)\z/;
         return unless $GIT_PASS{$sub} || $GIT_READ{$sub} || $GIT_KNOWN_PASS{$sub} || $sub eq 'archive'
             || $sub eq 'format-patch';
     }
     my $T = { %$S, cwd => $dir };
-    my @w = @$args;
+    my $see = sub {
+        my ($w) = @_;
+        check_word($T, $w);
+        my @shell = shell_glob($S, $w);
+        check_path($T, $_) for @shell;
+        return if defined $dir && !$w->{undet};
+        # 動くフォルダか書き先が決まらないときは、-C のフォルダとつないだパスの終わりを見る
+        my $base = join '', map { "$_->{pat}/" } @{ $g->{dirs} };
+        suffix_glob_check($S, $base . $_, $w->{lit}) for $w->{pat}, map { _glob_escape($_) } @shell;
+    };
     my $short_o = $sub eq 'archive' || $sub eq 'format-patch';
     my ($elsewhere, $rest) = (0, 0);
     # git は、-- や --output を、前のオプションの値として読むことがある(--subject-prefix -- など)。
     # そのため、-- のあとも見て、--output の次の字句も、値と決めずにもう一度オプションとして見る
     for my $i (0 .. $#w) {
         my $l = $w[$i]{lit};
+        my $before = $i > 0 && !$w[$i - 1]{undet} ? $w[$i - 1]{lit} : '';
+        # 検索のオプションのうしろの字句は、そのオプションが別のオプションの値でないと分かるときだけ、検索の文字として読む
+        next if $GIT_SEARCH_SUB{$sub} && $GIT_SEARCH{$before} && _takes_value($sub, $before)
+            && !($i > 1 && ($w[$i - 2]{undet} || $w[$i - 2]{glob} || _takes_value($sub, $w[$i - 2]{lit})));
         my ($opt, $v) = $l =~ /\A(--output(?:-directory)?)(?:=(.*))?\z/s;
         ($opt, $v) = $l =~ /\A(-[^-o]*o)(.+)?\z/s if $short_o && !defined $opt;
-        my $value = $i > 0 && _takes_next($w[$i - 1]);
-        # 検索のオプションのうしろの字句は、そのオプションが別のオプションの値でないと分かるときだけ、検索の文字として読む
-        next if $value && $GIT_SEARCH_SUB{$sub} && !$w[$i - 1]{undet} && $GIT_SEARCH{ $w[$i - 1]{lit} }
-            && !($sub eq 'shortlog' && $w[$i - 1]{lit} eq '--committer') && !($i > 1 && _takes_next($w[$i - 2]));
         if (defined $v) {
-            check_word($T, _word_from($w[$i], $v));
+            $see->(_word_from($w[$i], $v));
         } elsif (defined $opt) {
-            # 値が空の変数の字句は、シェルが消すので、そのうしろの字句も書き先として見る
+            # 引用符の無い変数だけの字句は、値が空だとシェルが消すので、そのうしろの字句も書き先として見る
             for my $j ($i + 1 .. $#w) {
-                check_word($T, $w[$j]);
-                last unless $w[$j]{undet};
+                $see->($w[$j]);
+                last if !$w[$j]{undet} || grep { $_->[0] != \&_add_x } @{ $w[$j]{segs} };
             }
         }
         $rest = 1 if $l eq '--';
         # 別のオプションの値かもしれない字句と、-Sfoo のような値の中の o を、書き先の指定に数えない
-        $elsewhere = 1 if !$rest && !$value && ($l eq '--stdout' || (defined $opt && $opt =~ /\A(?:-o|--output)/));
+        $elsewhere = 1 if !$rest && !_takes_value($sub, $before)
+            && ($l eq '--stdout' || (defined $opt && $opt =~ /\A(?:-o|--output)/));
     }
     # format-patch は、書き先のフォルダが無いときは、今のフォルダにパッチのファイルを書く
     check_path($T, '.') if $sub eq 'format-patch' && !$elsewhere;
@@ -3401,9 +3484,11 @@ sub git_judge {
         return _cannot("git の広域のオプション $g->{risky}[0] が、git の見る中身か作業ツリーを変える")
             if @{ $g->{risky} };
     }
+    return { deny => 'git -C のフォルダの * か ? か [ が、2つ以上のフォルダに一致します。フォルダの名前をすべて書いてください。' }
+        if grep { (my @m = shell_glob($S, $_)) > 1 } @{ $g->{dirs} };
     my $a = _lits($g->{args});
     my $dir = git_dir_of($S, $g->{dirs});
-    git_check_output($S, $dir, $sub, $g->{args});
+    git_check_output($S, $dir, $sub, $g);
     return { deny => undef, msg => $S->{res}{msg} } if defined $S->{res}{msg};
 
     if ($GIT_PASS{$sub} || $GIT_READ{$sub} || $sub eq 'archive' || $sub eq 'format-patch') {

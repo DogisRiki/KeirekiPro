@@ -2099,11 +2099,22 @@ t_git_output_paths() {
         'git format-patch --subject-prefix --stdout -1' 'git format-patch {--subject-prefix,--stdout} -1'; do
         cmd_expect Bash 2 "$CLONE/.claude/hooks" "$c" || bad=1
     done
-    # 動くフォルダが変数で決まらないときも、どこにあっても守るファイルへの出力は止まる
-    cmd_expect Bash 2 "$CLONE" "git -C \"\$X\" diff --output=.claude/settings.local.json" || bad=1
+    # 動くフォルダが変数で決まらないときも、どこにあっても守るファイルへの出力は止まる。
+    # シェルは ? を今のフォルダで展開するので、-C のフォルダに一致するファイルが無くても、展開した先に出力される
+    add_worktree "$CLONE/.claude/worktrees/wt" wt || return 1
+    printf '{}\n' >"$CLONE/.claude/settings.local.json"
+    for c in "git -C \"\$X\" diff --output=.claude/settings.local.json" \
+        "X=.; git -C \"\$X\" diff --output .claude/settings.loca?.json" \
+        "X=.; git -C \"\$X/.claude\" diff --output=settings.local.json" \
+        "cd \"\$X\" && git diff --output .claude/settings.loca?.json" \
+        "git diff --output \"\$X\"/.claude/settings.loc*.json" \
+        'git -C .claude/worktrees/wt diff-tree --output .claude/settings.loca?.json HEAD' \
+        'git -C .claud? diff-tree --output=settings.local.json HEAD'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
     for c in 'git ls-remote --upload-pack=x .' 'git ls-remote --upl x .' 'git ls-remote --exec=x .' \
         'git ls-remote {--upload-pack=x,.}' 'git archive --remote=. --exec=x HEAD' 'git grep {-Ocat,foo}' \
-        'git -C .claud? diff-tree --output=settings.local.json HEAD' 'git -C.claud* status'; do
+        'git {status,--short}' 'git push origi{n..n}' 'git -C .claude/[hs]* status'; do
         git_expect Bash 2 "$CLONE" "$c" || bad=1
     done
     for c in 'git diff-tree HEAD' 'git reflog show' 'git stash list' 'git stash show' 'git rev-list --oneline HEAD' \
@@ -2113,9 +2124,12 @@ t_git_output_paths() {
         'git commit -m "--output=.claude/settings.json"' 'git tag -m "--output=.claude/settings.json" v2' \
         'git grep -e --output=.claude/settings.json' 'git rev-list --grep --output=.claude/settings.json HEAD' \
         'git stash list --grep --output=.claude/settings.json' 'git format-patch -k --stdout -1' \
-        'git log HEAD@{1} --stat'; do
+        'git log HEAD@{1} --stat' 'git rev-list --all --grep --output=.claude/settings.json' \
+        "TMP=/tmp; git diff --output \"\$TMP/d.txt\" .claude/settings.json" 'git -C .claud? status' \
+        "git diff --output \"\$TMP\" .claude/settings.json"; do
         git_expect Bash 0 "$CLONE" "$c" || bad=1
     done
+    git_expect Bash 0 "$CLONE/.claude/hooks" 'git format-patch --signoff --output=/tmp/out.patch -1' || bad=1
     [ "$bad" -eq 0 ]
 }
 
@@ -2135,7 +2149,6 @@ t_bash_brace_expansion() {
         my ($w) = grep { !defined $_->{op} } @{ lex_text($ARGV[0], "bash") };
         print map { "$_->{lit}\n" } brace_words($w);
 PL
-    # 展開した字句の並びを、このテストを動かしている Bash の展開と比べる
     for c in 'a{b,c}d' '{a,b}{1,2}' 'x{1..5..2}y' '{03..1}' '{c..a}' 'p{q{r,s},t}' '{a}' '{a{b,c}}' '{a,b' '{,x}y' \
         "{'a,b',c}" '{a,b}}' '{1..a}' 'a{,}b' '{"x y",z}' '{-2..1}'; do
         out=$(guard_eval "$code" "$c")
