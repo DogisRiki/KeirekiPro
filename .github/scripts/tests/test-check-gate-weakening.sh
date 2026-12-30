@@ -212,6 +212,15 @@ expect_eq "$(
     bash known.sh
 )" "$out"
 while read -r o; do expect_deny "$o"; done < <(cat list)
+while read -r o; do
+    expect_deny "$o"
+done <<'E'
+input one
+E
+all=(
+    "one"
+    "two"
+)
 mapfile -t all < <(
     cat list
 )
@@ -608,7 +617,7 @@ finds "繰り返しの中の確認を、新しい条件の中に入れる" "$MOV
 finds "今ある条件の途中に、else を足す" "$MOVED: expect_deny ci" "sed -i 's/^    expect_deny ci/    :\nelse\n&/' $T/test-shapes.sh"
 finds "今ある条件に、別の条件を足す" "$MOVED: if" "sed -i '1a [ a = b ] \&\&' $T/test-shapes.sh"
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
-for line in '*) expect_deny b ;;' '[a-c]) expect_deny b ;;' 'b | a) expect_deny b ;;' '$2) expect_deny b ;;' 'b) ;;' 'b) : x ;;'; do
+for line in '*) expect_deny b ;;' '[a-c]) expect_deny b ;;' '[[:alpha:]]) expect_deny b ;;' '[]a]) expect_deny b ;;' '[x|a]) expect_deny b ;;' '[!x]) expect_deny b ;;' 'b | a) expect_deny b ;;' '$2) expect_deny b ;;' 'b) ;;' 'b) : x ;;'; do
     # shellcheck disable=SC2034 # run_change の eval が読む
     ADDED=$line
     finds "case の今ある枝の前に、枝 $line を足す" "$MOVED: case" 'printf "%s\n" "$ADDED" >added; sed -i "/^case/r added" $T/test-shapes.sh; rm added'
@@ -619,7 +628,8 @@ finds "引用符の中の \$( ) の中の行を、新しい条件の中に入れ
 finds "<( ) の中の行を、新しい条件の中に入れる" "$MOVED: mapfile" "sed -i 's/^    cat list/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
 finds "bash -c に渡す文の中の行を、新しい条件の中に入れる" "$MOVED: bash -c" "sed -i 's/^    bash inner.sh.*/while [ a = b ]; do\n&\ndone/' $T/test-shapes.sh"
 finds "bash -c に渡す文の中の行の順番を変える" "$MOVED: bash -c" "sed -i -e '/^    bash last.sh/d' -e 's/^    bash inner.sh.*/    bash last.sh\n&/' $T/test-shapes.sh"
-finds "bash に渡すヒアドキュメントの中の行を、新しい条件の中に入れる" "$MOVED: bash fed.sh" "sed -i 's/^bash fed.sh/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
+finds "繰り返しが読む入力を、別のコマンドに読ませる" "$MOVED: while" "sed -i \"s/^input one/E\ncat >fake <<'E'\n&/\" $T/test-shapes.sh"
+finds "bash に渡すヒアドキュメントの中の行を、新しい条件の中に入れる" "$MOVED: bash <<" "sed -i 's/^bash fed.sh/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
 finds "テストを終わらせる関数を呼ぶ関数を、確認の前に呼ぶ" "$EARLY: wrap" "sed -i '2a wrap' $T/test-wraps.sh"
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 UNSEEN="途中で合格にするか、合否を変えるおそれのあるコマンドが足されています"
@@ -702,7 +712,7 @@ passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpec
 passes "1行だけのテストに、同じコマンドの確認を足す" "echo 'bash more.sh' >>$T/test-run-all.sh"
 passes "今ある構文の中と、新しい構文の中に、確認を足す" "sed -i -e 's/^    expect_deny ci/&\n    expect_deny more\nelse\n    expect_deny local/' \
     -e 's/^a) .*/&\nb) expect_deny b ;;/' -e 's/^echo one/&\necho two/' -e 's/^for o in x.*/&\n    z \\\\/' -e 's/^    expect_deny \"\$o\"/&\n    expect_allow \"\$o\"/' \
-    -e 's/^    cat list/&\n    echo more/' -e 's/^    bash inner.sh.*/&\n    bash more.sh/' -e 's/^bash fed.sh/&\nbash more.sh/' -e '\$i more() (\n    bash known.sh\n)\nmore() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
+    -e 's/^    cat list/&\n    if [ -n \"\$o\" ]; then echo \"more\"; fi/' -e 's/^input one/&\ninput two/' -e 's/^    \"one\"/&\n    \"more\"/' -e 's/^    bash inner.sh.*/&\n    bash more.sh/' -e 's/^bash fed.sh/&\nbash more.sh/' -e '\$i more() (\n    bash known.sh\n)\nmore() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
 passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
 passes "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"

@@ -779,25 +779,33 @@ sub exits_early {
 # 使い方: shell_tree <shell_lines の6つ目の値>
 sub shell_tree {
     my ($bare, $at, $clean, $inside) = @{ $_[0] };
+    # 日本語を含む文字列は、位置を指定して読むたびに先頭から数え直されて遅いので、1文字が1バイトの文字列と、文字の配列にする
+    $bare =~ s/[^\x00-\x7f]/\x02/g;
+    utf8::downgrade($bare);
+    my @chars = split //, $clean;
+    my $slice = sub { return join "", @chars[$_[0] .. $_[1] - 1] };
+    my @inside = sort { $a->[0] <=> $b->[0] } @$inside;
     my ($i, $n) = (0, length $bare);
-    my $src = sub { return $_[0] >= $n ? length $clean : $at->[$_[0]] };
+    my $src = sub { return $_[0] >= $n ? scalar @chars : $at->[$_[0]] };
     # 使い方: $raw->(<始め>, <終わり>, <行の終わりの \ で続く行をつなぐ文字。省くと空白>)
     my $raw = sub {
-        my $t = substr($clean, $src->($_[0]), $src->($_[1]) - $src->($_[0]));
+        my $t = $slice->($src->($_[0]), $src->($_[1]));
         my $join = $_[2] // " ";
         $t =~ s/\\\n/$join/g;
         $t =~ s/[ \t]+/ /g;
         $t =~ s/^ | $//mg;
         return $t =~ s/\n+/\n/gr =~ s/\A\n|\n\z//gr;
     };
-    my $bad = sub { die { line => 1 + (substr($clean, 0, $src->($i)) =~ tr/\n//) } };
-    my $sees = sub { pos($bare) = $i; return $bare =~ /\G(?:$_[0])/ };
-    my $next = sub { pos($bare) = $i; return 0 unless $bare =~ /\G(?:$_[0])/gc; $i = pos $bare; return 1 };
+    my $bad = sub { die { line => 1 + ($slice->(0, $src->($i)) =~ tr/\n//) } };
+    # 同じ正規表現を読むたびに作り直すと遅いので、1回だけ作る
+    my %re;
+    my $sees = sub { my $re = $re{ $_[0] } //= qr/\G(?:$_[0])/; pos($bare) = $i; return $bare =~ $re };
+    my $next = sub { my $re = $re{ $_[0] } //= qr/\G(?:$_[0])/; pos($bare) = $i; return 0 unless $bare =~ /$re/gc; $i = pos $bare; return 1 };
     # 行をまたぐ $( ) と <( ) の中の文を、外側のものだけ木にする。使い方: $kids->(<始め>, <終わり>)
     my $kids = sub {
         my ($from, $to) = map { $src->($_) } @_;
         my ($end, @trees) = (0);
-        for (sort { $a->[0] <=> $b->[0] } @$inside) {
+        for (@inside) {
             next if $_->[0] < $from || $_->[0] >= $to || $_->[0] < $end;
             $end = $_->[0] + length $_->[1];
             my (undef, $stuck, undef, undef, undef, $map) = shell_lines($_->[1]);
@@ -817,6 +825,12 @@ sub shell_tree {
             push @b, { from => $src->($i - 1), parts => [{ type => "heredoc", heads => [$body], bodies => [], tail => "" }] } if $body =~ /\S/;
         }
         return @b;
+    };
+    # ヒアドキュメントの内容を、それを読むコマンドの文に加える。使い方: $attach->(<文の配列>, <$lines の値>)
+    my $attach = sub {
+        my ($nodes, @docs) = @_;
+        return push @$nodes, @docs unless @$nodes;
+        push @{ $nodes->[-1]{parts} }, map { @{ $_->{parts} } } @docs;
     };
     my $inner = sub { my $b = $list->('\)'); $next->('\)') or $bad->(); return $b };
     # 語かリダイレクトを1つ読む
@@ -844,7 +858,8 @@ sub shell_tree {
         $next->('[ \t]+');
         pos($bare) = $i;
         return "" unless $bare =~ /\G([a-z]+|[{}!]|\[\[)(?=[\s;&|()<>]|\z)/;
-        return substr($clean, $src->($i), length $1) eq $1 ? $1 : "";
+        my $s = $src->($i);
+        return $slice->($s, $s + length($1) > @chars ? scalar @chars : $s + length $1) eq $1 ? $1 : "";
     };
     my $want = sub { $keyword->() eq $_[0] or $bad->(); $i += length $_[0] };
     my $until = sub { my $b = $list->($_[0]); $want->($_[0]); return $b };
@@ -890,7 +905,7 @@ sub shell_tree {
             my @heads = $raw->($from, $i);
             my @bodies = [];
             $want->("in");
-            while ($lines->(), $keyword->() ne "esac") {
+            while ($attach->($bodies[-1], $lines->()), $keyword->() ne "esac") {
                 $next->('\(');
                 my $p = $i;
                 do { $word->() or $bad->(); $next->('[ \t]+') } while $next->('\|');
@@ -917,21 +932,27 @@ sub shell_tree {
             $next->('[ \t]+');
             pos($bare) = $i;
             $bare =~ /\G([^\s;&|()<>]+)[ \t]*(?:\([ \t]*\))?/gc or $bad->();
-            my $name = $1;
+            my $name = $raw->($-[1], $+[1]);
             $i = pos $bare;
             $lines->();
             return { type => "function", heads => [$name], bodies => [[{ from => $src->($from), parts => [$command->()] }]], tail => "" };
         }
         1 while $word->();
         $i > $from or $bad->();
-        return { type => "", heads => [$raw->($from, $i)], bodies => [$kids->($from, $i)], tail => "" };
+        # 行をまたぐ $( ) と <( ) の中の引用符は、中の文の木で比べる
+        my $outer = $slice->($src->($from), $src->($i));
+        for (@inside) {
+            my $at = $_->[0] - $src->($from);
+            substr($outer, $at, length $_->[1]) = " " x length $_->[1] if $at >= 0 && $at + length $_->[1] <= length $outer;
+        }
+        return { type => "", heads => [$raw->($from, $i)], bodies => [$kids->($from, $i)], tail => "", quoted => [quoted($outer)] };
     };
     $list = sub {
         my %stop = map { $_ => 1 } @_;
         my $re = join "|", grep { /\\|\[/ } @_;
         my @nodes;
         while (1) {
-            push @nodes, $lines->();
+            $attach->(\@nodes, $lines->());
             if ($i >= $n) { $bad->() if @_; return \@nodes }
             return \@nodes if ($re ne "" && $sees->($re)) || $stop{ $keyword->() };
             my ($from, @parts) = $i;
@@ -992,7 +1013,7 @@ sub same_statement {
                 : $s eq $t || ($x->{type} =~ /\A(?:for|heredoc|)\z/ && !lost([code_lines($s)], [code_lines($t)])
                     # 今ある1行の文が、行をまたぐ引用符の中に入っていれば、同じ文ではない
                     && ($x->{type} ne "" || ($s =~ /\n/ && (split /\n/, $s)[0] eq (split /\n/, $t)[0]))
-                    && ($x->{type} eq "for" || same_scripts($x->{type} eq "" ? map { [quoted($_)] } $s, $t : ([$s], [$t]))));
+                    && ($x->{type} eq "for" || same_scripts($x->{type} eq "" ? ($x->{quoted}, $y->{quoted}, $s =~ /\A\w+\+?=\(/) : ([$s], [$t]))));
         }
         for my $b (0 .. $#{ $x->{bodies} }) {
             my $at = misplaced($x->{bodies}[$b], $y->{bodies}[$b]);
@@ -1009,21 +1030,30 @@ sub same_statement {
 sub quoted {
     my ($s) = @_;
     my @out;
-    while ($s =~ /\G(?:\\.|'([^']*)'|"((?:\\.|[^"\\])*)"|[^'"\\]+|.)/gs) {
-        push @out, $1 // $2 =~ s/\\([\$`"\\])/$1/gr if defined $1 || defined $2;
+    while ($s =~ /\G(?:\\.|\$'((?:\\.|[^'\\])*)'|'([^']*)'|"((?:\\.|[^"\\])*)"|[^'"\\\$]+|.)/gs) {
+        push @out, $1 // $2 // $3 =~ s/\\([\$`"\\])/$1/gr if defined $1 || defined $2 || defined $3;
     }
     return @out;
 }
 
 # 引用符とヒアドキュメントの内容は、bash -c などがシェルの文として実行することがある。どのコマンドが実行するかを一覧に
 # しないために、シェルの文として読める内容は、すべて木で比べる。
-# 使い方: same_scripts <前の内容の配列> <後の内容の配列>
+# 使い方: same_scripts <前の内容の配列> <後の内容の配列> <内容が増えてよい配列の代入か>
 sub same_scripts {
-    my ($old, $new) = @_;
-    return 0 if @$old != @$new;
-    for my $j (grep { $old->[$_] ne $new->[$_] && $old->[$_] =~ /\n/ } 0 .. $#$old) {
-        my ($x, $y) = map { my (undef, $stuck, undef, undef, undef, $map) = shell_lines($_); $stuck || shell_tree($map) } $old->[$j], $new->[$j];
-        return 0 if ref $x && (!ref $y || defined misplaced($x, $y));
+    my ($old, $new, $list) = @_;
+    return 0 if !$list && @$old != @$new;
+    my $k = 0;
+    for my $j (0 .. $#$old) {
+        next if !$list && $old->[$j] !~ /\n/;
+        $k = $j unless $list;
+        while (1) {
+            return 0 if $k > $#$new;
+            my ($s, $t) = ($old->[$j], $new->[$k++]);
+            last if $s eq $t;
+            my ($x, $y) = map { my (undef, $stuck, undef, undef, undef, $map) = shell_lines($_); $stuck || shell_tree($map) } $s, $t;
+            last if $s =~ /\n/ && (!ref $x || (ref $y && !defined misplaced($x, $y)));
+            return 0 unless $list;
+        }
     }
     return 1;
 }
@@ -1054,10 +1084,13 @@ sub same_arms {
 sub hides_arm {
     my ($head, $body, @later) = @_;
     my $patterns = sub { return map { s/\A\s+|\s+\z//gr } split /\|/, $_[0] =~ s/\) ;[;&]+\z//r =~ s/["'\\]//gr };
-    return 1 unless grep { my $p = $_->{parts}; @$p > 1 || !ref $p->[0] || $p->[0]{type} ne "" || $p->[0]{heads}[0] !~ /\A(?::|true|continue|break|return)(?=\s|\z)/ } @$body;
+    return 1 unless grep { my $p = [grep { !ref $_ || $_->{type} ne "heredoc" } @{ $_->{parts} }]; @$p > 1 || !ref $p->[0] || $p->[0]{type} ne "" || $p->[0]{heads}[0] !~ /\A(?::|true|continue|break|return)(?=\s|\z)/ } @$body;
     for my $p ($patterns->($head)) {
-        return 1 if $p =~ /[\$`(]/ || $p !~ /[^*?]/;
-        my $glob = join "", map { $_ eq "*" ? ".*" : /\A[?\[]/ ? "." : quotemeta } $p =~ /(\[[^\]]*\]|.)/gs;
+        # [ ] の中の、文字の種類の名前([:alpha:] など)と、先頭の ] も1文字のパターンとして読む
+        my @tokens = $p =~ /(\[[!^]?\]?(?:\[([:.=]).*?\g{-1}\]|[^\]])*\]|.)/gs;
+        @tokens = @tokens[grep { $_ % 2 == 0 } 0 .. $#tokens];
+        return 1 if $p =~ /[\$`(]/ || $p !~ /[^*?]/ || grep { $_ eq "[" } @tokens;
+        my $glob = join "", map { $_ eq "*" ? ".*" : /\A(?:\?|\[.)/s ? "." : quotemeta } @tokens;
         return 1 if grep { $_ ne "*" && /\A$glob\z/s } map { $patterns->($_) } @later;
     }
     return 0;
