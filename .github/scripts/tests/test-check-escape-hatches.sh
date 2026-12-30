@@ -40,10 +40,9 @@ exec "$REAL_GIT" "\$@"
 STUB
 chmod +x "$WORK/bin/git"
 
-seed() {
-    rm -rf "$WORK/repo"
-    mkdir -p "$WORK/repo"
-    cd "$WORK/repo" || exit 1
+make_seed() {
+    mkdir -p "$WORK/seed"
+    cd "$WORK/seed" || exit 1
     git init -q .
     # ランナーと同じ既定にそろえる(非ASCIIパスの引用が有効な状態)
     git config core.quotepath true
@@ -111,8 +110,18 @@ seed() {
         echo 'RUN pip3 install -r /tmp/requirements.txt'
     } >docker/terraform/Dockerfile
 
-    git add -A && git commit -qm base
-    BASE=$(git rev-parse HEAD)
+    git add -A && git commit -qm base || exit 1
+    SEED_SHA=$(git rev-parse HEAD) || exit 1
+}
+make_seed
+
+# ケースごとに、作ってあるリポジトリをコピーする。git init からコミットまでを繰り返すと長くかかる
+seed() {
+    cd "$WORK" || exit 1
+    rm -rf "$WORK/repo"
+    cp -a "$WORK/seed" "$WORK/repo" || exit 1
+    cd "$WORK/repo" || exit 1
+    BASE=$SEED_SHA
     PR_BODY_VAL=""
     OWNER_VAL="false"
 }
@@ -159,6 +168,19 @@ check_summary() {
     fi
 }
 
+# 使い方: check_entry <found か none> <-xF か -F> <文字列> <説明>
+# いくつもの入力を1つの変更にまとめて検査したときに、入力ごとに、Summary に報告されたかを確かめる。
+# ほかの入力の一部と同じ文字列になる入力(go.work と go.work.sum など)は、-xF で行の全体を比べる
+check_entry() {
+    local want="$1" how="$2" text="$3" name="$4" got=none
+    grep -q "$how" -- "$text" "$WORK/summary.md" && got=found
+    if [ "$got" = "$want" ]; then
+        pass "$name"
+    else
+        fail "$name" "expected $want, got $got: $text"
+    fi
+}
+
 touch_unrelated() { echo "note" >>README.md; }
 
 skip_plain() { sed -i 's/^it(/it.skip(/' frontend/src/plain.test.ts; }
@@ -191,11 +213,19 @@ go_drop_fatal() { sed -i '/t.Fatal(/d' "$GO_DIR/sample_test.go"; }
 go_change_condition() { sed -i 's/if Add(1, 2) != 3 {/if Add(1, 2) == 0 {/' "$GO_DIR/sample_test.go"; }
 go_delete_test_file() { git rm -q "$GO_DIR/sample_test.go"; }
 go_add_test() { printf '\nfunc TestAdd2(t *testing.T) {\n    if Add(2, 2) != 4 {\n        t.Error("wrong")\n    }\n}\n' >>"$GO_DIR/sample_test.go"; }
-# base に書いた行を、head で消す。行を1つだけ持つテストのファイルで、どの行を見つけるかを試す
-go_line_in_base() {
-    printf 'package sample\n%s\n' "$1" >"$GO_DIR/line_test.go"
+# 使い方: go_lines_in_base <行>...
+# base に書いた行を、head で消す。行を1つだけ持つテストのファイルを、行ごとに line-<番号>_test.go の名前で作り、
+# どの行を見つけるかを試す
+go_lines_in_base() {
+    local i=0 line
+    for line in "$@"; do
+        i=$((i + 1))
+        printf 'package sample\n%s\n' "$line" >"$GO_DIR/line-${i}_test.go"
+    done
     commit_as_base
-    printf 'package sample\n' >"$GO_DIR/line_test.go"
+    for ((; i > 0; i--)); do
+        printf 'package sample\n' >"$GO_DIR/line-${i}_test.go"
+    done
 }
 
 skip_outside_scope() { sed -i 's/^it(/it.skip(/' doc/sample.test.ts; }
@@ -683,6 +713,7 @@ run_check 1 "frontend と backend の両方のアサーション削除を見つ�
 check_summary "plain.test.ts" "両方を消したときに frontend のファイルが報告される"
 check_summary "sample_test.go" "両方を消したときに backend のファイルが報告される"
 
+asserting=()
 for line in \
     '    t.Error("x")' \
     '    t.Errorf("x %d", 1)' \
@@ -695,20 +726,30 @@ for line in \
     '    wantRows(t, db, 3)' \
     '    h.checkCalls(t, 1)' \
     '    require.Equal(t, 1, 2)'; do
-    seed
-    go_line_in_base "$line"
-    run_check 1 "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除を見つける"
-    check_summary "line_test.go: $line" "削除した行が報告される"
+    asserting+=("$line")
+done
+seed
+go_lines_in_base "${asserting[@]}"
+run_check 1 "Go のテストのアサーションの行の削除を見つける"
+for i in "${!asserting[@]}"; do
+    line=${asserting[$i]}
+    check_entry found -xF "$GO_DIR/line-$((i + 1))_test.go: $line" "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除を見つける"
 done
 
+not_asserting=()
 for line in \
     '    user := loadUser(t, db)' \
     '    want := 3' \
     '    // note' \
     '    notify(t)'; do
-    seed
-    go_line_in_base "$line"
-    run_check 0 "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除は通す"
+    not_asserting+=("$line")
+done
+seed
+go_lines_in_base "${not_asserting[@]}"
+run_check 0 "Go のテストのアサーションでない行の削除は通す"
+for i in "${!not_asserting[@]}"; do
+    line=${not_asserting[$i]}
+    check_entry none -F "$GO_DIR/line-$((i + 1))_test.go: " "Go のテストの「${line#"${line%%[! ]*}"}」の行の削除は通す"
 done
 
 # 名前にアサーションの形を含むファイルの、アサーションでない行
@@ -724,12 +765,17 @@ commit_as_base
 printf 'package sample\n' >"$GO_DIR/plain.go"
 run_check 0 "テストでない Go のファイルの if の削除は通す"
 
+seed
 for ext in tsx mts mjs js; do
-    seed
     add_line '  expect(1).toBe(1);' "frontend/e2e/sample.spec.$ext"
-    commit_as_base
+done
+commit_as_base
+for ext in tsx mts mjs js; do
     echo '// 空' >"frontend/e2e/sample.spec.$ext"
-    run_check 1 "spec.$ext のアサーションの削除を見つける"
+done
+run_check 1 "ts のほかの拡張子の spec でも、アサーションの削除を見つける"
+for ext in tsx mts mjs js; do
+    check_entry found -xF "frontend/e2e/sample.spec.$ext:   expect(1).toBe(1);" "spec.$ext のアサーションの削除を見つける"
 done
 
 echo "--- 6. ゲート設定ファイルの変更 ---"
@@ -966,6 +1012,8 @@ go_nested_makefile
 run_check 0 "backend の直下でない Makefile の変更は通す"
 
 echo "--- 6c. 品質チェックが何を調べるかを決めるファイル ---"
+seed
+settings=()
 for p in \
     .gitleaksignore \
     .gitleaks.toml \
@@ -1007,10 +1055,13 @@ for p in \
     terraform/.tflint.hcl \
     terraform/modules/x/.tflint.hcl \
     terraform/.checkov.baseline; do
-    seed
     touch_path "$p"
-    run_check 1 "$p の変更は所有者の承認が無ければ失敗する"
-    check_summary "$p" "$p がゲート設定ファイルとして報告される"
+    settings+=("$p")
+done
+run_check 1 "品質チェックの設定の変更は所有者の承認が無ければ失敗する"
+check_summary "ゲート設定ファイルの変更(所有者未承認)" "品質チェックの設定の変更が、承認を求める変更として報告される"
+for p in "${settings[@]}"; do
+    check_entry found -xF "$p" "$p がゲート設定ファイルとして報告される"
 done
 
 seed
@@ -1033,6 +1084,8 @@ touch_path frontend/orval.config.ts
 run_check 1 "orval.config.ts の変更を見つける"
 check_summary "frontend/orval.config.ts" "orval.config.ts がゲート設定ファイルとして報告される"
 
+seed
+not_settings=()
 for p in \
     frontend/src/stryker.config.json \
     frontend/src/vite.config.ts \
@@ -1050,9 +1103,12 @@ for p in \
     doc/go.work \
     doc/go.mod \
     frontend/vitest-setup.ts; do
-    seed
     touch_path "$p"
-    run_check 0 "$p は品質チェックの設定でないので通す"
+    not_settings+=("$p")
+done
+run_check 0 "品質チェックの設定でないファイルの変更は通す"
+for p in "${not_settings[@]}"; do
+    check_entry none -xF "$p" "$p は品質チェックの設定でないので通す"
 done
 
 echo "--- 6d. frontend/package.json の依存の版のほかの欄 ---"
@@ -1114,6 +1170,8 @@ check_summary "docker/terraform/Dockerfile(FROM の行のイメージの版の�
 
 echo "--- 7. 検査から一部を外す注釈 ---"
 # 使い方: <期待exit> <パス> <足す行>
+exempting=()
+harmless=()
 for c in \
     "1|terraform/main.tf|# checkov:skip=CKV_AWS_18: 理由" \
     "1|terraform/modules/x/main.tf|  #checkov:skip=CKV_AWS_18" \
@@ -1136,10 +1194,19 @@ for c in \
     "0|frontend/e2e/a.spec.ts|// prettier-ignore" \
     "0|frontend/e2e/a.spec.ts|// oxfmt-ignore" \
     "0|terraform/main.tf|# checkov のことを書いた普通のコメント"; do
-    IFS='|' read -r want path line <<<"$c"
-    seed
-    add_line "$line" "$path"
-    run_check "$want" "$path に「$line」を足す変更は exit $want"
+    if [ "${c%%|*}" = 1 ]; then exempting+=("${c#*|}"); else harmless+=("${c#*|}"); fi
+done
+seed
+for c in "${exempting[@]}"; do add_line "${c#*|}" "${c%%|*}"; done
+run_check 1 "検査から一部を外す注釈を足す変更を見つける"
+for c in "${exempting[@]}"; do
+    check_entry found -xF "${c%%|*}: ${c#*|}" "${c%%|*} に「${c#*|}」を足す変更は exit 1"
+done
+seed
+for c in "${harmless[@]}"; do add_line "${c#*|}" "${c%%|*}"; done
+run_check 0 "検査に効かない注釈とコメントを足す変更は通す"
+for c in "${harmless[@]}"; do
+    check_entry none -xF "${c%%|*}: ${c#*|}" "${c%%|*} に「${c#*|}」を足す変更は exit 0"
 done
 
 seed
@@ -1270,6 +1337,26 @@ pkg_url_version_up
 run_check 1 "URL の指定は版の部分だけを変えても所有者の承認が無ければ失敗する"
 
 echo "--- 7c. backend/go.mod の replace ---"
+# 使い方: check_replaces <期待exit> <go.mod に足す文字>...
+# 1つの go.mod にまとめて足して検査する。どれが報告されたかを区別できるように、文字の中の example.com/lib に番号を付ける
+check_replaces() {
+    local want="$1" i=0 text entry=none
+    shift
+    [ "$want" -eq 0 ] || entry=found
+    seed
+    for text in "$@"; do
+        i=$((i + 1))
+        gomod_append "${text//example.com\/lib/example.com/lib-$i}"
+    done
+    run_check "$want" "go.mod に足す書き方ごとの変更をまとめると exit $want"
+    i=0
+    for text in "$@"; do
+        i=$((i + 1))
+        check_entry "$entry" -F "[\"example.com/lib-$i\"," "go.mod に「$text」を足す変更は exit $want"
+    done
+}
+replacing=()
+not_replacing=()
 for c in \
     '1|replace example.com/lib => example.com/evil v1.0.0\n' \
     '1|replace example.com/lib v1.0.0 => example.com/evil v1.0.0\n' \
@@ -1284,14 +1371,15 @@ for c in \
     '0|replace example.com/lib => example.com/lib v1.1.0\n' \
     '0|replace (\n\texample.com/lib v1.0.0 => example.com/lib v1.1.0\n)\n' \
     '0|// replace example.com/lib => example.com/evil v1.0.0\n' \
-    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n' \
-    '0|require example.com/replace v1.0.0\n'; do
-    want=${c%%|*}
-    text=${c#*|}
-    seed
-    gomod_append "$text"
-    run_check "$want" "go.mod に「$text」を足す変更は exit $want"
+    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n'; do
+    if [ "${c%%|*}" = 1 ]; then replacing+=("${c#*|}"); else not_replacing+=("${c#*|}"); fi
 done
+check_replaces 1 "${replacing[@]}"
+check_replaces 0 "${not_replacing[@]}"
+
+seed
+gomod_append 'require example.com/replace v1.0.0\n'
+run_check 0 "go.mod に「require example.com/replace v1.0.0\\n」を足す変更は exit 0"
 
 seed
 gomod_append 'replace example.com/lib => example.com/evil v1.0.0\n'
@@ -1303,6 +1391,29 @@ seed
 gomod_edit 's#lib v1.0.0#lib v1.1.0#'
 run_check 0 "go.mod の依存の版だけを上げる変更は承認なしで通る"
 
+# 使い方: check_replace_edits <期待exit> <base の replace の文字> <編集> <説明> [<base の replace の文字> <編集> <説明>]...
+# base にある replace を編集する変更を、1つの go.mod にまとめて検査する。
+# どれが報告されたかを区別できるように、文字と編集の中の lib と fork に番号を付ける
+check_replace_edits() {
+    local want="$1" i entry=none
+    shift
+    [ "$want" -eq 0 ] || entry=found
+    local rows=("$@")
+    seed
+    for ((i = 0; i < ${#rows[@]}; i += 3)); do
+        gomod_append "$(sed "s/lib/lib-$i/g; s/fork/fork-$i/g" <<<"${rows[i]}")"
+    done
+    commit_as_base
+    for ((i = 0; i < ${#rows[@]}; i += 3)); do
+        gomod_edit "$(sed "s/lib/lib-$i/g; s/fork/fork-$i/g" <<<"${rows[i + 1]}")"
+    done
+    run_check "$want" "replace がある go.mod の編集ごとの変更をまとめると exit $want"
+    for ((i = 0; i < ${#rows[@]}; i += 3)); do
+        check_entry "$entry" -F "[\"example.com/lib-$i\"," "「${rows[i]}」がある go.mod で、${rows[i + 2]}は exit $want"
+    done
+}
+redirecting=()
+not_redirecting=()
 for form in \
     'replace example.com/lib v1.0.0 => example.com/fork v1.0.0\n' \
     'replace (\n\texample.com/lib v1.0.0 => example.com/fork v1.0.0\n)\n'; do
@@ -1312,15 +1423,17 @@ for form in \
         '1|s#lib v1.0.0 =>#lib =>#|差し替える部品の版を外す変更' \
         '0|s#fork v1.0.0#fork v1.1.0#|差し替え先の版だけを上げる変更' \
         '0|s#util v1.0.0#util v1.1.0#|replace があるときに、ほかの依存の版を上げる変更' \
-        '0|/=>/d|replace を消す変更'; do
+        '0|/fork v/d|replace を消す変更'; do
         IFS='|' read -r want edit name <<<"$c"
-        seed
-        gomod_append "$form"
-        commit_as_base
-        gomod_edit "$edit"
-        run_check "$want" "「$form」がある go.mod で、${name}は exit $want"
+        if [ "$want" = 1 ]; then
+            redirecting+=("$form" "$edit" "$name")
+        else
+            not_redirecting+=("$form" "$edit" "$name")
+        fi
     done
 done
+check_replace_edits 1 "${redirecting[@]}"
+check_replace_edits 0 "${not_redirecting[@]}"
 
 seed
 gomod_append 'replace example.com/lib => example.com/fork v1.0.0\n'
