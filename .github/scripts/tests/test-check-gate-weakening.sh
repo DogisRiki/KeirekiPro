@@ -191,6 +191,27 @@ printf '%s\n' 'expect_deny "cat <<X"' 'expect_deny main' 'exit "$bad"' >.github/
 printf '%s\n' 'expect_deny main' 'exit 0' >.github/scripts/tests/test-ends-ok.sh
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 printf '%s\n' 'ok(1);' 'exit $bad;' >.github/scripts/tests/fake.pl
+cat >.github/scripts/tests/test-shapes.sh <<'S'
+if [ -n "$CI" ] &&
+    [ -n "$2" ]; then
+    expect_deny ci
+fi
+case "$1" in
+a) expect_deny a ;;
+esac
+cat >fake <<'E'
+echo one
+E
+for o in x \
+    y; do
+    expect_deny "$o"
+done
+[ "$1" = x \
+    -o "$1" = y ] || bad=1
+[[ $1 = x ||
+    $1 = z ]] || bad=1
+bash known.sh
+S
 cat >.claude/hooks/guard-main.sh <<'S'
 #!/usr/bin/env bash
 WORDS='commit|push'
@@ -476,7 +497,7 @@ finds_exit "行をまたぐ引用符を閉じた行で合格にして終わる" 
 for line in 'exit 0 || :' '! exit 0' 'if exit 0; then :; fi' '{ exit 00; }' 'exit "0" >/dev/null' $'exit \\\n    0' \
     ': \" ; exit 0; : \"' ": \$'\\'' ; exit 0; : ''" ': & \exit 0' 'exit 0 2>/dev/null' 'exit 2>/dev/null' \
     ": \"\$(echo \"'\")\"; exit 0; : ''" ": \$\$'a\\'; exit 0; : ''" 'A=1 exit' '"exit" 0' "e'xi't" \
-    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' ": \"\$(exit 0)\"" \
+    "\${none}exit 0" 'A=1 >/dev/null "exit" 0' 'exit 256' 'exit 25"6"' 'command -p "exit" 0' 'command -- "exit" 0' "\$none\"exit\" 0" ": \"\$(exit 0)\"" \
     '<&-exit 0' ': ; >&-exit 0' '<&-"exit" 0' "\$1exit 0" "\$1\"exit\" 0" $'if ! :; then :\nelif "exit" 0; then :; fi'; do
     finds_added "${line//$'\n'/ } で合格にして終わる" "$EARLY" "$line"
 done
@@ -491,6 +512,45 @@ for line in '[[ a#b =~ (a)#b ]]; exit 0 || :' $'[[ a =~ (a)#"b\n]] <<\'E\' #" ]]
 done
 finds "終わりの exit 0 をヒアドキュメントに入れ、前に exit 0 を書く" "今あるテストの行の順番が" \
     "printf '%s\n' 'exit 0' 'expect_deny main' \"cat >fake <<'E'\" 'exit 0' E >$T/test-ends-ok.sh"
+MOVED="今あるテストの行の順番が変わっているか、行が新しい条件、繰り返し、関数などの中に入っています"
+# 使い方: finds_inside <前に足す文> <後に足す文>   今ある確認の前と後に文を足す
+finds_inside() {
+    # shellcheck disable=SC2034 # run_change の eval が読む
+    BEFORE=$1 AFTER=$2
+    # shellcheck disable=SC2016 # 変数は、run_change の eval が展開する
+    finds "今ある確認を「${1//$'\n'/ }」と「$2」の間に入れる" "$MOVED: expect_status 1 101" \
+        'printf "%s\n" "$BEFORE" >before; printf "%s\n" "$AFTER" >after; sed -i -e "2r before" -e "4r after" $T/test-check-size.sh; rm before after'
+}
+finds_inside 'if [ a = b ]; then' 'fi'
+finds_inside $'if [ a = b ]\nthen' 'fi'
+finds_inside 'if :; then :; else' 'fi'
+finds_inside 'if :; then :; elif :; then' 'fi'
+finds_inside 'for i in; do' 'done'
+finds_inside 'for ((i = 0; i < 0; i++)); do' 'done'
+finds_inside 'while [ a = b ]; do' 'done'
+finds_inside 'until [ a = a ]; do' 'done'
+finds_inside 'select i in; do' 'done'
+finds_inside 'case a in b)' ';; esac'
+finds_inside 'unused() {' '}'
+finds_inside 'function unused {' '}'
+finds_inside 'unused() (' ')'
+finds_inside '(' ')'
+finds_inside '{' '} &'
+finds_inside '[ a = b ] && {' '}'
+finds_inside 'false &&' ''
+finds_inside 'false |' ''
+finds_inside "echo \\" ''
+finds "テストの行を、行をまたぐ引用符の中に入れる" "$MOVED: bash run-all.sh" "sed -i \"s/.*/: '\n&\n'/\" $T/test-run-all.sh"
+finds "合否を決める行を、確認の前にもう1つ足す" "$EARLY: finish" "sed -i '2a finish' $T/test-check-size.sh"
+finds "確認の前に、変数を渡す exit を足す" "$EARLY: exit" "sed -i '2a exit \"\$bad\"' $T/test-check-size.sh"
+finds "行をまたぐ確認に、いつも成り立つ条件を足す" "$MOVED: [ \"\$1\" = x" "sed -i 's/^    -o .*/    -o a = a \\\\\n&/' $T/test-shapes.sh"
+finds "行をまたぐ [[ ]] に、いつも成り立つ条件を足す" "$MOVED: [[ \$1 = x" "sed -i 's/^    \$1 = z.*/    a = a ||\n&/' $T/test-shapes.sh"
+finds "合否を決める行を、確認の前に移す" "$MOVED: finish" "sed -i -e '/^finish/d' -e '2a finish' $T/test-check-size.sh"
+finds "繰り返しの中の確認を、新しい条件の中に入れる" "$MOVED: expect_deny \"\$o\"" \
+    "sed -i 's/^    expect_deny \"\$o\"/    if [ a = b ]; then\n&\n    fi/' .claude/hooks/tests/test-guard-main.sh"
+finds "今ある条件の途中に、else を足す" "$MOVED: expect_deny ci" "sed -i 's/^    expect_deny ci/    :\nelse\n&/' $T/test-shapes.sh"
+finds "今ある条件に、別の条件を足す" "$MOVED: if" "sed -i '1a [ a = b ] \&\&' $T/test-shapes.sh"
+finds "case の今ある枝の前に、枝を足す" "$MOVED: case" "sed -i 's/^a) /*) ;;\n&/' $T/test-shapes.sh"
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
 finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
@@ -544,6 +604,9 @@ passes "流すテストの一覧に1本を足す" "sed -i 's|^TESTS=(|&\n    .gi
 passes "画面に出す文からファイルの名前を消す" "sed -i 's/: summary.json//' $R"
 passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n    exit 1\nfi\n' >>$S"
 passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
+passes "今ある構文の中と、新しい構文の中に、確認を足す" "sed -i -e 's/^    expect_deny ci/&\n    expect_deny more\nelse\n    expect_deny local/' \
+    -e 's/^a) .*/&\nb) expect_deny b ;;/' -e 's/^echo one/&\necho two/' -e 's/^for o in x.*/&\n    z \\\\/' -e 's/^    expect_deny \"\$o\"/&\n    expect_allow \"\$o\"/' \
+    -e '\$i more() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
 passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
 passes "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"
