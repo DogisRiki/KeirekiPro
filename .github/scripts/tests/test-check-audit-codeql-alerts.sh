@@ -20,54 +20,11 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-codeql-alerts.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+STUB_LISTS='open state=open
+dismissed state=dismissed'
+# shellcheck source=.github/scripts/tests/lib-test-codeql-alerts.sh
+. "$(dirname "$0")/lib-test-codeql-alerts.sh"
 
-mkdir -p "$WORK/bin"
-
-# 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
-# URL の state が open なら $STUB_DIR/open.json、dismissed なら $STUB_DIR/dismissed.json に
-# --jq の式を当てる。<名前>.page2.json があれば、2ページ目として同じ式を別に当てて
-# 続けて出す(--paginate と --jq を併せたときの gh と同じく、式はページごとに当たる)。
-# STUB_FAIL に open か dismissed を入れると、その一覧の呼び出しだけ失敗させる。
-cat >"$WORK/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${STUB_CALLS:?}"
-url=""
-prog=""
-want=0
-for a in "$@"; do
-    if [ "$want" = 1 ]; then
-        prog="$a"
-        want=0
-        continue
-    fi
-    case "$a" in
-    --jq) want=1 ;;
-    repos/*) url="$a" ;;
-    esac
-done
-case "$url" in
-*code-scanning/alerts*state=open*) name=open ;;
-*code-scanning/alerts*state=dismissed*) name=dismissed ;;
-*)
-    echo "stub: unexpected call: $*" >&2
-    exit 1
-    ;;
-esac
-if [ "${STUB_FAIL:-}" = "$name" ]; then
-    echo "gh: Server Error (HTTP 500)" >&2
-    exit 1
-fi
-jq -r "$prog" "${STUB_DIR:?}/${name}.json" || exit 1
-if [ -f "${STUB_DIR}/${name}.page2.json" ]; then
-    jq -r "$prog" "${STUB_DIR}/${name}.page2.json" || exit 1
-fi
-STUB
-chmod +x "$WORK/bin/gh"
-
-export PATH="$WORK/bin:$PATH"
-export STUB_DIR="$WORK/stub"
-export STUB_CALLS="$WORK/calls.txt"
-export GITHUB_REPOSITORY="owner/repo"
 export GH_TOKEN="dummy"
 # 判定の時刻: 2026-11-08T00:00:00Z
 export NOW_EPOCH=1794096000
@@ -84,60 +41,25 @@ alert() {
         "$1" "$4" "$2" "$by" "$sev" "$2"
 }
 
-reset_all() {
-    rm -rf "$STUB_DIR"
-    mkdir -p "$STUB_DIR"
-    echo "[]" >"$STUB_DIR/open.json"
-    echo "[]" >"$STUB_DIR/dismissed.json"
-    : >"$STUB_CALLS"
-    STUB_FAIL=""
-    export STUB_FAIL
-}
-
 set_list() { printf '[%s]' "$2" >"$STUB_DIR/$1.json"; }
 set_list_page2() { printf '[%s]' "$2" >"$STUB_DIR/$1.page2.json"; }
 
 run() {
     : >"$WORK/summary"
-    GITHUB_STEP_SUMMARY="$WORK/summary" bash "$SCRIPT" >"$WORK/out" 2>"$WORK/err"
+    GITHUB_STEP_SUMMARY="$WORK/summary" bash "$SCRIPT" >"$WORK/out" 2>"$WORK/err.log"
     RC=$?
 }
 
 # どの場合でも、報告と標準出力と標準エラーに、警告の場所と中身を出さない
 check_no_leak() {
-    if grep -qiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err"; then
+    if grep -qiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err.log"; then
         fail "$1: 警告のファイルの名前か行かクエリの ID か規則の名前か説明が出た"
-        grep -hiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err" | sed 's/^/    leak: /'
+        grep -hiE 'secret|4242|go/' "$WORK/summary" "$WORK/out" "$WORK/err.log" | sed 's/^/    leak: /'
     fi
 }
 
-check() {
-    run
-    if [ "$RC" -eq "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2 (終了コード: 期待 $1 / 実際 $RC)"
-        sed 's/^/    stderr: /' "$WORK/err"
-    fi
-    check_no_leak "$2"
-}
-
-check_summary() {
-    if grep -qxF -- "$1" "$WORK/summary"; then
-        echo "PASS: $2"
-    else
-        fail "$2 (報告に「$1」の行がありません)"
-        sed 's/^/    summary: /' "$WORK/summary"
-    fi
-}
-
-check_summary_lacks() {
-    if grep -qF -- "$1" "$WORK/summary"; then
-        fail "$2 (報告に「$1」があります)"
-    else
-        echo "PASS: $2"
-    fi
-}
+check_summary() { expect_file_has -x "$2" "$WORK/summary" "$1"; }
+check_summary_lacks() { expect_file_lacks "$2" "$WORK/summary" "$1"; }
 
 check_summary_empty() {
     if [ -s "$WORK/summary" ]; then
@@ -147,21 +69,6 @@ check_summary_empty() {
         echo "PASS: $1"
     fi
 }
-
-check_calls() {
-    if grep -qF -- "$1" "$STUB_CALLS"; then
-        echo "PASS: $2"
-    else
-        fail "$2 (「$1」を含む呼び出しがありません)"
-        sed 's/^/    call: /' "$STUB_CALLS"
-    fi
-}
-
-start_case() {
-    echo "--- $1 ---"
-    reset_all
-}
-CASE_HOOK=start_case
 
 T1="開いた警告を重さごとに数え、直近7日の数とリンクを書いて終了コード1で終わる"
 if want open-counts; then

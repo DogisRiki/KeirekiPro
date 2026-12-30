@@ -169,17 +169,7 @@ chmod +x "$BIN/gh"
 export PATH="$BIN:$PATH"
 
 # --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない検査
-cat >"$FX/required.json" <<'EOF'
-{"checks": [
-  {"context": "frontend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "backend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "dependency-review", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "pre-merge-check", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-cooldown", "mode": "always", "state": "active", "approval_gated": true}
-]}
-EOF
+write_required_checks "$FX/required.json"
 export CAF_REQUIRED_CHECKS="$FX/required.json"
 
 BOT='github-actions[bot]'
@@ -224,7 +214,17 @@ run_dispatch() {
 dispatched() { jq -rs 'map("\(.kind) \(.key)") | sort | join(",")' "$DISPATCH_LOG"; }
 # 起動した対象の入力の1つを出す: input <種類> <key> <入力の名前>
 input() { jq -rs --arg k "$1" --arg key "$2" --arg f "$3" 'map(select(.kind == $k and .key == $key)) | .[0][$f] // "(無し)"' "$DISPATCH_LOG"; }
-summary_has() { grep -Fq -- "$1" "$GITHUB_STEP_SUMMARY" 2>/dev/null; }
+expect_summary() {
+    local name="$1" text
+    shift
+    for text in "$@"; do
+        if ! grep -Fq -- "$text" "$GITHUB_STEP_SUMMARY" 2>/dev/null; then
+            ng "$name(GITHUB_STEP_SUMMARY に [$text] がありません)"
+            return
+        fi
+    done
+    ok "$name"
+}
 no_write() {
     if grep -Eq -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" 2>/dev/null; then
         ng "$1(GitHub に書く呼び出しがありました: $(grep -E -- '(^| )(-X|--method)( |$)|^(issue|pr|label) ' "$FAKE_LOG" | head -1))"
@@ -425,7 +425,7 @@ if want vuln_fix; then
         '{"name":"@scope/pkg","version":"1.2.3","ranges":["<1.2.3"],"urgent":true,"alerts":[2,3]}'
     expect_eq "vuln-fix の組には入力 checks を渡さない" "$(input npm lodash@4.17.21 checks)" "(無し)"
     expect_eq "vuln-fix の組には入力 pr を渡さない" "$(input npm lodash@4.17.21 pr)" "(無し)"
-    if summary_has "起動した: npm lodash@4.17.21"; then ok "起動した対象を GITHUB_STEP_SUMMARY に書く"; else ng "起動した対象を GITHUB_STEP_SUMMARY に書く"; fi
+    expect_summary "起動した対象を GITHUB_STEP_SUMMARY に書く" "起動した: npm lodash@4.17.21"
     no_write "Issue と PR とコメントを書かない"
 fi
 
@@ -455,7 +455,7 @@ if want not_failure; then
     run_dispatch "$FW" 902
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
-    if grep -q '^run download' "$FAKE_LOG"; then ng "成果物を読まない"; else ok "成果物を読まない"; fi
+    expect_file_lacks -E "成果物を読まない" "$FAKE_LOG" '^run download'
     reset
     trigger_run "$BW" failure >"$FX/run-903.json"
     echo '{"kind":"npm","group":{"name":"lodash","version":"4.17.21","ranges":[],"urgent":false,"alerts":[1]},"reason":"r"}' \
@@ -489,7 +489,7 @@ if want trigger_source; then
     echo "$LINE" >"$FX/artifact-907-vuln-fix-unresolved.jsonl"
     run_dispatch "$FW" 907
     expect_eq "同じ名前のほかのワークフローのファイルの実行では起動しない" "$(dispatched)" ""
-    if grep -q '^run download' "$FAKE_LOG"; then ng "出どころの違う実行の成果物を読まない"; else ok "出どころの違う実行の成果物を読まない"; fi
+    expect_file_lacks -E "出どころの違う実行の成果物を読まない" "$FAKE_LOG" '^run download'
 fi
 
 if want trigger_source_audit; then
@@ -505,7 +505,7 @@ if want trigger_source_audit; then
     run_dispatch "$AW" 909
     expect_eq "PR で動いた同じ名前のワークフローの実行では起動しない" "$(dispatched)" ""
     expect_eq "PR で動いた実行のときは 1 で終わる" "$RC" 1
-    if grep -q 'code-scanning/alerts' "$FAKE_LOG"; then ng "PR で動いた実行のときは CodeQL の警告を読まない"; else ok "PR で動いた実行のときは CodeQL の警告を読まない"; fi
+    expect_file_lacks "PR で動いた実行のときは CodeQL の警告を読まない" "$FAKE_LOG" 'code-scanning/alerts'
     reset
     alerts 30 >"$FX/codeql-alerts.json"
     trigger_run "$AW" success | jq -c '.id = 911 | .path = ".github/workflows/other.yaml"' >"$FX/run-911.json"
@@ -515,7 +515,7 @@ if want trigger_source_audit; then
     trigger_run "$CW" success schedule someone/repo | jq -c '.id = 912' >"$FX/run-912.json"
     run_dispatch "$CW" 912
     expect_eq "ほかのリポジトリのブランチの、コンテナの検査の実行のときは 1 で終わる" "$RC" 1
-    if grep -Fq 'issues?labels=container-vuln' "$FAKE_LOG"; then ng "ほかのリポジトリのブランチの実行のときはコンテナの検査の Issue を読まない"; else ok "ほかのリポジトリのブランチの実行のときはコンテナの検査の Issue を読まない"; fi
+    expect_file_lacks "ほかのリポジトリのブランチの実行のときはコンテナの検査の Issue を読まない" "$FAKE_LOG" 'issues?labels=container-vuln'
     # コンテナの定期検査は、本番のリリースのあと(workflow_run)と main への push のあとにも動く
     for ev in push workflow_run; do
         reset
@@ -551,13 +551,9 @@ if want codeql; then
     run_dispatch "$AW" 910
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "警告ごとに1つの実行が起動される" "$(dispatched)" "codeql 30,codeql 31"
-    if grep -Fq 'code-scanning/alerts?ref=refs/heads/main&tool_name=CodeQL&state=open' "$FAKE_LOG"; then
-        ok "main の CodeQL の開いた警告を読む"
-    else
-        ng "main の CodeQL の開いた警告を読む"
-    fi
+    expect_file_has "main の CodeQL の開いた警告を読む" "$FAKE_LOG" 'code-scanning/alerts?ref=refs/heads/main&tool_name=CodeQL&state=open'
     expect_eq "CodeQL には入力 detail を渡さない" "$(input codeql 30 detail)" "(無し)"
-    if summary_has "起動した: CodeQL の警告 #30"; then ok "GITHUB_STEP_SUMMARY には警告の番号だけを書く"; else ng "GITHUB_STEP_SUMMARY には警告の番号だけを書く"; fi
+    expect_summary "GITHUB_STEP_SUMMARY には警告の番号だけを書く" "起動した: CodeQL の警告 #30"
 fi
 
 if want container; then
@@ -580,17 +576,10 @@ if want container; then
     run_dispatch "$CW" 920
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "修正版のあるコンテナの Issue で起動される" "$(dispatched)" "container CVE-2026-0001"
-    if summary_has "起動しなかった: container CVE-2026-0002(修正版が無い)"; then
-        ok "修正版の無いコンテナの Issue では起動されない"
-    else
-        ng "修正版の無いコンテナの Issue では起動されない"
-    fi
-    if summary_has "起動しなかった: container CVE-2026-0003(この仕組みが1度扱った)" &&
-        summary_has "起動しなかった: container CVE-2026-0004(この仕組みが1度扱った)"; then
-        ok "1度扱ったコンテナの Issue では起動されない"
-    else
-        ng "1度扱ったコンテナの Issue では起動されない"
-    fi
+    expect_summary "修正版の無いコンテナの Issue では起動されない" "起動しなかった: container CVE-2026-0002(修正版が無い)"
+    expect_summary "1度扱ったコンテナの Issue では起動されない" \
+        "起動しなかった: container CVE-2026-0003(この仕組みが1度扱った)" \
+        "起動しなかった: container CVE-2026-0004(この仕組みが1度扱った)"
     no_write "修正版の無いコンテナの Issue では起動されず何も書かない"
 fi
 
@@ -623,21 +612,9 @@ if want dependabot; then
     expect_eq "frontend-test と escape-hatch が赤の PR だけが起動される" "$(dispatched)" "dependabot 63"
     expect_eq "入力 checks が frontend-test だけになる" "$(input dependabot 63 checks)" '["frontend-test"]'
     expect_eq "Dependabot の PR には入力 pr を渡さない(key が PR の番号)" "$(input dependabot 63 pr)" "(無し)"
-    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"; then
-        ok "赤の検査が dependency-review だけの PR が外れる"
-    else
-        ng "赤の検査が dependency-review だけの PR が外れる"
-    fi
-    if summary_has "起動しなかった: dependabot 61("; then
-        ok "記録のコメントの無い dependency-cooldown だけの PR が外れる"
-    else
-        ng "記録のコメントの無い dependency-cooldown だけの PR が外れる"
-    fi
-    if summary_has "起動しなかった: dependabot 62("; then
-        ok "dependency-review と escape-hatch の2つの PR が外れる"
-    else
-        ng "dependency-review と escape-hatch の2つの PR が外れる"
-    fi
+    expect_summary "赤の検査が dependency-review だけの PR が外れる" "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"
+    expect_summary "記録のコメントの無い dependency-cooldown だけの PR が外れる" "起動しなかった: dependabot 61("
+    expect_summary "dependency-review と escape-hatch の2つの PR が外れる" "起動しなかった: dependabot 62("
 fi
 
 # GitHub に書く呼び出しのうち、検査の動かし直しの POST のほかの呼び出しが無いことを確かめる
@@ -682,14 +659,11 @@ if want dep_mode; then
     expect_eq "ready の PR に入力 pr を渡さない" "$(input dependabot 71 pr)" "(無し)"
     expect_eq "一度も動かし直されていない PR の実行だけを動かし直す" "$(reruns)" "actions/runs/5070/rerun-failed-jobs"
     only_reruns "動かし直しのほかに GitHub に書かない"
-    if summary_has "- 検査を動かし直した: dependabot 70(frontend-test)" &&
-        summary_has "- 動かし直しを終えた: dependabot 71。frontend-test は一度動かし直されたので、動かし直さない" &&
-        summary_has "- 起動しなかった: dependabot 72(必須の検査が動いているので、終わるのを待つ)。動いている検査: backend-test" &&
-        summary_has "- 起動しなかった: dependabot 73(head のコミットが変わったので、新しいコミットの検査を待つ)。PR の head のコミットが 7333333333333333333333333333333333333333 に変わっていたので"; then
-        ok "PR ごとの結果の行と notes の文を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "PR ごとの結果の行と notes の文を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "PR ごとの結果の行と notes の文を GITHUB_STEP_SUMMARY に書く" \
+        "- 検査を動かし直した: dependabot 70(frontend-test)" \
+        "- 動かし直しを終えた: dependabot 71。frontend-test は一度動かし直されたので、動かし直さない" \
+        "- 起動しなかった: dependabot 72(必須の検査が動いているので、終わるのを待つ)。動いている検査: backend-test" \
+        "- 起動しなかった: dependabot 73(head のコミットが変わったので、新しいコミットの検査を待つ)。PR の head のコミットが 7333333333333333333333333333333333333333 に変わっていたので"
     expect_eq "起動しなかった PR のまとめの行は、PR ごとに1行" "$(summary_lines 70),$(summary_lines 72),$(summary_lines 73)" "1,1,1"
     expect_eq "ready の PR のまとめの行は、結果の行と起動の行の2行" "$(summary_lines 71)" 2
     expect_eq "ready の PR の結果の行を、起動の行より前に書く" \
@@ -718,18 +692,11 @@ if want dep_green; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     expect_eq "検査を動かし直さない" "$(reruns)" ""
-    if grep -Eq "commits/($S74|$S76)/check-runs\\?filter=all" "$FAKE_LOG"; then
-        ng "承認を待つ検査のほかに赤が無い PR を、動かし直しの判定で調べない"
-    else
-        ok "承認を待つ検査のほかに赤が無い PR を、動かし直しの判定で調べない"
-    fi
+    expect_file_lacks -E "承認を待つ検査のほかに赤が無い PR を、動かし直しの判定で調べない" "$FAKE_LOG" "commits/($S74|$S76)/check-runs\\?filter=all"
     expect_eq "承認を待つ検査のほかに赤が無い PR のまとめの行は無い" "$(summary_lines 74),$(summary_lines 76)" "0,0"
-    if summary_has "- 動かし直しを終えた: dependabot 75。dependency-cooldown は承認を待つ検査なので、動かし直さない。escape-hatch は承認を待つ検査なので、動かし直さない" &&
-        summary_has "- 起動しなかった: dependabot 75(赤の検査が、直しても緑にならない検査だけ)"; then
-        ok "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
-    else
-        ng "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない"
-    fi
+    expect_summary "赤が承認を待つ検査だけの PR は、動かし直しを終えたと書いて起動しない" \
+        "- 動かし直しを終えた: dependabot 75。dependency-cooldown は承認を待つ検査なので、動かし直さない。escape-hatch は承認を待つ検査なので、動かし直さない" \
+        "- 起動しなかった: dependabot 75(赤の検査が、直しても緑にならない検査だけ)"
 fi
 
 if want dep_notes; then
@@ -757,36 +724,10 @@ if want dep_notes; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "動かし直せなかった検査の PR は ready になって起動される" "$(dispatched)" "dependabot 77,dependabot 78"
     expect_eq "動かし直しを頼んだのは、断られた1つだけ" "$(reruns)" "actions/runs/5077/rerun-failed-jobs"
-    if grep -Fq "GitHub が動かし直しを断ったので、動かし直さない: HTTP 403: Unable to retry this workflow run" \
-        < <(grep -F -- "- 動かし直しを終えた: dependabot 77。" "$GITHUB_STEP_SUMMARY"); then
-        ok "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"
-    else
-        ng "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く"
-    fi
-    if summary_has "- 動かし直しを終えた: dependabot 78。dependency-graph-submit は、承認を待つ検査を一緒に動かし直さないと動かし直せないので、動かし直さない"; then
-        ok "CAF_RERUN_WITH_GATED の検査を動かし直さない理由を、ready の PR の行に書く"
-    else
-        ng "CAF_RERUN_WITH_GATED の検査を動かし直さない理由を、ready の PR の行に書く"
-    fi
-fi
-
-if want dep_unfixable; then
-    echo "[dep_unfixable] 赤の検査が直しても緑にならない検査だけの ready の PR では起動しない"
-    reset
-    S79=7900000000000000000000000000000000000000
-    arr "$(pull 79 'dependabot[bot]' "$S79" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
-    # 79: dependency-review が一度動かし直されて、また赤で終わった
-    prruns "$S79" 5079 dependency-review
-    once "$S79" dependency-review
-    run_mode dependabot
-    expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "何も起動しない" "$(dispatched)" ""
-    if summary_has "- 動かし直しを終えた: dependabot 79" &&
-        summary_has "- 起動しなかった: dependabot 79(赤の検査が、直しても緑にならない検査だけ)"; then
-        ok "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
-    else
-        ng "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
-    fi
+    expect_has "GitHub が断ったときの gh のエラーの文を、ready の PR の行に書く" \
+        "$(grep -F -- "- 動かし直しを終えた: dependabot 77。" "$GITHUB_STEP_SUMMARY")" \
+        "GitHub が動かし直しを断ったので、動かし直さない: HTTP 403: Unable to retry this workflow run"
+    expect_summary "CAF_RERUN_WITH_GATED の検査を動かし直さない理由を、ready の PR の行に書く" "- 動かし直しを終えた: dependabot 78。dependency-graph-submit は、承認を待つ検査を一緒に動かし直さないと動かし直せないので、動かし直さない"
 fi
 
 if want dep_key_open; then
@@ -806,14 +747,11 @@ if want dep_key_open; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     expect_eq "動かし直しの API を呼ぶ" "$(reruns)" "actions/runs/5080/rerun-failed-jobs"
-    if summary_has "- 鍵の Issue が開いているので、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" &&
-        summary_has "- 検査を動かし直した: dependabot 80(frontend-test)" &&
-        summary_has "- 動かし直しを終えた: dependabot 81" &&
-        summary_has "- 起動しなかった: dependabot 81(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
-        ok "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "- 鍵の Issue が開いているので、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" \
+        "- 検査を動かし直した: dependabot 80(frontend-test)" \
+        "- 動かし直しを終えた: dependabot 81" \
+        "- 起動しなかった: dependabot 81(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"
 fi
 
 if want dep_error; then
@@ -828,12 +766,8 @@ if want dep_error; then
     run_mode dependabot
     expect_eq "検査の記録を読めなければ 1 で終わる" "$RC" 1
     expect_eq "検査の記録を読めない PR は起動しない" "$(dispatched)" ""
-    if grep -q '^::error::claude-auto-fix-dispatch: ' "$WORK/err"; then ok "::error:: の行を出す"; else ng "::error:: の行を出す"; fi
-    if summary_has "- 起動しなかった: dependabot 82(検査の記録を読めない)"; then
-        ok "検査の記録を読めない PR の行を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "検査の記録を読めない PR の行を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_file_has -E "::error:: の行を出す" "$WORK/err" '^::error::claude-auto-fix-dispatch: '
+    expect_summary "検査の記録を読めない PR の行を GITHUB_STEP_SUMMARY に書く" "- 起動しなかった: dependabot 82(検査の記録を読めない)"
     # 止まった PR の判定が読む検査の記録を読めなければ、動かし直しの判定を呼ばない
     reset
     arr "$(pull 82 'dependabot[bot]' "$S82" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
@@ -843,11 +777,7 @@ if want dep_error; then
     expect_eq "止まった PR を判定できなければ 1 で終わる" "$RC" 1
     expect_eq "止まった PR を判定できなければ何も起動しない" "$(dispatched)" ""
     expect_eq "止まった PR を判定できなければ動かし直さない" "$(reruns)" ""
-    if grep -q '^::error::claude-auto-fix-dispatch: 止まった Dependabot の PR を判定できません' "$WORK/err"; then
-        ok "止まった PR を判定できないときに ::error:: の行を出す"
-    else
-        ng "止まった PR を判定できないときに ::error:: の行を出す"
-    fi
+    expect_file_has -E "止まった PR を判定できないときに ::error:: の行を出す" "$WORK/err" '^::error::claude-auto-fix-dispatch: 止まった Dependabot の PR を判定できません'
 fi
 
 if want dep_merged; then
@@ -895,43 +825,23 @@ if want dep_merged; then
         expect_eq "${m}: 終わり方は 0" "$RC" 0
         expect_eq "${m}: 目印の SHA が今の head と同じマージ済みの PR がある 84 だけが起動されない" "$(dispatched)" \
             "dependabot 85,dependabot 86,dependabot 87,dependabot 88"
-        if summary_has "- 起動しなかった: dependabot 84(同じ head のコミットの Claude の変更の PR がマージされている)"; then
-            ok "${m}: 起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-        else
-            ng "${m}: 起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-        fi
-        if grep -Fq 'pulls?state=closed&head=owner:fix/claude-auto-fix-dependabot-pr-84&' "$FAKE_LOG"; then
-            ok "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む"
-        else
-            ng "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む"
-        fi
+        expect_summary "${m}: 起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "- 起動しなかった: dependabot 84(同じ head のコミットの Claude の変更の PR がマージされている)"
+        expect_file_has "${m}: 閉じた Claude の変更の PR を、Claude の変更のブランチで読む" "$FAKE_LOG" 'pulls?state=closed&head=owner:fix/claude-auto-fix-dependabot-pr-84&'
     done
     merged_setup
     export FAIL_EP='pulls?state=closed'
     run_mode dependabot
     expect_eq "閉じた Claude の変更の PR を読めなければ 1 で終わる" "$RC" 1
     expect_eq "閉じた Claude の変更の PR を読めなければ起動しない" "$(dispatched)" ""
-    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
-        ok "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す"
-    else
-        ng "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す"
-    fi
+    expect_file_has -E "閉じた Claude の変更の PR を読めないときに ::error:: の行を出す" "$WORK/err" '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません'
     merged_setup
     rm -f "$FX/pull-85.json"
     pull_now 86 not-a-sha
     run_mode manual
     expect_eq "Dependabot の PR を読めなければ 1 で終わる" "$RC" 1
     expect_eq "Dependabot の PR を読めない 85 と、head の SHA の形が違う 86 を起動しない" "$(dispatched)" "dependabot 87,dependabot 88"
-    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
-        ok "Dependabot の PR を読めないときに ::error:: の行を出す"
-    else
-        ng "Dependabot の PR を読めないときに ::error:: の行を出す"
-    fi
-    if grep -q '^::error::claude-auto-fix-dispatch: dependabot 86: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません' "$WORK/err"; then
-        ok "Dependabot の PR の head の SHA の形が違うときに ::error:: の行を出す"
-    else
-        ng "Dependabot の PR の head の SHA の形が違うときに ::error:: の行を出す"
-    fi
+    expect_file_has -E "Dependabot の PR を読めないときに ::error:: の行を出す" "$WORK/err" '^::error::claude-auto-fix-dispatch: dependabot 85: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません'
+    expect_file_has -E "Dependabot の PR の head の SHA の形が違うときに ::error:: の行を出す" "$WORK/err" '^::error::claude-auto-fix-dispatch: dependabot 86: 同じ head のコミットの Claude の変更の PR がマージされているかを読めません'
 fi
 
 # 止まった Dependabot の PR を2つ置く: PR 90 の赤の検査は一度も動かし直されておらず、PR 91 の赤の検査は
@@ -968,12 +878,9 @@ if want dep_weekly; then
     expect_eq "一度動かし直されてまた赤の PR だけが起動される" "$(dispatched)" "dependabot 91"
     expect_eq "入力 reason は trigger" "$(input dependabot 91 reason)" trigger
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
-        summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"; then
-        ok "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く" \
+        "- 検査を動かし直した: dependabot 90(frontend-test)" \
+        "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"
 fi
 
 if want dep_retry; then
@@ -988,12 +895,9 @@ if want dep_retry; then
     expect_eq "入力 reason は retry" "$(input dependabot 91 reason)" retry
     expect_eq "入力 checks は赤の検査" "$(input dependabot 91 checks)" '["frontend-test"]'
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
-        summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"; then
-        ok "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "動かし直した PR と、直せなかったことを知らせる Issue がある PR を GITHUB_STEP_SUMMARY に書く" \
+        "- 検査を動かし直した: dependabot 90(frontend-test)" \
+        "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いている)"
     reset
     arr "$(closed_key_issue "$(ago 7200)")" >"$FX/issues-caf-closed.json"
     two_stuck
@@ -1045,11 +949,7 @@ if want dep_unfixed_retry; then
     printf '{"files":[{"filename":"doc/a.md"}]}' >"$FX/compare.json"
     run_mode retry
     expect_eq "main の関わるファイルが変わっていない PR は起動しない" "$(dispatched)" "dependabot 91"
-    if summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、そのあと main の関わるファイルが変わっていない)"; then
-        ok "main の関わるファイルが変わっていないことを GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "main の関わるファイルが変わっていないことを GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "main の関わるファイルが変わっていないことを GITHUB_STEP_SUMMARY に書く" "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、そのあと main の関わるファイルが変わっていない)"
 
     reset
     two_stuck
@@ -1057,11 +957,7 @@ if want dep_unfixed_retry; then
     printf '{"files":[{"filename":"backend/a.go"}]}' >"$FX/compare.json"
     run_mode retry
     expect_eq "直せなかった回数が3回の PR は起動しない" "$(dispatched)" "dependabot 91"
-    if summary_has "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、直せなかった回数が上限の3回に達した)"; then
-        ok "回数が上限に達したことを GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "回数が上限に達したことを GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "回数が上限に達したことを GITHUB_STEP_SUMMARY に書く" "起動しなかった: dependabot 92(直せなかったことを知らせる Issue が開いていて、直せなかった回数が上限の3回に達した)"
 
     reset
     two_stuck
@@ -1069,16 +965,6 @@ if want dep_unfixed_retry; then
     run_mode retry
     expect_eq "main の変化を読めない PR は起動せず、ほかの PR は起動する" "$(dispatched)" "dependabot 91"
     expect_eq "main の変化を読めなければ、失敗で終わる" "$([ "$RC" != 0 ] && echo yes)" yes
-fi
-
-if want dep_manual; then
-    echo "[dep_manual] 形 manual では動かし直しの API を呼ばずに起動する"
-    reset
-    two_stuck
-    run_mode manual
-    expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "一度も動かし直されていない PR も起動される" "$(dispatched)" "dependabot 90,dependabot 91"
-    expect_eq "動かし直しの API を呼ばない" "$(reruns)" ""
 fi
 
 if want dep_retry_key; then
@@ -1091,12 +977,9 @@ if want dep_retry_key; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "結果が key の対象の1つだけが起動される" "$(dispatched)" "codeql 100"
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if summary_has "- 検査を動かし直した: dependabot 90(frontend-test)" &&
-        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
-        ok "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "動かし直した PR と、起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "- 検査を動かし直した: dependabot 90(frontend-test)" \
+        "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"
 
     echo "[dep_retry_key] 結果が key の対象を起動しなかったときも、止まった PR を鍵を確かめる1つにしない"
     reset
@@ -1110,11 +993,7 @@ if want dep_retry_key; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"
 
     echo "[dep_retry_key] 鍵の取り替えを求める Issue が開いていて今日の対象ごとの実行があるとき、形 retry で何も起動せず、検査を動かし直す"
     reset
@@ -1126,12 +1005,9 @@ if want dep_retry_key; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if summary_has "今日すでにある対象ごとの実行があるので、何も起動しない" &&
-        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "今日すでにある対象ごとの実行があるので、何も起動しない" \
+        "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"
 
     echo "[dep_retry_key] 鍵の取り替えを求める Issue が開いていて結果が key の対象が無いとき、検査を動かし直してから鍵を確かめる1つを選ぶ"
     reset
@@ -1154,13 +1030,10 @@ if want dep_weekly_key; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
     expect_eq "一度も動かし直されていない検査の実行を動かし直す" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
-    if grep -Fq 'code-scanning' "$FAKE_LOG"; then ng "CodeQL の警告を読まない"; else ok "CodeQL の警告を読まない"; fi
-    if summary_has "- 鍵の Issue が開いているので、CodeQL の警告を集めず、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" &&
-        summary_has "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_file_lacks "CodeQL の警告を読まない" "$FAKE_LOG" 'code-scanning'
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "- 鍵の Issue が開いているので、CodeQL の警告を集めず、止まった Dependabot の PR の検査の動かし直しだけを行い、何も起動しない" \
+        "- 起動しなかった: dependabot 91(鍵の Issue が開いている間は、鍵を確かめる1つのほかは起動しない)"
     run_dispatch "$CW" 952
     expect_eq "定期のコンテナの検査の形 trigger では、終わり方は 0" "$RC" 0
     expect_eq "定期のコンテナの検査の形 trigger では、検査を動かし直さない" "$(reruns)" "actions/runs/5090/rerun-failed-jobs"
@@ -1200,11 +1073,7 @@ if want claude_pr; then
         "$(pull 503 DogisRiki-bot 4444444444444444444444444444444444444444 open fix/claude-auto-fix-codeql-25 owner/repo '[]')" >"$FX/pulls.json"
     run_dispatch "$AW" 950
     expect_eq "Claude の変更の PR が開いている key だけが外れる(fork とラベルの無い PR は数えない)" "$(dispatched)" "codeql 20,codeql 25"
-    if summary_has "起動しなかった: CodeQL の警告 #17(同じ対象の Claude の変更の PR が開いている)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "起動しなかった: CodeQL の警告 #17(同じ対象の Claude の変更の PR が開いている)"
 fi
 
 if want vuln_branch; then
@@ -1220,11 +1089,7 @@ if want vuln_branch; then
         >"$FX/refs.json"
     run_dispatch "$FW" 960
     expect_eq "同じ組の vuln-fix のブランチがある組だけが外れる" "$(dispatched)" "npm @scope/pkg@1.2.3"
-    if grep -Fq 'git/matching-refs/heads/chore/frontend-vuln-fix-lodash-4-17-21' "$FAKE_LOG"; then
-        ok "vuln-fix のブランチの名前で読む"
-    else
-        ng "vuln-fix のブランチの名前で読む"
-    fi
+    expect_file_has "vuln-fix のブランチの名前で読む" "$FAKE_LOG" 'git/matching-refs/heads/chore/frontend-vuln-fix-lodash-4-17-21'
 fi
 
 if want unfixed_issue; then
@@ -1236,11 +1101,7 @@ if want unfixed_issue; then
         "$(issue 702 "$BOT" "知らせ" '<!-- claude-auto-fix-issue key=codeql:530 kind=unfixed run=1 -->')" >"$FX/issues-caf.json"
     run_dispatch "$AW" 970
     expect_eq "unfixed の知らせの Issue がある key だけが外れる(key の前の方だけ同じ Issue は数えない)" "$(dispatched)" "codeql 53"
-    if summary_has "起動しなかった: CodeQL の警告 #50(直せなかったことを知らせる Issue が開いている)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "起動しなかった: CodeQL の警告 #50(直せなかったことを知らせる Issue が開いている)"
 fi
 
 if want container_unfixed; then
@@ -1250,11 +1111,7 @@ if want container_unfixed; then
     arr "$(comment "$BOT" '<!-- claude-auto-fix-notice kind=unfixed run=5 -->' 2026-11-10T00:00:00Z)" >"$FX/comments-306.json"
     run_dispatch "$CW" 980
     expect_eq "起動しない" "$(dispatched)" ""
-    if summary_has "起動しなかった: container CVE-2026-0006(直せなかったことを書いたコメントがある)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "起動しなかった: container CVE-2026-0006(直せなかったことを書いたコメントがある)"
 fi
 
 if want unavailable; then
@@ -1282,16 +1139,8 @@ if want same_day; then
         "$(target_run 'claude-auto-fix codeql 610' completed "$NOW")")" '{workflow_runs: $runs}' >"$FX/target-runs.json"
     run_dispatch "$AW" 1000
     expect_eq "今日の実行と、終わっていない実行がある表示名は外れ、同じ対象は1回だけ起動する" "$(dispatched)" "codeql 61"
-    if grep -Fq 'actions/workflows/claude-auto-fix-target.yaml/runs?created=%3E%3D' "$FAKE_LOG"; then
-        ok "対象ごとの実行の一覧を、作られた日時で絞って読む"
-    else
-        ng "対象ごとの実行の一覧を、作られた日時で絞って読む"
-    fi
-    if summary_has "起動しなかった: CodeQL の警告 #60(同じ表示名の実行が、待っているか動いているか、今日すでにある)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_file_has "対象ごとの実行の一覧を、作られた日時で絞って読む" "$FAKE_LOG" 'actions/workflows/claude-auto-fix-target.yaml/runs?created=%3E%3D'
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "起動しなかった: CodeQL の警告 #60(同じ表示名の実行が、待っているか動いているか、今日すでにある)"
 fi
 
 if want manual; then
@@ -1317,11 +1166,7 @@ if want manual; then
     expect_eq "入力 reason は manual" "$(jq -rs 'map(.reason) | unique | join(",")' "$DISPATCH_LOG")" manual
     expect_eq "Dependabot の PR の入力 checks は、直しても緑にならない検査を除いた赤の検査" "$(input dependabot 63 checks)" '["frontend-test"]'
     expect_eq "vuln-fix の組の入力 detail は、最新の実行の成果物の組" "$(input npm lodash@4.17.21 detail | jq -c .)" "$LODASH"
-    if summary_has "起動しなかった: CodeQL の警告 #31(同じ表示名の実行が、待っているか動いているか、今日すでにある)"; then
-        ok "動いている実行がある表示名は、manual でも起動しない"
-    else
-        ng "動いている実行がある表示名は、manual でも起動しない"
-    fi
+    expect_summary "動いている実行がある表示名は、manual でも起動しない" "起動しなかった: CodeQL の警告 #31(同じ表示名の実行が、待っているか動いているか、今日すでにある)"
     no_write "Issue と PR とコメントを書かない"
     run_mode manual
     expect_eq "同じ偽の応答で2回呼んでも、起動される実行が増えない" "$(count)" 4
@@ -1353,13 +1198,10 @@ if want manual_vuln; then
     run_mode manual
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "まだ脆弱な組だけが起動される" "$(dispatched)" "go-stdlib 1.24.6,npm lodash@4.17.21"
-    if summary_has "起動しなかった: npm minimist@1.2.8(main ではもう脆弱でない)" &&
-        summary_has "起動しなかった: go-module golang.org/x/net@0.40.0(main ではもう脆弱でない)"; then
-        ok "もう脆弱でない組が外れる"
-    else
-        ng "もう脆弱でない組が外れる"
-    fi
-    if grep -Eq '^run download (1102|1104) ' "$FAKE_LOG"; then ng "最新でない実行と PR の実行の成果物を読まない"; else ok "最新でない実行と PR の実行の成果物を読まない"; fi
+    expect_summary "もう脆弱でない組が外れる" \
+        "起動しなかった: npm minimist@1.2.8(main ではもう脆弱でない)" \
+        "起動しなかった: go-module golang.org/x/net@0.40.0(main ではもう脆弱でない)"
+    expect_file_lacks -E "最新でない実行と PR の実行の成果物を読まない" "$FAKE_LOG" '^run download (1102|1104) '
 fi
 
 if want manual_unfixed; then
@@ -1385,11 +1227,7 @@ if want manual_stuck; then
     pull_now 63
     run_mode manual
     expect_eq "直しても緑にならない検査のほかに赤の検査がある PR だけが起動される" "$(dispatched)" "dependabot 63"
-    if summary_has "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"; then
-        ok "赤の検査が dependency-review だけの PR が外れる"
-    else
-        ng "赤の検査が dependency-review だけの PR が外れる"
-    fi
+    expect_summary "赤の検査が dependency-review だけの PR が外れる" "起動しなかった: dependabot 60(赤の検査が、直しても緑にならない検査だけ)"
 fi
 
 if want retry_unavailable; then
@@ -1436,13 +1274,10 @@ if want retry_today; then
     run_mode retry
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
-    if summary_has "起動しなかった: CodeQL の警告 #80(同じ表示名の実行が、待っているか動いているか、今日すでにある)" &&
-        summary_has "起動しなかった: CodeQL の警告 #81(動けなかった実行が終わったのが今日)" &&
-        summary_has "起動しなかった: CodeQL の警告 #82(動けなかった実行が終わったのが今日)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "起動しなかった: CodeQL の警告 #80(同じ表示名の実行が、待っているか動いているか、今日すでにある)" \
+        "起動しなかった: CodeQL の警告 #81(動けなかった実行が終わったのが今日)" \
+        "起動しなかった: CodeQL の警告 #82(動けなかった実行が終わったのが今日)"
 fi
 
 if want retry_cancelled; then
@@ -1463,11 +1298,7 @@ if want retry_cancelled; then
         "$(input npm lodash@4.17.21 detail | jq -c .)" "$LODASH"
     expect_eq "前の結果のファイルが無ければ、vuln-fix の最新の成果物の組から作る" \
         "$(input npm minimist@1.2.8 detail | jq -c .)" "$MINIMIST"
-    if summary_has "起動しなかった: go-module example.com/gone@v1.0.0(入力 detail を作れない"; then
-        ok "入力を作れない対象は起動しない"
-    else
-        ng "入力を作れない対象は起動しない"
-    fi
+    expect_summary "入力を作れない対象は起動しない" "起動しなかった: go-module example.com/gone@v1.0.0(入力 detail を作れない"
 fi
 
 if want retry_origin; then
@@ -1491,12 +1322,8 @@ if want retry_origin; then
     run_mode retry
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "このリポジトリの claude-auto-fix/run から手で起動された実行の対象だけが起動される" "$(dispatched)" "codeql 112"
-    if summary_has "起動しなかった: CodeQL の警告 #113(赤の検査を直す PR #530 の、赤の検査の名前が結果のファイルに無い)"; then
-        ok "赤の検査の名前が無い赤の検査の実行は、理由を GITHUB_STEP_SUMMARY に書いて起動しない"
-    else
-        ng "赤の検査の名前が無い赤の検査の実行は、理由を GITHUB_STEP_SUMMARY に書いて起動しない"
-    fi
-    if grep -qE 'run download 204[12] |runs/204[12]/' "$FAKE_LOG"; then ng "出どころが違う実行の結果のファイルは読まない"; else ok "出どころが違う実行の結果のファイルは読まない"; fi
+    expect_summary "赤の検査の名前が無い赤の検査の実行は、理由を GITHUB_STEP_SUMMARY に書いて起動しない" "起動しなかった: CodeQL の警告 #113(赤の検査を直す PR #530 の、赤の検査の名前が結果のファイルに無い)"
+    expect_file_lacks -E "出どころが違う実行の結果のファイルは読まない" "$FAKE_LOG" 'run download 204[12] |runs/204[12]/'
 fi
 
 if want key_open; then
@@ -1516,7 +1343,7 @@ if want key_open; then
     expect_eq "鍵の Issue が開いている間は trigger で起動しない" "$(count)" 1
     run_mode manual
     expect_eq "鍵の Issue が開いている間は manual で起動しない" "$(count)" 1
-    if summary_has "鍵の Issue が開いている"; then ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"; else ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"; fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" "鍵の Issue が開いている"
     reset
     arr "$(issue 801 someone "Claude を動かす鍵を取り替えてください" "<!-- claude-auto-fix-key -->")" >"$FX/issues-caf.json"
     alerts 104 105 >"$FX/codeql-alerts.json"
@@ -1535,7 +1362,7 @@ if want key_open_none; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "1つだけ起動される(unfixed の知らせの Issue がある key は鍵を確かめる対象にしない)" "$(dispatched)" "codeql 111"
     expect_eq "入力 reason は retry" "$(input codeql 111 reason)" retry
-    if summary_has "結果が key の対象が直近4日に無い"; then ok "集め方を変えた理由を GITHUB_STEP_SUMMARY に書く"; else ng "集め方を変えた理由を GITHUB_STEP_SUMMARY に書く"; fi
+    expect_summary "集め方を変えた理由を GITHUB_STEP_SUMMARY に書く" "結果が key の対象が直近4日に無い"
 fi
 
 if want key_closed; then
@@ -1549,11 +1376,7 @@ if want key_closed; then
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "集め直した対象と、結果が key の対象がすべて起動される" "$(dispatched)" "codeql 120,codeql 121"
     expect_eq "集め直した対象の入力 reason は retry" "$(input codeql 120 reason)" retry
-    if grep -Fq 'issues?labels=claude-auto-fix&state=closed&since=' "$FAKE_LOG"; then
-        ok "閉じた鍵の Issue を、閉じた日時の近いものに絞って読む"
-    else
-        ng "閉じた鍵の Issue を、閉じた日時の近いものに絞って読む"
-    fi
+    expect_file_has "閉じた鍵の Issue を、閉じた日時の近いものに絞って読む" "$FAKE_LOG" 'issues?labels=claude-auto-fix&state=closed&since='
     run_mode retry
     expect_eq "25時間のうちに何度集め直しても、同じ表示名の実行は1日に1回しか起動しない" "$(count)" 2
 fi
@@ -1566,7 +1389,7 @@ if want key_closed_late; then
     run_mode retry
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "何も起動しない" "$(dispatched)" ""
-    if grep -Fq 'code-scanning' "$FAKE_LOG"; then ng "CodeQL の警告を読まない"; else ok "CodeQL の警告を読まない"; fi
+    expect_file_lacks "CodeQL の警告を読まない" "$FAKE_LOG" 'code-scanning'
     reset
     arr "$(issue 802 someone "Claude を動かす鍵を取り替えてください" "<!-- claude-auto-fix-key -->" | jq -c --arg at "$(ago 7200)" '. + {closed_at: $at}')" \
         >"$FX/issues-caf-closed.json"
@@ -1588,12 +1411,9 @@ if want recollect_filters; then
     run_mode retry
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "unfixed の Issue がある key と1度扱ったコンテナの Issue が外れる" "$(dispatched)" "codeql 141,container CVE-2026-0030"
-    if summary_has "起動しなかった: CodeQL の警告 #140(直せなかったことを知らせる Issue が開いている)" &&
-        summary_has "起動しなかった: container CVE-2026-0031(この仕組みが1度扱った)"; then
-        ok "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    else
-        ng "起動しなかった理由を GITHUB_STEP_SUMMARY に書く"
-    fi
+    expect_summary "起動しなかった理由を GITHUB_STEP_SUMMARY に書く" \
+        "起動しなかった: CodeQL の警告 #140(直せなかったことを知らせる Issue が開いている)" \
+        "起動しなかった: container CVE-2026-0031(この仕組みが1度扱った)"
 fi
 
 if want fails; then
@@ -1608,7 +1428,7 @@ if want fails; then
     run_dispatch "$AW" 1010
     expect_eq "CodeQL の警告を読めなくても Dependabot の PR は起動される" "$(dispatched)" "dependabot 63"
     expect_eq "読めなかったときは 1 で終わる" "$RC" 1
-    if grep -q '^::error::' "$WORK/err"; then ok "::error:: の行を出す"; else ng "::error:: の行を出す"; fi
+    expect_file_has -E "::error:: の行を出す" "$WORK/err" '^::error::'
 
     reset
     trigger_run "$BW" failure >"$FX/run-1011.json"

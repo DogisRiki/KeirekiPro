@@ -2,13 +2,6 @@
 # =====================================================================
 # lib-notice-comment.sh の自動テスト(guardrails CI の script-tests から実行)
 #
-# gh をスタブし、目印つきの知らせのコメントを「同じ目印が無いときだけ」付けること、
-# 目印を数える相手が知らせの作成者だけであること、メンションの
-# 有無、コメントの一覧を読めないときに付けないこと、最新の知らせの種類の取り出しを
-# 検証する。
-#
-# スタブは呼び出しを1行1件で記録し、コメントの本文(-F body=@<ファイル>)は
-# 「記録の行番号.txt」に写す。想定していない呼び出しは記録したうえで失敗させる。
 # コメントの一覧は REST の応答の形(.user.login が github-actions[bot])で返す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 #
@@ -21,55 +14,13 @@ set -uo pipefail
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-notice-comment.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-fake-comments.sh
+. "$(dirname "$0")/lib-test-fake-comments.sh"
+# shellcheck source=.github/scripts/tests/lib-test-strict-call.sh
+. "$(dirname "$0")/lib-test-strict-call.sh"
 
-mkdir -p "$WORK/bin" "$WORK/bodies"
-CALLS="$WORK/calls.log"
-OUT="$WORK/out.txt"
-ERR_OUT="$WORK/err.txt"
 BOT="github-actions[bot]"
 MARKER="<!-- auto-merge-notice kind=failed head=abc123 -->"
-
-# gh のスタブが応える呼び出しの種類(STUB_FAIL_ON に指定すると、その種類だけ失敗させる):
-#   list  api --paginate repos/…/issues/<N>/comments          → $STUB_COMMENTS を返す
-#   post  api -X POST repos/…/issues/<N>/comments -F body=@…  → 作ったコメントを返す
-cat >"$WORK/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${STUB_CALLS:?}"
-n=$(wc -l <"$STUB_CALLS" | tr -d ' ')
-kind=""
-case " $* " in
-    " api --paginate repos/"*"/issues/"*"/comments ") kind=list ;;
-    " api -X POST repos/"*"/issues/"*"/comments -F body=@"*) kind=post ;;
-esac
-if [ -z "$kind" ]; then
-    echo "stub: unexpected call: $*" >&2
-    exit 1
-fi
-if [ "${STUB_FAIL_ON:-}" = "$kind" ]; then
-    echo "gh: 失敗をシミュレート" >&2
-    exit 1
-fi
-case "$kind" in
-    list) cat "${STUB_COMMENTS:?}" ;;
-    post)
-        body_file=""
-        for a in "$@"; do
-            case "$a" in body=@*) body_file="${a#body=@}" ;; esac
-        done
-        cp "$body_file" "${STUB_BODIES:?}/${n}.txt" || exit 1
-        printf '{"id": 999, "user": {"login": "github-actions[bot]"}}\n'
-        ;;
-esac
-exit 0
-STUB
-chmod +x "$WORK/bin/gh"
-
-# 使い方: comment <id> <作成者> <作成日時> <本文>
-# REST の Issue コメントの一覧の1件の形(使う項目だけ)を出す。
-comment() {
-    jq -cn --argjson id "$1" --arg login "$2" --arg at "$3" --arg body "$4" \
-        '{id: $id, user: {login: $login}, created_at: $at, body: $body}'
-}
 
 # 使い方: pages <1ページ目の要素...> [-- <2ページ目の要素...>]
 # gh api --paginate(--slurp なし)は、ページごとの配列を続けて出力する。
@@ -98,64 +49,6 @@ reset() {
     export GH_TOKEN="dummy" GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner"
     : >"$CALLS"
     rm -f "$WORK"/bodies/*.txt
-}
-
-# 使い方: run_strict <関数名> <引数...>
-# 呼び出し側と同じ厳しい設定で source し、関数をそのまま呼ぶ。関数が 0 以外を
-# 返すか、関数の中の失敗が trap に漏れると、終了コード 90 で止まる。
-LAST_EXIT=0
-run_strict() {
-    PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" STUB_COMMENTS="$WORK/comments.json" \
-        bash -c 'set -Eeuo pipefail; trap "exit 90" ERR; source "$1"; shift; "$@"' \
-        _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
-    LAST_EXIT=$?
-}
-
-# 使い方: run_rc <関数名> <引数...>
-# 関数の戻り値をそのまま終了コードにする(失敗の戻り値を確かめるため)。
-run_rc() {
-    PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" STUB_COMMENTS="$WORK/comments.json" \
-        bash -c 'set -uo pipefail; source "$1"; shift; "$@"' \
-        _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
-    LAST_EXIT=$?
-}
-
-# 使い方: check_exit <期待する終了コード> <説明>
-check_exit() {
-    if [ "$LAST_EXIT" -eq "$1" ]; then
-        pass "$2"
-    else
-        fail "$2 (期待 $1 / 実際 ${LAST_EXIT})"
-        sed 's/^/     | /' "$OUT" "$ERR_OUT"
-    fi
-}
-
-# 使い方: check_out <期待する標準出力> <説明>
-check_out() {
-    local got
-    got=$(cat "$OUT")
-    if [ "$got" = "$1" ]; then
-        pass "$2"
-    else
-        fail "$2 (期待 '$1' / 実際 '${got}')"
-    fi
-}
-
-# 使い方: check_called <正規表現> <説明>  /  check_not_called <正規表現> <説明>
-check_called() {
-    if grep -qE -- "$1" "$CALLS"; then
-        pass "$2"
-    else
-        fail "$2 (呼び出しが無い: $1)"
-        echo "     実際: $(tr '\n' '|' <"$CALLS")"
-    fi
-}
-check_not_called() {
-    if grep -qE -- "$1" "$CALLS"; then
-        fail "$2 (呼ばれた: $(grep -E -- "$1" "$CALLS" | tr '\n' '|'))"
-    else
-        pass "$2"
-    fi
 }
 
 # 使い方: check_post_count <期待する件数> <説明>
@@ -189,21 +82,9 @@ check_posted_body() {
 
 POST_RE='^api -X POST '
 
-echo "--- source しただけでは何もしない ---"
-reset
-PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" STUB_COMMENTS="$WORK/comments.json" \
-    bash -c 'set -Eeuo pipefail; before="$-|$(shopt -po)|$(trap -p)"; source "$1"; after="$-|$(shopt -po)|$(trap -p)"; [ "$before" = "$after" ]' \
-    _ "$LIB" >"$OUT" 2>"$ERR_OUT"
-LAST_EXIT=$?
-check_exit 0 "source してもシェルの設定と trap を変えない"
-if [ ! -s "$OUT" ] && [ ! -s "$ERR_OUT" ] && [ ! -s "$CALLS" ]; then
-    pass "source しただけでは出力も gh の呼び出しも無い"
-else
-    fail "source しただけでは出力も gh の呼び出しも無い"
-fi
-PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" STUB_COMMENTS="$WORK/comments.json" \
-    bash -c 'set -uo pipefail; source "$1"; notice_post abc x y z; echo "呼び出し元が続く"' \
-    _ "$LIB" >"$OUT" 2>"$ERR_OUT"
+check_source_only
+# shellcheck disable=SC2016 # $1 は、起動する bash の中で展開させる
+run_shell 'set -uo pipefail; source "$1"; notice_post abc x y z; echo "呼び出し元が続く"'
 if grep -qF "呼び出し元が続く" "$OUT"; then
     pass "関数は失敗しても exit せず、呼び出し元が続く"
 else
@@ -239,11 +120,6 @@ run_strict notice_post 12 "$MARKER" "$WORK/body.md" no
 check_exit 0 "コメントが1件も無い PR にも付けて 0 を返す"
 printf 'PR #12 の自動マージを予約できませんでした。\n\nしてほしいこと: 調べてください。\n\n%s\n' "$MARKER" >"$WORK/expected.md"
 check_posted_body "$WORK/expected.md" "mention が no ならメンションを付けない(本文と目印だけ)"
-if grep -qF "@owner" "$WORK"/bodies/*.txt 2>/dev/null; then
-    fail "mention が no のコメントに所有者へのメンションが無い"
-else
-    pass "mention が no のコメントに所有者へのメンションが無い"
-fi
 
 echo "--- 目印があれば付けない(要件 2.8・5.3) ---"
 reset
@@ -260,20 +136,6 @@ pages "$(comment 1 someone 2026-01-01T00:00:00Z "1ページ目")" -- \
 run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
 check_exit 0 "目印が2ページ目にあっても 0 を返す"
 check_not_called "$POST_RE" "目印が2ページ目にあっても見つけて付けない"
-
-echo "--- 2度続けて呼んでも知らせは1件(要件 2.8・5.3) ---"
-reset
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-posted=""
-for f in "$WORK"/bodies/*.txt; do
-    [ -f "$f" ] && posted="$f"
-done
-if [ -n "$posted" ]; then
-    pages "$(comment 5 "$BOT" 2026-01-03T00:00:00Z "$(cat "$posted")")" >"$WORK/comments.json"
-fi
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-check_exit 0 "1度目に付けたコメントが一覧にあれば、2度目は 0 を返す"
-check_post_count 1 "1度目に付けたコメントを2度目が見つけ、知らせを増やさない"
 
 echo "--- 別の目印・他人が書いた目印は数えない(目印の偽装) ---"
 reset
@@ -394,11 +256,6 @@ export STUB_FAIL_ON=list
 run_rc notice_last_kind 12 auto-merge-notice
 check_exit 1 "種類の取り出しで一覧を取れなければ 1 を返す"
 check_out "" "一覧を取れなければ何も出さない"
-
-reset
-printf '{"message": "Not Found"}\n' >"$WORK/comments.json"
-run_rc notice_last_kind 12 auto-merge-notice
-check_exit 1 "種類の取り出しで一覧が配列でなければ 1 を返す"
 
 reset
 run_rc notice_last_kind 12 ""

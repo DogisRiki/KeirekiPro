@@ -114,15 +114,9 @@ run() {
 
 # 使い方: check <期待exit> <説明> <APIレスポンスJSON> [gh失敗] [date失敗]
 check() {
-    local want="$1" name="$2" got
+    local want="$1" name="$2"
     run "$3" "${4:-}" "${5:-}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
 # 引数・環境変数を任意に与えて起動する。gh は正常な応答を返す状態にしておき、
@@ -130,7 +124,7 @@ check() {
 # 時刻固定の値は INVOKE_NOW で差し替えられる(既定は $NOW)。
 # 使い方: [INVOKE_NOW=<値>] check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
 check_invocation() {
-    local want="$1" name="$2" omit_var="$3" got
+    local want="$1" name="$2" omit_var="$3"
     shift 3
     runs_json "$CREATED_JUST_UNDER_8D" >"$WORK/runs.json"
     : >"$WORK/calls.log"
@@ -145,32 +139,18 @@ check_invocation() {
         STUB_GH_FAIL="" STUB_DATE_FAIL="" NOW_EPOCH="${INVOKE_NOW-$NOW}" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$@" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
 check_no_calls() {
-    if [ ! -s "$WORK/calls.log" ]; then
-        echo "PASS: $1"
-    else
-        echo "FAIL: $1 (APIへの問い合わせが行われた)"
-        FAILED=1
-    fi
+    if [ ! -s "$WORK/calls.log" ]; then pass "$1"; else fail "$1" "APIへの問い合わせが行われた"; fi
 }
 
-check_summary() {
-    if grep -qF "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
+# 使い方: check_summary <探す文字列> <説明>。check_calls と check_calls_lack も同じ
+check_summary() { expect_file_has "$2" "$WORK/summary.md" "$1"; }
+check_calls() { expect_file_has "$2" "$WORK/calls.log" "$1"; }
+check_calls_lack() { expect_file_lacks "$2" "$WORK/calls.log" "$1"; }
+check_single_call() { expect_eq "$1" "$(wc -l <"$WORK/calls.log" | tr -d ' ')" 1; }
 
 # 出力のファイルが、標準入力で渡した期待の文面と1バイト単位で一致するか確かめる。
 # 使い方: check_exact <ファイル> <説明> <<'EOF' ... EOF
@@ -182,33 +162,6 @@ check_exact() {
     else
         echo "FAIL: $name (文面が期待と一致しない)"
         diff "$WORK/expected.txt" "$file" | sed 's/^/    /'
-        FAILED=1
-    fi
-}
-
-check_calls() {
-    if grep -qF "$1" "$WORK/calls.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (呼び出しログに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_calls_lack() {
-    if grep -qF "$1" "$WORK/calls.log"; then
-        echo "FAIL: $2 (呼び出しログに '$1' が現れた)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_single_call() {
-    if [ "$(wc -l <"$WORK/calls.log")" -eq 1 ]; then
-        echo "PASS: $1"
-    else
-        echo "FAIL: $1 (APIへの問い合わせが1回でない)"
         FAILED=1
     fi
 }
@@ -226,6 +179,7 @@ CREATED_OLD="2025-12-01T00:00:00Z"
 
 echo "--- 鮮度の判定 ---"
 check 0 "直近の成功が8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
+check_calls_lack "branch=" "4つ目の引数を省くと、問い合わせに branch= が付かない"
 check_calls "actions/workflows/container-scan-scheduled.yaml/runs" "引数のワークフローの実行一覧へ問い合わせている"
 check_calls "status=success" "成功した実行に絞って問い合わせている"
 check_calls "per_page=1" "最新1件だけを要求している"
@@ -302,27 +256,31 @@ check_invocation 0 "引数と環境変数がそろっていれば判定まで進
 echo "--- 想定外の失敗 ---"
 check 2 "ガードしていないコマンドが失敗したら逸脱ではなく判定不能として2を返す" \
     "$(runs_json "$CREATED_EXACTLY_8D")" "" "yes"
-if grep -qF "定期スキャンが止まっています" "$WORK/summary.md"; then
-    echo "FAIL: 想定外の失敗を逸脱として報告しない (逸脱の見出しが出ている)"
-    FAILED=1
-else
-    echo "PASS: 想定外の失敗を逸脱として報告しない"
-fi
+expect_file_lacks "想定外の失敗を逸脱として報告しない" "$WORK/summary.md" "定期スキャンが止まっています"
 
-echo "--- 表示名を省略したとき(今の文面のまま) ---"
-# 表示名を渡さない呼び出し(container-scan-scheduled.yaml 8)の報告の文面を、
-# 4つの結果それぞれで1バイト単位で確かめる。
-check 0 "表示名を省略しても、8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
-check_exact "$WORK/stdout.log" "表示名を省略したとき、緑の文面は今のまま" <<'EOF'
-定期スキャン(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
+echo "--- 表示名を省略したときと渡したときの文面 ---"
+# 省略したときの表示名は「定期スキャン」で、成功が1件も無いときの本文の主語だけが「スキャン」になる。
+# run は RUN_LABEL が定義されているかどうかで引数の数を変えるので、省略する回では定義しない。
+for label in 定期スキャン 棚卸し; do
+    if [ "$label" = 定期スキャン ]; then
+        unset RUN_LABEL
+        how="表示名を省略し" subject=スキャン
+    else
+        RUN_LABEL="$label"
+        how="表示名を渡し" subject="$label"
+    fi
+
+    check 0 "${how}ても、8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
+    check_exact "$WORK/stdout.log" "${how}たとき、緑の文面に「${label}」が使われる" <<EOF
+${label}(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
 EOF
-check_exact "$WORK/summary.md" "表示名を省略したとき、緑ではSummaryに何も書かない" </dev/null
+    check_exact "$WORK/summary.md" "${how}たとき、緑ではSummaryに何も書かない" </dev/null
 
-check 1 "表示名を省略しても、8日ちょうどなら赤にする" "$(runs_json "$CREATED_EXACTLY_8D")"
-check_exact "$WORK/summary.md" "表示名を省略したとき、鮮度切れのSummaryは今のまま" <<'EOF'
-### :rotating_light: 定期スキャンが止まっています
+    check 1 "${how}ても、8日ちょうどなら赤にする" "$(runs_json "$CREATED_EXACTLY_8D")"
+    check_exact "$WORK/summary.md" "${how}たとき、鮮度切れのSummaryに「${label}」が使われる" <<EOF
+### :rotating_light: ${label}が止まっています
 
-対象: `container-scan-scheduled.yaml`
+対象: \`container-scan-scheduled.yaml\`
 
 直近の成功から 8 日以上経過しています。
 **最終成功日時: 2026-01-02 00:00 UTC**
@@ -331,31 +289,31 @@ check_exact "$WORK/summary.md" "表示名を省略したとき、鮮度切れの
 対象ワークフローの実行履歴から調べる必要があります。
 
 EOF
-check_exact "$WORK/stderr.log" "表示名を省略したとき、鮮度切れの標準エラーは今のまま" <<'EOF'
-定期スキャン(container-scan-scheduled.yaml)の直近の成功から 8 日以上経過しています。
+    check_exact "$WORK/stderr.log" "${how}たとき、鮮度切れの標準エラーに「${label}」が使われる" <<EOF
+${label}(container-scan-scheduled.yaml)の直近の成功から 8 日以上経過しています。
 最終成功日時: 2026-01-02 00:00 UTC
 EOF
 
-check 1 "表示名を省略しても、成功ゼロなら赤にする" "$EMPTY_RUNS"
-check_exact "$WORK/summary.md" "表示名を省略したとき、成功ゼロのSummaryは今のまま" <<'EOF'
-### :rotating_light: 定期スキャンに成功した実行が存在しません
+    check 1 "${how}ても、成功ゼロなら赤にする" "$EMPTY_RUNS"
+    check_exact "$WORK/summary.md" "${how}たとき、成功ゼロのSummaryに「${label}」が使われる" <<EOF
+### :rotating_light: ${label}に成功した実行が存在しません
 
-対象: `container-scan-scheduled.yaml`
+対象: \`container-scan-scheduled.yaml\`
 
-スキャンが一度も成功していないか、実行履歴が失われています。
+${subject}が一度も成功していないか、実行履歴が失われています。
 対象ワークフローの実行履歴と設定を調べる必要があります。
 
 EOF
-check_exact "$WORK/stderr.log" "表示名を省略したとき、成功ゼロの標準エラーは今のまま" <<'EOF'
-定期スキャン(container-scan-scheduled.yaml)に成功した実行が存在しません。
+    check_exact "$WORK/stderr.log" "${how}たとき、成功ゼロの標準エラーに「${label}」が使われる" <<EOF
+${label}(container-scan-scheduled.yaml)に成功した実行が存在しません。
 EOF
 
-check 2 "表示名を省略しても、APIの失敗は判定不能として2を返す" "" "yes"
-check_exact "$WORK/summary.md" "表示名を省略したとき、判定不能のSummaryは今のまま" <<'EOF'
-### :warning: 定期スキャンの稼働状況を確認できませんでした(判定不能)
+    check 2 "${how}ても、APIの失敗は判定不能として2を返す" "" "yes"
+    check_exact "$WORK/summary.md" "${how}たとき、判定不能のSummaryに「${label}」が使われる" <<EOF
+### :warning: ${label}の稼働状況を確認できませんでした(判定不能)
 
 実行一覧APIへの問い合わせに失敗しました。
-対象: `repos/owner/repo/actions/workflows/container-scan-scheduled.yaml/runs`
+対象: \`repos/owner/repo/actions/workflows/container-scan-scheduled.yaml/runs\`
 
 **成功に倒さず赤にしています。**
 失敗したこのrunをre-run(同じrunの再実行)してください。
@@ -363,66 +321,11 @@ check_exact "$WORK/summary.md" "表示名を省略したとき、判定不能の
 繰り返し失敗する場合はAPIの応答を調べる必要があります。
 
 EOF
-check_exact "$WORK/stderr.log" "表示名を省略したとき、判定不能の標準エラーは今のまま" <<'EOF'
-定期スキャンの稼働状況を確認できませんでした(判定不能): 実行一覧APIへの問い合わせに失敗しました。
+    check_exact "$WORK/stderr.log" "${how}たとき、判定不能の標準エラーに「${label}」が使われる" <<EOF
+${label}の稼働状況を確認できませんでした(判定不能): 実行一覧APIへの問い合わせに失敗しました。
 EOF
-
-echo "--- 表示名を渡したとき ---"
-# 見出しと本文の「定期スキャン」が表示名に置き換わり、「定期スキャン」が
-# どこにも残らないことを、4つの結果それぞれで確かめる。終了コードは変わらない。
-RUN_LABEL=棚卸し check 0 "表示名を渡しても、8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
-check_exact "$WORK/stdout.log" "表示名を渡したとき、緑の文面に表示名が使われる" <<'EOF'
-棚卸し(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
-EOF
-
-RUN_LABEL=棚卸し check 1 "表示名を渡しても、8日ちょうどなら赤にする" "$(runs_json "$CREATED_EXACTLY_8D")"
-check_exact "$WORK/summary.md" "表示名を渡したとき、鮮度切れの見出しと本文に表示名が使われる" <<'EOF'
-### :rotating_light: 棚卸しが止まっています
-
-対象: `container-scan-scheduled.yaml`
-
-直近の成功から 8 日以上経過しています。
-**最終成功日時: 2026-01-02 00:00 UTC**
-
-スケジュール実行が止まった原因(ワークフローの無効化・失敗の連続等)を
-対象ワークフローの実行履歴から調べる必要があります。
-
-EOF
-check_exact "$WORK/stderr.log" "表示名を渡したとき、鮮度切れの標準エラーに表示名が使われる" <<'EOF'
-棚卸し(container-scan-scheduled.yaml)の直近の成功から 8 日以上経過しています。
-最終成功日時: 2026-01-02 00:00 UTC
-EOF
-
-RUN_LABEL=棚卸し check 1 "表示名を渡しても、成功ゼロなら赤にする" "$EMPTY_RUNS"
-check_exact "$WORK/summary.md" "表示名を渡したとき、成功ゼロの見出しと本文に表示名が使われる" <<'EOF'
-### :rotating_light: 棚卸しに成功した実行が存在しません
-
-対象: `container-scan-scheduled.yaml`
-
-棚卸しが一度も成功していないか、実行履歴が失われています。
-対象ワークフローの実行履歴と設定を調べる必要があります。
-
-EOF
-check_exact "$WORK/stderr.log" "表示名を渡したとき、成功ゼロの標準エラーに表示名が使われる" <<'EOF'
-棚卸し(container-scan-scheduled.yaml)に成功した実行が存在しません。
-EOF
-
-RUN_LABEL=棚卸し check 2 "表示名を渡しても、APIの失敗は判定不能として2を返す" "" "yes"
-check_exact "$WORK/summary.md" "表示名を渡したとき、判定不能の見出しに表示名が使われる" <<'EOF'
-### :warning: 棚卸しの稼働状況を確認できませんでした(判定不能)
-
-実行一覧APIへの問い合わせに失敗しました。
-対象: `repos/owner/repo/actions/workflows/container-scan-scheduled.yaml/runs`
-
-**成功に倒さず赤にしています。**
-失敗したこのrunをre-run(同じrunの再実行)してください。
-新規の手動実行でも再判定できます。
-繰り返し失敗する場合はAPIの応答を調べる必要があります。
-
-EOF
-check_exact "$WORK/stderr.log" "表示名を渡したとき、判定不能の標準エラーに表示名が使われる" <<'EOF'
-棚卸しの稼働状況を確認できませんでした(判定不能): 実行一覧APIへの問い合わせに失敗しました。
-EOF
+done
+unset RUN_LABEL
 
 echo "--- 表示名の検査 ---"
 # 表示名は Summary と Issue の見出しの行にそのまま入る。改行が入ると見出しが
@@ -473,13 +376,6 @@ check_summary "### :rotating_light: ソースコードの診断が止まって�
     "main の直近の成功が8日より前なら、PR の実行の成功が新しくても逸脱ありになる: 止まっていることを報告する"
 check_summary "2025-12-01 00:00 UTC" \
     "main の直近の成功が8日より前なら、PR の実行の成功が新しくても逸脱ありになる: main の最終成功日時を報告する"
-
-RUN_MAIN="$MAIN_OLD_RUNS" check 0 "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 絞らない一覧で判定する" "$ALL_NEW_RUNS"
-check_calls_lack "branch=" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 問い合わせに branch= が付かない"
-check_exact "$WORK/stdout.log" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 緑の文面は今のまま" <<'EOF'
-定期スキャン(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
-EOF
-check_exact "$WORK/summary.md" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: Summaryに何も書かない" </dev/null
 
 for bad in "" "-main" "main&status=failure" "main?x" "ma in" $'main\n' "ブランチ"; do
     # テストの名前が2行に分かれないよう、名前の中では改行を \n と書く

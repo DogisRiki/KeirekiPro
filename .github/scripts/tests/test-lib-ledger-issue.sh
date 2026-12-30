@@ -18,11 +18,12 @@ set -uo pipefail
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ledger-issue.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-strict-call.sh
+. "$(dirname "$0")/lib-test-strict-call.sh"
 
 mkdir -p "$WORK/bin" "$WORK/bodies"
-CALLS="$WORK/calls.log"
-OUT="$WORK/out.txt"
-ERR_OUT="$WORK/err.txt"
+export STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies"
+export STUB_ISSUES="$WORK/issues.json" STUB_ISSUE="$WORK/issue.json" STUB_ASSIGN="$WORK/assign.json"
 TITLE="棚卸し台帳: 版とサポート期限"
 
 # gh のスタブが応える呼び出しの種類(STUB_FAIL_ON に指定すると、その種類だけ失敗させる):
@@ -104,66 +105,6 @@ reset() {
     rm -f "$WORK"/bodies/*.txt
 }
 
-# 使い方: run_strict <関数名> <引数...>
-# 呼び出し側と同じ厳しい設定で source し、関数をそのまま呼ぶ。関数が 0 以外を
-# 返すか、関数の中の失敗が trap に漏れると、終了コード 90 で止まる。
-LAST_EXIT=0
-run_strict() {
-    PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" \
-        STUB_ISSUES="$WORK/issues.json" STUB_ISSUE="$WORK/issue.json" STUB_ASSIGN="$WORK/assign.json" \
-        bash -c 'set -Eeuo pipefail; trap "exit 90" ERR; source "$1"; shift; "$@"; echo "呼び出し元が続く" >&2' \
-        _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
-    LAST_EXIT=$?
-}
-
-# 使い方: run_rc <関数名> <引数...>
-# 関数の戻り値をそのまま終了コードにする(失敗の戻り値を確かめるため)。
-run_rc() {
-    PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" \
-        STUB_ISSUES="$WORK/issues.json" STUB_ISSUE="$WORK/issue.json" STUB_ASSIGN="$WORK/assign.json" \
-        bash -c 'set -uo pipefail; source "$1"; shift; "$@"' \
-        _ "$LIB" "$@" >"$OUT" 2>"$ERR_OUT"
-    LAST_EXIT=$?
-}
-
-# 使い方: check_exit <期待する終了コード> <説明>
-check_exit() {
-    if [ "$LAST_EXIT" -eq "$1" ]; then
-        pass "$2"
-    else
-        fail "$2 (期待 $1 / 実際 ${LAST_EXIT})"
-        sed 's/^/     | /' "$OUT" "$ERR_OUT"
-    fi
-}
-
-# 使い方: check_out <期待する標準出力> <説明>
-check_out() {
-    local got
-    got=$(cat "$OUT")
-    if [ "$got" = "$1" ]; then
-        pass "$2"
-    else
-        fail "$2 (期待 '$1' / 実際 '${got}')"
-    fi
-}
-
-# 使い方: check_called <正規表現> <説明>  /  check_not_called <正規表現> <説明>
-check_called() {
-    if grep -qE -- "$1" "$CALLS"; then
-        pass "$2"
-    else
-        fail "$2 (呼び出しが無い: $1)"
-        echo "     実際: $(tr '\n' '|' <"$CALLS")"
-    fi
-}
-check_not_called() {
-    if grep -qE -- "$1" "$CALLS"; then
-        fail "$2 (呼ばれた: $(grep -E -- "$1" "$CALLS" | tr '\n' '|'))"
-    else
-        pass "$2"
-    fi
-}
-
 # 使い方: check_warning <説明>
 check_warning() {
     if grep -qF "::warning::" "$OUT" "$ERR_OUT"; then
@@ -210,18 +151,7 @@ check_only_issue() {
     fi
 }
 
-echo "--- source しただけでは何もしない ---"
-reset
-PATH="$WORK/bin:$PATH" STUB_CALLS="$CALLS" STUB_BODIES="$WORK/bodies" \
-    bash -c 'set -Eeuo pipefail; before="$-|$(shopt -po)|$(trap -p)"; source "$1"; after="$-|$(shopt -po)|$(trap -p)"; [ "$before" = "$after" ]' \
-    _ "$LIB" >"$OUT" 2>"$ERR_OUT"
-LAST_EXIT=$?
-check_exit 0 "source してもシェルの設定と trap を変えない"
-if [ ! -s "$OUT" ] && [ ! -s "$ERR_OUT" ] && [ ! -s "$CALLS" ]; then
-    pass "source しただけでは出力も gh の呼び出しも無い"
-else
-    fail "source しただけでは出力も gh の呼び出しも無い"
-fi
+check_source_only
 
 echo "--- 台帳を探す(要件2-4・6-4) ---"
 reset

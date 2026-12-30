@@ -33,38 +33,21 @@ EOF
 }
 
 # 失敗させるケースが本物のジョブSummaryへ追記されないよう、
-# 検査対象のSummaryは捨てる(内容の検証は check_summary が行う)
+# 検査対象のSummaryは $WORK のファイルに書かせる
 # 使い方: check <期待exit> <説明> <変更を加える関数>
 check() {
-    local want="$1" name="$2" mutate="$3" got
     seed
-    "$mutate"
+    "$3"
     git add -A
-    GITHUB_STEP_SUMMARY=/dev/null bash "$SCRIPT" >/dev/null 2>&1
-    got=$?
-    if [ "$got" = "$want" ]; then
-        printf 'ok   %s\n' "$name"
-    else
-        printf 'FAIL %s (期待 exit=%s / 実際 exit=%s)\n' "$name" "$want" "$got"
-        FAILED=1
-    fi
+    : >"$WORK/summary.md"
+    GITHUB_STEP_SUMMARY="$WORK/summary.md" bash "$SCRIPT" >/dev/null 2>&1
+    expect_eq "$2" "$?" "$1"
 }
 
-# 使い方: check_summary <期待する文字列> <説明> <変更を加える関数>
+# 使い方: check_summary <期待する文字列> <説明>
+# 直前の check のSummaryを読むので、確認する変更の check のすぐ後に書く
 check_summary() {
-    local want="$1" name="$2" mutate="$3" summary
-    seed
-    "$mutate"
-    git add -A
-    summary="$WORK/summary.md"
-    : >"$summary"
-    GITHUB_STEP_SUMMARY="$summary" bash "$SCRIPT" >/dev/null 2>&1
-    if grep -q "$want" "$summary"; then
-        printf 'ok   %s\n' "$name"
-    else
-        printf 'FAIL %s (Summaryに "%s" が無い)\n' "$name" "$want"
-        FAILED=1
-    fi
+    if grep -q "$1" "$WORK/summary.md"; then pass "$2"; else fail "$2" "Summaryに「$1」が無い"; fi
 }
 
 add_step() { printf '      - uses: %s\n' "$1" >>.github/workflows/base.yaml; }
@@ -92,6 +75,8 @@ m_deep_indent() { printf '        - uses: actions/cache@v5\n' >>.github/workflow
 
 check 0 "すべてSHA固定" m_none
 check 1 "タグ参照" m_tag
+check_summary "actions/cache@v5" "違反した参照がSummaryに出る"
+check_summary "base.yaml:9" "違反した箇所のファイルと行番号がSummaryに出る"
 check 1 "タグ参照(コメント付きでも不可)" m_major_tag_with_comment
 check 1 "ブランチ参照" m_branch
 check 1 "短縮SHA" m_short_sha
@@ -107,9 +92,6 @@ check 1 "./ で呼ぶ共通の手順" m_workspace_action
 check 0 "サブディレクトリを持つアクション" m_subdir_action
 check 0 "大文字のSHA" m_uppercase_sha
 check 0 "検査対象外のファイルのタグ参照" m_unrelated_file
-
-check_summary "actions/cache@v5" "違反した参照がSummaryに出る" m_tag
-check_summary "base.yaml:9" "違反した箇所のファイルと行番号がSummaryに出る" m_tag
 
 # 使い方: append_step <printf の書式>   base.yaml の9行目から、手順を1つ書き足す
 # shellcheck disable=SC2059 # 改行を書式で書くため
@@ -146,13 +128,17 @@ m_word_in_text() { append_step '      - name: Job uses the cache\n        run: e
 m_no_target() { rm .github/workflows/base.yaml; }
 
 check 1 "二重引用符で囲んだキー" m_quoted_key
+check_summary "base.yaml:9" "引用符で囲んだキーの行番号がSummaryに出る"
 check 1 "一重引用符で囲んだキー" m_single_quoted_key
 check 1 "波括弧の中のキー" m_flow_mapping
+check_summary "base.yaml:9" "波括弧の中のキーの行番号がSummaryに出る"
 check 1 "波括弧の中の2つ目のキー" m_flow_mapping_second_key
 check 1 "波括弧の中で、コロンを次の行に書いたキー" m_flow_mapping_split_key
 check 1 "許可する参照と同じ行に続けて書いたタグ参照" m_flow_after_allowed
 check 1 "コロンの前に空白を置いたキー" m_space_before_colon
+check_summary "base.yaml:9" "コロンの前に空白を置いたキーの行番号がSummaryに出る"
 check 1 "参照を次の行に書く形" m_value_on_next_line
+check_summary "base.yaml:9" "参照を次の行に書く形の行番号がSummaryに出る"
 check 1 "? で始めるキー" m_explicit_key
 check 1 "文字を番号で書いたキー" m_escaped_key
 check 1 "行末の \\ で次の行に続けたキー" m_continued_key
@@ -163,22 +149,18 @@ check 1 "次の行に続く文字列の中に書いたSHA固定の参照のあ�
 check 1 "全角の空白と # のあとのキー" m_wide_space_before_hash
 check 1 "コメントが全角の空白だけ" m_wide_space_comment
 check 1 "復帰だけの改行のあとのタグ参照" m_carriage_return
+check_summary "base.yaml:9: LF と CRLF のほかの改行の文字があります" "復帰だけの改行の説明が、文字化けせずにSummaryに出る"
 check 1 "SHA固定でも、波括弧の中に書いた参照" m_pinned_flow
 check 1 "\$/ の参照の途中で上のフォルダへ移る形" m_parent_path
 check 1 "UTF-8 として読めないファイル" m_invalid_utf8
 check 1 "名前が日本語のファイルのタグ参照" m_non_ascii_name
+check_summary "workflows/追加.yaml:4" "日本語のファイルの名前が、文字化けせずにSummaryに出る"
+check 1 "日本語を含む行のタグ参照" m_japanese_line
+check_summary "{name: 準備, uses:" "日本語を含む行が、文字化けせずにSummaryに出る"
 check 1 ".github/actions/ の直下の action.yml のタグ参照" m_top_level_action
 check 1 "検査対象のファイルが1つも無い" m_no_target
 check 0 "CRLF の改行" m_crlf
 check 0 "キーではない uses の語と、注釈の中の参照" m_word_in_text
-
-check_summary "base.yaml:9" "引用符で囲んだキーの行番号がSummaryに出る" m_quoted_key
-check_summary "base.yaml:9" "波括弧の中のキーの行番号がSummaryに出る" m_flow_mapping
-check_summary "base.yaml:9" "コロンの前に空白を置いたキーの行番号がSummaryに出る" m_space_before_colon
-check_summary "base.yaml:9" "参照を次の行に書く形の行番号がSummaryに出る" m_value_on_next_line
-check_summary "base.yaml:9: LF と CRLF のほかの改行の文字があります" "復帰だけの改行の説明が、文字化けせずにSummaryに出る" m_carriage_return
-check_summary "{name: 準備, uses:" "日本語を含む行が、文字化けせずにSummaryに出る" m_japanese_line
-check_summary "workflows/追加.yaml:4" "日本語のファイルの名前が、文字化けせずにSummaryに出る" m_non_ascii_name
 
 mkdir -p "$WORK/outside" && cd "$WORK/outside" || exit 1
 out=$(GIT_CEILING_DIRECTORIES="$WORK" GITHUB_STEP_SUMMARY=/dev/null bash "$SCRIPT" 2>&1)

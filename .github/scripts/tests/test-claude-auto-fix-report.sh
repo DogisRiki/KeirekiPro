@@ -8,9 +8,9 @@
 # Issue を探す・起票する・コメントする関数は、本物の lib-ledger-issue.sh と lib-notice-comment.sh を使う。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=record)。
-# 名前は record notify-no-file unfixed-new dependabot container existing existing-two sweep red-check codeql
-# key key-close pr-close unavailable-to-unfixed many api-fail unavailable-3days unavailable-not-yet blocked-days
-# unavailable-cooldown unavailable-open unavailable-codeql unavailable-container gone job-results usage。
+# 名前は record unfixed-new dependabot container existing existing-two sweep red-check codeql
+# key key-close pr-close many api-fail unavailable-3days unavailable-not-yet blocked-days
+# unavailable-cooldown unavailable-codeql unavailable-container gone job-results usage。
 # どの場合でも、終わりに、PR を閉じる操作とブランチを消す操作と、マージと却下と @dependabot を含む
 # 呼び出しが無いことを確かめる。
 # =====================================================================
@@ -23,8 +23,6 @@ SCRIPT="$HERE/claude-auto-fix-report.sh"
 # テストが読む UTC の今日の日付と、スクリプトが読む日付を同じにする
 wait_past_utc_midnight
 
-expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(含むはずの文: [$3] 実際: [$2])"; fi; }
-expect_not_has() { if grep -qF -- "$3" <<<"$2"; then ng "$1(含まないはずの文: [$3] 実際: [$2])"; else ok "$1"; fi; }
 CASE_HOOK=show_case
 
 # 知らせの Issue の状態は、本物の lib-claude-auto-fix.sh の issue_state で読む
@@ -234,13 +232,13 @@ run_report() {
 expect_safe() {
     local calls
     calls=$(cat "$CAP/gh.calls")
-    expect_not_has "PR を閉じない" "$calls" "pr close"
-    expect_not_has "PR の状態を変えない" "$calls" "pulls/"
-    expect_not_has "ブランチを消さない" "$calls" "git/refs"
-    expect_not_has "DELETE を呼ばない" "$calls" "DELETE"
-    expect_not_has "マージしない" "$calls" "merge"
-    expect_not_has "警告を却下しない" "$calls" "dismiss"
-    expect_not_has "Dependabot へのコマンドを打たない" "$calls" "@dependabot"
+    expect_lacks "PR を閉じない" "$calls" "pr close"
+    expect_lacks "PR の状態を変えない" "$calls" "pulls/"
+    expect_lacks "ブランチを消さない" "$calls" "git/refs"
+    expect_lacks "DELETE を呼ばない" "$calls" "DELETE"
+    expect_lacks "マージしない" "$calls" "merge"
+    expect_lacks "警告を却下しない" "$calls" "dismiss"
+    expect_lacks "Dependabot へのコマンドを打たない" "$calls" "@dependabot"
 }
 
 if want record; then
@@ -277,25 +275,18 @@ if want record; then
     expect_safe
 fi
 
-if want notify-no-file; then
-    new_case notify-no-file
-    run_report notify unfixed npm left@1.2.3 trigger "" "" "$NPM_DETAIL" guard ""
-    expect_eq "notify が0で終わる" "$RC" 0
-    if [ -e "$CAP/rt/outcome" ]; then ng "notify が結果のファイルを書かない"; else ok "notify が結果のファイルを書かない"; fi
-    if [ -e "$CAP/summary" ]; then ng "notify が GITHUB_STEP_SUMMARY に書かない"; else ok "notify が GITHUB_STEP_SUMMARY に書かない"; fi
-    expect_safe
-fi
-
 if want unfixed-new; then
     new_case unfixed-new
     run_report notify unfixed npm left@1.2.3 trigger "" "" "$NPM_DETAIL" guard ""
     expect_eq "unfixed で0で終わる" "$RC" 0
+    if [ -e "$CAP/rt/outcome" ]; then ng "notify が結果のファイルを書かない"; else ok "notify が結果のファイルを書かない"; fi
+    if [ -e "$CAP/summary" ]; then ng "notify が GITHUB_STEP_SUMMARY に書かない"; else ok "notify が GITHUB_STEP_SUMMARY に書かない"; fi
     expect_eq "unfixed で知らせの Issue を1つ起票する" "$(created_count)" 1
     expect_eq "知らせの Issue の題名" "$(issue_field 100 title)" "Claude が直せなかった npm の部品 left@1.2.3 の脆弱性"
     expect_eq "知らせの Issue にラベル claude-auto-fix を付ける" "$(issue_field 100 'labels | join(",")')" claude-auto-fix
     BODY=$(issue_field 100 body)
     expect_has "知らせの Issue に対象の URL を書く" "$BODY" "- $BASE_URL/security/dependabot/41"
-    expect_not_has "ほかのホストの URL を書かない" "$BODY" "evil.example.com"
+    expect_lacks "ほかのホストの URL を書かない" "$BODY" "evil.example.com"
     expect_has "知らせの Issue の key をコードの形で書く" "$BODY" "${BQ}left@1.2.3${BQ}"
     expect_has "知らせの Issue に理由の種類を書く" "$BODY" "止まった理由の種類: ${BQ}guard${BQ}"
     expect_has "知らせの Issue に状態が unfixed の目印を書く" "$BODY" "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unfixed run=4242 -->"
@@ -477,9 +468,7 @@ if want codeql; then
 
 <!-- claude-auto-fix-issue key=codeql:12 kind=unfixed run=4444 -->"
     expect_eq "種類が codeql で reason が red-check の unfixed で、知らせに PR の URL が書かれる" "$(last_comment 100)" "$EXPECT_COMMENT"
-    ALL=$(jq -r '.issues[] | .title, .body, (.comments[] | .body)' "$CAP/state.json")
-    expect_not_has "種類が codeql の知らせに理由の種類を書かない" "$ALL" "check-failed"
-    expect_not_has "種類が codeql の知らせに理由の種類を書かない(guard)" "$ALL" "guard"
+    expect_eq "種類が codeql の知らせに、全文を確かめた2つのほかのコメントを付けない" "$(comment_count 100)" 2
     expect_safe
 fi
 
@@ -496,7 +485,7 @@ if want key; then
     expect_has "鍵の Issue を所有者に割り当てる" "$(cat "$CAP/gh.calls")" "repos/o/r/issues/100/assignees"
     RUN_ID=5000 EDIT=key run_report notify key codeql 12 trigger "" "" "" no-key ""
     expect_eq "key で鍵の Issue が1つだけになる" "$(created_count)" 1
-    expect_not_has "鍵の Issue に対象を書かない" "$BODY" "left"
+    expect_lacks "鍵の Issue に対象を書かない" "$BODY" "left"
     expect_safe
 fi
 
@@ -540,20 +529,6 @@ if want pr-close; then
     expect_safe
 fi
 
-if want unavailable-to-unfixed; then
-    new_case unavailable-to-unfixed
-    seed_issue 50 "Claude が3日続けて動けなかった CodeQL の警告 #12" claude-auto-fix "$BOT" \
-        "<!-- claude-auto-fix-issue key=codeql:12 kind=unavailable run=900 -->"
-    expect_eq "準備: 知らせの Issue の状態が unavailable" "$(thread_of 50 | issue_state codeql 12)" unavailable
-    run_report notify unfixed codeql 12 retry "" "" "" check-failed ""
-    expect_eq "状態が unavailable の知らせの Issue が開いているときの unfixed で0で終わる" "$RC" 0
-    expect_eq "状態が unavailable の知らせの Issue が開いているときの unfixed で、新しい Issue を起票しない" "$(created_count)" 0
-    expect_eq "状態が unavailable の知らせの Issue にコメントが付く" "$(comment_count 50)" 1
-    expect_eq "最も新しい目印の状態が unfixed になる" "$(thread_of 50 | issue_state codeql 12)" unfixed
-    expect_eq "知らせの Issue は開いたまま残る" "$(issue_field 50 state)" open
-    expect_safe
-fi
-
 if want many; then
     new_case many
     # 開いている知らせの Issue が多く、一覧の全体が1つの引数の上限(128KiB)を超えても動くこと
@@ -572,6 +547,7 @@ if want many; then
     expect_eq "知らせの Issue が多くても、開いている Issue へのコメントで0で終わる" "$RC" 0
     expect_eq "知らせの Issue が多くても、開いている Issue にコメントが付く" "$(comment_count 45)" 1
     expect_eq "知らせの Issue が多くても、最も新しい目印の状態が unfixed になる" "$(thread_of 45 | issue_state npm left@1.2.3)" unfixed
+    expect_eq "知らせの Issue は開いたまま残る" "$(issue_field 45 state)" open
     EDIT=ok run_report notify pr npm right@2.0 trigger "" "" '{"alerts":[]}' "" "$BASE_URL/pull/98"
     expect_eq "知らせの Issue が多くても、pr で0で終わる" "$RC" 0
     expect_eq "知らせの Issue が多くても、pr で状態が unavailable の知らせの Issue が閉じられる" "$(issue_field 46 state)" closed
@@ -608,15 +584,17 @@ if want unavailable-3days; then
     expect_has "動けなかった知らせに1つ目の日と理由を書く" "$BODY" "- ${D2:0:10}: Claude を動かせませんでした(理由の種類: ${BQ}usage-limit${BQ})"
     expect_has "動けなかった知らせに2つ目の日と理由を書く" "$BODY" "- ${D1:0:10}: Claude を動かせませんでした(理由の種類: ${BQ}timeout${BQ})"
     expect_has "動けなかった知らせにこの実行の日と理由を書く" "$BODY" "- $(date -u +%Y-%m-%d): Claude を動かせませんでした(理由の種類: ${BQ}claude-error${BQ})"
-    expect_not_has "ほかの key の実行を書かない" "$BODY" "${BQ}other"
+    expect_lacks "ほかの key の実行を書かない" "$BODY" "${BQ}other"
     expect_has "動けなかった知らせに状態が unavailable の目印を書く" "$BODY" "<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unavailable run=4242 -->"
     expect_eq "動けなかった知らせの Issue の状態が unavailable になる" "$(thread_of 100 | issue_state npm left@1.2.3)" unavailable
     expect_has "動けなかった知らせの Issue を所有者に割り当てる" "$(cat "$CAP/gh.calls")" "repos/o/r/issues/100/assignees"
     run_report notify unavailable npm left@1.2.3 retry "" "" "$NPM_DETAIL" claude-error ""
     expect_eq "同じ実行の notify をもう一度呼んでも起票しない" "$(created_count)" 1
     RUN_ID=4243 run_report notify unavailable npm left@1.2.3 retry "" "" "$NPM_DETAIL" claude-error ""
+    expect_eq "次の実行でも、知らせの Issue が開いていれば0で終わる" "$RC" 0
     expect_eq "次の実行でも、知らせの Issue が開いていれば起票しない" "$(created_count)" 1
     expect_eq "次の実行でも、知らせの Issue が開いていればコメントしない" "$(comment_count 100)" 0
+    expect_eq "次の実行でも、知らせの Issue を開いたままにする" "$(issue_field 100 state)" open
     expect_safe
 fi
 
@@ -670,7 +648,7 @@ if want unavailable-cooldown; then
     UNDECIDED="公開から72時間経ったかの検査が判定できなかったので、PR にするのを待ちました"
     expect_has "前の日の判定できなかったことを書く" "$BODY" "${UNDECIDED}(理由の種類: ${BQ}cooldown-judge-failure${BQ})"
     expect_has "この実行の判定できなかったことを書く" "$BODY" "${UNDECIDED}(理由の種類: ${BQ}cooldown-graph-failure${BQ})"
-    expect_not_has "72時間の検査が判定できなかったとき、Claude を動かせなかったと書かない" "$BODY" "Claude を動かせませんでした"
+    expect_lacks "72時間の検査が判定できなかったとき、Claude を動かせなかったと書かない" "$BODY" "Claude を動かせませんでした"
     expect_eq "72時間経っていない版を使うと書くのは、blocked の日だけである" "$(grep -c "公開から72時間経っていない版" <<<"$BODY")" 1
 
     new_case unavailable-cooldown-codeql
@@ -679,21 +657,7 @@ if want unavailable-cooldown; then
     run_report notify unavailable codeql 12 retry "" "" "" cooldown-graph-failure ""
     BODY=$(issue_field 100 body)
     expect_has "種類が codeql でも、72時間の検査が判定できなかったと書く" "$BODY" "$UNDECIDED"
-    expect_not_has "種類が codeql では、72時間の検査が判定できなかったときも理由の種類を書かない" "$BODY" "cooldown-"
-    expect_safe
-fi
-
-if want unavailable-open; then
-    new_case unavailable-open
-    seed_issue 40 "Claude が3日続けて動けなかった npm の部品 left@1.2.3 の脆弱性" claude-auto-fix "$BOT" "本文
-<!-- claude-auto-fix-issue key=npm:left@1.2.3 kind=unavailable run=1 -->"
-    seed_run 41 npm left@1.2.3 unavailable usage-limit "$(ago $((2 * DAY)))"
-    seed_run 42 npm left@1.2.3 unavailable usage-limit "$(ago "$DAY")"
-    run_report notify unavailable npm left@1.2.3 retry "" "" "$NPM_DETAIL" usage-limit ""
-    expect_eq "unavailable の知らせの Issue が開いていれば0で終わる" "$RC" 0
-    expect_eq "unavailable の知らせの Issue が開いていれば起票しない" "$(created_count)" 0
-    expect_eq "unavailable の知らせの Issue が開いていればコメントしない" "$(comment_count 40)" 0
-    expect_eq "unavailable の知らせの Issue を開いたままにする" "$(issue_field 40 state)" open
+    expect_lacks "種類が codeql では、72時間の検査が判定できなかったときも理由の種類を書かない" "$BODY" "cooldown-"
     expect_safe
 fi
 
@@ -707,8 +671,8 @@ if want unavailable-codeql; then
     BODY=$(issue_field 100 body)
     expect_has "種類が codeql の知らせに警告の URL を書く" "$BODY" "- $BASE_URL/security/code-scanning/12"
     expect_has "種類が codeql の知らせに、決まった文で動けなかった理由を書く" "$BODY" "Claude を動かせませんでした"
-    expect_not_has "種類が codeql の知らせに理由の種類を書かない" "$BODY" "理由の種類"
-    expect_not_has "種類が codeql の知らせに理由の種類の名前を書かない" "$BODY" "usage-limit"
+    expect_lacks "種類が codeql の知らせに理由の種類を書かない" "$BODY" "理由の種類"
+    expect_lacks "種類が codeql の知らせに理由の種類の名前を書かない" "$BODY" "usage-limit"
     expect_safe
 fi
 

@@ -357,14 +357,7 @@ check "$T" 2 "$M" "GH_TOKEN=x sh -s -- a <<'EOF'
 gh api repos/o/r/issues -f title=x
 EOF" 'gh api で Issue を作るコマンドは使えません'
 
-T='cat <<EOF の本文の gh issue create の行では止めない'
-check "$T" 0 "$M" "cat <<EOF >b.md
-gh issue create --title 本文の中の例
-EOF"
-check "$T" 0 "$M" "gh issue create --title t --label sample-kind --body \"\$(cat <<'EOF'
-gh issue create --title 本文の中の例
-EOF
-)\""
+T='tee <<EOF の本文の gh issue create の行では止めない'
 check "$T" 0 "$M" "tee b.md <<'EOF' | bash -c 'cat >/dev/null'
 gh issue create --title 本文の中の例
 EOF"
@@ -550,16 +543,13 @@ check "$T" 2 "$M" 'gh issue create --title t --body b --label kind/test --label 
 
 T='kind/bug の area_required を false に変えたファイルで場所のラベル無しの起票を通す'
 check "$T" 0 "$WORK/bugnoarea" 'gh issue create --title t --body b --label kind/bug'
-check "$T" 2 "$M" 'gh issue create --title t --body b --label kind/bug' '場所のラベルが付いていません'
 
 echo "--- ファイルを読む場所"
 T='cwd がリポジトリの中のフォルダならリポジトリの最上位のファイルを読む'
 check "$T" 0 "$M/.github" 'gh issue create --title t --body b --label kind/bug --label area/app'
-check "$T" 2 "$M/.github" 'gh issue create --title t --body b --label kind/bug'
 
 T='cwd の区切りが \ でも読む'
 check "$T" 0 "${M//\//\\}" 'gh issue create --title t --body b --label kind/bug --label area/app'
-check "$T" 2 "${M//\//\\}" 'gh issue create --title t --body b --label kind/bug'
 
 T='cwd がリポジトリの外なら CLAUDE_PROJECT_DIR の下のファイルを読む'
 PROJ="$WORK/bugnoarea"

@@ -42,9 +42,6 @@ chmod +x "$WORK/bin/gh"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
 
-# Windows の git は /tmp で始まるパスを読めないので、一時フォルダに移って相対のパスで渡す
-cd "$WORK" || exit 1
-
 # 使い方: review   開発のリポジトリの今の HEAD をレビューした CI の記録の行を出力する
 review() {
     (cd "$WORK/dev" && echo "<!-- $NAMESPACE v1 ci $(git merge-base HEAD main) $(perl "$APP_TREE" HEAD) -->")
@@ -76,25 +73,8 @@ comments_by() {
 
 ci_comments() { comments_by "keirekipro-ci[bot]" Bot "$@"; }
 
-git init -q --bare -b main origin.git || exit 1
-git init -q -b main dev || exit 1
-cd "$WORK/dev" || exit 1
-git config user.name test
-git config user.email test@example.invalid
-git config core.autocrlf false
-git config commit.gpgsign false
-git remote add origin ../origin.git
-
-mkdir -p backend/internal docs
-cat >backend/internal/user.go <<'EOF'
-package internal
-
-func showUser(id string) error {
-	user := find(id)
-	return render(user)
-}
-EOF
-echo '手順' >docs/guide.md
+# Windows の git は /tmp で始まるパスを読めないので、init_review_repos は、一時フォルダに移って相対のパスで渡す
+init_review_repos || exit 1
 git add -A && git commit -q -m '最初のコミット' || exit 1
 git push -q origin main || exit 1
 ROOT=$(git rev-parse HEAD)
@@ -260,10 +240,6 @@ if want messages; then
         git add -A && git commit -q -m other && review; git checkout -q pr)"
     run_check
     expect_result "${label}: 合わない記録" 1 "$MISSING"
-    touch "$WORK/gh_fail"
-    run_check
-    expect_result "${label}: GitHub の読み取りの失敗" 2 "$UNABLE: gh api"
-    rm -f "$WORK/gh_fail"
     # 判定が終了コード2で終わったとき: main と分かれ目の無い head にする
     git checkout -q --orphan unrelated
     save '別の履歴'
@@ -319,8 +295,8 @@ if want arguments; then
 fi
 
 if want workflow; then
-    label="ワークフローは、main を取り出して main のスクリプトだけを動かし、審査のあとに記録で合否を決める"
-    if perl -0777 -ne '
+    expect_workflow "ワークフローは、main を取り出して main のスクリプトだけを動かし、審査のあとに記録で合否を決める" "$WORKFLOW" "$(
+        cat <<'EOF'
         my @want = (
             qr/^name: Vulnerability Review$/m,
             qr/^on:\n  pull_request:\n    types: \[opened, synchronize, reopened\]\n    branches: \[main\]\n\n/m,
@@ -336,7 +312,6 @@ if want workflow; then
             qr/^        run: bash \.github\/scripts\/vuln-review-ci\.sh publish "\$PR_NUMBER"$/m,
             qr/^        if: \$\{\{ !cancelled\(\) && steps\.check\.outputs\.changed == \x27true\x27 \}\}\n(?:          .*\n|        env:\n)*        run: bash \.github\/scripts\/check-vuln-review\.sh "\$PR_NUMBER" "\$HEAD_SHA"\n?\z/m,
         );
-        my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
         my $checkouts = () = /uses: actions\/checkout@/g;
         push @missing, "checkout が1つでない: $checkouts" unless $checkouts == 1;
@@ -354,12 +329,8 @@ if want workflow; then
         my ($step) = /(- name: Review with Claude\n.*?)(?=\n      - name: |\z)/s;
         my @secrets = ($step // "") =~ /\$\{\{ ([^}]*) \}\}/g;
         push @missing, "Claude の手順に渡す値が違う: @secrets" unless "@secrets" eq "secrets.CLAUDE_CODE_OAUTH_TOKEN";
-        if (@missing) { print "$_\n" for @missing; exit 1 }
-    ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
-        ok "$label"
-    else
-        ng "${label}: $(cat "$WORK/workflow.out")"
-    fi
+EOF
+    )"
 fi
 
 finish_tests

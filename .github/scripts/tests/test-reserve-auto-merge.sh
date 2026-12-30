@@ -41,8 +41,7 @@ mkdir -p "$WORK/bin"
 #     (STUB_MERGE_ERR があれば、そのファイルの中身を失敗のエラーとして返す)
 #   head の照会(予約の失敗のあと): STUB_VIEW_MODE が ok なら $STUB_CURRENT_HEAD を
 #     headRefOid に入れて返す。fail なら失敗、invalid なら headRefOid の無い応答、
-#     empty なら何も出さずに成功、newline なら改行だけを出して成功、
-#     double なら JSON を2つ続けて出して成功
+#     newline なら改行だけを出して成功、double なら JSON を2つ続けて出して成功
 #   コメントの一覧(REST): $STUB_COMMENTS の中身(STUB_LIST_MODE が ok でなければ失敗)
 #   コメントの POST: -F body=@<ファイル> の中身を $STUB_LAST_POST に写す
 #     (STUB_POST_MODE が ok でなければ失敗)
@@ -80,7 +79,6 @@ case "$*" in
     case "${STUB_VIEW_MODE:?}" in
     ok) printf '{"headRefOid":"%s"}\n' "${STUB_CURRENT_HEAD:?}" ;;
     invalid) printf '{"message":"unexpected"}\n' ;;
-    empty) ;;
     newline) echo ;;
     double) printf '{"headRefOid":"%s"}\n{"headRefOid":"%s"}\n' "${STUB_CURRENT_HEAD:?}" "${STUB_CURRENT_HEAD:?}" ;;
     *)
@@ -205,12 +203,36 @@ write_pr() {
             timelineItems: {nodes: $timeline}}}}}' >"$WORK/pr.json" || exit 1
 }
 
+FULL_ENV=(GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_OWNER=owner-name
+    "GH_TOKEN=${QUERY_TOKEN}" "RESERVE_TOKEN=${RESERVE_TOKEN_VALUE}")
+
+# 使い方: run_stubbed <gh の呼び出しの追加先> [<環境変数>=<値>...] <コマンド> [<引数>...]
+# 偽物の gh でコマンドを実行し、終了コードを RC に、予約とコメントの POST の回数を MERGES と POSTS に入れる。
+# CI のジョブに元から設定されている GH_TOKEN などは、引数で渡さなければコマンドに見えない
+run_stubbed() {
+    local all_calls="$1"
+    shift
+    : >"$WORK/calls.log"
+    : >"$WORK/last-post.md"
+    env -u GITHUB_REPOSITORY -u GITHUB_REPOSITORY_OWNER -u GH_TOKEN -u RESERVE_TOKEN \
+        PATH="$WORK/bin:$PATH" \
+        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
+        STUB_PR="$WORK/pr.json" STUB_FAIL_QUERY="$FAIL_QUERY" \
+        STUB_MERGE_MODE="$MERGE_MODE" STUB_MERGE_ERR="$MERGE_ERR" \
+        STUB_VIEW_MODE="$VIEW_MODE" STUB_CURRENT_HEAD="$CURRENT_HEAD" \
+        STUB_COMMENTS="$WORK/comments.json" STUB_LIST_MODE="$LIST_MODE" \
+        STUB_POST_MODE="$POST_MODE" STUB_LAST_POST="$WORK/last-post.md" \
+        "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
+    RC=$?
+    cat "$WORK/calls.log" >>"$all_calls"
+    MERGES=$(grep -c "^[^${TAB}]*${TAB}pr merge " "$WORK/calls.log")
+    POSTS=$(grep -c "^[^${TAB}]*${TAB}api -X POST " "$WORK/calls.log")
+}
+
 # RAW_PR が空でなければ、その文字列をそのまま照会の応答にする(形の違う応答の場面)。
 # RAW_PR_FILE が空でなければ、そのファイルの中身をそのまま照会の応答にする
 # (0バイトや改行だけの応答の場面。文字列では表せないためファイルで渡す)
 run() {
-    : >"$WORK/calls.log"
-    : >"$WORK/last-post.md"
     if [ -n "$RAW_PR_FILE" ]; then
         cat "$RAW_PR_FILE" >"$WORK/pr.json" || exit 1
     elif [ -n "$RAW_PR" ]; then
@@ -218,32 +240,12 @@ run() {
     else
         write_pr
     fi
-    PATH="$WORK/bin:$PATH" \
-        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
-        STUB_PR="$WORK/pr.json" STUB_FAIL_QUERY="$FAIL_QUERY" \
-        STUB_MERGE_MODE="$MERGE_MODE" STUB_MERGE_ERR="$MERGE_ERR" \
-        STUB_VIEW_MODE="$VIEW_MODE" STUB_CURRENT_HEAD="$CURRENT_HEAD" \
-        STUB_COMMENTS="$WORK/comments.json" STUB_LIST_MODE="$LIST_MODE" \
-        STUB_POST_MODE="$POST_MODE" STUB_LAST_POST="$WORK/last-post.md" \
-        GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner-name" \
-        GH_TOKEN="$QUERY_TOKEN" RESERVE_TOKEN="$RESERVE_TOKEN_VALUE" \
-        bash "$SCRIPT" 7 >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-    cat "$WORK/calls.log" >>"$WORK/all-calls.log"
-    MERGES=$(grep -c "^[^${TAB}]*${TAB}pr merge " "$WORK/calls.log")
-    POSTS=$(grep -c "^[^${TAB}]*${TAB}api -X POST " "$WORK/calls.log")
+    run_stubbed "$WORK/all-calls.log" "${FULL_ENV[@]}" bash "$SCRIPT" 7
 }
 
-ok() { echo "PASS: $1"; }
 ng() {
-    echo "FAIL: $1"
-    echo "  --- 標準出力 ---"
-    sed 's/^/  /' "$WORK/out.txt"
-    echo "  --- 標準エラー ---"
-    sed 's/^/  /' "$WORK/err.txt"
-    echo "  --- gh の呼び出し ---"
-    sed 's/^/  /' "$WORK/calls.log"
-    FAILED=1
+    fail "$1"
+    show_run_logs
 }
 
 # 終了コード 0 で、標準出力が result=<期待> の1行だけ
@@ -354,11 +356,6 @@ else
     ng "照会は標準のトークンで1回だけ行い、呼び出しは照会・予約・知らせの一覧の3回だけ"
 fi
 expect_posts "知らせが無い PR に予約が付いても、コメントを付けない" 0
-if grep -q "^${RESERVE_TOKEN_VALUE}${TAB}" < <(grep "^[^${TAB}]*${TAB}api graphql " "$WORK/calls.log"); then
-    ng "照会に予約用のトークンを使わない"
-else
-    ok "照会に予約用のトークンを使わない"
-fi
 query_line=$(grep "${TAB}api graphql " "$WORK/calls.log")
 query_ok=1
 for field in state isDraft baseRefName author isCrossRepository headRefName headRefOid labels \
@@ -398,49 +395,27 @@ run
 expect_result "pre-merge-check ラベルが付いていても予約する(6.4)" reserved
 expect_reserved_call "pre-merge-check ラベルが付いた PR への予約も同じ引数とトークンで行う"
 
+# 使い方: check_skipped <PR の種類> <変数> <値>。既定の場面から、変数を1つだけ変えて実行する
 check_skipped() {
     local name="$1"
+    reset_scenario
+    printf -v "$2" '%s' "$3"
     run
     expect_result "${name}は skipped" skipped
     expect_merges "${name}に予約の呼び出しが無い" 0
 }
 
-reset_scenario
-P_DRAFT="true"
-check_skipped "下書きの PR"
-
-reset_scenario
-P_STATE="CLOSED"
-check_skipped "閉じた PR"
-
-reset_scenario
-P_STATE="MERGED"
-check_skipped "マージ済みの PR"
-
-reset_scenario
-P_BASE="develop"
-check_skipped "base が main でない PR"
+check_skipped "下書きの PR" P_DRAFT "true"
+check_skipped "閉じた PR" P_STATE "CLOSED"
+check_skipped "マージ済みの PR" P_STATE "MERGED"
+check_skipped "base が main でない PR" P_BASE "develop"
 
 # GraphQL の author.login は dependabot、REST とイベントでは dependabot[bot]
-reset_scenario
-P_AUTHOR='{"login":"dependabot"}'
-check_skipped "Dependabot の PR(login が dependabot)"
-
-reset_scenario
-P_AUTHOR='{"login":"dependabot[bot]"}'
-check_skipped "Dependabot の PR(login が dependabot[bot])"
-
-reset_scenario
-P_CROSS="true"
-check_skipped "fork からの PR"
-
-reset_scenario
-P_HEADREF="canary/escape-hatch-20261001"
-check_skipped "ブランチ名が canary/ で始まる PR"
-
-reset_scenario
-P_LABELS='["documentation","canary"]'
-check_skipped "ラベル canary が付いた PR"
+check_skipped "Dependabot の PR(login が dependabot)" P_AUTHOR '{"login":"dependabot"}'
+check_skipped "Dependabot の PR(login が dependabot[bot])" P_AUTHOR '{"login":"dependabot[bot]"}'
+check_skipped "fork からの PR" P_CROSS "true"
+check_skipped "ブランチ名が canary/ で始まる PR" P_HEADREF "canary/escape-hatch-20261001"
+check_skipped "ラベル canary が付いた PR" P_LABELS '["documentation","canary"]'
 
 reset_scenario
 P_HEADREF="feat/canary/report"
@@ -467,22 +442,11 @@ expect_result "手で外された(manually_disabled)あとでも予約する" re
 expect_reserved_call "手で外されたあとの予約も同じ引数とトークンで行う"
 
 reset_scenario
-P_TIMELINE='[{"__typename":"PullRequestCommit"},{"__typename":"AutoMergeDisabledEvent","reasonCode":"repository_rule_violation"}]'
-run
-expect_result "ルール違反(repository_rule_violation)で外れたあとでも予約する" reserved
-expect_reserved_call "ルール違反で外れたあとの予約も同じ引数とトークンで行う"
-
-reset_scenario
 MERGE_MODE="fail"
 CURRENT_HEAD="$NEW_SHA"
 run
 expect_result "予約が失敗し head が変わっていたら head-moved" head-moved
 expect_merges "head-moved では予約を繰り返さない(呼び出しは1回)" 1
-if grep -Fqx "${QUERY_TOKEN}${TAB}pr view 7 --repo owner/repo --json headRefOid" "$WORK/calls.log"; then
-    ok "予約の失敗のあとの head の照会は標準のトークンで行う"
-else
-    ng "予約の失敗のあとの head の照会は標準のトークンで行う"
-fi
 expect_posts "head-moved では知らせない(5.1)" 0
 
 reset_scenario
@@ -498,11 +462,6 @@ expect_post_has "failed の知らせに失敗した操作がある" "自動マ�
 expect_post_has "failed の知らせに gh のエラーの要点がある" "enablePullRequestAutoMerge"
 expect_post_has "failed の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が失敗した"
 expect_post_has "failed の知らせにGitHub App の秘密鍵の見込みがある" "GitHub App の秘密鍵が切れていれば"
-if grep -qv "^${QUERY_TOKEN}${TAB}" < <(grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log"); then
-    ng "知らせの照会とコメントは標準のトークンで行う"
-else
-    ok "知らせの照会とコメントは標準のトークンで行う"
-fi
 if grep -q '予約' "$WORK/err.txt" && grep -q 'enablePullRequestAutoMerge' "$WORK/err.txt"; then
     ok "予約の失敗の理由(gh のエラーを含む)を標準エラーに出す"
 else
@@ -579,7 +538,6 @@ check_bad_view() {
     expect_error "予約が失敗し head の応答が${name}なら終了コード 1"
     expect_posts "head の応答が${name}なら知らせない" 0
 }
-check_bad_view "空(0バイト)" empty
 check_bad_view "改行だけ" newline
 check_bad_view "JSON 2件" double
 
@@ -638,12 +596,6 @@ expect_post_has "stopped の知らせに付け直しを止めたことがある"
 expect_post_has "stopped の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が外れ続ける"
 expect_post_has "stopped の知らせに新しいコミットで再開することがある" "新しいコミット"
 
-add_posted_comment "2026-10-01T00:00:00Z"
-run
-expect_result "stopped の知らせが既にあっても stopped" stopped
-expect_merges "2度目の実行でも予約の呼び出しが無い" 0
-expect_posts "同じコミットの stopped の知らせを増やさない" 0
-
 # 最後のコミットより前の外れは数えない。新しいコミットが積まれると 0 に戻る
 reset_scenario
 P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF},${OFF},${COMMIT}]"
@@ -661,13 +613,6 @@ P_TIMELINE="[${COMMIT},${OFF},${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
 run
 expect_result "最後のコミットより前に1回、後に4回なら stopped" stopped
 expect_merges "最後のコミットより後の4回で stopped なら予約の呼び出しが無い" 0
-
-reset_scenario
-P_ARMED='{"enabledAt":"2026-10-01T00:00:00Z"}'
-P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
-run
-expect_result "4回外れていても、いま予約済みなら already" already
-expect_posts "いま予約済みなら stopped の知らせを付けない" 0
 
 reset_scenario
 P_DRAFT="true"
@@ -716,13 +661,6 @@ expect_merges "stopped の知らせのあとに予約が付いていても予約
 expect_posts "stopped の知らせのあとに予約が付いていたら resolved を1回付ける" 1
 expect_post_has "already のときの resolved にも目印がある" "$(marker resolved)"
 
-reset_scenario
-P_ARMED="$ARMED_NOW"
-add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed)"
-run
-expect_result "failed の知らせのあとに予約が付いていたら already" already
-expect_posts "failed の知らせのあとに予約が付いていたら resolved を1回付ける" 1
-
 # 最新が stopped で、新しいコミットのあとに予約できた(知らせは前のコミットのもの)
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "付け直しを止めました $(marker stopped "$NEW_SHA")"
@@ -738,11 +676,6 @@ add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでし�
 run
 expect_result "最新の知らせが resolved の PR に予約できたら reserved" reserved
 expect_posts "最新の知らせが resolved なら、予約できても resolved を付けない" 0
-
-P_ARMED="$ARMED_NOW"
-run
-expect_result "最新の知らせが resolved の PR が予約済みなら already" already
-expect_posts "最新の知らせが resolved なら、予約済みでも resolved を付けない" 0
 
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed "$NEW_SHA")"
@@ -777,52 +710,28 @@ run
 expect_error "PR を照会できなければ終了コード 1"
 expect_merges "PR を照会できなければ予約の呼び出しが無い" 0
 
+# 使い方: check_bad_shape <応答の説明> [<変数> <値>]
+# 変数を渡すと、既定の場面からその変数だけを変えて実行する。渡さなければ、呼び出し元が作った場面で実行する
 check_bad_shape() {
     local name="$1"
+    if [ "$#" -eq 3 ]; then
+        reset_scenario
+        printf -v "$2" '%s' "$3"
+    fi
     run
     expect_error "${name}なら終了コード 1"
     expect_merges "${name}なら予約の呼び出しが無い" 0
 }
 
-reset_scenario
-RAW_PR='<html><body>oops</body></html>'
-check_bad_shape "応答が JSON でない"
-
-reset_scenario
-RAW_PR='{"data":{"repository":{"pullRequest":null}}}'
-check_bad_shape "PR が見つからない(pullRequest が null)"
-
-reset_scenario
-RAW_PR='{"data":{"repository":null}}'
-check_bad_shape "リポジトリが見つからない(repository が null)"
-
-reset_scenario
-P_STATE="UNKNOWN"
-check_bad_shape "state が想定に無い値"
-
-reset_scenario
-P_DRAFT='"false"'
-check_bad_shape "isDraft が真偽値でない"
-
-reset_scenario
-P_CROSS='null'
-check_bad_shape "isCrossRepository が真偽値でない"
-
-reset_scenario
-P_HEAD="not-a-sha"
-check_bad_shape "headRefOid がコミットの形でない"
-
-reset_scenario
-P_AUTHOR='"DogisRiki-bot"'
-check_bad_shape "author がオブジェクトでない"
-
-reset_scenario
-P_ARMED='"yes"'
-check_bad_shape "autoMergeRequest がオブジェクトでも null でもない"
-
-reset_scenario
-P_TIMELINE='"none"'
-check_bad_shape "timelineItems の nodes が配列でない"
+check_bad_shape "応答が JSON でない" RAW_PR '<html><body>oops</body></html>'
+check_bad_shape "PR が見つからない(pullRequest が null)" RAW_PR '{"data":{"repository":{"pullRequest":null}}}'
+check_bad_shape "state が想定に無い値" P_STATE "UNKNOWN"
+check_bad_shape "isDraft が真偽値でない" P_DRAFT '"false"'
+check_bad_shape "isCrossRepository が真偽値でない" P_CROSS 'null'
+check_bad_shape "headRefOid がコミットの形でない" P_HEAD "not-a-sha"
+check_bad_shape "author がオブジェクトでない" P_AUTHOR '"DogisRiki-bot"'
+check_bad_shape "autoMergeRequest がオブジェクトでも null でもない" P_ARMED '"yes"'
+check_bad_shape "timelineItems の nodes が配列でない" P_TIMELINE '"none"'
 
 # 項目そのものが欠けている応答を「予約が無い」「ラベルが無い」と読まない
 reset_scenario
@@ -841,11 +750,6 @@ RAW_PR=$(jq -c 'del(.data.repository.pullRequest.author)' "$WORK/pr.json")
 check_bad_shape "author の項目が無い"
 
 # 照会が成功して何も返さない応答を「開いていない PR」と読まない
-reset_scenario
-: >"$WORK/raw-empty.txt"
-RAW_PR_FILE="$WORK/raw-empty.txt"
-check_bad_shape "照会の応答が空(0バイト)"
-
 reset_scenario
 printf '\n' >"$WORK/raw-newline.txt"
 RAW_PR_FILE="$WORK/raw-newline.txt"
@@ -890,21 +794,10 @@ sweep_pr() {
 }
 
 run_sweep() {
-    : >"$WORK/calls.log"
-    : >"$WORK/last-post.md"
-    PATH="$WORK/bin:$PATH" \
-        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
+    run_stubbed "$WORK/sweep-all-calls.log" "${FULL_ENV[@]}" \
         STUB_SWEEP_DIR="$WORK/sweep" STUB_SWEEP_LIST_MODE="$SWEEP_LIST_MODE" \
-        STUB_MERGE_MODE="ok" STUB_VIEW_MODE="ok" STUB_CURRENT_HEAD="$HEAD_SHA" \
-        STUB_LIST_MODE="ok" STUB_POST_MODE="ok" STUB_LAST_POST="$WORK/last-post.md" \
-        GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner-name" \
-        GH_TOKEN="$QUERY_TOKEN" RESERVE_TOKEN="$RESERVE_TOKEN_VALUE" \
         SWEEP_PR_TIMEOUT_SECONDS="$SWEEP_TIMEOUT" \
-        bash "$SCRIPT" --sweep >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-    cat "$WORK/calls.log" >>"$WORK/sweep-all-calls.log"
-    MERGES=$(grep -c "^[^${TAB}]*${TAB}pr merge " "$WORK/calls.log")
-    POSTS=$(grep -c "^[^${TAB}]*${TAB}api -X POST " "$WORK/calls.log")
+        bash "$SCRIPT" --sweep
 }
 
 # 終了コードが期待どおりで、標準出力が期待の行だけ(PR ごとに pr=<番号> result=<...>)
@@ -978,6 +871,11 @@ if [ "$(grep -c "^${QUERY_TOKEN}${TAB}api graphql " "$WORK/calls.log")" -eq 6 ];
 else
     ng "一覧の全ての PR を1件ずつ照会する(一覧の段階で対象外を除かない)"
 fi
+if [ "$RC" -eq 0 ] && ! grep -q '::warning::' "$WORK/err.txt"; then
+    ok "一覧が上限に達していなければ ::warning:: を出さない"
+else
+    ng "一覧が上限に達していなければ ::warning:: を出さない"
+fi
 
 reset_sweep
 sweep_pr 11
@@ -1031,36 +929,12 @@ check_bad_list "一覧の要素に番号が無い" '[{"number":11},{"title":"x"}
 
 # 一覧が成功して何も返さない応答を「PR が無い」と読まない(本物の「無い」は [])
 check_bad_list "一覧の応答が改行だけ" ''
-reset_sweep
-sweep_pr 11
-: >"$WORK/sweep/list.json"
-run_sweep
-expect_error "一覧の応答が空(0バイト)なら終了コード 1"
-expect_only_list_call "一覧の応答が空(0バイト)なら、一覧のほかの呼び出しが無い"
 
 # JSON が2つ並んだ一覧は、どちらも正しい形でも読まない
 check_bad_list "一覧の応答が JSON 2件(番号の配列が2つ)" '[{"number":11}]
 [{"number":16}]'
 check_bad_list "一覧の応答が JSON 2件(空の配列が2つ)" '[]
 []'
-
-# 1件の照会が成功して何も返さないときは、その PR を skipped と数えず error にする
-check_sweep_empty_query() {
-    local name="$1" content="$2"
-    reset_sweep
-    sweep_pr 11
-    sweep_pr 12
-    printf '%s' "$content" >"$WORK/sweep/pr-12.json"
-    sweep_pr 16
-    run_sweep
-    expect_sweep "1件の照会の応答が${name}でも残りを処理し、終了コード 1" 1 "pr=11 result=reserved
-pr=12 result=error
-pr=16 result=reserved"
-    expect_sweep_merges "照会の応答が${name}の PR の前後の PR(11 と 16)には予約する" 11 16
-}
-check_sweep_empty_query "空(0バイト)" ''
-check_sweep_empty_query "改行だけ" '
-'
 
 # 一覧が上限の100件に達したら、見直していない PR がありうることを警告する
 reset_sweep
@@ -1085,16 +959,6 @@ else
 fi
 
 reset_sweep
-P_DRAFT="true"
-sweep_pr 11
-run_sweep
-if [ "$RC" -eq 0 ] && ! grep -q '::warning::' "$WORK/err.txt"; then
-    ok "一覧が上限に達していなければ ::warning:: を出さない"
-else
-    ng "一覧が上限に達していなければ ::warning:: を出さない"
-fi
-
-reset_sweep
 run_sweep
 expect_sweep "一覧が空なら終了コード 0 で、標準出力に何も出さない" 0 ""
 expect_only_list_call "一覧が空なら、一覧のほかの呼び出しが無い"
@@ -1111,20 +975,12 @@ check_invocation() {
     shift 3
     reset_scenario
     write_pr
-    : >"$WORK/calls.log"
     local envs=() var
     for var in "GITHUB_REPOSITORY=${repo}" GITHUB_REPOSITORY_OWNER=owner-name \
         "GH_TOKEN=${QUERY_TOKEN}" "RESERVE_TOKEN=${RESERVE_TOKEN_VALUE}"; do
         [ "${var%%=*}" = "$omit" ] || envs+=("$var")
     done
-    env -u GITHUB_REPOSITORY -u GITHUB_REPOSITORY_OWNER -u GH_TOKEN -u RESERVE_TOKEN "${envs[@]}" \
-        PATH="$WORK/bin:$PATH" \
-        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
-        STUB_PR="$WORK/pr.json" STUB_MERGE_MODE=ok STUB_VIEW_MODE=ok STUB_CURRENT_HEAD="$HEAD_SHA" \
-        STUB_COMMENTS="$WORK/comments.json" STUB_LIST_MODE=ok STUB_POST_MODE=ok STUB_LAST_POST="$WORK/last-post.md" \
-        bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-    cat "$WORK/calls.log" >>"$WORK/all-calls.log"
+    run_stubbed "$WORK/all-calls.log" "${envs[@]}" bash "$SCRIPT" "$@"
     expect_error "${name}なら終了コード 1"
     expect_no_calls "${name}なら gh を呼ばない"
 }

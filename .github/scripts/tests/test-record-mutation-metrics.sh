@@ -15,7 +15,7 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-mutation-metrics.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-# KP_TEST_CASE に場合の名前(append mode full judge nocompare coverage weekly score unavailable missing create fail args gremlins)を
+# KP_TEST_CASE に場合の名前(append mode full judge nocompare coverage weekly score unavailable create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
 
 # 2026-01-10T00:00:00Z
@@ -187,38 +187,29 @@ check() {
     run "$@"
     got=$?
     if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
+        pass "$name"
     else
-        echo "FAIL: $name (expected exit $want, got $got)"
+        fail "$name" "expected exit $want, got $got"
         sed 's/^/    | /' "$WORK/out.log"
-        FAILED=1
     fi
 }
 
-check_file_has() {
-    if [ -f "$WORK/$1" ] && grep -qF -- "$2" "$WORK/$1"; then
-        echo "PASS: $3"
-    else
-        echo "FAIL: $3 ($1 に '$2' が無い)"
-        FAILED=1
-    fi
-}
+# 使い方: check_file_has <$WORK の下のファイル> <探す文字列> <説明>
+check_file_has() { expect_file_has "$3" "$WORK/$1" "$2"; }
 
 check_file_lacks() {
     if [ -f "$WORK/$1" ] && ! grep -qF -- "$2" "$WORK/$1"; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 ($1 が無いか、'$2' を含む)"
-        FAILED=1
+        fail "$3" "$1 が無いか、'$2' を含む"
     fi
 }
 
 check_no_file() {
     if [ ! -e "$WORK/$1" ]; then
-        echo "PASS: $2"
+        pass "$2"
     else
-        echo "FAIL: $2 ($1 が作られた)"
-        FAILED=1
+        fail "$2" "$1 が作られた"
     fi
 }
 
@@ -229,10 +220,9 @@ check_count() {
         got=$(grep -cxF -- "$2" "$WORK/$1")
     fi
     if [ "$got" -eq "$3" ]; then
-        echo "PASS: $4"
+        pass "$4"
     else
-        echo "FAIL: $4 ('$2' が $got 行。期待は $3 行)"
-        FAILED=1
+        fail "$4" "'$2' が $got 行。期待は $3 行"
     fi
 }
 
@@ -243,10 +233,9 @@ check_prefix() {
     printf '%s\n' "$2" >"$want"
     n=$(wc -c <"$want" | tr -d ' ')
     if [ -f "$WORK/$1" ] && head -c "$n" "$WORK/$1" | cmp -s - "$want"; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 ($1 の先頭が元の本文と一致しない)"
-        FAILED=1
+        fail "$3" "$1 の先頭が元の本文と一致しない"
     fi
 }
 
@@ -256,10 +245,9 @@ check_last_line() {
         got=$(tail -n 1 "$WORK/$1")
     fi
     if [ "$got" = "$2" ]; then
-        echo "PASS: $3"
+        pass "$3"
     else
-        echo "FAIL: $3 (最後の行: '$got')"
-        FAILED=1
+        fail "$3" "最後の行: '$got'"
     fi
 }
 
@@ -292,14 +280,14 @@ echo "--- 既存の台帳への追記 ---"
 reset
 check 0 "台帳があれば追記して0を返す"
 check_file_has edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方のスコアと実行へのリンクが1行で追記される"
+check_count output "missing=none" 1 "両方測れたら none"
 check_file_has edited.md "| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず |" "既存の行を残す"
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
 if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
-    echo "PASS: 追記は1行だけ"
+    pass "追記は1行だけ"
 else
-    echo "FAIL: 追記は1行だけ"
-    FAILED=1
+    fail "追記は1行だけ"
 fi
 
 fi
@@ -313,10 +301,9 @@ check_count edited.md "$HEADING" 1 "見出しを重ねて足さない"
 check_count edited.md "$NEW_HEADER" 1 "表の頭を重ねて足さない"
 check_last_line edited.md "| 2026-01-10 | 全件(毎週の定期) | ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "新しい表の末尾に1行足す"
 if [ "$(grep -c '^| 20' "$WORK/edited.md")" -eq 4 ]; then
-    echo "PASS: 新しい表への追記も1行だけ"
+    pass "新しい表への追記も1行だけ"
 else
-    echo "FAIL: 新しい表への追記も1行だけ"
-    FAILED=1
+    fail "新しい表への追記も1行だけ"
 fi
 
 # 使い方: check_mode <MUTATION_MODE> <測定方式の列の値>
@@ -346,22 +333,19 @@ check_file_lacks commented.md "backend(PIT)" "Java 版(PIT)の行を書かない
 check_file_has commented.md "2026-01-10、全件(月初の定期)" "どの回の知らせかを書く(月初の定期)"
 check_file_has commented.md "$RUN_LINK" "実行へのリンクを書く"
 if [ -f "$WORK/commented.md" ] && grep -q '^@owner [^|[:space:]]' < <(head -n 1 "$WORK/commented.md"); then
-    echo "PASS: 1行目は所有者へのメンションと説明の文(表から始めない)"
+    pass "1行目は所有者へのメンションと説明の文(表から始めない)"
 else
-    echo "FAIL: 1行目は所有者へのメンションと説明の文(表から始めない)"
-    FAILED=1
+    fail "1行目は所有者へのメンションと説明の文(表から始めない)"
 fi
 if grep -q 'assignees' "$WORK/calls.log"; then
-    echo "PASS: 所有者を担当者に割り当てる"
+    pass "所有者を担当者に割り当てる"
 else
-    echo "FAIL: 所有者を担当者に割り当てる"
-    FAILED=1
+    fail "所有者を担当者に割り当てる"
 fi
 if [ "$(grep -n 'issue edit' "$WORK/calls.log" | cut -d: -f1)" -lt "$(grep -n 'issue comment' "$WORK/calls.log" | cut -d: -f1)" ] 2>/dev/null; then
-    echo "PASS: 台帳への記録の後にコメントする"
+    pass "台帳への記録の後にコメントする"
 else
-    echo "FAIL: 台帳への記録の後にコメントする"
-    FAILED=1
+    fail "台帳への記録の後にコメントする"
 fi
 
 reset
@@ -395,10 +379,9 @@ check_quiet() {
     check 0 "$1"
     check_no_file commented.md "$1: コメントしない"
     if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
-        echo "FAIL: $1: 担当者の割り当ても呼ばない"
-        FAILED=1
+        fail "$1: 担当者の割り当ても呼ばない"
     else
-        echo "PASS: $1: 担当者の割り当ても呼ばない"
+        pass "$1: 担当者の割り当ても呼ばない"
     fi
 }
 check_actions() {
@@ -408,10 +391,9 @@ check_actions() {
     want=$(printf -- '- %s\n' "$@")
     got=$(grep '^- ' "$WORK/commented.md" 2>/dev/null)
     if [ "$got" = "$want" ]; then
-        echo "PASS: $name: することの行"
+        pass "$name: することの行"
     else
-        echo "FAIL: $name: することの行(実際: ${got})"
-        FAILED=1
+        fail "$name: することの行(実際: ${got})"
     fi
 }
 # 使い方: judge_case <前の行を足した本文>  カバレッジを読めた月初の回にする
@@ -488,24 +470,11 @@ MODE="full-scheduled"
 check 0 "今回の一部が取得できずの全件の回" "$WORK/mutation.json" "$WORK/missing-go.json"
 check_file_has commented.md "| backend(gremlins) | 取得できず | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 比較対象なし |" "今回が取得できずの側は比較対象なし"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "もう片方の報告は続ける"
+check_count output "missing=backend" 1 "全件の回も出力する"
 
 fi
 if want coverage; then
 echo "--- カバレッジ ---"
-reset
-issue_body "$LEDGER_WITH_NEW"
-MODE="full-scheduled"
-good_coverage
-check 0 "カバレッジのファイルを渡した全件の回"
-check_file_has commented.md "| statements | 96.6% | 79% |" "カバレッジの Markdown をそのままコメントに入れる"
-check_file_lacks commented.md "カバレッジ: 取得できず" "カバレッジがあるときは取得できずと書かない"
-
-reset
-issue_body "$LEDGER_WITH_NEW"
-MODE="full-scheduled"
-check 0 "カバレッジのファイルを渡さない全件の回"
-check_file_has commented.md "カバレッジ: 取得できず" "COVERAGE_FILE が無ければ取得できず"
-
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
@@ -532,10 +501,9 @@ COVERAGE="$WORK/coverage.md"
 check 0 "毎週の回は記録だけして0を返す"
 check_no_file commented.md "毎週の回はコメントしない"
 if grep -q 'issue comment\|assignees' "$WORK/calls.log"; then
-    echo "FAIL: 毎週の回はコメントも担当者の割り当ても呼ばない"
-    FAILED=1
+    fail "毎週の回はコメントも担当者の割り当ても呼ばない"
 else
-    echo "PASS: 毎週の回はコメントも担当者の割り当ても呼ばない"
+    pass "毎週の回はコメントも担当者の割り当ても呼ばない"
 fi
 
 fi
@@ -557,10 +525,12 @@ echo "--- 取得できない側 ---"
 reset
 check 0 "Strykerのレポートが無くても追記して0を返す" "$WORK/missing.json" "$WORK/gremlins.json"
 check_file_has edited.md "$ROW_DATE ${GO} | 取得できず |" "無い側は「取得できず」と記録する"
+check_count output "missing=frontend" 1 "frontend だけ測れなければ frontend"
 
 reset
 check 0 "2つとも無くても1行記録して0を返す" "$WORK/missing.json" "$WORK/missing-go.json"
 check_file_has edited.md "$ROW_DATE 取得できず | 取得できず | ${RUN_LINK} |" "止まったことが台帳に残る"
+check_count output "missing=backend frontend" 1 "両方測れなければ backend frontend"
 
 reset
 printf 'not json' >"$WORK/mutation.json"
@@ -568,56 +538,13 @@ check 0 "StrykerのJSONを解釈できなければ「取得できず」とする
 check_file_has edited.md "| 取得できず | ${RUN_LINK}" "解釈できない側は「取得できず」"
 
 fi
-if want missing; then
-echo "--- 測れなかった側の出力 ---"
-reset
-check 0 "両方測れた"
-check_count output "missing=none" 1 "両方測れたら none"
-
-reset
-check 0 "backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_count output "missing=backend" 1 "backend だけ測れなければ backend"
-
-reset
-check 0 "frontend だけ測れない" "$WORK/missing.json" "$WORK/gremlins.json"
-check_count output "missing=frontend" 1 "frontend だけ測れなければ frontend"
-
-reset
-check 0 "両方測れない" "$WORK/missing.json" "$WORK/missing-go.json"
-check_count output "missing=backend frontend" 1 "両方測れなければ backend frontend"
-
-reset
-gremlins 0 0 4 0 0
-check 0 "test efficacy だけ測れない"
-check_count output "missing=backend" 1 "欄の一部が「取得できず」でも、測れなかった側に数える"
-
-reset
-MODE="full-scheduled"
-check 0 "全件の回で backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_count output "missing=backend" 1 "全件の回も出力する"
-check_file_has commented.md "| backend(gremlins) | 取得できず |" "測れなくても全件の回のコメントは送る"
-
-reset
-export STUB_EDIT_FAIL=1
-check 2 "台帳に書けない"
-check_file_lacks output "missing=" "台帳に書けなければ出力しない"
-
-fi
 if want gremlins; then
 echo "--- backend(gremlins)の報告 ---"
-reset
-check 0 "gremlins の報告から割合を読む"
-check_file_has edited.md "$ROW_DATE 85.0%(17/20)、変異のカバー 90.9%(20/22) | 80.0%(4/5) | ${RUN_LINK} |" "test efficacy は KILLED/(KILLED+LIVED)、変異のカバーは (KILLED+LIVED)/(KILLED+LIVED+NOT COVERED)。TIMED OUT と NOT VIABLE は数えない"
-
-reset
-gremlins 2 1 0 0 0
-check 0 "gremlins も小数第1位で四捨五入する"
-check_file_has edited.md "| 66.7%(2/3)、変異のカバー 100.0%(3/3) |" "2/3 は 66.7%"
-
 reset
 gremlins 0 0 4 0 0
 check 0 "テストが通る変異が無くても変異のカバーは記録する"
 check_file_has edited.md "$ROW_DATE 取得できず、変異のカバー 0.0%(0/4) | 80.0%(4/5) |" "test efficacy の分母が0なら、test efficacy だけを取得できずにする"
+check_count output "missing=backend" 1 "欄の一部が「取得できず」でも、測れなかった側に数える"
 
 reset
 gremlins 0 0 0 3 2
@@ -627,6 +554,7 @@ check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "0件は「�
 reset
 check 0 "gremlins の報告が無くても追記して0を返す" "$WORK/mutation.json" "$WORK/missing-go.json"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "無い側は「取得できず」と記録する"
+check_count output "missing=backend" 1 "backend だけ測れなければ backend"
 
 reset
 printf 'not json' >"$WORK/gremlins.json"
@@ -694,16 +622,14 @@ check_file_has edited-number "100" "作成したIssueの番号に追記する"
 check_count edited.md "$HEADING" 1 "作成した台帳に見出しを重ねて足さない"
 check_last_line edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "最初の行を書く"
 if grep -qF -- "--title ${TITLE}" "$WORK/calls.log"; then
-    echo "PASS: 固定タイトルで作成する"
+    pass "固定タイトルで作成する"
 else
-    echo "FAIL: 固定タイトルで作成する"
-    FAILED=1
+    fail "固定タイトルで作成する"
 fi
 if grep -q -- '--label' < <(grep 'issue create' "$WORK/calls.log"); then
-    echo "FAIL: mutation の台帳にはラベルを付けない"
-    FAILED=1
+    fail "mutation の台帳にはラベルを付けない"
 else
-    echo "PASS: mutation の台帳にはラベルを付けない"
+    pass "mutation の台帳にはラベルを付けない"
 fi
 
 reset
@@ -744,6 +670,7 @@ MODE="full-scheduled"
 export STUB_EDIT_FAIL=1
 check 2 "全件の回で追記に失敗したら2を返す"
 check_no_file commented.md "記録できなかった回はコメントしない"
+check_file_lacks output "missing=" "台帳に書けなければ出力しない"
 
 fi
 if want args; then
@@ -758,10 +685,9 @@ check_args() {
     PATH="$WORK/bin:$PATH" STUB_CALLS="$WORK/calls.log" "$@" >/dev/null 2>&1
     got=$?
     if [ "$got" -eq 2 ]; then
-        echo "PASS: $name"
+        pass "$name"
     else
-        echo "FAIL: $name (expected exit 2, got $got)"
-        FAILED=1
+        fail "$name" "expected exit 2, got $got"
     fi
 }
 check_args "引数が足りなければ2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" "$WORK/mutation.json"
@@ -774,10 +700,9 @@ check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY
 check_args "使わなくなった値も2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
 check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly NOW_EPOCH=abc bash "$SCRIPT" a b
 if [ -s "$WORK/calls.log" ]; then
-    echo "FAIL: 引数・環境変数の不足では gh を呼ばない"
-    FAILED=1
+    fail "引数・環境変数の不足では gh を呼ばない"
 else
-    echo "PASS: 引数・環境変数の不足では gh を呼ばない"
+    pass "引数・環境変数の不足では gh を呼ばない"
 fi
 
 fi

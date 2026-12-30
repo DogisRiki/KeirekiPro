@@ -19,55 +19,11 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-codeql-pr-alerts.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+STUB_LISTS='main ref=refs/heads/main
+pr ref=refs/pull/*/merge'
+# shellcheck source=.github/scripts/tests/lib-test-codeql-alerts.sh
+. "$(dirname "$0")/lib-test-codeql-alerts.sh"
 
-mkdir -p "$WORK/bin"
-
-# 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
-# URL の ref が refs/heads/main なら $STUB_DIR/main.json、refs/pull/<番号>/merge なら
-# $STUB_DIR/pr.json に --jq の式を当てる。<名前>.page2.json があれば、2ページ目として
-# 同じ式を別に当てて続けて出す(--paginate と --jq を併せたときの gh と同じく、
-# 式はページごとに当たる)。
-# STUB_FAIL に main か pr を入れると、その一覧の呼び出しだけ失敗させる。
-cat >"$WORK/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${STUB_CALLS:?}"
-url=""
-prog=""
-want=0
-for a in "$@"; do
-    if [ "$want" = 1 ]; then
-        prog="$a"
-        want=0
-        continue
-    fi
-    case "$a" in
-    --jq) want=1 ;;
-    repos/*) url="$a" ;;
-    esac
-done
-case "$url" in
-*code-scanning/alerts*ref=refs/heads/main*) name=main ;;
-*code-scanning/alerts*ref=refs/pull/*/merge*) name=pr ;;
-*)
-    echo "stub: unexpected call: $*" >&2
-    exit 1
-    ;;
-esac
-if [ "${STUB_FAIL:-}" = "$name" ]; then
-    echo "gh: Server Error (HTTP 500)" >&2
-    exit 1
-fi
-jq -r "$prog" "${STUB_DIR:?}/${name}.json" || exit 1
-if [ -f "${STUB_DIR}/${name}.page2.json" ]; then
-    jq -r "$prog" "${STUB_DIR}/${name}.page2.json" || exit 1
-fi
-STUB
-chmod +x "$WORK/bin/gh"
-
-export PATH="$WORK/bin:$PATH"
-export STUB_DIR="$WORK/stub"
-export STUB_CALLS="$WORK/calls.txt"
-export GITHUB_REPOSITORY="owner/repo"
 PR=42
 
 # 本物の API の形の警告を1件作る。
@@ -80,44 +36,23 @@ alert() {
         "$1" "$2" "$by" "$1" "$sev" "$4"
 }
 
-reset_all() {
-    rm -rf "$STUB_DIR"
-    mkdir -p "$STUB_DIR"
-    echo "[]" >"$STUB_DIR/main.json"
-    echo "[]" >"$STUB_DIR/pr.json"
-    : >"$STUB_CALLS"
-    STUB_FAIL=""
-    export STUB_FAIL
-}
-
 set_main() { printf '[%s]' "$1" >"$STUB_DIR/main.json"; }
 set_pr() { printf '[%s]' "$1" >"$STUB_DIR/pr.json"; }
 set_pr_page2() { printf '[%s]' "$1" >"$STUB_DIR/pr.page2.json"; }
 
 run() {
-    bash "$SCRIPT" "$PR" >"$WORK/out" 2>"$WORK/err"
+    bash "$SCRIPT" "$PR" >"$WORK/out" 2>"$WORK/err.log"
     RC=$?
-}
-
-check() {
-    run
-    if [ "$RC" -eq "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2 (終了コード: 期待 $1 / 実際 $RC)"
-        sed 's/^/    stderr: /' "$WORK/err"
-    fi
-    check_only_number_and_severity "$2"
 }
 
 # どの場合でも、標準出力には「<番号> <重さ>」の行のほかを出さず、
 # 標準出力と標準エラーに警告の場所と中身を出さない
-check_only_number_and_severity() {
+check_no_leak() {
     if grep -qvE '^[0-9]+ (critical|high|medium)$' "$WORK/out"; then
         fail "$1: 標準出力に警告の番号と重さのほかの文字列が出た"
         sed 's/^/    stdout: /' "$WORK/out"
     fi
-    if grep -q 'secret' "$WORK/out" "$WORK/err"; then
+    if grep -q 'secret' "$WORK/out" "$WORK/err.log"; then
         fail "$1: 警告の場所か中身が出た"
     fi
 }
@@ -133,21 +68,6 @@ check_out() {
         echo "    実際: $actual"
     fi
 }
-
-check_calls() {
-    if grep -qF -- "$1" "$STUB_CALLS"; then
-        echo "PASS: $2"
-    else
-        fail "$2 (「$1」を含む呼び出しがありません)"
-        sed 's/^/    call: /' "$STUB_CALLS"
-    fi
-}
-
-start_case() {
-    echo "--- $1 ---"
-    reset_all
-}
-CASE_HOOK=start_case
 
 if want introduced; then
     set_pr "$(alert 3 open "" open critical),$(alert 1 open "" open high),$(alert 2 open "" open medium)"

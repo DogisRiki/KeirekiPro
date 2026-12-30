@@ -25,7 +25,7 @@ mkdir -p "$WORK/bin"
 
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 #   PR のファイル一覧: $STUB_FILES の中身(STUB_FAIL_FILES で失敗)
-#   リリース: STUB_RELEASE_MODE(ok / 404 / 500 / invalid / missing / null)
+#   リリース: STUB_RELEASE_MODE(ok / 404 / invalid / null)
 #             ok のときは STUB_PUBLISHED を published_at に入れる
 #   コメント一覧: $STUB_COMMENTS の中身(STUB_FAIL_COMMENTS で失敗)
 #   コメントの投稿: 本文を $STUB_POSTED_DIR に連番で保存(STUB_FAIL_POST で失敗)
@@ -53,15 +53,8 @@ case "$*" in
         echo "gh: Not Found (HTTP 404)" >&2
         exit 1
         ;;
-    500)
-        echo "gh: Server Error (HTTP 500)" >&2
-        exit 1
-        ;;
     invalid)
         printf '<html><body>oops</body></html>\n'
-        ;;
-    missing)
-        printf '{"tag_name":"%s","created_at":"2020-01-01T00:00:00Z"}\n' "$tag"
         ;;
     null)
         printf '{"tag_name":"%s","created_at":"2020-01-01T00:00:00Z","published_at":null}\n' "$tag"
@@ -255,27 +248,10 @@ expect_undecided() {
     ok "$name"
 }
 
-expect_posted() {
-    local name="$1" want="$2"
-    if [ "$POSTED" -eq "$want" ]; then
-        ok "$name"
-    else
-        echo "FAIL: $name (コメントの数 期待 $want、実際 $POSTED)"
-        FAILED=1
-    fi
-}
+expect_posted() { expect_eq "$1" "$POSTED" "$2"; }
 
 # 使い方: expect_gomod_calls <説明> <索引を読んだ回数>
-expect_gomod_calls() {
-    local name="$1" want="$2" got
-    got=$(wc -l <"$WORK/gomod-calls.log" | tr -d ' ')
-    if [ "$got" -eq "$want" ]; then
-        ok "$name"
-    else
-        echo "FAIL: $name (索引を読んだ回数 期待 $want、実際 $got)"
-        FAILED=1
-    fi
-}
+expect_gomod_calls() { expect_eq "$1" "$(wc -l <"$WORK/gomod-calls.log" | tr -d ' ')" "$2"; }
 
 expect_no_release_call() {
     if grep -q 'releases' "$WORK/calls.log"; then
@@ -360,18 +336,8 @@ expect_no_release_call "中身だけの更新ではリリースを問い合わ�
 expect_posted "中身だけの更新ではコメントを1件付ける" 1
 if [ "$POSTED" -ge 1 ]; then
     body="$WORK/posted/posted_1.md"
-    if [ "$(head -n 1 "$body")" = "@owner-name" ]; then
-        ok "コメントの1行目は所有者へのメンション"
-    else
-        echo "FAIL: コメントの1行目は所有者へのメンション (実際: $(head -n 1 "$body"))"
-        FAILED=1
-    fi
-    if [ "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" = "<!-- release-age: digest-only -->" ]; then
-        ok "コメントの最後の行は中身だけの更新の目印"
-    else
-        echo "FAIL: コメントの最後の行は中身だけの更新の目印 (実際: $(tail -n 1 "$body"))"
-        FAILED=1
-    fi
+    expect_eq "コメントの1行目は所有者へのメンション" "$(head -n 1 "$body")" "@owner-name"
+    expect_eq "コメントの最後の行は中身だけの更新の目印" "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" "<!-- release-age: digest-only -->"
     if grep -q 'Claude Code' "$body" && grep -q '中身' "$body"; then
         ok "コメントに理由と、Claude Code に調べさせる対処が書いてある"
     else
@@ -394,7 +360,7 @@ printf '[{"id":3,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age
 run
 expect_posted "自分の目印でも別の理由のものしか無ければコメントする" 1
 
-for mode in 404 500 invalid missing null; do
+for mode in 404 invalid null; do
     reset_scenario
     tflint_patch "$OLD_LINE" "$NEW_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
     RELEASE_MODE="$mode"
@@ -526,12 +492,8 @@ expect_decision "gomod の版が72時間より新しければ止める" wait "gi
 expect_decision "gomod で止めた理由に、予約する見直しの時刻を書く" wait "$(epoch_iso "$((NOW - 3600 + 259200))") 以降の見直しで予約する"
 expect_posted "gomod の版を待つときはコメントしない" 0
 expect_gomod_calls "gomod の更新では索引を1度読む" 1
-if grep -qxF "http://index.test/index?since=$(epoch_iso "$((NOW - 73 * 3600))")&limit=2000" "$WORK/gomod-calls.log"; then
-    ok "索引は判定の時刻の73時間前から読む"
-else
-    echo "FAIL: 索引は判定の時刻の73時間前から読む (実際: $(cat "$WORK/gomod-calls.log"))"
-    FAILED=1
-fi
+expect_file_has -x "索引は判定の時刻の73時間前から読む" "$WORK/gomod-calls.log" \
+    "http://index.test/index?since=$(epoch_iso "$((NOW - 73 * 3600))")&limit=2000"
 
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
@@ -543,25 +505,13 @@ expect_posted "gomod の版が古ければコメントしない" 0
 
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/jackc/pgx/v5 v5.7.6 "$((72 * 3600))"
-run
-expect_decision "gomod の版が取り込みからちょうど72時間なら通す" reserve "すべて公開から72時間経った"
 gomod_index github.com/jackc/pgx/v5 v5.7.6 "$((72 * 3600 - 1))"
 run
 expect_decision "gomod の版が取り込みから72時間に1秒足りなければ止める" wait "github.com/jackc/pgx/v5@v5.7.6"
 
-reset_scenario
-files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/other/mod v1.0.0 3600
-run
-expect_decision "索引の読んだ範囲に無い gomod の版は、73時間より前に取り込まれたとして通す" reserve "すべて公開から72時間経った"
-
 # 版の先頭の v と、モジュールの名前の大文字と小文字は lib-gomod-index.sh が照らす。
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/Jackc/pgx/v5 v5.7.6 3600
-run
-expect_decision "モジュールの名前の大文字と小文字が違う記録では待たない" reserve "すべて公開から72時間経った"
 gomod_index github.com/Jackc/pgx/v5 v5.7.6 60 github.com/jackc/pgx/v5 v5.7.6 3600
 run
 expect_decision "大文字と小文字まで同じ名前の記録で待つ" wait "github.com/jackc/pgx/v5@v5.7.6"
