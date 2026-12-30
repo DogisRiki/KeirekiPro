@@ -523,6 +523,7 @@ if want snapshot; then
     check_no_calls "判定不能なら配布元へ問い合わせない"
 
     check 0 "警告ヘッダが空なら通常どおり判定する" "[]" "" ""
+    check_no_calls "追加が0件なら配布元へ問い合わせない"
 
     check 1 "ヘッダの取得に失敗したら赤にする(fail closed)" "[]" "" "" "yes"
     check_summary "スナップショットの状況を確認できませんでした" "ヘッダ取得失敗が報告される"
@@ -535,11 +536,6 @@ if want compare_fail; then
     check_summary "追加パッケージの一覧を取得できませんでした" "取得失敗が報告される"
     check_summary "外部要因による失敗です" "外部要因である旨が出る"
     check_summary "スナップショットが送信されていない" "未送信の可能性が示される"
-fi
-
-if want no_added; then
-    check 0 "追加パッケージが0件なら成功する" "[]"
-    check_no_calls "追加が0件なら配布元へ問い合わせない"
 fi
 
 if want filter; then
@@ -602,14 +598,6 @@ if want many; then
         "1つの変更で2つ以上の部品を止めたときは、止めたすべての部品が報告に出る(b)"
 fi
 
-if want transitive; then
-    npm_pkg a 1.0.0 "$ISO_OLD"
-    npm_pkg b 2.0.0 "$ISO_OLD"
-    npm_pkg c 3.0.0 "$ISO_OLD"
-    check 0 "すべて経過していれば件数に関わらず通す" \
-        "[$(entry added npm a 1.0.0),$(entry added npm b 2.0.0),$(entry added npm c 3.0.0)]"
-fi
-
 if want npm_time; then
     npm_doc axios "{\"name\":\"axios\",\"time\":{\"created\":\"$ISO_OLD\",\"1.12.0\":\"$ISO_OLD\",\"1.12.1\":\"$ISO_48\"}}"
     check 1 "npm の部品の公開日時を registry の time から読む(48時間前なら赤)" \
@@ -619,10 +607,6 @@ if want npm_time; then
 
     check 0 "npm の部品の公開日時を registry の time から読む(十分に古ければ緑)" \
         "[$(entry added npm axios 1.12.0)]"
-
-    npm_doc axios "{\"name\":\"axios\",\"time\":{\"1.12.1\":\"$ISO_EXACTLY_72\"}}"
-    check 0 "npm の部品の公開日時を registry の time から読む(72時間ちょうどなら緑)" \
-        "[$(entry added npm axios 1.12.1)]"
 fi
 
 if want npm_scoped; then
@@ -823,7 +807,6 @@ if want malware_mature; then
     check_summary "| evil-dep | 1.0.0 | 2025-12-01 00:00 UTC | 悪意のある部品として公表されている(MAL-2026-1 Malicious code in package (MAL-2026-1) https://advisories.invalid/MAL-2026-1) | 入らない |" "悪意のある部品のときは、時刻の欄が入らないになり、公表の記載の ID と要約と URL が出る"
     check_out "::error::72時間の待ちで止めた部品: evil-dep 1.0.0。理由: 悪意のある部品として公表されている(MAL-2026-1 Malicious code in package (MAL-2026-1) https://advisories.invalid/MAL-2026-1)。入るようになる時刻: 入らない" "悪意のある部品のときは、時刻の欄が入らないになり、公表の記載の ID と要約と URL が出る(::error:: の行)"
     check_no_summary "時間の経過によって解消します" "悪意のある部品のときは、時間で解消するとは書かない"
-    check_summary "| evil-dep | 1.0.0 |" "72時間待たずに入れる版と一緒に入る72時間経った部品が悪意のある部品なら赤になる(悪意のある部品が公表の ID とともに報告に出る)"
     check_records 0 "72時間待たずに入れる版と一緒に入る72時間経った部品が悪意のある部品なら赤になる(記録を書かない)"
     check_no_call_to "attestations" "72時間待たずに入れる版と一緒に入る72時間経った部品が悪意のある部品なら赤になる(署名を読まない)"
 

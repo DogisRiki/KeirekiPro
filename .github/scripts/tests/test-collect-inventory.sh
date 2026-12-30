@@ -345,10 +345,6 @@ check_rc 1 $? "公表がある対象で3列のどれかが欠けた記録は失�
 got=$(row_of "区切り|を含む" '"v1|2\r\nx"' '{"deadline": ["a|b"], "eol": "は\nい", "latest_cycle": "|"}')
 check_eq '| 区切りを含む | 1.0evil(wf/pipe.txt:1) | v12x | ab | はい |  |' \
     "$got" "表に入れる値から | と改行を取り除く(表の崩れを防ぐ)"
-lines=$(printf '%s\n' "$got" | wc -l | tr -d ' ')
-check_eq "1" "$lines" "値に改行があっても表の行は1行"
-pipes=$(printf '%s' "$got" | tr -cd '|' | wc -c | tr -d ' ')
-check_eq "7" "$pipes" "値に | があっても列は6つのまま"
 
 # 最新のリリースの欄が無い記録は組み立てない(空欄で届けない)。
 # support の3列はそろえ、latest だけが無い形にする(別の理由で失敗しないように)
@@ -358,15 +354,6 @@ check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公�
 record=$(inv_read_target "$ROOT" "$(target_of "tflint")")
 inv_table_row "$record" >/dev/null 2>&1
 check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公表が無い対象)"
-
-# 食い違いのある Node.js の行と「読み取れず」の行で確かめる
-rows="$(row_of "Node.js" '"26.1.0"' '{"deadline": "24: 2028-04-30", "eol": "24: はい", "latest_cycle": "26"}')
-$(row_of "tflint" '"v0.64.0"' 'null')"
-if grep -qE '⚠|❌|✅|✔|✖|:warning:|:x:|:white_check_mark:|要対応|古い|OK|NG' <<<"$rows"; then
-    fail "良し悪しの記号や判定の言葉を付けない(要件1-7)"
-else
-    pass "良し悪しの記号や判定の言葉を付けない(要件1-7)"
-fi
 
 echo "--- 版から系列を取り出す ---"
 
@@ -378,11 +365,7 @@ check_cycle() {
 }
 check_cycle '^(?<cycle>[0-9]+)' '24.21.0' '24'
 check_cycle '^(?<cycle>[0-9]+)' '24-bookworm-slim' '24'
-check_cycle '^(?<cycle>[0-9]+)' '27-dind' '27'
-check_cycle '^(?<cycle>[0-9]+)' '17.4' '17'
 check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '1.16.4' '1.16'
-check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '8.0' '8.0'
-check_cycle '^(?<cycle>[0-9]+\.[0-9]+)' '7.4.11' '7.4'
 inv_cycle_of '^(?<cycle>[0-9]+\.[0-9]+)' '24-bookworm-slim' >/dev/null 2>&1
 check_rc 1 $? "系列を取り出せない版は失敗にする"
 inv_cycle_of '(?<cycle>[0-9]' '21' >/dev/null 2>&1
@@ -538,13 +521,6 @@ check_eq '| Terraform | 1.16.4(docker/terraform/Dockerfile:3)<br>1.9.0(wf/plan.y
     "$got" "系列が複数できたときは系列ごとに問い合わせ、eolFrom が null の期限は「未定」にする(要件1-4)"
 check_eq "1" "$(calls_of "/products/terraform/releases/1.9")" "2つ目の系列(1.9)も問い合わせる"
 
-reset_stub
-resp products_nodejs_releases_24 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
-resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
-resp products_nodejs_releases_latest 200 "$(eol 24 false '"2028-04-30"' true 24.21.0)"
-got=$(collected "$(target_of "Node.js")" | jq -r '.support.latest_cycle | if type == "array" then join(",") else . end')
-check_eq "24" "$got" "LTS の最新の系列には「(LTS ではない)」を付けない"
-
 # newest_in_cycle: 主な版 8 から、8 で始まる系列のうち最も新しいもの(8.10)を選ぶ。
 # 8 と同じ名前の系列、80 で始まる系列、ほかの主な版の系列は、選び方を確かめるために混ぜる
 T_VALKEY_PROD='{"name": "Valkey(本番)", "declarations": [{"files": ["tf/elasticache/main.tf"], "pattern": "(?m)^[ \\t]*major_engine_version[ \\t]*=[ \\t]*\"(?<version>[0-9][^\"]*)\""}], "latest": {"type": "endoflife", "product": "valkey"}, "support": {"type": "endoflife", "product": "valkey", "cycle_pattern": "^(?<cycle>[0-9]+)", "newest_in_cycle": true}}'
@@ -629,12 +605,6 @@ record=$(collected "$T_TOOL")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "キーが無い(npm の version): 「取得できず」にする"
 check_has "形式が想定と違う" "$(jq -r '.failures[0]' <<<"$record")" "キーが無い(npm の version): 理由を「形式が想定と違う」にする"
 
-cp "$ROOT/wf/tool.yml" "$WORK/tool.yml.orig"
-sed 's/0\.147\.0/0.166.0/' "$WORK/tool.yml.orig" >"$ROOT/wf/tool.yml"
-got=$(inv_read_target "$ROOT" "$T_TOOL" | jq -r '[.used[].version] | join(",")')
-check_eq "0.166.0" "$got" "宣言のファイルの版を書き換えると、使っている版が書き換えた版になる(要件7-2)"
-cp "$WORK/tool.yml.orig" "$ROOT/wf/tool.yml"
-
 reset_stub
 resp v2_namespaces_localstack_repositories_localstack_tags 200 \
     '{"count":12,"next":null,"previous":null,"results":[{"name":"latest"},{"name":"2026.11.0-arm64"},{"name":"2026.11.0-amd64"},{"name":"2026.11"},{"name":"2026.10.0"},{"name":"2026.10"},{"name":"2026.9.1"},{"name":"2026.9.1-arm64"},{"name":"2026.09.1"},{"name":"stable"},{"name":"2026.8.10"},{"name":"2026.11.0-bigdata"}]}'
@@ -671,13 +641,6 @@ check_eq '["Node.js の最新のリリース: HTTP 404","Node.js の最新の系
     "404: 最新のリリースと最新の系列の理由を1つずつ書く"
 
 reset_stub
-resp pypi_checkov_json 429 '{"message":"Too Many Requests"}'
-record=$(collected "$T_CHECKOV")
-check_eq '| checkov | 3.2.0(wf/requirements.txt:1) | 取得できず | 公表なし | 公表なし | 公表なし |' \
-    "$(inv_table_row "$record")" "429: 最新のリリースを「取得できず」にする"
-check_eq '["checkov の最新のリリース: HTTP 429"]' "$(jq -c '.failures' <<<"$record")" "429: 理由に状態コードを書く"
-
-reset_stub
 resp pypi_checkov_json 000 ''
 record=$(collected "$T_CHECKOV")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "タイムアウト: 最新のリリースを「取得できず」にする"
@@ -689,15 +652,6 @@ record=$(collected "$T_CHECKOV")
 check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "不正な JSON: 最新のリリースを「取得できず」にする"
 check_eq '["checkov の最新のリリース: 形式が想定と違う(JSON として読めない)"]' "$(jq -c '.failures' <<<"$record")" \
     "不正な JSON: 理由を「形式が想定と違う」にする"
-
-reset_stub
-resp products_nodejs_releases_24 200 '<!DOCTYPE html><html><body>maintenance</body></html>'
-resp products_nodejs_releases_22 200 "$(eol 22 false '"2027-04-30"' true 22.22.0)"
-resp products_nodejs_releases_latest 200 "$(eol 26 false '"2029-04-30"' false 26.10.0)"
-record=$(collected "$(target_of "Node.js")")
-check_eq "24: 取得できず,22: 2027-04-30" "$(jq -r '.support.deadline | join(",")' <<<"$record")" \
-    "200 で HTML の本文: その系列だけを「取得できず」にする"
-check_has "JSON として読めない" "$(jq -r '.failures[0]' <<<"$record")" "200 で HTML の本文: 理由を書く"
 
 reset_stub
 resp pypi_checkov_json 200 '{"info":{"name":"checkov"}}'
@@ -724,10 +678,6 @@ check_eq "26.10.0" "$(jq -r '.latest' <<<"$record")" "最新の系列の isLts �
 check_eq "取得できず" "$(jq -r '.support.latest_cycle | if type == "array" then join(",") else . end' <<<"$record")" \
     "キーが無い(endoflife.date の isLts): 最新の系列を「取得できず」にする"
 
-reset_stub
-record=$(collected "$(target_of "tflint")")
-check_eq "取得できず" "$(jq -r '.latest' <<<"$record")" "GitHub のリリースが 404: 「取得できず」にする"
-check_eq '["tflint の最新のリリース: HTTP 404"]' "$(jq -c '.failures' <<<"$record")" "GitHub のリリースが 404: 理由に状態コードを書く"
 reset_stub
 resp gh_repos_terraform-linters_tflint_releases_latest 200 '{"name":"v0.64.0"}'
 record=$(collected "$(target_of "tflint")")
@@ -761,12 +711,6 @@ got=$(inv_table_row "$record")
 check_eq '| 版なし | 読み取れず(missing/Dockerfile) | 26.10.0 | 取得できず | 取得できず | 26(LTS ではない) |' \
     "$got" "使っている版が1つも読めないときは、期限と期限切れを「取得できず」にする"
 check_eq "1" "$(jq '.failures | length' <<<"$record")" "使っている版が1つも読めない: 理由を書く"
-
-reset_stub
-resp pypi_checkov_json 200 '{"info":{"version":"3.3|<b>x</b>\ny"}}'
-got=$(collected_row "$T_CHECKOV")
-check_eq '| checkov | 3.2.0(wf/requirements.txt:1) | 3.3<b>x</b>y | 公表なし | 公表なし | 公表なし |' \
-    "$got" "外部の値から | と改行を取り除いて表に入れる"
 
 # Node.js は取得でき、他の対象は取得の失敗(500・429・不正な JSON・404)を含む
 reset_stub

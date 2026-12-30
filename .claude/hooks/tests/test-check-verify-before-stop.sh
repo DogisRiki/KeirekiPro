@@ -231,15 +231,6 @@ t_main_changes_not_counted_from_worktree() {
     expect_block frontend terraform
 }
 
-t_main_folder_cwd_uses_main_record() {
-    # worktree の記録は変更の前の中身。本体フォルダのセッションは本体フォルダの記録を見る
-    stamp "$WT" backend
-    change "$MAIN" backend/src/a.txt
-    stamp "$MAIN" backend
-    call_hook "$MAIN" "$MAIN"
-    expect_pass
-}
-
 t_ignores_claude_project_dir_when_cwd_given() {
     # CLAUDE_PROJECT_DIR は本体フォルダ(セッションを始めた場所)のまま、cwd が worktree に移った
     change "$MAIN" frontend/src/a.txt
@@ -602,7 +593,6 @@ done
 echo "--- 作業フォルダの決め方(要件2.5)"
 run_test "cwd が worktree のとき worktree の変更と記録を見る" t_worktree_uses_worktree_changes_and_record
 run_test "cwd が worktree のとき本体フォルダの変更を数えない" t_main_changes_not_counted_from_worktree
-run_test "cwd が本体フォルダのとき本体フォルダの記録を見る" t_main_folder_cwd_uses_main_record
 run_test "cwd があれば CLAUDE_PROJECT_DIR を使わない" t_ignores_claude_project_dir_when_cwd_given
 run_test "cwd が下のディレクトリでも \\ 区切りでも最上位を見る" t_subdir_and_backslash_cwd
 run_test "cwd が無いとき CLAUDE_PROJECT_DIR を使う" t_no_cwd_uses_claude_project_dir

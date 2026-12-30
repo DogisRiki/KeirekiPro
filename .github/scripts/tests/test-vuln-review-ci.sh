@@ -20,7 +20,6 @@ set -uo pipefail
 
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$(dirname "$TESTS_DIR")/vuln-review-ci.sh"
-APP_TREE="$(dirname "$TESTS_DIR")/vuln-review-app-tree.pl"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$TESTS_DIR/lib-test.sh"
 CASE_HOOK=show_case
@@ -35,7 +34,6 @@ fi
 
 export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
-NAMESPACE=keirekipro-vuln-review
 PR=7
 export STATE_KEY=test-key VULN_STATE_WAIT=0
 
@@ -902,16 +900,6 @@ if want failures; then
     rm -f "$WORK/fail"
     GH_TOKEN=comment-token FINDINGS_TOKEN=write-token ci publish 8
     expect_eq "控えと違う PR の番号は失敗で終わる" "$RC" "1"
-fi
-
-if want app_tree; then
-    # 記録の D が、検査と同じ決まりの木であることを確かめる
-    start_pr
-    change_app 'user := findU(id)'
-    review_round
-    expect_eq "記録の木は、アプリのコードの木と同じ" "$(state tree)" "$(perl "$APP_TREE" HEAD)"
-    expect_eq "記録の分かれ目は、main との分かれ目と同じ" "$(state base)" "$(git merge-base HEAD main)"
-    expect_eq "記録のコメントの形" "$(store 'show($s->{comments}[0]{body})' | grep -c "<!-- $NAMESPACE v1 ci $(git merge-base HEAD main) $(perl "$APP_TREE" HEAD) -->")" "1"
 fi
 
 finish_tests

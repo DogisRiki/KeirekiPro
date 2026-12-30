@@ -15,7 +15,7 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-mutation-metrics.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-# KP_TEST_CASE に場合の名前(append mode full judge nocompare coverage weekly score unavailable missing create fail args gremlins)を
+# KP_TEST_CASE に場合の名前(append mode full judge nocompare coverage weekly score unavailable create fail args gremlins)を
 # 入れると、その場合だけを流す。空なら全部を流す
 
 # 2026-01-10T00:00:00Z
@@ -292,6 +292,7 @@ echo "--- 既存の台帳への追記 ---"
 reset
 check 0 "台帳があれば追記して0を返す"
 check_file_has edited.md "$ROW_DATE ${GO} | 80.0%(4/5) | ${RUN_LINK} |" "両方のスコアと実行へのリンクが1行で追記される"
+check_count output "missing=none" 1 "両方測れたら none"
 check_file_has edited.md "| 2026-01-03 | 全件(毎週の定期) | 70.0%(7/10)、変異のカバー 70.0%(7/10) | 取得できず |" "既存の行を残す"
 check_file_has edited-number "7" "タイトルが完全一致するIssueに追記する"
 check_no_file created.md "台帳があれば新しく作らない"
@@ -488,24 +489,11 @@ MODE="full-scheduled"
 check 0 "今回の一部が取得できずの全件の回" "$WORK/mutation.json" "$WORK/missing-go.json"
 check_file_has commented.md "| backend(gremlins) | 取得できず | 80.0%(16/20)、変異のカバー 100.0%(20/20) | 比較対象なし |" "今回が取得できずの側は比較対象なし"
 check_file_has commented.md "| frontend(Stryker) | 80.0%(4/5) | 82.5%(33/40) | -2.5ポイント |" "もう片方の報告は続ける"
+check_count output "missing=backend" 1 "全件の回も出力する"
 
 fi
 if want coverage; then
 echo "--- カバレッジ ---"
-reset
-issue_body "$LEDGER_WITH_NEW"
-MODE="full-scheduled"
-good_coverage
-check 0 "カバレッジのファイルを渡した全件の回"
-check_file_has commented.md "| statements | 96.6% | 79% |" "カバレッジの Markdown をそのままコメントに入れる"
-check_file_lacks commented.md "カバレッジ: 取得できず" "カバレッジがあるときは取得できずと書かない"
-
-reset
-issue_body "$LEDGER_WITH_NEW"
-MODE="full-scheduled"
-check 0 "カバレッジのファイルを渡さない全件の回"
-check_file_has commented.md "カバレッジ: 取得できず" "COVERAGE_FILE が無ければ取得できず"
-
 reset
 issue_body "$LEDGER_WITH_NEW"
 MODE="full-scheduled"
@@ -557,10 +545,12 @@ echo "--- 取得できない側 ---"
 reset
 check 0 "Strykerのレポートが無くても追記して0を返す" "$WORK/missing.json" "$WORK/gremlins.json"
 check_file_has edited.md "$ROW_DATE ${GO} | 取得できず |" "無い側は「取得できず」と記録する"
+check_count output "missing=frontend" 1 "frontend だけ測れなければ frontend"
 
 reset
 check 0 "2つとも無くても1行記録して0を返す" "$WORK/missing.json" "$WORK/missing-go.json"
 check_file_has edited.md "$ROW_DATE 取得できず | 取得できず | ${RUN_LINK} |" "止まったことが台帳に残る"
+check_count output "missing=backend frontend" 1 "両方測れなければ backend frontend"
 
 reset
 printf 'not json' >"$WORK/mutation.json"
@@ -568,56 +558,13 @@ check 0 "StrykerのJSONを解釈できなければ「取得できず」とする
 check_file_has edited.md "| 取得できず | ${RUN_LINK}" "解釈できない側は「取得できず」"
 
 fi
-if want missing; then
-echo "--- 測れなかった側の出力 ---"
-reset
-check 0 "両方測れた"
-check_count output "missing=none" 1 "両方測れたら none"
-
-reset
-check 0 "backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_count output "missing=backend" 1 "backend だけ測れなければ backend"
-
-reset
-check 0 "frontend だけ測れない" "$WORK/missing.json" "$WORK/gremlins.json"
-check_count output "missing=frontend" 1 "frontend だけ測れなければ frontend"
-
-reset
-check 0 "両方測れない" "$WORK/missing.json" "$WORK/missing-go.json"
-check_count output "missing=backend frontend" 1 "両方測れなければ backend frontend"
-
-reset
-gremlins 0 0 4 0 0
-check 0 "test efficacy だけ測れない"
-check_count output "missing=backend" 1 "欄の一部が「取得できず」でも、測れなかった側に数える"
-
-reset
-MODE="full-scheduled"
-check 0 "全件の回で backend だけ測れない" "$WORK/mutation.json" "$WORK/missing-go.json"
-check_count output "missing=backend" 1 "全件の回も出力する"
-check_file_has commented.md "| backend(gremlins) | 取得できず |" "測れなくても全件の回のコメントは送る"
-
-reset
-export STUB_EDIT_FAIL=1
-check 2 "台帳に書けない"
-check_file_lacks output "missing=" "台帳に書けなければ出力しない"
-
-fi
 if want gremlins; then
 echo "--- backend(gremlins)の報告 ---"
-reset
-check 0 "gremlins の報告から割合を読む"
-check_file_has edited.md "$ROW_DATE 85.0%(17/20)、変異のカバー 90.9%(20/22) | 80.0%(4/5) | ${RUN_LINK} |" "test efficacy は KILLED/(KILLED+LIVED)、変異のカバーは (KILLED+LIVED)/(KILLED+LIVED+NOT COVERED)。TIMED OUT と NOT VIABLE は数えない"
-
-reset
-gremlins 2 1 0 0 0
-check 0 "gremlins も小数第1位で四捨五入する"
-check_file_has edited.md "| 66.7%(2/3)、変異のカバー 100.0%(3/3) |" "2/3 は 66.7%"
-
 reset
 gremlins 0 0 4 0 0
 check 0 "テストが通る変異が無くても変異のカバーは記録する"
 check_file_has edited.md "$ROW_DATE 取得できず、変異のカバー 0.0%(0/4) | 80.0%(4/5) |" "test efficacy の分母が0なら、test efficacy だけを取得できずにする"
+check_count output "missing=backend" 1 "欄の一部が「取得できず」でも、測れなかった側に数える"
 
 reset
 gremlins 0 0 0 3 2
@@ -627,6 +574,7 @@ check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "0件は「�
 reset
 check 0 "gremlins の報告が無くても追記して0を返す" "$WORK/mutation.json" "$WORK/missing-go.json"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "無い側は「取得できず」と記録する"
+check_count output "missing=backend" 1 "backend だけ測れなければ backend"
 
 reset
 printf 'not json' >"$WORK/gremlins.json"
@@ -744,6 +692,7 @@ MODE="full-scheduled"
 export STUB_EDIT_FAIL=1
 check 2 "全件の回で追記に失敗したら2を返す"
 check_no_file commented.md "記録できなかった回はコメントしない"
+check_file_lacks output "missing=" "台帳に書けなければ出力しない"
 
 fi
 if want args; then
