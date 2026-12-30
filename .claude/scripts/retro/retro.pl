@@ -28,16 +28,17 @@
 use strict;
 use warnings;
 use utf8;
+use Cwd qw(abs_path);
 use Encode qw(decode encode);
 use File::Basename qw(dirname);
 use File::Path qw(make_path);
 use File::Temp ();
 use Getopt::Long qw(GetOptionsFromArray);
 use JSON::PP ();
-use POSIX qw(strftime);
-use Time::Local qw(timegm);
+use POSIX ();
 
-use constant DAY => 86400;
+BEGIN { my $lib = dirname(abs_path(__FILE__)) . '/../../../.github/scripts/lib-weekly-claude.pl'; require $lib }
+
 # 変える前と後を比べる日数、この仕組みを消す提案をするまでの日数
 use constant WINDOW => 28;
 use constant REMOVE_AFTER => 56;
@@ -99,65 +100,11 @@ sub out_json { print $TEXT_JSON->encode($_[0]), "\n"; return 0 }
 
 sub now { return defined $ENV{KP_RETRO_TEST_NOW} ? epoch($ENV{KP_RETRO_TEST_NOW}) : time }
 
-sub epoch {
-    my ($s) = @_;
-    die '時刻を読めない: ' . ($s // '(空)') . "\n"
-        unless defined $s && $s =~ /\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z\z/;
-    return timegm($6, $5, $4, $3, $2 - 1, $1);
-}
-
-sub iso { return strftime('%Y-%m-%dT%H:%M:%SZ', gmtime $_[0]) }
-
-sub read_file {
-    my ($f) = @_;
-    open(my $h, '<:raw', $f) or die "$f を読めない($!)\n";
-    local $/;
-    return scalar(<$h>) // '';
-}
-
-sub write_file {
-    my ($f, $bytes, $append) = @_;
-    open(my $h, $append ? '>>:raw' : '>:raw', $f) or die "$f に書けない($!)\n";
-    (print {$h} $bytes) && close($h) or die "$f に書けない($!)\n";
-    return 1;
-}
-
-sub read_json {
-    my ($f) = @_;
-    my $d = eval { $JSON->decode(read_file($f)) };
-    die "$f を JSON として読めない\n" unless ref $d eq 'HASH';
-    return $d;
-}
-
 sub read_rows {
     my ($f) = @_;
     return [] unless -e $f;
     return [ map { $JSON->decode($_) } grep { /\S/ } split /\n/, read_file($f) ];
 }
-
-# コマンドを動かして標準出力を返す。失敗したら、標準エラーの最後の行を添えて die する
-sub command {
-    my (@cmd) = @_;
-    my $errf = File::Temp->new;
-    open(my $saved, '>&', \*STDERR) or die "標準エラーを控えられない($!)\n";
-    open(STDERR, '>', $errf->filename) or die "標準エラーの置き場所を開けない($!)\n";
-    my $ok = open(my $p, '-|', map { encode('UTF-8', $_) } @cmd);
-    my $out = '';
-    if ($ok) {
-        binmode $p;
-        local $/;
-        $out = <$p> // '';
-        close $p;
-    }
-    my $rc = $ok ? $? : 1;
-    open(STDERR, '>&', $saved) or die "標準エラーを戻せない($!)\n";
-    binmode STDERR, ':encoding(UTF-8)';
-    return $out unless $rc;
-    my @lines = grep { /\S/ } split /\n/, decode('UTF-8', read_file($errf->filename));
-    die join(' ', @cmd[0 .. ($#cmd < 2 ? $#cmd : 2)]) . ' に失敗した(' . ($lines[-1] // '理由の出力なし') . ")\n";
-}
-
-sub git_line { my $s = decode('UTF-8', command('git', @_)); $s =~ s/\r?\n\z//; return $s }
 
 sub common_dir { return git_line('rev-parse', '--path-format=absolute', '--git-common-dir') }
 
@@ -395,10 +342,9 @@ sub tally {
 
 sub rate { my ($n, $scenes) = @_; return $scenes ? 100 * $n / $scenes : undef }
 
-sub gh_read { return command($^X, "$HERE/read-retry.pl", 'gh', @_) }
-
+# lib-weekly-claude.pl の gh_list と違い、$jq を省くと本文までの全部の欄を受け取る。
 # 本文まで含む長い一覧を JSON::PP で読むと何分もかかるので、多い一覧は $jq で要る行と欄だけにして受け取る
-sub gh_list {
+sub gh_rows {
     my ($path, $jq) = @_;
     my $json = JSON::PP->new->utf8;
     my @pages = eval { $json->incr_parse(gh_read('api', '--paginate', $path, defined $jq ? ('--jq', $jq) : ())) };
@@ -413,12 +359,12 @@ sub record_issue {
     return $1 if -s $f && read_file($f) =~ /\A(\d+)\s*\z/;
     my ($i) = sort { $a->{number} <=> $b->{number} }
         grep { !$_->{pull_request} && ($_->{title} // '') eq RECORD_TITLE && $TRUSTED{ $_->{author_association} // '' } }
-        gh_list('repos/{owner}/{repo}/issues?state=all&per_page=100',
+        gh_rows('repos/{owner}/{repo}/issues?state=all&per_page=100',
             '[.[] | select(.title == "' . RECORD_TITLE . '") | {number, title, author_association, state, locked, pull_request}]');
     my $n = $i ? $i->{number} : undef;
     return undef unless defined $n || $create;
     if (!defined $n) {
-        my $body = body_file("週1回の振り返りが、つまずきの種類ごとの数と、進め方の変更が効いたかを、1回に1つのコメントで残す Issue である。\n\n"
+        my $body = state_body_file("週1回の振り返りが、つまずきの種類ごとの数と、進め方の変更が効いたかを、1回に1つのコメントで残す Issue である。\n\n"
             . "Claude が `.claude/scripts/retro/retro.pl` で書く。会話の文は書かない。手で書き足さない。\n");
         ($n) = command('gh', 'issue', 'create', '--title', RECORD_TITLE, '--body-file', $body->filename) =~ m{/issues/(\d+)\s*\z}
             or die "作った記録の Issue の番号を読めない\n";
@@ -434,7 +380,7 @@ sub record_issue {
 }
 
 # Windows の gh は、Git Bash の perl が返す /tmp/… の場所を開けないので、C:/… の形で返るフォルダに作る
-sub body_file {
+sub state_body_file {
     my $f = File::Temp->new(DIR => state_dir(), SUFFIX => ".md");
     binmode $f, ':raw';
     print {$f} encode('UTF-8', $_[0]);
@@ -442,7 +388,8 @@ sub body_file {
     return $f;
 }
 
-sub marked {
+# lib-weekly-claude.pl の marked と違い、$text に最初に出る $mark の直後だけを読む
+sub first_marked {
     my ($text, $mark) = @_;
     my $at = index($text // '', $mark);
     return undef if $at < 0;
@@ -455,8 +402,8 @@ sub history {
     my $pc = pc_id();
     my $n = record_issue(0);
     my @records = !defined $n ? () : grep { $_ && $_->{pc} eq $pc }
-        map { marked($_->{body}, RECORD_MARK) } grep { $TRUSTED{ $_->{author_association} // '' } }
-        gh_list("repos/{owner}/{repo}/issues/$n/comments?per_page=100");
+        map { first_marked($_->{body}, RECORD_MARK) } grep { $TRUSTED{ $_->{author_association} // '' } }
+        gh_rows("repos/{owner}/{repo}/issues/$n/comments?per_page=100");
     my $from = substr iso(now() - 120 * DAY), 0, 10;
     my $out = gh_read('pr', 'list', '--state', 'all', '--limit', '1000', '--search', "created:>=$from",
         '--json', 'number,state,body,createdAt,mergedAt,isCrossRepository',
@@ -465,10 +412,10 @@ sub history {
     die "gh pr list の出力を読めない\n" unless ref $prs eq 'ARRAY';
     my (@changes, %reverts);
     for my $p (sort { $a->{number} <=> $b->{number} } @$prs) {
-        if (my $c = marked($p->{body}, CHANGE_MARK)) {
+        if (my $c = first_marked($p->{body}, CHANGE_MARK)) {
             push @changes, { %$p, change => $c } if ($c->{pc} // '') eq $pc;
         }
-        if (my $r = marked($p->{body}, REVERT_MARK)) {
+        if (my $r = first_marked($p->{body}, REVERT_MARK)) {
             $reverts{ $r->{pr} } = $p->{number} if defined $r->{pr};
         }
     }
@@ -553,7 +500,7 @@ sub cmd_publish {
         } @ev) if @ev;
     $body .= "\n起票した検査と CI の不具合: " . join('、', map { "#$_" } @issues) . "\n" if @issues;
     my $n = record_issue(1);
-    my $f = body_file($body);
+    my $f = state_body_file($body);
     my ($url) = command('gh', 'issue', 'comment', $n, '--body-file', $f->filename) =~ /(https:\S+)/;
     return out_json({
         url => $url, evaluations => \@ev, counts => $t->{counts}, scenes => $t->{scenes},

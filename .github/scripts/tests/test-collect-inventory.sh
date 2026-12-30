@@ -797,7 +797,7 @@ if [ ! -f "$LIB" ]; then
     exit 1
 fi
 mkdir -p "$ROOT/.github/scripts" "$WORK/posted"
-cp "$SCRIPT" "$LIB" "$ROOT/.github/scripts/" || exit 1
+cp "$SCRIPT" "$LIB" "$(dirname "$SCRIPT")/lib-notice-comment.sh" "$ROOT/.github/scripts/" || exit 1
 MAIN_SCRIPT="$ROOT/.github/scripts/collect-inventory.sh"
 LEDGER_TITLE="棚卸し台帳: 版とサポート期限"
 RUN_URL="https://github.example/owner/repo/actions/runs/12345"

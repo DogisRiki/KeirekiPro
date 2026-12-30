@@ -26,6 +26,7 @@ git init -q "$REPO"
 # --vuln が呼ぶ vuln-findings.sh を、n 回目の呼び出しで fixture の vuln.<n> を出す偽物に替えるため、写したスクリプトを動かす
 mkdir -p "$WORK/ship"
 cp "$SCRIPT" "$WORK/ship/wait-approval.sh"
+cp "${SCRIPT%/*}/lib-ship-wait.sh" "$WORK/ship/"
 SCRIPT="$WORK/ship/wait-approval.sh"
 cat >"$WORK/ship/vuln-findings.sh" <<'VULN'
 [ "$1 $2" = "operated 42" ] || exit 64

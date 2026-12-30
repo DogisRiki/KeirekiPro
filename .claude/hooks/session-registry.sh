@@ -30,10 +30,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 # shellcheck source=.claude/hooks/hook-json.sh
 . "$(dirname "$0")/hook-json.sh"
+# shellcheck source=.claude/hooks/work-folder.sh
+. "$(dirname "$0")/work-folder.sh"
 
 event=$(extract hook_event_name)
 sid=$(extract session_id)
-cwd=$(extract cwd)
 
 case "$event" in
     SessionStart | UserPromptSubmit | Stop | StopFailure | SessionEnd) ;;
@@ -48,11 +49,7 @@ case "$sid" in
     '' | . | .. | */* | *\\*) exit 0 ;;
 esac
 
-[ -n "$cwd" ] || exit 0
-cwd=${cwd//\\//}
-[ -d "$cwd" ] || exit 0
-top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
-[ -n "$top" ] || exit 0
+top=$(kp_toplevel_of "$(extract cwd)") || exit 0
 cd "$top" 2>/dev/null || exit 0
 
 lib="$(dirname "$0")/../scripts/parallel/lib.sh"

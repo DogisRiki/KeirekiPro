@@ -41,6 +41,8 @@
 # =====================================================================
 set -Eeuo pipefail
 trap 'exit 2' ERR
+# shellcheck source=.github/scripts/lib-audit-check.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
 if [ "$#" -ne 0 ]; then
     echo "::error::引数は要りません: check-audit-codeql-alerts.sh"
@@ -52,36 +54,18 @@ if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
     echo "::error::環境変数 GITHUB_REPOSITORY が owner/repo の形ではありません"
     exit 2
 fi
-if [ -z "${GH_TOKEN:-}" ]; then
-    echo "::error::環境変数 GH_TOKEN が必要です"
-    exit 2
-fi
-NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
-# 算術展開に入るため、形を確かめる(12桁まで)
-if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
-    echo "::error::NOW_EPOCH はエポック秒(先頭0なし・12桁まで)で指定してください: ${NOW_EPOCH}"
-    exit 2
-fi
+audit_require_env GH_TOKEN
+audit_now_epoch
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 RECENT_SECONDS=$((7 * 86400))
 LIST_URL="https://github.com/${REPO}/security/code-scanning?query=is:open+tool:CodeQL+branch:main"
 
 # 判定不能の報告と終了。API の障害は同じ run の再実行で解消しうる。
 report_undecidable() {
-    local reason="$1"
-    {
-        echo "### :warning: main の CodeQL の警告を数えられませんでした(判定不能)"
-        echo ""
-        echo "$reason"
-        echo ""
-        echo "**成功に倒さず赤にしています。**"
-        echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行でも再判定できます。"
-        echo "繰り返し失敗する場合はAPIの応答を調べる必要があります。"
-        echo ""
-    } >>"$SUMMARY"
-    echo "main の CodeQL の警告を数えられませんでした(判定不能): ${reason}" >&2
-    exit 2
+    audit_undecidable "main の CodeQL の警告を数えられませんでした" "$1" \
+        "失敗したこのrunをre-run(同じrunの再実行)してください。" \
+        "新規の手動実行でも再判定できます。" \
+        "繰り返し失敗する場合はAPIの応答を調べる必要があります。"
 }
 
 CODEOWNERS="$(cd "$(dirname "$0")/.." && pwd)/CODEOWNERS"

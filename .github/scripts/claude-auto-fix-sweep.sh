@@ -33,11 +33,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-notice-comment.sh
 . "$HERE/lib-notice-comment.sh" || exit 2
 
-usage() {
-    echo "::error::claude-auto-fix-sweep: $1" >&2
-    echo "使い方: claude-auto-fix-sweep.sh(引数なし)" >&2
-    exit 2
-}
+CAF_USAGE="claude-auto-fix-sweep.sh(引数なし)"
 FAILED=0
 err() {
     echo "::error::claude-auto-fix-sweep: $1" >&2
@@ -47,22 +43,22 @@ note() {
     echo "claude-auto-fix-sweep: $1" >&2
 }
 
-[ $# -eq 0 ] || usage "引数は要りません(${#}個でした)"
+[ $# -eq 0 ] || caf_usage "引数は要りません(${#}個でした)"
 REPO="${GITHUB_REPOSITORY:-}"
-[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || usage "GITHUB_REPOSITORY が無いか、形が違います"
-[ -n "${GH_TOKEN:-}" ] || usage "GH_TOKEN がありません"
-[ -n "${GITHUB_REPOSITORY_OWNER:-}" ] || usage "GITHUB_REPOSITORY_OWNER がありません"
+[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || caf_usage "GITHUB_REPOSITORY が無いか、形が違います"
+[ -n "${GH_TOKEN:-}" ] || caf_usage "GH_TOKEN がありません"
+[ -n "${GITHUB_REPOSITORY_OWNER:-}" ] || caf_usage "GITHUB_REPOSITORY_OWNER がありません"
 REQUIRED="${CAF_REQUIRED_CHECKS:-$HERE/../audit/required-checks.json}"
-[ -f "$REQUIRED" ] || usage "期待一覧がありません: ${REQUIRED}"
-jq -e '(.checks | type) == "array"' "$REQUIRED" >/dev/null 2>&1 || usage "期待一覧の checks が配列ではありません: ${REQUIRED}"
+[ -f "$REQUIRED" ] || caf_usage "期待一覧がありません: ${REQUIRED}"
+jq -e '(.checks | type) == "array"' "$REQUIRED" >/dev/null 2>&1 || caf_usage "期待一覧の checks が配列ではありません: ${REQUIRED}"
 
-TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
+TMP=$(mktemp -d) || caf_usage "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 
 printf '%s\n' "この PR が直そうとした対象は、すでに消えています。そのため、claude-auto-fix の仕組みがこの PR を閉じ、ブランチを消しました。" \
-    >"$TMP/gone-pr.txt" || usage "一時のファイルを書けません"
+    >"$TMP/gone-pr.txt" || caf_usage "一時のファイルを書けません"
 printf '%s\n' "この Issue で知らせた対象は、すでに消えています。そのため、claude-auto-fix の仕組みがこの Issue を閉じました。" \
-    >"$TMP/gone-issue.txt" || usage "一時のファイルを書けません"
+    >"$TMP/gone-issue.txt" || caf_usage "一時のファイルを書けません"
 GONE_MARK="<!-- claude-auto-fix-notice kind=gone -->"
 
 # PR の本文から目印の種類と key を読む: pr_marker <本文> → "<種類> <key>"
@@ -270,17 +266,6 @@ for ((page = 1; page <= 10; page++)); do
     merged=$(jq -c --argjson a "$merged" '$a + .prs' <<<"$step")
     [ "$(jq -r .more <<<"$step")" = true ] || break
 done
-CONTAINER_ISSUES=""
-container_issue() {
-    local title="$1" raw
-    if [ -z "$CONTAINER_ISSUES" ]; then
-        raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=container-vuln&state=open&per_page=100") || return 1
-        CONTAINER_ISSUES=$(jq -c --arg bot "$CAF_BOT_LOGIN" "$_CAF_JQ_PAGES"'
-            pages | map(select((has("pull_request") | not) and (.user.login? // "") == $bot) | {number, title})' <<<"$raw" 2>/dev/null) ||
-            return 1
-    fi
-    jq -r --arg t "$title" 'map(select(.title == $t) | .number) | min // empty' <<<"$CONTAINER_ISSUES"
-}
 if [ "$merged_ok" = 1 ]; then
     count=$(jq 'length' <<<"$merged")
     for ((i = 0; i < count; i++)); do
@@ -291,7 +276,7 @@ if [ "$merged_ok" = 1 ]; then
         [ "$kind" = container ] || continue
         names=$(target_names "$kind" "$key") || continue
         [ "$(jq -r .branch <<<"$names")" = "$(jq -r .branch <<<"$pr")" ] || continue
-        issue=$(container_issue "${CAF_CONTAINER_TITLE_PREFIX}${key}") || {
+        issue=$(container_issue "$key") || {
             err "ラベル container-vuln の Issue を読めません"
             continue
         }

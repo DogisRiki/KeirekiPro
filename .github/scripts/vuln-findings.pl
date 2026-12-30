@@ -300,21 +300,29 @@ sub is_ci {
     return ref $actor eq 'HASH' && ($actor->{__typename} // '') eq 'Bot' && ($actor->{login} // '') eq $CI_LOGIN;
 }
 
-sub load_issues {
+# 使い方: page_items(<ページごとの JSON が続く文>, <1ページから配列を取り出す関数>)
+#   すべてのページの要素を、1つの配列への参照で返す。JSON か配列の形が違うか、後ろに余りの文があれば undef を返す
+sub page_items {
+    my ($text, $pick) = @_;
     my $reader = JSON::PP->new->utf8;
-    my @nodes;
+    my @items;
     my $ok = eval {
-        $reader->incr_parse(read_file(option('issues')));
+        $reader->incr_parse($text);
         while (defined(my $page = $reader->incr_parse)) {
-            my $found = $page->{data}{repository}{issues}{nodes};
-            die "no nodes\n" unless ref $found eq 'ARRAY';
-            push @nodes, @$found;
+            my $found = $pick->($page);
+            die "not an array\n" unless ref $found eq 'ARRAY';
+            push @items, @$found;
         }
         die "trailing text\n" if $reader->incr_text =~ /\S/;
         1;
     };
-    $ok or fail('Issue の一覧の形が違います');
-    return map { evaluate($_) } @nodes;
+    return $ok ? \@items : undef;
+}
+
+sub load_issues {
+    my $nodes = page_items(read_file(option('issues')), sub { $_[0]{data}{repository}{issues}{nodes} })
+        or fail('Issue の一覧の形が違います');
+    return map { evaluate($_) } @$nodes;
 }
 
 # 使い方: code_holds(<印>, <操作の時刻>, <コメントの配列>)   取り下げか直しの操作のあとに、場所と根拠のコードが変わっていなければ真を返す
@@ -530,19 +538,10 @@ sub signature {
 
 # 標準入力の、ページごとの配列が続く JSON を読み、要素をすべて返す
 sub read_pages {
-    my $reader = JSON::PP->new->utf8;
-    my @items;
-    my $ok = eval {
-        $reader->incr_parse(do { local $/; <STDIN> });
-        while (defined(my $page = $reader->incr_parse)) {
-            die "not an array\n" unless ref $page eq 'ARRAY' && !grep { ref $_ ne 'HASH' } @$page;
-            push @items, @$page;
-        }
-        die "trailing text\n" if $reader->incr_text =~ /\S/;
-        1;
-    };
-    $ok or fail('GitHub の答えの形が違います');
-    return @items;
+    my $text = do { local $/; <STDIN> };
+    my $items = page_items($text, sub { $_[0] });
+    $items && !grep({ ref $_ ne 'HASH' } @$items) or fail('GitHub の答えの形が違います');
+    return @$items;
 }
 
 sub cmd_commit {
@@ -1171,13 +1170,9 @@ sub cmd_report {
         print_json({ same => $issue->{number}, verdict => $issue->{verdict} });
         return;
     }
-    my $text = read_file(option('text'));
-    utf8::decode($text);
-    $text =~ s/\r\n/\n/g;
-    $text =~ s/\A\s+|\s+\z//g;
-    length $text or fail('本文が空です');
+    my $text = input_text('本文が空です');
     my $body = '<!-- vuln-report v1 ' . mark_json(\%mark) . " -->\n" . kind_and_place(\%mark) . "- 場所の種類: $AREA_NAME{ $mark{area} }\n\n";
-    $body .= "## 何が起きるか\n\n$DESC_START\n" . safe_text($text) . "\n$DESC_END\n\n";
+    $body .= "## 何が起きるか\n\n$DESC_START\n$text$DESC_END\n\n";
     $body .= "## この Issue の扱い\n\n直すときは、新しい会話で `/start vuln-<この Issue の番号>` を打ってください。"
         . "直した PR がマージされると、CI がこの Issue を閉じます。\n\n"
         . "脆弱性ではないときは、「Close issue」の右の▾から「Close as not planned」を選んで閉じてください。"
@@ -1203,14 +1198,17 @@ sub cmd_issue {
     print_json({ area => $mark->{area}, open => $issue->{is_open} ? 1 : 0, text => $text });
 }
 
-sub comment_text {
+sub input_text {
+    my ($empty) = @_;
     my $text = read_file(option('text'));
     utf8::decode($text);
     $text =~ s/\r\n/\n/g;
     $text =~ s/\A\s+|\s+\z//g;
-    length $text or fail('コメントの文が空です');
+    length $text or fail($empty);
     return safe_text($text) . "\n";
 }
+
+sub comment_text { return input_text('コメントの文が空です') }
 
 sub cmd_text { print_json({ body => comment_text() }) }
 

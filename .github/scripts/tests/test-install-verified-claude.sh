@@ -197,4 +197,12 @@ if want bad_version; then
     expect_fail bad_version "版の形が違えば失敗する" "版の形が違います"
 fi
 
+if want nolib; then
+    build nolib
+    mkdir "$WORK/nolib/scripts"
+    cp "$SCRIPT" "$WORK/nolib/scripts/"
+    SCRIPT="$WORK/nolib/scripts/$(basename "$SCRIPT")" run nolib
+    expect_fail nolib "共通のファイルを読み込めなければ失敗する" "lib-install-verified.sh"
+fi
+
 finish_tests

@@ -20,11 +20,6 @@ set -euo pipefail
 # Claude Code の公式の文書が示す、配布元の署名の鍵の指紋
 CLAUDE_KEY_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
 
-fail() {
-    echo "::error::Claude Code の CLI の署名を確かめられませんでした: $1" >&2
-    exit 1
-}
-
 if [ "${1:-}" = --quiet ]; then
     shift
     FAILED="${RUNNER_TEMP:?}/verified-claude-failed"
@@ -34,11 +29,15 @@ if [ "${1:-}" = --quiet ]; then
     exit 0
 fi
 
+# --quiet では、読み込めなかった理由もファイルに残すように、上の --quiet の処理より後で読み込む
+INSTALL_NAME='Claude Code の CLI'
+# shellcheck source=.github/scripts/lib-install-verified.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-install-verified.sh" || exit 1
+GET_MAX_TIME=600
+
 [ "$#" -eq 1 ] || fail "使い方: install-verified-claude.sh <版>"
 VERSION="$1"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版の形が違います: ${VERSION}"
-[ "$(uname -m)" = x86_64 ] || fail "x64 のランナーにだけ対応しています: $(uname -m)"
-[ -n "${GITHUB_PATH:-}" ] || fail "GITHUB_PATH がありません。"
+check_install_env "$VERSION"
 
 BASE="${CLAUDE_DIST_BASE:-https://downloads.claude.ai}"
 KEY_URL="${BASE}/keys/claude-code.asc"
@@ -46,16 +45,7 @@ DIST="${BASE}/claude-code-releases/${VERSION}"
 PLATFORM=linux-x64
 DEST="${CLAUDE_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/verified-claude}/${VERSION}"
 
-WORK=$(mktemp -d)
-GNUPGHOME="$WORK/gnupg"
-export GNUPGHOME
-trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
-mkdir -m 700 "$GNUPGHOME"
-
-get() {
-    curl -fsSL --retry 6 --retry-max-time 120 --max-time 600 -o "$2" "$1" || fail "取れませんでした: $1"
-}
-
+make_work
 get "$KEY_URL" "$WORK/key.asc"
 gpg --batch --quiet --import "$WORK/key.asc" >/dev/null 2>&1 || fail "公開鍵を取り込めませんでした: ${KEY_URL}"
 KEYS=$(gpg --batch --with-colons --list-keys 2>/dev/null |
@@ -67,13 +57,8 @@ get "${DIST}/manifest.json" "$WORK/manifest.json"
 get "${DIST}/manifest.json.sig" "$WORK/manifest.json.sig"
 gpg --batch --status-file "$WORK/status" --verify "$WORK/manifest.json.sig" "$WORK/manifest.json" >/dev/null 2>&1 ||
     fail "manifest.json の署名が正しくありません。"
-grep -q '^\[GNUPG:\] GOODSIG ' "$WORK/status" ||
-    fail "manifest.json に、期限内で失効していない鍵の署名がありません。"
-SIGNERS_FOUND=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' "$WORK/status")
-[ -n "$SIGNERS_FOUND" ] || fail "manifest.json の署名した者を読めませんでした。"
-for signer in $SIGNERS_FOUND; do
-    [ "$signer" = "$CLAUDE_KEY_FPR" ] || fail "manifest.json の署名した者(${signer})が、配布元の鍵ではありません。"
-done
+TRUSTED="$CLAUDE_KEY_FPR"
+check_signers manifest.json "manifest.json の署名した者" "配布元の鍵ではありません。"
 
 got_version=$(jq -r '.version | strings' "$WORK/manifest.json" 2>/dev/null) || got_version=""
 [ "$got_version" = "$VERSION" ] || fail "署名された manifest.json の版(${got_version})が、入れる版(${VERSION})と違います。"
