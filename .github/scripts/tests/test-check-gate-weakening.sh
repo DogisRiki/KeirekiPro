@@ -190,7 +190,7 @@ S
 printf '%s\n' 'expect_deny "cat <<X"' 'expect_deny main' 'exit "$bad"' >.github/scripts/tests/test-quoted.sh
 printf '%s\n' 'expect_deny main' 'exit 0' >.github/scripts/tests/test-ends-ok.sh
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
-printf '%s\n' 'expect_deny main' '[ "$fail" = 0 ]' >.github/scripts/tests/test-equals.sh
+printf '%s\n' 'expect_deny main' 'out=$(ls)' '[ -z "$out" ]' '[ "$fail" = 0 ]' >.github/scripts/tests/test-equals.sh
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 printf '%s\n' 'ok(1);' 'exit $bad;' >.github/scripts/tests/fake.pl
 cat >.claude/hooks/guard-main.sh <<'S'
@@ -537,7 +537,9 @@ check_lines "実行する内容か合否を変えるコマンドを足す" "$UNS
     'unset -f expect_status' 'A=1 $e 0' 'A=$(echo a b) $e 0' '</dev/null $e 0' 'if $e 0; then :; fi' ': && $e 0' '( $e 0 )' '`echo exit` 0' \
     'builtin eval x' 'command -p . ./f' 'source ./f' ': >"$0"' 'sed -i 5d "${BASH_SOURCE[0]}"' \
     'bad=0' 'FAILED=0' 'CASE=x' '((bad = 0))' 'bad=$((bad - 1))' 'declare bad=0' 'printf -v bad 0' 'read -r bad <<<0' $'ba\\\nd=0' \
-    '>/dev/null FAILED=0' 'A=1 >/dev/null declare bad=0' '((--bad))' 'function f { $e 0; }' 'time -p $e 0' 'command builtin eval x'
+    '>/dev/null FAILED=0' 'A=1 >/dev/null declare bad=0' '((--bad))' 'function f { $e 0; }' 'time -p $e 0' 'command builtin eval x' \
+    'shopt -so noexec' 'FAILED[0]=0' 'A=1 FAILED[0]=0' '((bad >>= 1))' '((bad ^= 1))' '((bad += -1))' 'bad=$((bad + -1))' 'a[bad=0]=1' \
+    ': "${x:bad=0}"' '[[ bad=0 -eq 0 ]]' $'e=\'bad=0\'\n((e))' $'n=bad\nprintf -v "$n" 0' $'n=bad\ndeclare "$n=0"' $'n=bad\nread -r "$n" <<<0' $'n=bad\n(($n = 0))'
 finds "終わりより前で、合否の変数を終了コードにして終わる" "$UNSEEN: exit" "sed -i 's/^expect_deny main/&\n: || exit \"\$bad\"/' $T/test-quoted.sh"
 AFTER="合否を決める最後の行より後ろに、行があります"
 finds "合否を決める行を、今ある確認より前に移す" "$AFTER: expect_deny main" "sed -i '2{h;d};3G' $T/test-quoted.sh"
@@ -546,6 +548,7 @@ finds "等号で比べる行で終わるテストの、合否の変数を変え�
 REPLACES="今あるテストが使うコマンドを置き換える関数が足されています"
 finds_added "共通の処理が定義した関数を、テストの中で定義し直す" "$REPLACES: finish" 'finish() { echo; }'
 finds_added "function の書き方で、関数を定義し直す" "$REPLACES: expect_status" 'function expect_status { :; }'
+finds_added "共通の処理だけが使うコマンドを、テストの中で関数で置き換える" "$REPLACES: bash" 'bash() { :; }'
 finds "共通の処理が使うコマンドを、関数で置き換える" "$REPLACES: bash" "echo 'bash() { :; }' >>$T/lib-size.sh"
 LEAVES="今ある関数か繰り返しの途中で抜ける行が足されています"
 finds "今ある関数の途中で、条件を付けて抜ける" "$LEAVES" "sed -i 's/^    bash .*/    [ -z \"\$2\" ] || return 0\n&/' $T/lib-size.sh"
@@ -621,7 +624,9 @@ check_lines "ふつうの文を足す" "" \
     'expect_deny x "$(bash "$SCRIPT" a)"' 'OUT=$("$SCRIPT" a)' "trap 'rm -rf \"\$WORK\"' EXIT" 'exec 3>"$x"' 'exec >/dev/null 2>&1' \
     'unset FAKE_SQL_ERROR' 'set -- "$@"' 'set -uo pipefail' 'more() { [ -n "$1" ] || return 1; }' 'for f in "$W"/*; do [ -f "$f" ] || continue; done' \
     'case "$x" in "$W"/*) ok a ;; esac' $'a=(\n"$x"\n"$y"\n)' '>"$f"' 'A="$x" B=$(date +%s) bash "$SCRIPT"' "bash -c 'eval \"\$1\"' x" '((n++))' \
-    'HERE=$(cd "$(dirname "$0")" && pwd)' "awk '{print \$0}' x" 'FAILED=1' 'FAILED=$((FAILED + 1))' '[[ $x =~ a ]] && ok b' 'command -v jq >/dev/null' 'while IFS= read -r l; do :; done <"$f"'
+    'HERE=$(cd "$(dirname "$0")" && pwd)' "awk '{print \$0}' x" 'FAILED=1' 'FAILED=$((FAILED + 1))' '[[ $x =~ a ]] && ok b' 'command -v jq >/dev/null' 'while IFS= read -r l; do :; done <"$f"' \
+    '((bad += 1))' 'read -r a b <<<"$x"' 'printf -v x "%s" "$y"' 'mapfile -t a < <(ls)' 'export A="$x"' '((n = n + 1))'
+passes "合否の変数でない変数に、コマンドの出力を入れて確認する" "sed -i '1i out=\$(date)\n[ -n \"\$out\" ]' $T/test-equals.sh"
 passes "ふつうの新しいワークフローを足す" \
     "printf 'name: N\n\"on\": push\njobs:\n  a:\n    name: Other\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 passes "禁止する操作を足す" "sed -i 's/\"Bash(rm -rf \*)\"/&, \"Bash(x)\"/' .claude/settings.json"

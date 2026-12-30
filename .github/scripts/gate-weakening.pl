@@ -763,29 +763,49 @@ my $PREFIX = qr/(?:(?:[A-Za-z_]\w*(?:\[[^\]\n]*\])?\+?=(?:[^\s;&|()<>]|$PAREN)*+
 my $DEFINES = qr/\A(?:function[ \t]+([^\s;&|()<>]+)|([^\s;&|()<>\$%]+)[ \t]*\(\))/;
 my $INLINE = qr/\Afunction[ \t]+[^\s;&|()<>]+[ \t]+\{/;
 
+# テストが読み込む、同じフォルダの共通の処理の、変更前の文。使い方: libraries <テストのパス>
+sub libraries {
+    my ($path) = @_;
+    return map { content($base, $path =~ s{[^/]*\z}{$_}r) // () } content($base, $path) =~ m{^[ \t]*(?:\.|source)[ \t].*/(lib-[\w.-]+)"}mg;
+}
+
 # テストの合否と、実行する場合を決める変数の名前に当てはまる正規表現。使い方: verdict_names <テストのパス>
 sub verdict_names {
     my ($path) = @_;
     my $text = content($base, $path);
     # FAILED、CASE、RAN は、lib-test.sh の finish_tests が読む
     my %n = map { $_ => 1 } qw(FAILED CASE RAN);
-    # 合否は、テストか、テストが読み込む共通の処理の、最後の数行の条件か exit に書いた変数で決まる
-    for ($text, map { content($base, $path =~ s{[^/]*\z}{$_}r) } $text =~ m{^[ \t]*(?:\.|source)[ \t].*/(lib-[\w.-]+)"}mg) {
-        my @l = code_lines($_);
-        $n{$_} = 1 for map { /\bexit\b|-(?:eq|ne|gt|ge|lt|le)\b|\(\(|\A\[/ ? /\$\{?([A-Za-z_]\w*)/g : () } @l > 8 ? @l[-8 .. -1] : @l;
+    # 合否は、テストか、テストが読み込む共通の処理の、最後の数行の条件か exit に書いた変数で決まる。
+    # 最後の行のほかでは、確認するコマンドの出力か終了コードを入れる変数を除く
+    for my $part ($text, libraries($path)) {
+        my @l = code_lines($part);
+        @l = @l[-8 .. -1] if @l > 8;
+        for my $i (0 .. $#l) {
+            next unless $l[$i] =~ /\bexit\b|-(?:eq|ne|gt|ge|lt|le)\b|\(\(|\A\[/;
+            for ($l[$i] =~ /\$\{?([A-Za-z_]\w*)/g) {
+                $n{$_} = 1 if $i == $#l || $part !~ /(?<![\w\$\{])$_=["']?(?:\$\?|\$\((?!\()|`)/;
+            }
+        }
     }
     my $any = join "|", sort keys %n;
     return qr/(?:$any)(?!\w)/;
 }
 
 # 変数の値を変える組み込みコマンド
-my $ASSIGNS = qr/(?:local|declare|typeset|readonly|export|read|unset|let|mapfile|readarray|getopts|for|printf[ \t]+-v)\b/;
+my $ASSIGNS = qr/(?:local|declare|typeset|readonly|export|read|unset|let|mapfile|readarray|getopts|for|select|printf[ \t]+-v|wait[ \t]+-\w*p)\b/;
+# 計算式の中で、変数の値を変える演算子。1から99までの数を加えるものは、失敗の数を記録する書き方なので除く
+my $CHANGES = qr/(?:\[[^\]\n]*\])?[ \t]*(?:=(?!=)|--|(?:[-*\/%&^]|<<|>>)=|\+=(?![ \t]*[1-9]\d?[ \t]*[,)"']))/;
 # 合否の変数を、失敗の記録のほかの値に変えるコマンドか。使い方: sets_verdict <コマンドから始まる行> <verdict_names の値>
 sub sets_verdict {
     my ($line, $names) = @_;
     return 1 if $line =~ /\A(?:(?:command|builtin)[ \t]+)*$ASSIGNS[^;&|]*(?<![\w\$\{])$names/;
-    return 1 if $line =~ /\(\(.*?(?:--[ \t]*$names|(?<![\w\$\{])$names[ \t]*(?:=(?!=)|--|[-*\/%&]=))/;
-    return $line =~ /\A(?:\w+=\S*[ \t]+)*($names)\+?=(?!["']?1["']?(?:[\s;&|)]|\z)|["']?\$\(\([ ]*\$?\1[ ]*\+)/;
+    # 名前を変数に入れて渡すと、どの変数が変わるかが、実行するまで決まらない
+    return 1 if $line =~ /\A(?:(?:command|builtin)[ \t]+)*(?:printf[ \t]+-v[ \t]*|(?:declare|typeset|export|readonly|read|unset|mapfile|readarray)[ \t]+(?:-\w+[ \t]+)*)["']?\$(?!\()/;
+    # bash は、(( )) のほかに、配列の添字、部分の文字列の位置、[[ ]] の数の比較、数として読む変数の値も、計算式として実行する
+    return 1 if $line =~ /(?:\(\(|\w\[|\$\{\w+:(?![-=?+])|\A\[\[.*-(?:eq|ne|gt|ge|lt|le)\b|\A\w+=["']).*?(?:--[ \t]*$names|(?<![\w\$\{])$names$CHANGES)/;
+    return 1 if $line =~ /\A\[\[.*?(?<![\w\$\{])$names$CHANGES.*-(?:eq|ne|gt|ge|lt|le)\b/;
+    return 1 if $line =~ /\(\([^"']*?\$\{?\w+\}?$CHANGES/;
+    return $line =~ /\A(?:\w+=\S*[ \t]+)*($names)(?:\[[^\]\n]*\])?\+?=(?!["']?1["']?(?:[\s;&|)]|\z)|["']?\$\(\([ ]*\$?\1[ ]*\+[ ]*[1-9]\d?[ ]*\)\))/;
 }
 
 # 名前か内容が実行するまで決まらないコマンド、続く行の実行のしかたを変えるコマンド、合否の変数を変えるコマンドのどれかか。
@@ -800,7 +820,7 @@ sub may_pass_early {
     $line =~ s/'[^']*'|\b(?:dirname|basename)[ \t]+(?:--[ \t]+)?"?\$\{?(?:0|BASH_SOURCE)\b//g;
     return 1 if $line =~ /(?<!\\)\$(?:0(?!\w)|\{0\}|\{?BASH_SOURCE)/;
     my $prefix = $t =~ s/\A($PREFIX)// ? $1 : "";
-    return 1 if $prefix =~ /[ \t]$names\+?=(?!1(?:\s|\z))/;
+    return 1 if $prefix =~ /[ \t]$names(?:\[[^\]\n]*\])?\+?=(?!1(?:\s|\z))/;
     1 while $t =~ s/\A(?:command|builtin)(?:[ \t]+(?:-p|--))*[ \t]+(?![<>;&|-])//;
     return 1 if $prefix ne "" && $t =~ /\A$ASSIGNS/ && $line =~ /(?<![\w\$\{])$names/;
     # shell_lines は、function f { と同じ行に続くコマンドを、コマンドの先頭として数えない
@@ -813,7 +833,7 @@ sub may_pass_early {
     return $args !~ /\A(?:[ \t]*\d?[<>]{1,2}&?[ \t]*(?:[^\s;&|()<>]|$PAREN)+)+[ \t]*\z/ if $name eq "exec";
     return $args =~ /\A[ \t]*[\$%\x01]/ if $name eq "exit";
     return $args !~ /\A[ \t]+--(?:\s|\z)/ && $args =~ /[\$%\x01]|\s-\w*[nt]|\b(?:noexec|onecmd|posix)\b/ if $name eq "set";
-    return $args =~ /[\$%\x01]|\b(?:expand_aliases|extdebug)\b/ if $name eq "shopt";
+    return $args =~ /[\$%\x01]|\b(?:expand_aliases|extdebug|noexec|onecmd|posix)\b/ if $name eq "shopt";
     return $args =~ /[\$%\x01]|\s-\w*f/ if $name eq "unset";
     return 0 if $name ne "trap";
     return 1 unless substr($text, $command->{at}) =~ /\btrap[ \t]+(?:--[ \t]+)?(?:(-[lp])\b|'([^']*)'|"([^"\\\$`]*)"|([\w-]+))([^\n;&|]*)/;
@@ -884,6 +904,7 @@ sub check_test {
         my ($text, $bare, $commands) = @$_;
         # 今ある最後の行より後ろの exit は、今ある確かめを飛ばさない
         my $end = @order ? rindex($text, $order[-1]) : 0;
+        $end = length $text if $end < 0;
         [map { substr($text, $_->{at}) =~ s{\s*(?:\n.*)?\z}{}sr } grep { may_pass_early($text, $bare, $_, $names) && ($_->{at} <= $end || substr($text, $_->{at}) !~ /\Aexit\b/) } @$commands];
     } [$old, $p_bare, $p_commands], [$new, $q_bare, $q_commands];
     report("test-removed", $path, "途中で合格にするか、合否を変えるおそれのあるコマンドが足されています: $_") for lost($has, $had);
@@ -891,9 +912,10 @@ sub check_test {
     report("test-removed", $path, "今ある関数か繰り返しの途中で抜ける行が足されています: $_")
         for lost([leaves_early($new, $q_bare, $q_commands, \%known)], [leaves_early($old, $p_bare, $p_commands, \%known)]);
     my @defined = map { my ($bare, $commands) = @$_; [map { substr($bare, $_->{bare}, 400) =~ $DEFINES ? $1 // $2 : () } @$commands] } [$q_bare, $q_commands], [$p_bare, $p_commands];
-    for (lost(@defined)) {
-        report("test-removed", $path, "今あるテストが使うコマンドを置き換える関数が足されています: $_")
-            if $p_bare =~ m{(?:\A|[\n;&|(]|(?<![^\s;&|(])$RESERVED)[ \t]*(?:\w+=\S*[ \t]+)*\Q$_\E(?![^\s;&|()<>])};
+    my @used = ($p_bare, map { (shell_lines($_))[2] } libraries($path));
+    for my $made (lost(@defined)) {
+        report("test-removed", $path, "今あるテストが使うコマンドを置き換える関数が足されています: $made")
+            if grep { $_ =~ m{(?:\A|[\n;&|(]|(?<![^\s;&|(])$RESERVED)[ \t]*(?:\w+=\S*[ \t]+)*\Q$made\E(?![^\s;&|()<>])} } @used;
     }
     for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
         report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
