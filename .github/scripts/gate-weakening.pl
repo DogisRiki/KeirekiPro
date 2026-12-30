@@ -991,7 +991,8 @@ sub same_statement {
             return 0 unless ref $s ? ref $t && @$s == @$t && !defined misplaced($s, $t)
                 : $s eq $t || ($x->{type} =~ /\A(?:for|heredoc|)\z/ && !lost([code_lines($s)], [code_lines($t)])
                     # 今ある1行の文が、行をまたぐ引用符の中に入っていれば、同じ文ではない
-                    && ($x->{type} ne "" || ($s =~ /\n/ && (split /\n/, $s)[0] eq (split /\n/, $t)[0])));
+                    && ($x->{type} ne "" || ($s =~ /\n/ && (split /\n/, $s)[0] eq (split /\n/, $t)[0]))
+                    && ($x->{type} eq "for" || same_scripts($x->{type} eq "" ? map { [quoted($_)] } $s, $t : ([$s], [$t]))));
         }
         for my $b (0 .. $#{ $x->{bodies} }) {
             my $at = misplaced($x->{bodies}[$b], $y->{bodies}[$b]);
@@ -1000,6 +1001,29 @@ sub same_statement {
             $$deep //= $at if $x->{type} ne "";
             return 0;
         }
+    }
+    return 1;
+}
+
+# 引用符で囲んだ文字列の内容を、前から順に返す。使い方: quoted <シェルの文>
+sub quoted {
+    my ($s) = @_;
+    my @out;
+    while ($s =~ /\G(?:\\.|'([^']*)'|"((?:\\.|[^"\\])*)"|[^'"\\]+|.)/gs) {
+        push @out, $1 // $2 =~ s/\\([\$`"\\])/$1/gr if defined $1 || defined $2;
+    }
+    return @out;
+}
+
+# 引用符とヒアドキュメントの内容は、bash -c などがシェルの文として実行することがある。どのコマンドが実行するかを一覧に
+# しないために、シェルの文として読める内容は、すべて木で比べる。
+# 使い方: same_scripts <前の内容の配列> <後の内容の配列>
+sub same_scripts {
+    my ($old, $new) = @_;
+    return 0 if @$old != @$new;
+    for my $j (grep { $old->[$_] ne $new->[$_] && $old->[$_] =~ /\n/ } 0 .. $#$old) {
+        my ($x, $y) = map { my (undef, $stuck, undef, undef, undef, $map) = shell_lines($_); $stuck || shell_tree($map) } $old->[$j], $new->[$j];
+        return 0 if ref $x && (!ref $y || defined misplaced($x, $y));
     }
     return 1;
 }
@@ -1054,15 +1078,33 @@ sub commands_of {
     return @out;
 }
 
-# 足したコマンドのうち、テストの最後の文と同じ関数を呼んで、続く確認の前にテストを終わらせるものを返す。
-# 使い方: ends_test <前の木> <後の木>
+# 変数か 0 を渡す exit を実行する関数の名前を返す。使い方: enders <木>...
+sub enders {
+    my (%calls, %ends);
+    my @todo = map { @$_ } @_;
+    for (map { grep { ref $_ && $_->{type} eq "function" } @{ $_->{parts} } } @todo) {
+        push @{ $calls{ $_->{heads}[0] } }, map { command_words($_) } commands_of($_->{bodies}[0]);
+    }
+    my $found = 1;
+    while ($found) {
+        $found = 0;
+        for my $name (grep { !$ends{$_} } keys %calls) {
+            $found = $ends{$name} = 1 if grep { /\Aexit(?:\s*\z|\s+(?:\$|0+(?:\s|\z)))/ || (/\A([^\s]+)/ && $ends{$1}) } @{ $calls{$name} };
+        }
+    }
+    return %ends;
+}
+
+# コマンドの前の代入と command と、引用符を除く
+sub command_words { return $_[0] =~ s{["'\\]}{}gr =~ s{\A(?:\w+=\S*\s+|(?:command|builtin)\s+(?:-\S*\s+)*)+}{}r }
+
+# 足したコマンドのうち、今あるテストを終わらせる関数を呼んで、続く確認を実行しなくするものを返す。
+# 使い方: ends_test <前の木> <後の木> <テストが読み込む共通の処理の木>...
 sub ends_test {
-    my @c = map { [map { s{["'\\]}{}gr =~ s{\A(?:\w+=\S*\s+|(?:command|builtin)\s+(?:-\S*\s+)*)+}{}r } commands_of($_)] } @_;
-    my ($last) = ($c[0][-1] // "") =~ m{\A([A-Za-z_]\w*)(?=\s|\z)};
-    return if !defined $last || $last =~ m{\A(?:echo|printf|exit|test|rm)\z};
-    # 最後の文と同じコマンドを前にも呼んでいれば、テストを終わらせる関数ではない
-    return if $last !~ /\Afinish/ && 1 < grep { m{\A$last(?=\s|\z)} } @{ $c[0] };
-    return grep { m{\A$last(?=\s|\z)} } lost($c[1], $c[0]);
+    my ($old, $new, @libs) = @_;
+    my %ends = enders($old, @libs);
+    my @c = map { [map { command_words($_) } commands_of($_)] } $old, $new;
+    return grep { /\A(\S+)/ && $ends{$1} } lost($c[1], $c[0]);
 }
 
 # 丸括弧の始まりから、対応する終わりまで
@@ -1200,7 +1242,7 @@ sub check_test {
     report("test-removed", $path, "今あるテストの行が消えるか変わっています: $rest[0]") if @rest && !@gone && !@verdict;
     # 行の文字が同じでも、実行されない場所に移っていることがある
     my $moved = $was && $is && !@rest ? misplaced($was, $is) : undef;
-    report("test-removed", $path, "今あるテストの行の順番が変わっているか、行が新しい条件、繰り返し、関数などの中に入っています: " . substr($old, $moved) =~ s{\n.*}{}sr) if defined $moved;
+    report("test-removed", $path, "今あるテストの行の順番が変わっているか、行が新しい条件、繰り返し、関数などの中に入っています: " . substr($old, $moved) =~ s{\A\n}{}r =~ s{\n.*}{}sr) if defined $moved;
     # 今ある exit 0 をヒアドキュメントに入れて、前に exit 0 を書くと、数が同じになる
     my ($kept, @order) = (0, code_lines($p));
     for (code_lines($q)) { $kept++ if $kept < @order && $_ eq $order[$kept] }
@@ -1210,7 +1252,7 @@ sub check_test {
     report("test-removed", $path, "合否を決める最後の行より後ろに、行があります: $now[-1]")
         if @now && @order && $order[-1] =~ /\A(?:finish\w*|exit)\b(?!\s*\()|\A\[/ && $now[-1] ne $order[-1] && grep { $_ eq $order[-1] } @now;
     my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
-    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]), $was && $is ? ends_test($was, $is) : ();
+    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]), $was && $is ? ends_test($was, $is, grep { ref } map { shell_tree((shell_lines($_))[5]) } libraries($path)) : ();
     my $names = verdict_names($path);
     my ($had, $has) = map {
         my ($text, $bare, $commands) = @$_;
