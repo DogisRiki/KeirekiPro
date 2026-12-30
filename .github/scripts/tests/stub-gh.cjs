@@ -32,7 +32,6 @@ function start() {
     fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
 }
 
-// gh api -F body=@<ファイル> の形の呼び出しに使う
 function writeComment() {
     if (exists("norecord")) fail("HTTP 502");
     const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
@@ -44,7 +43,6 @@ function writeComment() {
     say({ id });
 }
 
-// extra は、テストごとに追加する項目
 function create(extra) {
     const file = args[0] === "pr" ? "prs" : "issues";
     const list = load(file);

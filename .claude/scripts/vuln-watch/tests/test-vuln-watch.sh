@@ -4,7 +4,6 @@
 # 入口のスクリプト(vuln-watch.pl)の結合テスト
 #
 # 実行: bash .claude/scripts/vuln-watch/tests/test-vuln-watch.sh
-# HOME を空の一時フォルダに替え、git のシステムの設定を読ませない。
 # 本物のネットワークと GitHub には出ない。
 # 前提: bash・perl(JSON::PP)・git
 #
