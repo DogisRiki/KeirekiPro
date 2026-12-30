@@ -1306,44 +1306,12 @@ add_line "resource \"x\" \"y\" {}" terraform/main.tf
 run_check 0 "注釈がすでにあるファイルのほかの行を変える変更は承認なしで通る"
 
 echo "--- 7b. 依存を別の部品に差し替える書き方 ---"
-# 使い方: pkg_write_specs <版の欄に書く文字>...
-# react-1 から始まる名前の依存を並べた package.json を書く。文字の中の NAME は、その依存の名前に置き換える
-pkg_write_specs() {
-    local i=0 spec separator=''
-    {
-        printf '{\n    "name": "sample",\n    "dependencies": {\n'
-        for spec in "$@"; do
-            i=$((i + 1))
-            printf '%s        "react-%s": "%s"' "$separator" "$i" "${spec//NAME/react-$i}"
-            separator=$',\n'
-        done
-        printf '\n    }\n}\n'
-    } >frontend/package.json
-}
-# 使い方: check_specs <期待exit> <版の欄に書く文字>...
-# 普通の版を書いた依存を、それぞれ渡した文字に書き換える変更を、1つにまとめて検査する
-check_specs() {
-    local want="$1" i=0 spec entry=none
-    shift
-    [ "$want" -eq 0 ] || entry=found
-    seed
-    pkg_write_specs "${@/*/^19.0.0}"
-    commit_as_base
-    pkg_write_specs "$@"
-    run_check "$want" "依存の版の欄の書き方ごとの変更をまとめると exit $want"
-    for spec in "$@"; do
-        i=$((i + 1))
-        check_entry "$entry" -F "[\"dependencies\",\"react-$i\"," "依存の版の欄を「${spec//NAME/react}」に変える変更は exit $want"
-    done
-}
-# 使い方: <期待exit> <依存の版の欄に書く文字>
-substituting=()
-plain_specs=()
+# 使い方: <期待exit> <react の版の欄に書く文字>
 for c in \
-    "1|npm:evil-NAME@^19.0.0" \
-    "1|npm:@evil/NAME@^19.0.0" \
-    "1|npm:evil-NAME" \
-    "1|npm:NAME@github:evil/react" \
+    "1|npm:evil-react@^19.0.0" \
+    "1|npm:@evil/react@^19.0.0" \
+    "1|npm:evil-react" \
+    "1|npm:react@github:evil/react" \
     "1|github:evil/react" \
     "1|evil/react" \
     "1|git+https://example.com/evil/react.git" \
@@ -1354,7 +1322,7 @@ for c in \
     "1|catalog:" \
     "1|react-19.0.0.tgz" \
     "1|react-19.0.0.tar.gz" \
-    "0|npm:NAME@^19.1.0" \
+    "0|npm:react@^19.1.0" \
     "0|^19.1.0" \
     "0|19.1.0" \
     "0|~19.1.0" \
@@ -1364,10 +1332,12 @@ for c in \
     "0|latest" \
     "0|*"; do
     # 版の欄の文字が | を含むことがあるので、最初の | だけで分ける
-    if [ "${c%%|*}" = 1 ]; then substituting+=("${c#*|}"); else plain_specs+=("${c#*|}"); fi
+    want=${c%%|*}
+    spec=${c#*|}
+    seed
+    pkg_set_react "$spec"
+    run_check "$want" "依存の版の欄を「$spec」に変える変更は exit $want"
 done
-check_specs 1 "${substituting[@]}"
-check_specs 0 "${plain_specs[@]}"
 
 seed
 pkg_set_react "npm:evil-react@^19.0.0"
@@ -1453,12 +1423,15 @@ for c in \
     '0|replace example.com/lib => example.com/lib v1.1.0\n' \
     '0|replace (\n\texample.com/lib v1.0.0 => example.com/lib v1.1.0\n)\n' \
     '0|// replace example.com/lib => example.com/evil v1.0.0\n' \
-    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n' \
-    '0|require example.com/replace v1.0.0\n'; do
+    '0|exclude (\n\texample.com/lib v0.9.0 // replace example.com/lib => ../lib\n)\n'; do
     if [ "${c%%|*}" = 1 ]; then replacing+=("${c#*|}"); else not_replacing+=("${c#*|}"); fi
 done
 check_replaces 1 "${replacing[@]}"
 check_replaces 0 "${not_replacing[@]}"
+
+seed
+gomod_append 'require example.com/replace v1.0.0\n'
+run_check 0 "go.mod に「require example.com/replace v1.0.0\\n」を足す変更は exit 0"
 
 seed
 gomod_append 'replace example.com/lib => example.com/evil v1.0.0\n'
