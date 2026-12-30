@@ -80,7 +80,7 @@ check_not_called() {
     fi
 }
 
-# ライブラリを読み込んだだけでは何も変わらないことを確認する。テストが定義した reset を先に呼ぶ
+# 呼び出す側のテストが、reset を定義しておく必要がある
 check_source_only() {
     echo "--- source しただけでは何もしない ---"
     reset

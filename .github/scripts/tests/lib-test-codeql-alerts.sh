@@ -14,7 +14,6 @@
 
 mkdir -p "$WORK/bin"
 
-# 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 # URL が STUB_LISTS の glob に当たる最初の一覧の $STUB_DIR/<名前>.json に、--jq の式を当てる。
 # <名前>.page2.json があれば、2ページ目として同じ式を別に当てて続けて出す
 # (--paginate と --jq を併せたときの gh と同じく、式はページごとに当たる)。
@@ -66,7 +65,6 @@ export STUB_DIR="$WORK/stub"
 export STUB_CALLS="$WORK/calls.txt"
 export GITHUB_REPOSITORY="owner/repo"
 
-# どの一覧も警告0件にし、呼び出しの記録と STUB_FAIL を空にする
 reset_all() {
     local list
     rm -rf "$STUB_DIR"

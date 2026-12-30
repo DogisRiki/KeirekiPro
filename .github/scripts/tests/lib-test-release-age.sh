@@ -72,7 +72,6 @@ export CTR_NODE_DIST_URL="https://node.test/dist"
 export CTR_HASHICORP_API="https://hc.test"
 export CTR_DOCKER_HUB="https://hub.test"
 export FAKE_MAP FAKE_LOG
-# git の設定は、この PC の設定を読まず、コミットの名前とメールを環境変数で渡す
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.test
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.test
@@ -110,19 +109,16 @@ commit_as() {
     printf -v "$1" '%s' "$(git -C "$G/work" rev-parse HEAD)"
 }
 
-# 使い方: base_commit。分かれ目のコミットを作り、MB と MAIN_SHA に入れる
 base_commit() {
     commit_as MB
     MAIN_SHA="$MB"
 }
 
-# 使い方: branch_head。分かれ目のコミットから head のブランチを作る
 branch_head() {
     git -C "$G/work" checkout -q -b head "$MB"
 }
 
-# 使い方: finish [<HTTP の状態> <応答の本文>]。head のコミットを作り、リモートに push して、head を履歴の
-# 深さ1で取る。引数は比較の API の応答で、省くと、分かれ目のコミットを返す
+# 使い方: finish [<HTTP の状態> <応答の本文>]。引数は比較の API の応答で、省くと、分かれ目のコミットを返す
 finish() {
     commit_as HEAD_SHA
     git init -q --bare "$G/remote.git"

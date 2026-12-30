@@ -176,7 +176,6 @@ run() {
 
 # 使い方: expect_line <説明> <行の全体>。報告に、その行がそのままある
 expect_line() { expect_file_has -x "$1" "$WORK/summary.md" "$2"; }
-# 使い方: expect_has <説明> <文字列>。報告に、その文字列がある。expect_lacks は、無いことを確認する
 expect_has() { expect_file_has "$1" "$WORK/summary.md" "$2"; }
 expect_lacks() { expect_file_lacks "$1" "$WORK/summary.md" "$2"; }
 
@@ -195,8 +194,6 @@ expect_rows() {
     if [ "$n" -eq "$2" ]; then pass "$1"; else fail "$1" "表の行が ${n} 行(期待は $2 行) / 報告: $(head -c 1500 "$WORK/summary.md")"; fi
 }
 
-# 使い方: expect_broken <説明の始まり> <PR番号>
-# その PR だけが検索に出るときに、終了コードが 2 になり、PR の番号が報告に出る
 expect_broken() {
     search 1 "$2"
     run

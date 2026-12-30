@@ -449,7 +449,6 @@ go_case() {
 }
 
 # 使い方: check_go <名前> <coverage.out の内容> <期待する値> <説明>
-# go_case で場合を作って実行し、backend の statements の行を、値の欄まで比べる
 check_go() {
     go_case "$1" "$2"
     run_script

@@ -82,8 +82,6 @@ expect_calls() {
     if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
 }
 
-# 直前の実行の標準出力($WORK/out.txt)、標準エラー($WORK/err.txt)、gh の呼び出し($WORK/calls.log)を表示する。
-# 書き込みの記録($WORK/writes.log)は、空でないときだけ表示する。
 # 失敗した確認の原因を CI の記録だけで読めるように、テストの ng から呼ぶ
 show_run_logs() {
     local pair
@@ -95,7 +93,7 @@ show_run_logs() {
 }
 
 # $SCRIPT を1回実行して出力を読むテストのための3つの関数。
-# reset は、スタブが読む $FIX の下のファイルを削除する
+# $FIX は、スタブが読むファイルの置き場所である
 reset() { rm -f "${FIX:?}"/*; }
 # 使い方: exec_script [<引数>...]。標準出力と標準エラーを OUT に、終了コードを RC に入れる。
 # 名前を run にすると、自分の run を引数なしで呼ぶテストに、shellcheck が SC2119 の警告を出す
@@ -128,7 +126,6 @@ expect_rows() {
         fail "$desc" "終了コード ${RC} / 期待: ${rc} / 出力: $(tr '\t' '|' <"$WORK/out.txt" | head -c 600) / 期待の出力: $(tr '\t' '|' <"$WORK/want.txt" | head -c 600) / 標準エラー: $(head -c 300 "$WORK/err.txt")"
     fi
 }
-# 使い方: expect_out <名前> [<期待する行>...]。期待する終了コードを 0 にした expect_rows
 expect_out() {
     local desc="$1"
     shift
@@ -147,7 +144,6 @@ expect_workflow() {
     fi
 }
 
-# 使い方: write_required_checks <ファイル>。必須の検査の期待一覧のスタブを書く
 write_required_checks() {
     cat >"$1" <<'EOF'
 {"checks": [
@@ -162,8 +158,6 @@ write_required_checks() {
 EOF
 }
 
-# 脆弱性のレビューのテストが使う2つのリポジトリを $WORK に作り、開発のリポジトリ dev に移る。
-# origin.git は空のリポジトリで、dev には、git の設定と、サンプルの Go のファイルと文書を置く。
 # 最初のコミットと push は、呼んだテストが、自分のファイルを置いてから行う
 init_review_repos() {
     cd "$WORK" || return 1

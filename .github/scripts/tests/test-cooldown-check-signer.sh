@@ -220,7 +220,6 @@ expect_result() {
     fi
 }
 
-# 元のリポジトリと組み立ての設定が同じ、widget の 1.0.0 と 1.1.0 を置く。
 # 証明書は、openssl の実行を減らすため、最初に呼ばれたときだけ作る
 same_signer() {
     reset

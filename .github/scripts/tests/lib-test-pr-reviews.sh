@@ -16,9 +16,7 @@
 
 mkdir -p "$WORK/bin"
 
-# STUB_FAIL が 1 なら失敗する。STUB_DIR に raw.txt があれば、ページの代わりにその中身をそのまま返す。
-# PR の本体(/pulls/<番号>)を読む呼び出しには、変更したファイルの数を STUB_TOTAL の値で返す。
-# STUB_TOTAL が空ならページの項目の数を返し、fail なら失敗する
+# 下の正規表現に一致する /pulls/<番号> は、PR の本体を読む呼び出しである
 cat >"$WORK/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_CALLS:?}"
@@ -69,7 +67,6 @@ reset_all() {
     export STUB_FAIL STUB_TOTAL
 }
 
-# 使い方: run [<引数>...]。標準出力を OUT に、標準エラーを ERR に、終了コードを RC に入れる
 run() {
     bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
@@ -83,7 +80,6 @@ expect_verdict() {
     expect_eq "標準出力" "$OUT" "$1"
     expect_eq "標準エラー" "$ERR" "$2"
 }
-# 判定不能になったことを確認する
 expect_unknown() {
     expect_eq "終了コード" "$RC" 2
     expect_eq "標準出力が空" "$OUT" ""

@@ -301,7 +301,7 @@ reset_scenario() {
     LAG=""
 }
 
-# 既定の場面に、開いた Issue #21 を、親を #30 にして置く(#30 の応答は呼び出し元が置く)
+# #30 の応答は、呼び出し元が置く
 child_of_30() {
     reset_scenario
     issue 21 OPEN

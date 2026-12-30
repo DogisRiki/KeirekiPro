@@ -37,8 +37,6 @@ add_file() {
     git -C "$REPO" add -- "$1"
 }
 
-# REPO で、本物の対応表を渡してスクリプトを動かす。
-# 標準出力を $WORK/out、標準エラーを $WORK/err.log、GITHUB_OUTPUT を $WORK/github_output に残す
 run_real() {
     : >"$WORK/github_output"
     (cd "$REPO" && GITHUB_OUTPUT="$WORK/github_output" bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err.log"
@@ -47,7 +45,7 @@ run_real() {
 
 # 使い方: check_rc <期待する終了コード> <説明>
 check_rc() { expect_rc "$2" "$1"; }
-# 使い方: check_out <期待する全文> <説明>。標準出力を比べる
+# 使い方: check_out <期待する全文> <説明>
 check_out() { expect_eq "$2" "$(cat "$WORK/out")" "$1"; }
 # 使い方: check_github_output <期待する全文> <説明>
 check_github_output() { expect_eq "$2" "$(cat "$WORK/github_output")" "$1"; }

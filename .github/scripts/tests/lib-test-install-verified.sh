@@ -9,7 +9,6 @@
 # =====================================================================
 
 # 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
-# 直前の実行が終了コード 1 で終わり、$WORK/<名前>/err に理由の文があり、$WORK/<名前>/github_path が空なら成功にする。
 # 理由の文を見るのは、配布物を取れなかったことや gpg が無いことでも終了コードは同じ 1 になり、
 # 終了コードだけでは、どの確認で停止したのかを区別できないためである
 expect_fail() {
@@ -20,9 +19,7 @@ expect_fail() {
     fi
 }
 
-# 使い捨ての鍵を2つ、本物の gpg で作り、指紋を TRUSTED_FPR と OTHER_FPR に入れる。
-# gpg の鍵の置き場 GNUPGHOME を $WORK の下に変え、テストの終わりに gpg-agent を停止する。
-# 停止しないと、gpg-agent がテストのあとも動き続けるためである
+# テストの終わりに gpg-agent を停止するのは、停止しないと、テストのあとも動き続けるためである
 make_signing_keys() {
     export GNUPGHOME="$WORK/signer-gnupg"
     trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT

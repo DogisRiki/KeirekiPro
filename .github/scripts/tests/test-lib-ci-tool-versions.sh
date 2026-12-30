@@ -26,7 +26,6 @@ new_root() {
     mkdir -p "$ROOT/.github/workflows"
 }
 
-# 使い方: scan。civ_scan を $ROOT で呼ぶ
 scan() { call civ_scan "$ROOT"; }
 
 W=.github/workflows/a.yaml

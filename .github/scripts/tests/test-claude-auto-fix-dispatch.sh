@@ -214,7 +214,6 @@ run_dispatch() {
 dispatched() { jq -rs 'map("\(.kind) \(.key)") | sort | join(",")' "$DISPATCH_LOG"; }
 # 起動した対象の入力の1つを出す: input <種類> <key> <入力の名前>
 input() { jq -rs --arg k "$1" --arg key "$2" --arg f "$3" 'map(select(.kind == $k and .key == $key)) | .[0][$f] // "(無し)"' "$DISPATCH_LOG"; }
-# 使い方: expect_summary <名前> <文>...。どの文も GITHUB_STEP_SUMMARY にあれば成功にする
 expect_summary() {
     local name="$1" text
     shift
