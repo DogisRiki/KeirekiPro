@@ -69,11 +69,6 @@ STATE_SUFFIX=" -->"
 # 取り出せなければ何も出さない。
 STATE_CAPTURE='capture("<!-- container-scan-state: (?<s>\\{[^\\n]*\\}) -->").s'
 
-if ! command -v jq >/dev/null 2>&1; then
-    echo "::error::jq が見つかりません。この処理には jq が要ります。"
-    exit 1
-fi
-
 # 入力が配列であることを先に確かめる。空配列は正常。
 # 配列でないものを通すと、以降の jq が黙って空を返して
 # 「検出0件」と区別がつかなくなる。
@@ -120,25 +115,16 @@ fi
 # 接頭辞を外した残りが識別子の形(空白を含まない)でないものは操作しない。
 # 人手で「(再発)」などを付け足されたIssueを別物として扱うと、
 # 「検出されなくなった」と誤判定して閉じてしまう。
-irregular=$(printf '%s' "$all_matched" | jq -r '.[] | select(.id | test("^\\S+$") | not) | "#\(.number) \(.title)"')
-while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    echo "::warning::タイトルが規約から外れたIssueは操作しません: ${line}"
-done <<IRREGULAR
-${irregular}
-IRREGULAR
+# 改行を除くのは、2行目からが ::warning:: の無い行として出ないようにするため。
+printf '%s' "$all_matched" | jq -r '.[] | select(.id | test("^\\S+$") | not)
+    | "::warning::タイトルが規約から外れたIssueは操作しません: #\(.number) \(.title)" | gsub("[\r\n]"; "")'
 
 open_issues=$(printf '%s' "$all_matched" | jq '[.[] | select(.id | test("^\\S+$"))]')
 
 # 同じ識別子のIssueが複数開いている場合は、そのすべてを対象にする。
 # 1件だけ選ぶと残りが永久に閉じられず、毎週同じ操作が繰り返される。
-dup=$(printf '%s' "$open_issues" | jq -r 'group_by(.id) | map(select(length > 1)) | .[] | .[0].id')
-while IFS= read -r dup_id; do
-    [ -n "$dup_id" ] || continue
-    echo "::warning::同じ識別子のオープンIssueが複数あります: ${dup_id}"
-done <<DUP
-${dup}
-DUP
+printf '%s' "$open_issues" | jq -r 'group_by(.id) | map(select(length > 1)) | .[]
+    | "::warning::同じ識別子のオープンIssueが複数あります: \(.[0].id)" | gsub("[\r\n]"; "")'
 
 numbers_for() {
     printf '%s' "$open_issues" | jq -r --arg id "$1" '.[] | select(.id == $id) | .number'
@@ -209,59 +195,32 @@ build_body() {
     local mode="$1" id="$2" state="${3:-}"
     case "$mode" in
         new)
-            printf '稼働中の本番イメージから、修正版のある脆弱性が検出された。
-
-'
-            printf -- '- 脆弱性: `%s`
-' "$id"
-            printf -- '- 対象イメージ: `%s`
-
-' "$IMAGE_REF"
-            printf '## 検出された箇所
-
-'
+            printf '稼働中の本番イメージから、修正版のある脆弱性が検出された。\n\n'
+            printf -- '- 脆弱性: `%s`\n' "$id"
+            printf -- '- 対象イメージ: `%s`\n\n' "$IMAGE_REF"
+            printf '## 検出された箇所\n\n'
             rows_for "$id" "$BLOCKING_JSON"
-            printf '
-
-このIssueは稼働中イメージの定期監視が起票した。'
-            printf '検出されなくなった時点で自動でクローズされる。
-'
+            printf '\n\nこのIssueは稼働中イメージの定期監視が起票した。'
+            printf '検出されなくなった時点で自動でクローズされる。\n'
             ;;
         recheck)
-            printf '再検査で、深刻度か修正版の有無が前回の記録から変わったため追記する。引き続き検出されている。
-
-'
-            printf -- '- 対象イメージ: `%s`
-
-' "$IMAGE_REF"
+            printf '再検査で、深刻度か修正版の有無が前回の記録から変わったため追記する。引き続き検出されている。\n\n'
+            printf -- '- 対象イメージ: `%s`\n\n' "$IMAGE_REF"
             rows_for "$id" "$BLOCKING_JSON"
-            printf '
-'
+            printf '\n'
             ;;
         downgraded)
             printf '再検査で、マージを止める条件から外れた。'
-            printf '**脆弱性そのものは検出されている。**
-
-'
-            printf -- '- 対象イメージ: `%s`
-
-' "$IMAGE_REF"
-            printf '## 現在の状況
-
-'
+            printf '**脆弱性そのものは検出されている。**\n\n'
+            printf -- '- 対象イメージ: `%s`\n\n' "$IMAGE_REF"
+            printf '## 現在の状況\n\n'
             rows_for "$id" "$DETECTED_JSON"
-            printf '
-
-深刻度の見直しか、修正版の情報の取り下げが起きた可能性がある。'
-            printf 'このIssueは閉じない。
-'
+            printf '\n\n深刻度の見直しか、修正版の情報の取り下げが起きた可能性がある。'
+            printf 'このIssueは閉じない。\n'
             ;;
         resolved)
-            printf '再検査で検出されなくなった。解消とみなしてクローズする。
-
-'
-            printf -- '- 対象イメージ: `%s`
-' "$IMAGE_REF"
+            printf '再検査で検出されなくなった。解消とみなしてクローズする。\n\n'
+            printf -- '- 対象イメージ: `%s`\n' "$IMAGE_REF"
             ;;
     esac
     if [ -n "$state" ]; then

@@ -174,7 +174,6 @@ if [ "$PR" = "--sweep" ]; then
         fail "マージ済みの PR の一覧の応答の形が想定と違います"
     fi
     listed=$(jq -r '.listed' "$TMP/list.one.json") || fail "マージ済みの PR の一覧の件数を読めません"
-    [[ "$listed" =~ ^(0|[1-9][0-9]*)$ ]] || fail "マージ済みの PR の一覧の件数を読めません"
     targets=$(jq -r '.targets[]' "$TMP/list.one.json") || fail "マージ済みの PR の一覧から見直しの対象を読めません"
     if [ -n "$targets" ] && ! [[ "$targets" =~ ^[1-9][0-9]*($'\n'[1-9][0-9]*)*$ ]]; then
         fail "マージ済みの PR の一覧から見直しの対象を読めません"
@@ -332,18 +331,10 @@ if [ -n "$refs_text" ]; then
     done <<<"$refs_text"
 fi
 
-# 使い方: numbers_for_log <番号> ...
-numbers_for_log() {
-    if [ $# -eq 0 ]; then
-        printf 'なし'
-    else
-        printf '#%s' "$1"
-        shift
-        [ $# -eq 0 ] || printf ' #%s' "$@"
-    fi
-}
-echo "PR #${PR} の Closes の Issue: $(numbers_for_log "${CLOSES[@]+"${CLOSES[@]}"}")" >&2
-echo "PR #${PR} の Refs だけの Issue: $(numbers_for_log "${REFS_ONLY[@]+"${REFS_ONLY[@]}"}")" >&2
+closes_log="${CLOSES[*]/#/#}"
+refs_only_log="${REFS_ONLY[*]/#/#}"
+echo "PR #${PR} の Closes の Issue: ${closes_log:-なし}" >&2
+echo "PR #${PR} の Refs だけの Issue: ${refs_only_log:-なし}" >&2
 
 CLOSE_FAILED_MARKER="<!-- issue-close-notice pr=${PR} kind=close-failed -->"
 REFS_ONLY_MARKER="<!-- issue-close-notice pr=${PR} kind=refs-only -->"
@@ -363,10 +354,7 @@ notice_exists() {
     if ! found=$(printf '%s' "$listed" | jq -r --arg m "$2" 'any(.[]; .body | contains($m))' 2>/dev/null); then
         return 2
     fi
-    if [ "$found" = "true" ]; then
-        return 0
-    fi
-    return 1
+    [ "$found" = "true" ]
 }
 
 # NUMBERS に Closes の Issue、Refs だけの Issue の順で番号を、KINDS に同じ並びで closes / refs を入れる。
@@ -397,12 +385,8 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
     state="-"
     parent="-"
     if [ "$n" -gt "$MAX_NUMBER" ]; then
-        DECISIONS+=("not-an-issue")
-        STATES+=("$state")
-        PARENTS+=("$parent")
-        continue
-    fi
-    if graphql "$n" "$ISSUE_QUERY" "$TMP/issue.json" "$TMP/issue.err"; then
+        decision="not-an-issue"
+    elif graphql "$n" "$ISSUE_QUERY" "$TMP/issue.json" "$TMP/issue.err"; then
         # 応答は「JSON がちょうど1つ」であることを確かめる(PR の照会と同じ。空・2つ並んだ形は中断する)。
         # 閉じた記録の日時を1つでも読めなければ、閉じる側・知らせる側に倒さず中断する。
         # 判定・状態・親の番号を、空白区切りの1行で出す。
@@ -452,10 +436,7 @@ for n in "${NUMBERS[@]+"${NUMBERS[@]}"}"; do
             fail "Issue #${n} を照会できません"
         fi
     fi
-    case "$decision" in
-    close | notice | untouched | not-an-issue) DECISIONS+=("$decision") ;;
-    *) fail "Issue #${n} の判定を読めません" ;;
-    esac
+    DECISIONS+=("$decision")
     STATES+=("$state")
     PARENTS+=("$parent")
     [ "$state" != "CLOSED" ] || KNOWN_CLOSED+=("$n")

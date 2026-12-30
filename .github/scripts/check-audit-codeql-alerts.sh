@@ -44,10 +44,6 @@ trap 'exit 2' ERR
 # shellcheck source=.github/scripts/lib-audit-check.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
-if [ "$#" -ne 0 ]; then
-    echo "::error::引数は要りません: check-audit-codeql-alerts.sh"
-    exit 2
-fi
 REPO="${GITHUB_REPOSITORY:-}"
 # リンクに入るため、owner/repo の形を確かめる
 if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
@@ -84,12 +80,7 @@ if [ -z "$owners" ]; then
 fi
 
 is_owner() {
-    local login="${1,,}" owner
-    [ -n "$login" ] || return 1
-    while IFS= read -r owner; do
-        [ "$owner" = "$login" ] && return 0
-    done <<<"$owners"
-    return 1
+    [ -n "$1" ] && grep -qxF -- "${1,,}" <<<"$owners"
 }
 
 ALERTS="repos/${REPO}/code-scanning/alerts?ref=refs/heads/main&tool_name=CodeQL&per_page=100"

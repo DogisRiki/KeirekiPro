@@ -648,8 +648,6 @@ T_UND="CI の道具の版の更新: 判定不能"
 CREATE_T_UND="issue create title=${T_UND} label=audit assignee="
 T_UND_ISSUE='{"number":40,"title":"CI の道具の版の更新: 判定不能"}'
 T_REPORT_LINE="- Node.js: 新しい版を調べられなかった(版の一覧を取れませんでした(HTTP 500))"
-T_RERUN_RERUN="失敗した実行の Re-run"
-T_RERUN_DISPATCH="新しく手で起動する(workflow_dispatch)"
 
 # 使い方: t_setup <open issues json>
 # 報告のファイルを、週1回の実行が書く形の行にする
@@ -666,8 +664,7 @@ check_first_line "$CREATE_T_UND" "@owner " "ci-tool-update の起票: 1行目の
 expect_file_has -x "ci-tool-update の起票: 本文に報告のファイルの行が入る" "$(body_file_of "$CREATE_T_UND" || true)" "$T_REPORT_LINE"
 check_body_has "$CREATE_T_UND" "- 実行: ${RUN_URL}" "ci-tool-update の起票: 本文に失敗した実行へのリンクが入る"
 check_body_has "$CREATE_T_UND" "$RERUN_HEADING" "ci-tool-update の起票: やり直しの案内の見出しが入る"
-check_body_has "$CREATE_T_UND" "$T_RERUN_RERUN" "ci-tool-update の起票: やり直しの案内に Re-run が入る"
-check_body_has "$CREATE_T_UND" "$T_RERUN_DISPATCH" "ci-tool-update の起票: やり直しの案内に手での起動が入る"
+check_body_has "$CREATE_T_UND" "$C_RERUN" "ci-tool-update の起票: やり直しの案内に、Re-run と手での起動の両方が入る"
 check_body_lacks "$CREATE_T_UND" "$W_RERUN" "ci-tool-update の起票: 週次の再実行の方法は入らない"
 
 t_setup "${DEV}, ${UND}, ${T_UND_ISSUE}"
@@ -675,7 +672,7 @@ run ci-tool-update undecidable "$REPORT"
 check_exit 0 "ci-tool-update の undecidable・開いている Issue あり: 正常終了する"
 check_calls "issue comment 40" "開いている Issue があれば追記する"
 check_body_has "issue comment 40" "$T_REPORT_LINE" "ci-tool-update の追記: 今回の報告の行が入る"
-check_body_has "issue comment 40" "$T_RERUN_DISPATCH" "ci-tool-update の追記: 手での起動の案内が入る"
+check_body_has "issue comment 40" "$C_RERUN" "ci-tool-update の追記: 手での起動の案内が入る"
 
 t_setup "${DEV}, ${UND}, ${T_UND_ISSUE}"
 run ci-tool-update none

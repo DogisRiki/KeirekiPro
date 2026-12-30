@@ -851,16 +851,10 @@ _kp_ss_status_list() { # <作業フォルダ>
 }
 
 _kp_ss_takeover_report() { # <1行目> <一覧の見出し> <一覧(1行に1つ)>
-    local cur line
+    local cur
     printf '[parallel] %s\n' "$1"
     printf '[parallel] %s:\n' "$2"
-    if [ -n "$3" ]; then
-        while IFS= read -r line; do
-            printf '  %s\n' "$line"
-        done <<<"$3"
-    else
-        printf '  (なし)\n'
-    fi
+    printf '%s\n' "${3:-(なし)}" | sed 's/^/  /'
     cur=$(_kp_ss_branch .)
     [ -n "$cur" ] || cur="(ブランチ無し: $(git rev-parse --short HEAD 2>/dev/null))"
     printf '[parallel] いまのブランチ: %s\n' "$cur"
@@ -969,7 +963,7 @@ _kp_ss_takeover_other() { # <N> <Issueの記録> <いまの作業フォルダ> <
 # いまの作業フォルダは detached HEAD になる。いまの作業フォルダに変更か別の外の作業フォルダがあるときは、gate-work.sh が拒む。
 # 会話の設定とフックの変更をいまの作業フォルダに写すと、main に入っていない中身でフックが動くので、写さない
 _kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <セッションのID> <外の作業フォルダのブランチ>
-    local n="$1" f="$2" me="$3" sid="$4" b="$5" out folder list line
+    local n="$1" f="$2" me="$3" sid="$4" b="$5" out folder list
     if ! out=$(bash "$KP_SESSION_SCRIPT_DIR/../gate-work/gate-work.sh" takeover "$b" 2>&1); then
         _kp_ss_takeover_fail "外の作業フォルダを引き継げない: $(_kp_ss_one_line "$out")"
     fi
@@ -980,13 +974,7 @@ _kp_ss_takeover_gate() { # <N> <Issueの記録> <いまの作業フォルダ> <�
     printf '[parallel] 外の作業フォルダ: %s\n' "$folder"
     printf '[parallel] 外の作業フォルダのブランチ: %s\n' "$b"
     printf '[parallel] 作りかけ(コミットしていない変更):\n'
-    if [ -n "$list" ]; then
-        while IFS= read -r line; do
-            printf '  %s\n' "$line"
-        done <<<"$list"
-    else
-        printf '  (なし)\n'
-    fi
+    printf '%s\n' "${list:-(なし)}" | sed 's/^/  /'
 }
 
 # takeover --branch <ブランチ>: どこでも開かれていないIssueのブランチに切り替える

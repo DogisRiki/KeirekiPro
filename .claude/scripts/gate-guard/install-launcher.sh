@@ -208,14 +208,8 @@ cmd_remove_clone() { # <フォルダ>
 }
 
 cmd_uninstall() {
-    if [ -e "$MANAGED_DIR/$TEMPLATE_NAME" ]; then
-        rm -f "$MANAGED_DIR/$TEMPLATE_NAME" 2>/dev/null || die_permission "$MANAGED_DIR/$TEMPLATE_NAME"
-        [ ! -e "$MANAGED_DIR/$TEMPLATE_NAME" ] || die_permission "$MANAGED_DIR/$TEMPLATE_NAME"
-    fi
-    if [ -e "$PART_DIR" ]; then
-        rm -rf "$PART_DIR" 2>/dev/null
-        [ ! -e "$PART_DIR" ] || die_permission "$PART_DIR"
-    fi
+    rm -f "$MANAGED_DIR/$TEMPLATE_NAME" 2>/dev/null || die_permission "$MANAGED_DIR/$TEMPLATE_NAME"
+    rm -rf "$PART_DIR" 2>/dev/null || die_permission "$PART_DIR"
     printf '起動の部品を消しました: %s と %s\n' "$MANAGED_DIR/$TEMPLATE_NAME" "$PART_DIR"
 }
 

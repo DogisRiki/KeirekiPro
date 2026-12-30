@@ -191,7 +191,7 @@ reset_state() {
     git -C "$MAIN_DIR" worktree prune
     for d in "$MAIN_DIR" "$WT_DIR" "$WT2_DIR"; do
         git -C "$d" reset -q --hard
-        git -C "$d" clean -fdq
+        git -C "$d" clean -fdqx
     done
     # ブランチを最初のコミットに戻す(前のテストのコミットを持ち越さない)。
     # takeover のテストでブランチが別の作業フォルダに移っていることがあるので、先にすべて手放させる
@@ -1388,7 +1388,6 @@ t_takeover_dirty_refused() {
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-wt|" ] || die "止まったのにIssueの記録を書き直した"
     rm -f "$WT2_DIR/untracked.txt"
     ss "$WT2_DIR" takeover 42 --from "$WT" --session s-me >/dev/null || die "無視されているファイルだけのときに止まった: $?"
-    rm -f "$WT2_DIR/ignored.txt"
 }
 
 t_takeover_usage() {
@@ -1530,16 +1529,7 @@ t_takeover_lock() {
     [ ! -e "$LOCK" ] || die "引き継いだあとに錠を残した"
 }
 
-# 写すテストで置いたファイルを、本体と worktree から消す(git clean は無視されるファイルを消さないため)
-clear_include_files() {
-    local d
-    for d in "$MAIN_DIR" "$WT_DIR"; do
-        rm -rf "$d/.gitignore" "$d/.worktreeinclude" "$d/secret.json" "$d/sub" "$d/notignored.txt" "$d/other.txt"
-    done
-}
-
 put_include_files() {
-    clear_include_files
     printf 'secret.json\nsub/\nother.txt\n' >"$MAIN_DIR/.gitignore"
     printf 'secret.json\nsub/conf.env\nnotignored.txt\nother.txt\n' >"$MAIN_DIR/.worktreeinclude"
     printf 'main-secret\n' >"$MAIN_DIR/secret.json"
@@ -1564,24 +1554,18 @@ t_folder_kind() {
 }
 
 t_entered_worktree_copies_and_moves_record() {
-    local out rc wt_secret wt_conf wt_other wt_notignored
+    local out rc
     put_include_files
     printf 'wt-other\n' >"$WT_DIR/other.txt"
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 300
     put_session s-other "$MAIN" "$(fkey "$MAIN_DIR")" 200
     out=$(ss "$WT_DIR" entered-worktree --session s-me 2>"$WORK/err.txt")
     rc=$?
-    wt_secret=$(cat "$WT_DIR/secret.json" 2>/dev/null)
-    wt_conf=$(cat "$WT_DIR/sub/conf.env" 2>/dev/null)
-    wt_other=$(cat "$WT_DIR/other.txt" 2>/dev/null)
-    wt_notignored=no
-    [ -e "$WT_DIR/notignored.txt" ] && wt_notignored=yes
-    clear_include_files
     [ "$rc" = 0 ] || die "終了コードが0でない: $rc: $out $(cat "$WORK/err.txt")"
-    [ "$wt_secret" = main-secret ] || die "secret.json が写されていない"
-    [ "$wt_conf" = main-conf ] || die "sub/conf.env が写されていない"
-    [ "$wt_notignored" = no ] || die "無視されていないファイルを写した"
-    [ "$wt_other" = wt-other ] || die "worktree にあるファイルを上書きした"
+    [ "$(cat "$WT_DIR/secret.json" 2>/dev/null)" = main-secret ] || die "secret.json が写されていない"
+    [ "$(cat "$WT_DIR/sub/conf.env" 2>/dev/null)" = main-conf ] || die "sub/conf.env が写されていない"
+    [ ! -e "$WT_DIR/notignored.txt" ] || die "無視されていないファイルを写した"
+    [ "$(cat "$WT_DIR/other.txt" 2>/dev/null)" = wt-other ] || die "worktree にあるファイルを上書きした"
     printf '%s\n' "$out" | grep -qx '写したファイル:' || die "写したファイルの見出しが無い: $out"
     printf '%s\n' "$out" | grep -qx 'secret.json' || die "一覧に secret.json が無い: $out"
     printf '%s\n' "$out" | grep -qx 'sub/conf.env' || die "一覧に sub/conf.env が無い: $out"
@@ -1595,25 +1579,20 @@ t_entered_worktree_copies_and_moves_record() {
     out=$(cat "$STATE/sessions/s-other.json")
     [ "$(pj "$out" '$d->{folder}')" = "$MAIN" ] || die "ほかのセッションの記録を書き直した: $out"
     [ ! -d "$LOCK" ] || die "記録の錠を残した"
-    put_include_files
-    ss "$WT_DIR" entered-worktree --session s-me >/dev/null 2>&1
     out=$(ss "$WT_DIR" entered-worktree --session s-me 2>&1)
-    clear_include_files
     [ "$out" = '写したファイルは無い' ] || die "2回目に写したファイルは無いと出ない: $out"
 }
 
 t_entered_worktree_in_main_refused() {
-    local out rc wt_secret=no
+    local out rc
     put_include_files
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 300
     out=$(ss "$MAIN_DIR" entered-worktree --session s-me 2>"$WORK/err.txt")
     rc=$?
-    [ -e "$WT_DIR/secret.json" ] && wt_secret=yes
-    clear_include_files
     [ "$rc" = 69 ] || die "本体のフォルダで終了コードが69でない: $rc: $out"
     [ -z "$out" ] || die "本体のフォルダで何かを出した: $out"
     grep -q '^\[parallel\] 写せない:' "$WORK/err.txt" || die "標準エラーに理由が無い: $(cat "$WORK/err.txt")"
-    [ "$wt_secret" = no ] || die "本体のフォルダで呼んだのに worktree に写した"
+    [ ! -e "$WT_DIR/secret.json" ] || die "本体のフォルダで呼んだのに worktree に写した"
     [ "$(pj "$(cat "$STATE/sessions/s-me.json")" '$d->{folder}')" = "$MAIN" ] || die "本体のフォルダで呼んだのに記録を書き直した"
 }
 
@@ -1641,18 +1620,16 @@ t_entered_worktree_no_record() {
 }
 
 t_entered_worktree_copy_failure() {
-    local out rc wt_secret
+    local out rc
     put_include_files
     # worktree の sub をファイルにして、sub/conf.env を写せなくする
     printf 'not-a-dir\n' >"$WT_DIR/sub"
     put_session s-me "$MAIN" "$(fkey "$MAIN_DIR")" 300
     out=$(ss "$WT_DIR" entered-worktree --session s-me 2>"$WORK/err.txt")
     rc=$?
-    wt_secret=$(cat "$WT_DIR/secret.json" 2>/dev/null)
-    clear_include_files
     [ "$rc" = 69 ] || die "写せないファイルがあるのに終了コードが69でない: $rc: $out"
     grep -q '^\[parallel\] 写せない: sub/conf.env' "$WORK/err.txt" || die "標準エラーに写せないファイルが無い: $(cat "$WORK/err.txt")"
-    [ "$wt_secret" = main-secret ] || die "写せるファイルを写さなかった"
+    [ "$(cat "$WT_DIR/secret.json" 2>/dev/null)" = main-secret ] || die "写せるファイルを写さなかった"
     [ "$(pj "$(cat "$STATE/sessions/s-me.json")" '$d->{folder}')" = "$WT" ] || die "写せないファイルがあっても記録は書き直す"
 }
 

@@ -131,10 +131,11 @@ if ("@ARGV[0, 1]" eq 'workflow run') {
     exit 0;
 }
 shift @ARGV eq 'api' or exit 1;
-my ($method, $path, $input, %field);
+my ($method, $path, $input, $jq, %field);
 while (@ARGV) {
     my $a = shift @ARGV;
     if ($a eq '--method' || $a eq '-X') { $method = shift @ARGV }
+    elsif ($a eq '--jq') { $jq = shift @ARGV }
     elsif ($a eq '--input') { my $from = shift @ARGV; $input = $J->decode($from eq "-" ? do { local $/; <STDIN> } : slurp($from)) }
     elsif ($a eq '-f' || $a eq '-F') { my ($k, $v) = split /=/, shift @ARGV, 2; utf8::decode($v); $field{$k} = $v }
     elsif ($a eq '--paginate') { }
@@ -147,7 +148,11 @@ my $query = $path =~ s/\?(.*)// ? $1 : '';
 $path =~ s/%2F/\//gi;
 $path =~ s/\{owner\}\/\{repo\}/o\/r/;
 
-sub answer { print $J->encode($_[0]); save(); exit 0 }
+# 本物の gh と同じに、--jq があれば、返す JSON にその式を当てる。式が error で終われば、0 でない終了コードで終わる
+sub answer {
+    if (defined $jq) { save(); open my $to, '|-', 'jq', '-r', $jq or exit 1; print {$to} $J->encode($_[0]); close $to; exit($? ? 1 : 0) }
+    print $J->encode($_[0]); save(); exit 0;
+}
 sub refuse { print STDERR "gh: $_[1] (HTTP $_[0])\n"; exit 1 }
 my $broken = slurp("$dir/fail");
 if (defined $broken) { chomp $broken; refuse(500, 'Server Error') if "$method $path" =~ /$broken/ }

@@ -88,10 +88,6 @@ for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GI
     fi
 done
 
-if ! command -v jq >/dev/null 2>&1; then
-    die "jq が見つかりません。この処理には jq が要ります。"
-fi
-
 REPO="$GITHUB_REPOSITORY"
 OWNER="$GITHUB_REPOSITORY_OWNER"
 RUN_URL="${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}"
@@ -192,12 +188,9 @@ rerun_guide() {
         weekly)
             printf '失敗した実行を Re-run で再実行する。新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できる。\n'
             ;;
-        canary | gate-canary)
-            printf 'Re-run と新規の手動実行のどちらでもよい。\n'
-            ;;
-        ci-tool-update)
+        canary | gate-canary | ci-tool-update)
             # 外部の API の一時的な失敗は、どちらでやり直しても直る
-            printf '失敗した実行の Re-run と、新しく手で起動する(workflow_dispatch)ことの、どちらでやり直してもよい。\n'
+            printf 'Re-run と新規の手動実行のどちらでもよい。\n'
             ;;
     esac
 }
@@ -302,7 +295,6 @@ open_or_append() {
     fi
     write_body recheck "$title"
     while IFS= read -r number; do
-        [ -n "$number" ] || continue
         gh issue comment "$number" --body-file "$BODY_FILE" >/dev/null ||
             die "Issueに追記できませんでした: #${number} ${title}"
         echo "追記: #${number} ${title}"
@@ -321,7 +313,6 @@ resolve_all() {
     [ -n "$numbers" ] || return 0
     write_body resolved "$title"
     while IFS= read -r number; do
-        [ -n "$number" ] || continue
         gh issue comment "$number" --body-file "$BODY_FILE" >/dev/null ||
             die "Issueに解消を追記できませんでした: #${number} ${title}"
         gh issue close "$number" >/dev/null ||

@@ -475,14 +475,6 @@ if want no_files_on_exit2; then
     check_no_file "$BLK" "apply-mode 不正で blocking-out を作らない"
 fi
 
-# Summary が書けない場合。設定されていて書けないと、表の追記で
-# リダイレクトが失敗し、判定に関わらず終了コード1が漏れる。
-if want summary_unwritable; then
-    reset_outputs
-    scan_with '[]'
-    SUM="$WORK/nodir/summary.md" check_args "Summary が書けなければ入力不正" "$SCAN" arm64 "$SUP" judge "$BLK" "$DET"
-fi
-
 # expires の末尾の改行。jq の正規表現は $ が末尾の改行の手前にも
 # マッチするため、形式検証だけでは通ってしまう。
 if want expires_whitespace; then

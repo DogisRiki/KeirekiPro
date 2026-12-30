@@ -278,20 +278,11 @@ if ! jq -c -s '
     die "PR #${PR} の照会の応答の形が想定と違います。"
 fi
 
-field() {
-    jq -r "$1" "$TMP/pr.parsed"
-}
-STATE=$(field '.state')
-DRAFT=$(field '.draft')
-BASE=$(field '.base')
-CROSS=$(field '.cross')
-HEAD_REF=$(field '.head_ref')
-HEAD=$(field '.head')
-AUTHOR=$(field '.author')
-HAS_CANARY_LABEL=$(field '.labels | any(. == "canary")')
-ARMED=$(field '.armed')
-DISABLED_COUNT=$(field '.disabled.count')
-DISABLED_REASON=$(field '.disabled.reason')
+# 区切りを制御文字 U+001F にするのは、空の値(author と直近の理由)があっても read が後ろの値を前に詰めないようにするためである。
+# git のブランチ名は制御文字を含められないので、値の中の文字が区切りと読まれることは無い
+IFS=$'\x1f' read -r STATE DRAFT BASE CROSS HEAD_REF HEAD AUTHOR HAS_CANARY_LABEL ARMED DISABLED_COUNT DISABLED_REASON < <(
+    jq -r '[.state, .draft, .base, .cross, .head_ref, .head, .author, (.labels | any(. == "canary")), .armed,
+        .disabled.count, .disabled.reason] | map(tostring) | join("\u001f")' "$TMP/pr.parsed")
 
 log "PR #${PR}: state=${STATE} draft=${DRAFT} base=${BASE} author=${AUTHOR:-(不明)} fork=${CROSS} branch=${HEAD_REF} head=${HEAD} armed=${ARMED} 最後のコミットより後に予約が外れた回数=${DISABLED_COUNT} 直近の理由=${DISABLED_REASON:-(なし)}"
 

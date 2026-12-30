@@ -54,7 +54,8 @@
 #   backend: ...(種別は statements の1つ)
 #   値を読めない種別は、その行の実測を「取得できず」にする。
 #   外部から来た値(日付・コミット・実行の番号)は形を確かめてから入れ、
-#   形が違えば「不明」にする。表に入れる値からは `|` と改行を取り除く。
+#   形が違えば「不明」にする。表に入れる値は、数であることを確かめた値か固定の文だけに
+#   する(`|` か改行を含む値を入れると表が崩れる)。
 #
 # 終了コード:
 #   0 = Markdown を書けた(取得できず・読み取れずの欄があっても 0)
@@ -65,17 +66,6 @@ set -uo pipefail
 
 NOT_FOUND="取得できず"
 UNREADABLE="読み取れず"
-REASON_NO_ARTIFACT="取得できず(90日以内に main でテストを実行したCIが無い)"
-REASON_NO_FILE="取得できず(成果物にカバレッジのファイルが無い)"
-REASON_LIST_FAILED="取得できず(成果物の一覧を取得できない)"
-REASON_DOWNLOAD_FAILED="取得できず(成果物をダウンロードできない)"
-
-FRONTEND_KINDS=(statements branches functions lines)
-BACKEND_KINDS=(statements)
-
-sanitize() {
-    printf '%s' "$1" | tr -d '|\r\n'
-}
 
 is_number() {
     grep -qE '^[0-9]+(\.[0-9]+)?$' <<<"$1"
@@ -199,10 +189,6 @@ go_value() {
                 if (b in hit) covered += stmts[b]
             }
             if (total == 0) exit
-            if (covered == total) {
-                print "100.0"
-                exit
-            }
             printf "%.1f\n", int(covered * 1000 / total + 0.5) / 10
         }')
     percent_or "$v" "$NOT_FOUND"
@@ -225,7 +211,7 @@ latest_main_artifact() {
 # 使い方: run_info <run_id> <head_sha> <created_at> → 「実行の日付 …、コミット …、…」
 run_info() {
     local run_id="$1" sha="$2" created="$3" date commit link
-    date=$(sanitize "${created:0:10}")
+    date="${created:0:10}"
     if ! grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$date"; then
         date="不明"
     else
@@ -247,34 +233,32 @@ run_info() {
 # 使い方: side_section <frontend|backend>
 # 成果物を探して取り、見出しの行と表を出す
 side_section() {
-    local side="$1" label name inner kinds found run_id sha created dir header file="" k value threshold
+    local side="$1" name inner kinds found run_id sha created dir header file="" k value threshold
     if [ "$side" = frontend ]; then
-        label=frontend
         name=frontend-test-results
         inner=coverage/coverage-summary.json
-        kinds=("${FRONTEND_KINDS[@]}")
+        kinds=(statements branches functions lines)
     else
-        label=backend
         name=backend-go-coverage
         inner=coverage.out
-        kinds=("${BACKEND_KINDS[@]}")
+        kinds=(statements)
     fi
 
     if ! found=$(latest_main_artifact "$name"); then
-        header="${label}: ${REASON_LIST_FAILED}"
+        header="${side}: 取得できず(成果物の一覧を取得できない)"
     elif [ -z "$found" ]; then
-        header="${label}: ${REASON_NO_ARTIFACT}"
+        header="${side}: 取得できず(90日以内に main でテストを実行したCIが無い)"
     else
         # 空の欄で詰まらないよう、空白でない区切り(US)で分ける
         IFS=$'\x1f' read -r run_id sha created <<<"$found"
         dir="${TMP_DIR}/${name}"
         if [ -z "$run_id" ] || ! gh run download "$run_id" -R "$GITHUB_REPOSITORY" -n "$name" -D "$dir" >/dev/null 2>&1; then
-            header="${label}: ${REASON_DOWNLOAD_FAILED}。$(run_info "$run_id" "$sha" "$created")"
+            header="${side}: 取得できず(成果物をダウンロードできない)。$(run_info "$run_id" "$sha" "$created")"
         elif [ ! -f "${dir}/${inner}" ]; then
-            header="${label}: ${REASON_NO_FILE}。$(run_info "$run_id" "$sha" "$created")"
+            header="${side}: 取得できず(成果物にカバレッジのファイルが無い)。$(run_info "$run_id" "$sha" "$created")"
         else
             file="${dir}/${inner}"
-            header="${label}: $(run_info "$run_id" "$sha" "$created")"
+            header="${side}: $(run_info "$run_id" "$sha" "$created")"
         fi
     fi
 
@@ -293,7 +277,7 @@ side_section() {
         else
             threshold=$(go_threshold "${ROOT}/backend/.testcoverage.yml")
         fi
-        printf '| %s | %s | %s |\n' "$k" "$(sanitize "$value")" "$(sanitize "$threshold")"
+        printf '| %s | %s | %s |\n' "$k" "$value" "$threshold"
     done
 }
 

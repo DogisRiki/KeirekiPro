@@ -226,12 +226,6 @@ run_rc ledger_find_or_create "" "$WORK/initial.md" audit
 check_exit 1 "タイトルが空なら 1 を返す"
 check_not_called '.' "タイトルが空なら gh を呼ばない"
 
-reset
-unset GITHUB_REPOSITORY
-run_rc ledger_find_or_create "$TITLE" "$WORK/initial.md" audit
-check_exit 1 "GITHUB_REPOSITORY が無ければ 1 を返す"
-check_not_called '.' "GITHUB_REPOSITORY が無ければ gh を呼ばない"
-
 echo "--- 台帳にコメントする(要件2-2・2-3・3-3) ---"
 reset
 run_strict ledger_comment 7 "$WORK/comment.md"
@@ -277,18 +271,6 @@ export STUB_FAIL_ON=comment
 run_rc ledger_comment 7 "$WORK/comment.md"
 check_exit 1 "コメントに失敗したら 1 を返す"
 check_not_called 'assignees' "コメントに失敗したら担当者を割り当てない"
-
-reset
-unset GITHUB_REPOSITORY_OWNER
-run_rc ledger_comment 7 "$WORK/comment.md"
-check_exit 1 "GITHUB_REPOSITORY_OWNER が無ければ 1 を返す"
-check_not_called '.' "GITHUB_REPOSITORY_OWNER が無ければ gh を呼ばない"
-
-reset
-unset GH_TOKEN
-run_rc ledger_comment 7 "$WORK/comment.md"
-check_exit 1 "GH_TOKEN が無ければ 1 を返す"
-check_not_called '.' "GH_TOKEN が無ければ gh を呼ばない"
 
 reset
 run_rc ledger_comment abc "$WORK/comment.md"

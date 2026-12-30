@@ -123,7 +123,6 @@ trap finish EXIT
 # 値が入っていれば差分が信用できないため、判定不能として赤にする。
 # ヘッダの取得に失敗した場合も判定不能として赤にする。空にして続行すると
 # 「警告なし」と区別がつかず、この確認自体が素通りする。
-raw_headers=""
 if ! raw_headers=$(gh api --include \
     "repos/${REPO}/dependency-graph/compare/${BASE_SHA}...${HEAD_SHA}" 2>/dev/null); then
     {
@@ -170,7 +169,6 @@ fi
 #
 # 部品の名前は name を使う。gomod の name はモジュールの元の表記を保っている
 # (例: github.com/BurntSushi/toml)。gomod の version は先頭の v を落として返る(例: 1.8.7)。
-compare_out=""
 if ! compare_out=$(gh api --paginate \
     "repos/${REPO}/dependency-graph/compare/${BASE_SHA}...${HEAD_SHA}" \
     --jq '.[] | select(.change_type == "added" or .change_type == "removed")
@@ -197,7 +195,6 @@ removed=$(printf '%s\n' "$compare_out" | awk -F'\t' '$1 == "removed" { print $2 
 # 警告の API は、公開から72時間経っていない版の有無によらず1回だけ読む。Dependabot の PR の実行でも
 # 警告の API を使えることを、すべての版が72時間経った PR で確かめるためである。
 # この確認の結果は、緑か赤かを変えない。
-alerts_err=""
 if alerts_err=$(gh api "repos/${REPO}/dependabot/alerts?per_page=1" 2>&1 >/dev/null); then
     {
         echo "脆弱性の警告を読めた"
@@ -305,40 +302,6 @@ while IFS=$'\t' read -r eco name version; do
     fi
 done <<<"$added"
 
-# 待てば解消する失敗と、人間の確認が要る失敗を区別できる形で出す。
-report_cooldown() {
-    {
-        if [ -n "$unknown" ]; then
-            echo "### :warning: 公開時刻を取得できませんでした(判定不能)"
-            echo ""
-            echo "$unknown"
-            echo "問い合わせ先: ${NPM_REGISTRY_BASE} / ${GOMOD_INDEX_BASE}"
-            echo ""
-            echo "**外部要因による失敗です。時間の経過では解消しません。**"
-            echo "配布元の応答または応答形式を人間が確認してください。"
-            echo ""
-        fi
-        if [ -n "$young" ]; then
-            echo "### :hourglass: 公開から ${COOLDOWN_HOURS} 時間を経過していないパッケージ"
-            echo ""
-            echo "$young"
-            echo "**待機が明ける時刻: $(date -u -d "@${latest_clear}" +'%Y-%m-%d %H:%M UTC')**"
-            echo ""
-            echo "時間の経過によって解消します。上記の時刻以降にこのチェックを再実行してください。"
-            echo "件数が多い場合も、この時刻を過ぎれば全件が対象外になります。"
-            echo ""
-        fi
-    } >>"$SUMMARY"
-
-    if [ -n "$unknown" ]; then
-        printf '公開時刻を取得できないパッケージがあります(判定不能):\n%s' "$unknown" >&2
-    fi
-    if [ -n "$young" ]; then
-        printf '公開から %s 時間を経過していないパッケージがあります:\n%s' "$COOLDOWN_HOURS" "$young" >&2
-        echo "待機が明ける時刻: $(date -u -d "@${latest_clear}" +'%Y-%m-%d %H:%M UTC')" >&2
-    fi
-}
-
 # 所有者の承認を確かめる。承認があれば緑、無ければ赤で終える
 # 使い方: owner_gate [記録のファイル]。記録のファイルを渡すと、承認待ちの表に版と理由になった警告を書く
 owner_gate() {
@@ -380,8 +343,34 @@ record_failed() {
     exit 1
 }
 
+# 待てば解消する失敗と、人間の確認が要る失敗を区別できる形で出す。
 if [ -n "$unknown" ]; then
-    report_cooldown
+    {
+        echo "### :warning: 公開時刻を取得できませんでした(判定不能)"
+        echo ""
+        echo "$unknown"
+        echo "問い合わせ先: ${NPM_REGISTRY_BASE} / ${GOMOD_INDEX_BASE}"
+        echo ""
+        echo "**外部要因による失敗です。時間の経過では解消しません。**"
+        echo "配布元の応答または応答形式を人間が確認してください。"
+        echo ""
+        if [ -n "$young" ]; then
+            echo "### :hourglass: 公開から ${COOLDOWN_HOURS} 時間を経過していないパッケージ"
+            echo ""
+            echo "$young"
+            echo "**待機が明ける時刻: $(date -u -d "@${latest_clear}" +'%Y-%m-%d %H:%M UTC')**"
+            echo ""
+            echo "時間の経過によって解消します。上記の時刻以降にこのチェックを再実行してください。"
+            echo "件数が多い場合も、この時刻を過ぎれば全件が対象外になります。"
+            echo ""
+        fi
+    } >>"$SUMMARY"
+
+    printf '公開時刻を取得できないパッケージがあります(判定不能):\n%s' "$unknown" >&2
+    if [ -n "$young" ]; then
+        printf '公開から %s 時間を経過していないパッケージがあります:\n%s' "$COOLDOWN_HOURS" "$young" >&2
+        echo "待機が明ける時刻: $(date -u -d "@${latest_clear}" +'%Y-%m-%d %H:%M UTC')" >&2
+    fi
     exit 1
 fi
 

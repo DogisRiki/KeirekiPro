@@ -52,14 +52,6 @@ post() {
         echo "::error::head が SHA の形ではありません: '${head}'" >&2
         exit 1
     fi
-    if [[ ! "$pr" =~ ^[1-9][0-9]*$ ]]; then
-        echo "::error::PR の番号が不正です: '${pr}'" >&2
-        exit 1
-    fi
-    if [ ! -f "$file" ] || [ ! -r "$file" ]; then
-        echo "::error::記録のファイルを読めません: '${file}'" >&2
-        exit 1
-    fi
     if ! jq -e --argjson pr "$pr" --arg head "$head" '
         def str: type == "string" and length > 0;
         .schema == 1 and .pr == $pr and .head == $head and (.recorded_at | str)
@@ -69,7 +61,7 @@ post() {
             and (.alerts | type == "array" and length > 0)
             and all(.alerts[]; (.number | type == "number") and (.ghsa_id | str)
                 and (.severity | str) and (.html_url | str)))' "$file" >/dev/null 2>&1; then
-        echo "::error::記録の JSON の形が違うか、PR の番号か head が引数と合いません: ${file}" >&2
+        echo "::error::記録のファイルを読めないか、記録の JSON の形が違うか、PR の番号か head が引数と合いません: ${file}" >&2
         exit 1
     fi
 

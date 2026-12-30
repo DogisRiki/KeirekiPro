@@ -1666,9 +1666,7 @@ sub run_cmd {
                 my $d = defined $1 ? _word_from($w, $1) : shift @a;
                 $T = _clone_state($T);
                 # CDPATH は使わない
-                $T->{cwd} = (!$d || $d->{undet}) ? undef
-                          : _is_abs(_slashes($d->{lit})) ? norm_path($d->{lit})
-                          : defined $T->{cwd} ? norm_path($d->{lit}, $T->{cwd}) : undef;
+                $T->{cwd} = (!$d || $d->{undet}) ? undef : norm_path($d->{lit}, $T->{cwd});
                 next;
             }
             # env -S: 値の文を、引数に分けてコマンドとして動かす
@@ -1910,9 +1908,7 @@ sub run_pwsh {
         # -WorkingDirectory(-wd): 動かす文の場所を変える
         if ($p eq 'wd' || (length($p) >= 2 && index('workingdirectory', $p) == 0)) {
             my $d = shift @a;
-            $T->{cwd} = (!$d || $d->{undet}) ? undef
-                      : _is_abs(_slashes($d->{lit})) ? norm_path($d->{lit})
-                      : defined $T->{cwd} ? norm_path($d->{lit}, $T->{cwd}) : undef;
+            $T->{cwd} = (!$d || $d->{undet}) ? undef : norm_path($d->{lit}, $T->{cwd});
             next;
         }
         if ($p eq 'e' || $p eq 'ec' || $p eq 'encodedcommand' || $PWSH_VALUE_PARAMS{$p}) { shift @a; next }
@@ -2218,7 +2214,6 @@ sub _blob_map {
 # コミットか木の、保護のパスのファイルを {パス => blob} で返す
 sub tree_blobs {
     my ($ctx, $dir, $tree) = @_;
-    return {} if $tree eq $GIT_EMPTY;
     my ($ok, $out) = git_out('-C', $dir, 'ls-tree', '-r', '-z', '--full-tree', $tree, '--', protected_paths($ctx));
     die "git ls-tree が失敗した: $tree\n" unless $ok;
     return _blob_map($out, qr/\A\S+ blob (\S+)\t(.*)\z/s);
@@ -2437,13 +2432,9 @@ sub git_checkout {
     } else {
         return $stay unless @pre;
         my $c = git_branch_commit($dir, $pre[0], 1, $guess);
-        if (defined $c && @pre == 1) {
-            return _cannot("$cannot がある") if defined $cannot;
-            return { target => $c };
-        }
+        return { target => $c } if defined $c && @pre == 1;
         if (defined $c) { ($src, @paths) = @pre } else { @paths = @pre }
     }
-    return _cannot("$cannot がある") if defined $cannot;
     return { paths => \@paths, src => $src, no_overlay => $no_overlay };
 }
 

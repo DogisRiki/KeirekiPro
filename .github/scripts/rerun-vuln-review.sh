@@ -38,54 +38,14 @@ fail() {
     exit 1
 }
 
-# 標準入力の JSON を読み、引数の perl の式の値を1行で出す perl の文。$d に読んだ値が入る。
-# JSON として読めないか、式の値が無ければ、終了コード2で終わる
-read -r -d '' FIELD_PERL <<'EOF' || true
-    my $d = eval { JSON::PP->new->utf8->decode(do { local $/; <STDIN> }) };
-    exit 2 unless defined $d;
-    my $v = eval $ARGV[0];
-    exit 2 unless defined $v && !ref $v;
-    print "$v\n";
-EOF
-
-# 使い方: field <JSON> <perl の式>
-field() {
-    perl -MJSON::PP -e "$FIELD_PERL" "$2" <<<"$1"
-}
-
-# PR の状態と head を「<状態> <head>」の形にする式
-read -r -d '' PR_STATE_EXPR <<'EOF' || true
-    my $s = ref $d eq "HASH" ? $d->{state} : undef;
-    my $h = ref $d eq "HASH" && ref $d->{head} eq "HASH" ? $d->{head}{sha} : undef;
-    defined $s && defined $h && $h =~ /\A[0-9a-f]{40}\z/ ? "$s $h" : undef
-EOF
-
-# 検査の一覧から最新の検査を「<状態> <結論> <check suite の ID> <始まりの時刻>」の形にする式。一覧が空なら「none」にする
-read -r -d '' CHECK_EXPR <<'EOF' || true
-    my $runs = ref $d eq "HASH" ? $d->{check_runs} : undef;
-    if (ref $runs ne "ARRAY") { undef }
-    elsif (!@$runs) { "none" }
-    else {
-        # 動かし直すと検査がもう1つでき、最新が先に来るとは限らないので、始まりの新しいものを採る
-        my ($c) = sort { ($b->{started_at} // "") cmp ($a->{started_at} // "") || ($b->{id} // 0) <=> ($a->{id} // 0) }
-            grep { ref $_ eq "HASH" } @$runs;
-        my $suite = ref $c eq "HASH" && ref $c->{check_suite} eq "HASH" ? $c->{check_suite}{id} : undef;
-        defined $c->{status} && defined $suite && $suite =~ /\A[0-9]+\z/
-            ? join(" ", $c->{status}, $c->{conclusion} // "-", $suite, $c->{started_at} // "-") : undef;
-    }
-EOF
-
-# check suite の実行の一覧から、ただ1つの実行の ID を出す式。1つでなければ値を出さない
-read -r -d '' RUN_EXPR <<'EOF' || true
-    my $r = ref $d eq "HASH" && ref $d->{workflow_runs} eq "ARRAY" ? $d->{workflow_runs} : [];
-    @$r == 1 && ref $r->[0] eq "HASH" && ($r->[0]{id} // "") =~ /\A[1-9][0-9]*\z/ ? $r->[0]{id} : undef
-EOF
+# gh api の --jq の式は、形が違うレスポンスを error で終わらせる。error で終わると、gh は0でない終了コードで終わる。
+# 式に ? を付けない。? は形が違う値を黙って捨て、gh が何も出さずに成功で終わるためである
 
 # PR の状態と head を「<状態> <head>」の形で出す
 pr_state() {
-    local json
-    json=$(gh api "repos/{owner}/{repo}/pulls/${PR}" 2>/dev/null) || return 1
-    field "$json" "$PR_STATE_EXPR"
+    gh api "repos/{owner}/{repo}/pulls/${PR}" --jq '
+        if (.state | type) == "string" and (.head.sha | type) == "string" and (.head.sha | test("\\A[0-9a-f]{40}\\z"))
+        then "\(.state) \(.head.sha)" else error("PR の状態か head の形が違う") end' 2>/dev/null
 }
 
 # head が変わっていなければ 0 を返す。変わったか PR が閉じたら、その旨を出して成功で終わる
@@ -100,10 +60,17 @@ same_head() {
 
 # head の vuln-review の最新の検査を「<状態> <結論> <check suite の ID> <始まりの時刻>」の形で出す。まだ無ければ「none」を出す
 latest_check() {
-    local json
-    json=$(gh api "repos/{owner}/{repo}/commits/${HEAD_SHA}/check-runs?check_name=${CHECK_NAME}&filter=latest&per_page=100" 2>/dev/null) ||
-        return 1
-    field "$json" "$CHECK_EXPR"
+    # 動かし直すと検査がもう1つでき、最新が先に来るとは限らないので、始まりの新しいものを採る(始まりが同じなら ID の大きいもの)
+    gh api "repos/{owner}/{repo}/commits/${HEAD_SHA}/check-runs?check_name=${CHECK_NAME}&filter=latest&per_page=100" --jq '
+        .check_runs
+        | if type != "array" then error("検査の一覧の形が違う")
+          elif length == 0 then "none"
+          else
+              map(select(type == "object")) | sort_by([.started_at // "", .id // 0]) | last
+              | if (.status | type) == "string" and (.check_suite.id | tostring | test("\\A[0-9]+\\z"))
+                then [.status, .conclusion // "-", (.check_suite.id | tostring), .started_at // "-"] | join(" ")
+                else error("検査の状態か check suite の ID の形が違う") end
+          end' 2>/dev/null
 }
 
 state=$(pr_state) || fail "PR ${PR} の状態を読めませんでした(gh api)"
@@ -146,10 +113,11 @@ if [ "$rerun" = false ]; then
     echo "検査 ${CHECK_NAME} の結果は変わらないので、動かし直しません"
     exit 0
 fi
-runs=$(gh api "repos/{owner}/{repo}/actions/runs?check_suite_id=${suite}" 2>/dev/null) ||
-    fail "検査 ${CHECK_NAME} の実行を読めませんでした(gh api)"
-run_id=$(field "$runs" "$RUN_EXPR") ||
-    fail "検査 ${CHECK_NAME} の実行を1つに決められませんでした"
+run_id=$(gh api "repos/{owner}/{repo}/actions/runs?check_suite_id=${suite}" --jq '
+    .workflow_runs
+    | if type == "array" and length == 1 and (.[0].id | tostring | test("\\A[1-9][0-9]*\\z"))
+      then .[0].id | tostring else error("実行が1つでないか、ID の形が違う") end' 2>/dev/null) ||
+    fail "検査 ${CHECK_NAME} の実行を読めないか、1つに決められませんでした(gh api)"
 same_head
 gh api -X POST "repos/{owner}/{repo}/actions/runs/${run_id}/rerun" >/dev/null ||
     fail "検査 ${CHECK_NAME} の実行 ${run_id} を動かし直せませんでした(gh api)"

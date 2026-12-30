@@ -68,23 +68,11 @@ while IFS= read -r line || [ -n "$line" ]; do
     '' | '#'*) continue ;;
     esac
 
-    fields=()
-    rest="$line"
-    while [[ "$rest" == *$'\t'* ]]; do
-        fields+=("${rest%%$'\t'*}")
-        rest="${rest#*$'\t'}"
-    done
-    fields+=("$rest")
-    if [ "${#fields[@]}" -gt 4 ]; then
+    if [[ "$line" == *$'\t'*$'\t'*$'\t'*$'\t'* ]]; then
         table_error "欄が4つより多い"
     fi
-    while [ "${#fields[@]}" -lt 4 ]; do
-        fields+=("")
-    done
-    pattern="${fields[0]}"
-    language="${fields[1]}"
-    mode="${fields[2]}"
-    command="${fields[3]}"
+    # タブは続くと1つの区切りとして読まれ、空の欄が詰まる。空白でない区切り(US)に置き換えてから分ける
+    IFS=$'\x1f' read -r pattern language mode command <<<"${line//$'\t'/$'\x1f'}"
 
     if [ -z "$pattern" ]; then
         table_error "拡張子か置き場所が空"
