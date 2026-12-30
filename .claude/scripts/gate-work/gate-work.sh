@@ -539,25 +539,19 @@ $b"
         err=$(rmdir "$F_FOLDER" 2>&1) || die "空の外の作業フォルダ $F_FOLDER を消せませんでした: $err"
         state=missing
     fi
-    case "$state" in
-        present)
-            changes=$(git -C "$F_FOLDER" status --porcelain 2>&1) || die "外の作業フォルダの変更を調べられませんでした: $changes"
-            [ -z "$changes" ] ||
-                die "外の作業フォルダ $F_FOLDER にコミットしていない変更があります。コミットするか取り消してから close を呼んでください。
+    # フォルダが消えているとき(missing)は、作業ツリーの変更は調べられない。git の登録だけを外す
+    if [ "$state" = present ]; then
+        changes=$(git -C "$F_FOLDER" status --porcelain 2>&1) || die "外の作業フォルダの変更を調べられませんでした: $changes"
+        [ -z "$changes" ] ||
+            die "外の作業フォルダ $F_FOLDER にコミットしていない変更があります。コミットするか取り消してから close を呼んでください。
 $changes"
-            err=$(git -C "$WORK_FOLDER" worktree remove "$F_FOLDER" 2>&1) || {
-                rc=$?
-                die "外の作業フォルダ $F_FOLDER を外せませんでした: $err" "$rc"
-            }
-            ;;
-        missing)
-            # フォルダは消えているので、作業ツリーの変更は調べられない。git の登録だけを外す
-            err=$(git -C "$WORK_FOLDER" worktree remove "$F_FOLDER" 2>&1) || {
-                rc=$?
-                die "フォルダの消えた外の作業フォルダ $F_FOLDER の git の登録を外せませんでした: $err" "$rc"
-            }
-            ;;
-    esac
+    fi
+    if [ "$state" != unregistered ]; then
+        err=$(git -C "$WORK_FOLDER" worktree remove "$F_FOLDER" 2>&1) || {
+            rc=$?
+            die "外の作業フォルダ $F_FOLDER を外せませんでした: $err" "$rc"
+        }
+    fi
     remove_record
     if [ "$state" = unregistered ]; then
         echo "外の作業フォルダ $F_FOLDER は git に登録されていないので、記録だけを消しました。"

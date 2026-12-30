@@ -22,16 +22,13 @@
 # =====================================================================
 set -euo pipefail
 
-fail() {
-    echo "::error::Node.js の署名を確かめられませんでした: $1" >&2
-    exit 1
-}
+INSTALL_NAME=Node.js
+# shellcheck source=.github/scripts/lib-install-verified.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-install-verified.sh" || exit 1
 
 [ "$#" -eq 1 ] || fail "使い方: install-verified-node.sh <版>"
 VERSION="$1"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版の形が違います: ${VERSION}"
-[ "$(uname -m)" = x86_64 ] || fail "x64 のランナーにだけ対応しています: $(uname -m)"
-[ -n "${GITHUB_PATH:-}" ] || fail "GITHUB_PATH がありません。"
+check_install_env "$VERSION"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SIGNERS="${TRUSTED_SIGNERS_FILE:-$ROOT/.claude/scripts/ci-tool-signature/trusted-signers.json}"
@@ -42,22 +39,8 @@ DIST="${NODE_DIST_BASE:-https://nodejs.org/dist}/v${VERSION}"
 TARBALL="node-v${VERSION}-linux-x64.tar.gz"
 DEST="${NODE_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/verified-node}/v${VERSION}"
 
-WORK=$(mktemp -d)
-GNUPGHOME="$WORK/gnupg"
-export GNUPGHOME
-trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
-mkdir -m 700 "$GNUPGHOME"
-
-get() {
-    curl -fsSL --retry 6 --retry-max-time 120 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
-}
-
-TRUSTED=$(jq -r '.node.fingerprints | if type == "array" and length > 0 then .[] else error("no fingerprints") end' \
-    "$SIGNERS" 2>/dev/null) || fail "信頼する署名者の指紋を読めませんでした: ${SIGNERS}"
-for fpr in $TRUSTED; do
-    [[ "$fpr" =~ ^[0-9A-F]{40}$ ]] || fail "信頼する署名者の指紋を読めませんでした: ${SIGNERS}"
-done
-
+make_work
+read_trusted "$SIGNERS" node
 for fpr in $TRUSTED; do
     get "${KEYS_BASE}/${fpr}.asc" "$WORK/${fpr}.asc"
     gpg --batch --quiet --import "$WORK/${fpr}.asc" >/dev/null 2>&1 || fail "公開鍵を取り込めませんでした: ${fpr}"
@@ -67,13 +50,7 @@ done
 get "${DIST}/SHASUMS256.txt.asc" "$WORK/SHASUMS256.txt.asc"
 gpg --batch --status-file "$WORK/status" --output "$WORK/SHASUMS256.txt" \
     --decrypt "$WORK/SHASUMS256.txt.asc" >/dev/null 2>&1 || fail "SHASUMS256.txt.asc の署名が正しくありません。"
-grep -q '^\[GNUPG:\] GOODSIG ' "$WORK/status" ||
-    fail "SHASUMS256.txt.asc に、期限内で失効していない鍵の署名がありません。"
-SIGNERS_FOUND=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' "$WORK/status")
-[ -n "$SIGNERS_FOUND" ] || fail "SHASUMS256.txt.asc の署名した者を読めませんでした。"
-for signer in $SIGNERS_FOUND; do
-    grep -qx "$signer" <<<"$TRUSTED" || fail "署名した者(${signer})が、信頼する署名者の一覧にありません。"
-done
+check_signers SHASUMS256.txt.asc
 
 want=$(awk -v n="$TARBALL" '$2 == n && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$WORK/SHASUMS256.txt")
 [ -n "$want" ] || fail "署名された SHASUMS256.txt に、${TARBALL} のハッシュがありません。"

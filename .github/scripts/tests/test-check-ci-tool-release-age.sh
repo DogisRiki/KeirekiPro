@@ -419,4 +419,21 @@ if want compare_fail; then
         out "::error::分かれ目のコミットを取れませんでした(比較の API が失敗しました: gh: Not Found (HTTP 404))。ジョブを Re-run してください"
 fi
 
+if want fetch_fail; then
+    new_repo
+    base_commit
+    branch_head
+    edit README.md readme "readme の変更"
+    finish
+    git -C "$G/head" fetch -q --no-tags --depth=1 origin "$MB" 2>/dev/null
+    git -C "$G/head" remote set-url origin "file://$G/gone.git"
+    run
+    expect "分かれ目のコミットがローカルにあっても、git fetch が失敗したら止める" 2 no-out "$NOCHANGE"
+    if grep -qF "::error::分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました" "$WORK/out.txt"; then
+        pass "git fetch が失敗した理由を ::error:: の行に書く"
+    else
+        fail "git fetch が失敗した理由を ::error:: の行に書く" "出力: $(head -c 800 "$WORK/out.txt")"
+    fi
+fi
+
 finish_tests

@@ -40,31 +40,27 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$HERE/lib-claude-auto-fix.sh"
 
-usage() {
-    echo "::error::claude-auto-fix-dependabot-rerun: $1" >&2
-    echo "使い方: claude-auto-fix-dependabot-rerun.sh <期待一覧のパス> <止まった PR の一覧のパス>" >&2
-    exit 2
-}
+CAF_USAGE="claude-auto-fix-dependabot-rerun.sh <期待一覧のパス> <止まった PR の一覧のパス>"
 warn() { echo "::warning::claude-auto-fix-dependabot-rerun: $1" >&2; }
 
-[ $# -eq 2 ] || usage "引数は2つです(${#}個でした)"
+[ $# -eq 2 ] || caf_usage "引数は2つです(${#}個でした)"
 REQUIRED="$1" STUCK="$2"
-[ -n "${GH_TOKEN:-}" ] || usage "GH_TOKEN がありません"
-REPO=$(_caf_repo 2>/dev/null) || usage "GITHUB_REPOSITORY がありません"
+[ -n "${GH_TOKEN:-}" ] || caf_usage "GH_TOKEN がありません"
+REPO=$(_caf_repo 2>/dev/null) || caf_usage "GITHUB_REPOSITORY がありません"
 jq -e '(.checks | type) == "array" and all(.checks[]; (.context | type) == "string")' "$REQUIRED" >/dev/null 2>&1 ||
-    usage "期待一覧を読めません: ${REQUIRED}"
+    caf_usage "期待一覧を読めません: ${REQUIRED}"
 jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.sha | type) == "string"
         and (.sha | test("^[0-9a-f]{40}$")) and (.red | type) == "array" and all(.red[]; (.name | type) == "string"))' \
-    "$STUCK" >/dev/null 2>&1 || usage "止まった PR の一覧を読めません: ${STUCK}"
+    "$STUCK" >/dev/null 2>&1 || caf_usage "止まった PR の一覧を読めません: ${STUCK}"
 for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
     jq -e 'type == "array" and all(.[]; type == "string")' <<<"${!c:-}" >/dev/null 2>&1 ||
-        usage "lib-claude-auto-fix.sh の ${c} の形が違います"
+        caf_usage "lib-claude-auto-fix.sh の ${c} の形が違います"
 done
 
 GATED=$(jq -c '[.checks[] | select(.approval_gated == true) | .context]' "$REQUIRED")
 LISTED=$(jq -c '[.checks[].context]' "$REQUIRED")
 
-TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
+TMP=$(mktemp -d) || caf_usage "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 
 # 1つの PR の結果の行を出す: emit <番号> <SHA> <結果> <notes の JSON の配列>

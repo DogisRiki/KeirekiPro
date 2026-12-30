@@ -3,9 +3,10 @@
 #
 # 使うプログラム: .claude/scripts/mutation/mutation-tests.pl(週1回のテスト足し)
 #                 .github/scripts/ci-speed/ci-speed.pl(週1回の、遅い検査の直し)
+#                 .claude/scripts/retro/retro.pl(週1回の振り返り)
 # 読み込み方: BEGIN { my $lib = '<このファイルのパス>'; require $lib }   使う側のコードを読む前に、定数を決めるためである。
-#   読み込むと、main パッケージに、下の定数と関数ができる。
-# テスト: 使うプログラムのテスト(test-mutation-tests.sh と test-ci-speed.sh)
+#   読み込むと、main パッケージに、下の定数と関数ができる。使う側は、同じ名前の関数を作らない。
+# テスト: 使うプログラムのテスト(test-mutation-tests.sh と test-ci-speed.sh と test-retro.sh)
 # =====================================================================
 package main;
 use strict;
@@ -36,7 +37,7 @@ sub needed_env {
 sub epoch {
     my ($s) = @_;
     die '時刻を読めない: ' . ($s // '(空)') . "\n"
-        unless defined $s && $s =~ /\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z\z/;
+        unless defined $s && $s =~ /\A(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?Z\z/;
     return timegm($6, $5, $4, $3, $2 - 1, $1);
 }
 
@@ -50,8 +51,8 @@ sub read_file {
 }
 
 sub write_file {
-    my ($f, $bytes) = @_;
-    open(my $h, '>:raw', $f) or die "$f に書けない($!)\n";
+    my ($f, $bytes, $append) = @_;
+    open(my $h, $append ? '>>:raw' : '>:raw', $f) or die "$f に書けない($!)\n";
     (print {$h} $bytes) && close($h) or die "$f に書けない($!)\n";
 }
 
@@ -78,6 +79,7 @@ sub try_command {
     return ($?, decode('UTF-8', $out));
 }
 
+# コマンドを動かして標準出力を返す。失敗したら、標準エラー(空なら標準出力)の最後の行を添えて die する
 sub command {
     my (@cmd) = @_;
     my $errf = File::Temp->new;

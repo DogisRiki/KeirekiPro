@@ -10,7 +10,6 @@ set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 BACKEND=backend
-slug() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9' '-' | sed -E 's/-+/-/g; s/^-//; s/-$//'; }
 # PR を作れなかった組 $2(種類 $1)を、VULN_FIX_UNRESOLVED のファイルに理由 $3 と1行の JSON で足す。
 # 環境変数が無ければ書かない
 unresolved() {
@@ -31,8 +30,7 @@ GO_DOCKERFILES="docker/backend/Dockerfile docker/backend/Dockerfile.prod"
 # govulncheck の JSON(整形した JSON の並び)から、呼ばれる箇所のある脆弱性(trace[0] に function のある finding)を、
 # 標準ライブラリと部品ごとにまとめ、直した版のうちいちばん新しい版を選ぶ。直した版の無い脆弱性は nofix に出す
 go_plan() {
-    jq -s 'def vkey: ltrimstr("v") | split("+")[0] | split("-") as $p
-                | ($p[0] | split(".") | map(tonumber? // 0)) + [if ($p | length) > 1 then 0 else 1 end];
+    jq -s "$_CAF_JQ_VKEY"'
         def std: .trace[0].module | IN("stdlib", "toolchain");
         [ .[] | .finding? // empty | select(.trace[0].function != null) ] as $called
         | ($called | map(select(.fixed_version != null))) as $fix
@@ -106,7 +104,7 @@ go_run() {
     git config user.name "keirekipro-vuln-fix-bot" && git config user.email "vuln-fix-bot@users.noreply.github.com"
     group=$(jq -c '.stdlib // empty' <<<"$plan")
     if [ -n "$group" ]; then
-        ver=$(jq -r .version <<<"$group"); branch="chore/backend-vuln-fix-go-stdlib-$(slug "$ver")"
+        ver=$(jq -r .version <<<"$group"); branch="chore/backend-vuln-fix-go-stdlib-$(_caf_slug_lower "$ver")"
         title="chore: backend の Go を ${ver} に上げる"
         rc=0; claude_exists go-stdlib "$group" || rc=$?
         if [ "$rc" -eq 2 ]; then echo "::error::Go ${ver}: Claude の変更のブランチの名前を作れませんでした。"; failed=1
@@ -126,7 +124,7 @@ go_run() {
     fi
     while IFS= read -r group <&3; do
         mod=$(jq -r .module <<<"$group"); ver=$(jq -r .version <<<"$group")
-        branch="chore/backend-vuln-fix-go-$(slug "${mod}-${ver}")"; title="chore: backend の Go の部品 ${mod} を ${ver} 以上に上げる"
+        branch="chore/backend-vuln-fix-go-$(_caf_slug_lower "${mod}-${ver}")"; title="chore: backend の Go の部品 ${mod} を ${ver} 以上に上げる"
         rc=0; claude_exists go-module "$group" || rc=$?
         if [ "$rc" -eq 0 ]; then continue; fi
         if [ "$rc" -eq 2 ]; then echo "::error::${mod} ${ver}: Claude の変更のブランチの名前を作れませんでした。"; failed=1; continue; fi

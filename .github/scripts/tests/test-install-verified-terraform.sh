@@ -128,4 +128,10 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
+build nolib
+mkdir "$WORK/nolib/scripts"
+cp "$SCRIPT" "$WORK/nolib/scripts/"
+SCRIPT="$WORK/nolib/scripts/$(basename "$SCRIPT")" run nolib
+expect_fail nolib "共通のファイルを読み込めなければ失敗する" "lib-install-verified.sh"
+
 finish_tests
