@@ -16,14 +16,6 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/claude-auto-fix-snapshot.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-ok() { echo "PASS: $1"; }
-ng() {
-    echo "FAIL: $1 ($2)"
-    FAILED=1
-}
-expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1" "期待: [$3] 実際: [$2]"; fi; }
-expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1" "含むはずの文: [$3] 実際: [$2]"; fi; }
-
 mkdir -p "$WORK/bin" "$WORK/backend"
 # 偽の go: go list の形に「not .Indirect」があれば direct、無ければ indirect のファイルを出す
 cat >"$WORK/bin/go" <<'SH'

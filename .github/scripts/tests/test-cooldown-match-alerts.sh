@@ -82,19 +82,9 @@ run() {
 # 使い方: expect <説明> <jq の式(真を期待)>
 expect() {
     if jq -e "$2" "$WORK/out.json" >/dev/null 2>&1; then
-        echo "PASS: $1"
+        pass "$1"
     else
-        echo "FAIL: $1 (式: $2 / 出力: $(cat "$WORK/out.json"))"
-        FAILED=1
-    fi
-}
-
-expect_rc() {
-    if [ "$RC" -eq "$2" ]; then
-        echo "PASS: $1"
-    else
-        echo "FAIL: $1 (expected exit $2, got $RC)"
-        FAILED=1
+        fail "$1" "式: $2 / 出力: $(cat "$WORK/out.json")"
     fi
 }
 
@@ -115,10 +105,9 @@ if want high_eligible; then
     if grep -q 'state=open' "$WORK/calls.log" && grep -q 'ecosystem=npm' "$WORK/calls.log" \
         && grep -q 'package=axios' "$WORK/calls.log" && grep -q -- '--paginate' "$WORK/calls.log" \
         && grep -q -- '--slurp' "$WORK/calls.log"; then
-        echo "PASS: high の警告の最初の修正版は eligible になる(問い合わせの形)"
+        pass "high の警告の最初の修正版は eligible になる(問い合わせの形)"
     else
-        echo "FAIL: high の警告の最初の修正版は eligible になる(問い合わせの形: $(cat "$WORK/calls.log"))"
-        FAILED=1
+        fail "high の警告の最初の修正版は eligible になる(問い合わせの形)" "$(cat "$WORK/calls.log")"
     fi
 fi
 
@@ -245,10 +234,9 @@ if want gomod_eligible; then
         '.[0].eligible == true and .[0].reason == "eligible" and [.[0].alerts[].number] == [260]
          and .[0].ecosystem == "gomod" and .[0].name == "github.com/Example/Tool" and .[0].version == "1.2.0"'
     if grep -qF 'ecosystem=go&package=github.com%2FExample%2FTool' "$WORK/calls.log"; then
-        echo "PASS: gomod の部品は go のエコシステムの警告に照らす(問い合わせの形)"
+        pass "gomod の部品は go のエコシステムの警告に照らす(問い合わせの形)"
     else
-        echo "FAIL: gomod の部品は go のエコシステムの警告に照らす(問い合わせの形: $(cat "$WORK/calls.log"))"
-        FAILED=1
+        fail "gomod の部品は go のエコシステムの警告に照らす(問い合わせの形)" "$(cat "$WORK/calls.log")"
     fi
 fi
 

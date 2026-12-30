@@ -266,70 +266,18 @@ run() {
 
 # 使い方: check <期待exit> <説明> <compare.json> [gh失敗] [警告base64] [ヘッダ取得失敗]
 check() {
-    local want="$1" name="$2" got
     run "$3" "${4:-}" "${5:-}" "${6:-}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got / 標準エラー: $(head -c 400 "$WORK/err.log"))"
-        FAILED=1
-    fi
+    RC=$?
+    expect_rc "$2" "$1"
 }
 
-check_summary() {
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_summary() {
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "FAIL: $2 (Summaryに '$1' が現れた)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_out() {
-    if grep -qF -- "$1" "$WORK/out.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (標準出力に '$1' が現れない / 標準出力: $(head -c 400 "$WORK/out.log"))"
-        FAILED=1
-    fi
-}
-
-check_no_out() {
-    if grep -qF -- "$1" "$WORK/out.log"; then
-        echo "FAIL: $2 (標準出力に '$1' が現れた)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (呼び出しログに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_call_to() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "FAIL: $2 ('$1' への問い合わせが発生した)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
+# 使い方: <次の6つの関数のどれか> <探す文字列> <説明>
+check_summary() { expect_file_has "$2" "$WORK/summary.md" "$1"; }
+check_no_summary() { expect_file_lacks "$2" "$WORK/summary.md" "$1"; }
+check_out() { expect_file_has "$2" "$WORK/out.log" "$1"; }
+check_no_out() { expect_file_lacks "$2" "$WORK/out.log" "$1"; }
+check_calls() { expect_file_has "$2" "$WORK/calls.log" "$1"; }
+check_no_call_to() { expect_file_lacks "$2" "$WORK/calls.log" "$1"; }
 
 check_no_calls() {
     if [ ! -s "$WORK/calls.log" ]; then
@@ -341,40 +289,15 @@ check_no_calls() {
 }
 
 # 使い方: check_gh_count <gh の引数の全体> <期待の回数> <説明>
-check_gh_count() {
-    local got
-    got=$(grep -cxF -- "$1" "$WORK/gh_calls.log")
-    if [ "$got" -eq "$2" ]; then
-        echo "PASS: $3"
-    else
-        echo "FAIL: $3 (引数が '$1' の gh の呼び出しが ${got} 回 / 期待 $2 回)"
-        FAILED=1
-    fi
-}
+check_gh_count() { expect_eq "$3" "$(grep -cxF -- "$1" "$WORK/gh_calls.log")" "$2"; }
 
 # 使い方: check_gh_match <gh の引数の一部> <期待の回数> <説明>
-check_gh_match() {
-    local got
-    got=$(grep -cF -- "$1" "$WORK/gh_calls.log")
-    if [ "$got" -eq "$2" ]; then
-        echo "PASS: $3"
-    else
-        echo "FAIL: $3 (引数に '$1' を含む gh の呼び出しが ${got} 回 / 期待 $2 回)"
-        FAILED=1
-    fi
-}
+check_gh_match() { expect_eq "$3" "$(grep -cF -- "$1" "$WORK/gh_calls.log")" "$2"; }
 
 # 使い方: check_records <期待の数> <説明>。PR にある記録のコメントの数を比べる
 check_records() {
-    local got
-    got=$(jq '[.[] | select(.body | contains("<!-- cooldown-exception-record kind=exception head="))] | length' \
-        "$WORK/comments.json")
-    if [ "$got" -eq "$1" ]; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (記録のコメントが ${got} 個 / 期待 $1 個)"
-        FAILED=1
-    fi
+    expect_eq "$2" "$(jq '[.[] | select(.body | contains("<!-- cooldown-exception-record kind=exception head="))] | length' \
+        "$WORK/comments.json")" "$1"
 }
 
 # 使い方: check_record_json <jq の条件> <説明>。最後の記録のコメントの記録の JSON を調べる
@@ -957,12 +880,7 @@ if want gomod_mature; then
     check 0 "gomod の部品が古ければ通す" \
         "[$(entry added gomod github.com/example/old 2.0.0),$(entry added gomod golang.org/x/text 0.22.0)]"
     check_out "追加された部品: gomod golang.org/x/text 0.22.0" "gomod の部品が古ければ通す(索引の読んだ範囲に無い部品も見る)"
-    if [ "$(grep -cF 'https://gomod.invalid/' "$WORK/calls.log")" -eq 1 ]; then
-        echo "PASS: gomod の部品が2つあっても、索引を1度だけ読む"
-    else
-        echo "FAIL: gomod の部品が2つあっても、索引を1度だけ読む ($(grep -cF 'https://gomod.invalid/' "$WORK/calls.log") 回読んだ)"
-        FAILED=1
-    fi
+    expect_eq "gomod の部品が2つあっても、索引を1度だけ読む" "$(grep -cF 'https://gomod.invalid/' "$WORK/calls.log")" 1
 fi
 
 if want gomod_unknown; then

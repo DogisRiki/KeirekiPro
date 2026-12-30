@@ -6,9 +6,7 @@
 # 書いたコメントの表と記録の JSON の行の中身、書けないときの終了コード、
 # 記録のコメントがあるかの読み取りを検証する。
 #
-# スタブは PR のコメントを1つのファイルに持ち、一覧の呼び出しにはそのファイルを返し、
-# 書く呼び出しでは github-actions[bot] のコメントとして足す。呼び出しは1行1件で記録し、
-# 想定していない呼び出し(コメントを消す API など)は記録したうえで失敗させる。
+# スタブは lib-test-fake-comments.sh のものを使う。
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # =====================================================================
@@ -17,50 +15,11 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/record-cooldown-exception.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-fake-comments.sh
+. "$(dirname "$0")/lib-test-fake-comments.sh"
 BOT="github-actions[bot]"
 HEAD="0123456789abcdef0123456789abcdef01234567"
 HEAD2="89abcdef0123456789abcdef0123456789abcdef"
-
-mkdir -p "$WORK/bin"
-
-# gh のスタブが応える呼び出しの種類:
-#   list  api --paginate repos/…/issues/<N>/comments          → $STUB_COMMENTS を1ページで返す
-#   post  api -X POST repos/…/issues/<N>/comments -F body=@…  → 本文を github-actions[bot] の
-#                                                              コメントとして $STUB_COMMENTS に足す
-# $STUB_FAIL_ON に種類を入れると、その種類だけ失敗させる。
-cat >"$WORK/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${STUB_CALLS:?}"
-kind=""
-case " $* " in
-" api --paginate repos/"*"/issues/"*"/comments ") kind=list ;;
-" api -X POST repos/"*"/issues/"*"/comments -F body=@"*) kind=post ;;
-esac
-if [ -z "$kind" ]; then
-    echo "stub: unexpected call: $*" >&2
-    exit 1
-fi
-if [ "${STUB_FAIL_ON:-}" = "$kind" ]; then
-    echo "gh: 失敗をシミュレート" >&2
-    exit 1
-fi
-case "$kind" in
-list) cat "${STUB_COMMENTS:?}" ;;
-post)
-    body_file=""
-    for a in "$@"; do
-        case "$a" in body=@*) body_file="${a#body=@}" ;; esac
-    done
-    n=$(jq length "$STUB_COMMENTS")
-    jq --rawfile b "$body_file" --arg at "2026-11-02T00:00:$(printf '%02d' "$n")Z" \
-        '. + [{id: (length + 1), user: {login: "github-actions[bot]"}, created_at: $at, body: $b}]' \
-        "$STUB_COMMENTS" >"$STUB_COMMENTS.new" && mv "$STUB_COMMENTS.new" "$STUB_COMMENTS"
-    printf '{"id": 999, "user": {"login": "github-actions[bot]"}}\n'
-    ;;
-esac
-exit 0
-STUB
-chmod +x "$WORK/bin/gh"
 
 # 使い方: record <PR番号> <head> [部品の名前]。記録の JSON を $WORK/record.json に書く
 record() {
@@ -80,12 +39,6 @@ record() {
                  html_url: "https://github.com/owner/repo/security/dependabot/212"}]}]}' >"$WORK/record.json"
 }
 
-# 使い方: comment <作成者> <本文>。REST の Issue コメントの一覧の1件の形(使う項目だけ)を出す
-comment() {
-    jq -cn --arg login "$1" --arg body "$2" \
-        '{id: 1, user: {login: $login}, created_at: "2026-11-01T00:00:00Z", body: $body}'
-}
-
 reset() {
     printf '[]\n' >"$WORK/comments.json"
     : >"$WORK/calls.log"
@@ -95,14 +48,10 @@ reset() {
 
 # 使い方: run <引数...>。出力を $WORK/out.txt に、終了コードを $RC に入れる
 run() {
-    PATH="$WORK/bin:$PATH" STUB_CALLS="$WORK/calls.log" STUB_COMMENTS="$WORK/comments.json" \
+    PATH="$WORK/bin:$PATH" \
         GH_TOKEN=dummy GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_OWNER=owner \
         bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.log"
     RC=$?
-}
-
-expect_rc() {
-    if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC / 標準エラー: $(head -c 300 "$WORK/err.log")"; fi
 }
 
 # 使い方: expect_out <説明> <標準出力の全体>
@@ -121,13 +70,6 @@ expect_true() {
     else
         fail "$1" "コメントの一覧: $(head -c 800 "$WORK/comments.json")"
     fi
-}
-
-# 使い方: expect_calls <説明> <grep の式> <回数>
-expect_calls() {
-    local n
-    n=$(grep -c -- "$2" "$WORK/calls.log")
-    if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
 }
 
 # 使い方: body_line <grep の式>。最初のコメントの本文のうち、式に当たる行を出す
@@ -254,7 +196,7 @@ fi
 
 if want exists_other; then
     reset
-    jq -n --argjson c "$(comment octocat "表
+    jq -n --argjson c "$(comment 1 octocat 2026-11-01T00:00:00Z "表
 <!-- cooldown-exception-record kind=exception head=${HEAD} -->")" '[$c]' >"$WORK/comments.json"
     run exists 12
     expect_out "ほかの者が書いた同じ目印のコメントは数えない(exists)" "exists=false"

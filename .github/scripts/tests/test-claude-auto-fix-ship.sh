@@ -22,8 +22,6 @@ SCRIPT="$HERE/claude-auto-fix-ship.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(含むはずの文: [$3] 実際: [$2])"; fi; }
-expect_not_has() { if grep -qF -- "$3" <<<"$2"; then ng "$1(含まないはずの文: [$3] 実際: [$2])"; else ok "$1"; fi; }
 CASE_HOOK=show_case
 
 # ブランチ名は、本物の lib-claude-auto-fix.sh の target_names で求める
@@ -142,21 +140,21 @@ commit_msg() { git --git-dir="$ORIGIN" log -1 --format=%B "$1"; }
 
 expect_no_push() {
     expect_eq "$1: origin のブランチは main だけのまま" "$(remote_branches)" "refs/heads/main "
-    expect_not_has "$1: gh pr create を呼ばない" "$(calls)" "pr create"
+    expect_lacks "$1: gh pr create を呼ばない" "$(calls)" "pr create"
 }
 
 expect_safe() {
     local c
     c=$(calls)
     expect_eq "origin の main が動かない" "$(remote_ref main)" "$MAIN"
-    expect_not_has "gh pr merge を呼ばない" "$c" "pr merge"
-    expect_not_has "auto-merge を予約しない" "$c" "--auto"
-    expect_not_has "PR を閉じない" "$c" "pr close"
-    expect_not_has "PR を閉じる API を呼ばない" "$c" "state=closed"
-    expect_not_has "警告を却下しない" "$c" "dismiss"
-    expect_not_has "PATCH の API を呼ばない" "$c" "PATCH"
-    expect_not_has "@dependabot を含む呼び出しをしない" "$c" "@dependabot"
-    expect_not_has "コメントを書かない" "$c" "comment"
+    expect_lacks "gh pr merge を呼ばない" "$c" "pr merge"
+    expect_lacks "auto-merge を予約しない" "$c" "--auto"
+    expect_lacks "PR を閉じない" "$c" "pr close"
+    expect_lacks "PR を閉じる API を呼ばない" "$c" "state=closed"
+    expect_lacks "警告を却下しない" "$c" "dismiss"
+    expect_lacks "PATCH の API を呼ばない" "$c" "PATCH"
+    expect_lacks "@dependabot を含む呼び出しをしない" "$c" "@dependabot"
+    expect_lacks "コメントを書かない" "$c" "comment"
     expect_eq "target の作業のフォルダを変えない" "$(git -C "$R" status --porcelain)" ""
 }
 
@@ -225,8 +223,8 @@ if want dependabot; then
     expect_has "本文に Dependabot の PR の URL を書く" "$(pr_body)" "https://github.com/o/r/pull/42"
     expect_eq "題名は決まった文" "$(pr_title)" "fix: Dependabot の PR #42 の赤の検査を直す"
     expect_has "head は新しいブランチ" "$(cat "$CAP/pr-args")" "$b"
-    expect_not_has "Dependabot のブランチに push しない" "$(remote_branches)" "dependabot/"
-    expect_not_has "CAF_MERGE_HEAD が無ければ本文に claude-auto-fix-dependabot-head の行を書かない" "$(pr_body)" "claude-auto-fix-dependabot-head"
+    expect_lacks "Dependabot のブランチに push しない" "$(remote_branches)" "dependabot/"
+    expect_lacks "CAF_MERGE_HEAD が無ければ本文に claude-auto-fix-dependabot-head の行を書かない" "$(pr_body)" "claude-auto-fix-dependabot-head"
     expect_safe
 fi
 
@@ -283,7 +281,7 @@ if want new-pr; then
     expect_has "本文に変えたファイルを書く" "$body" "- \`frontend/src/app.ts\`"
     expect_has "本文に組の警告の URL を書く" "$body" "- https://github.com/o/r/security/dependabot/5"
     expect_has "本文に組の2つ目の警告の URL を書く" "$body" "- https://github.com/o/r/security/dependabot/7"
-    expect_not_has "このリポジトリの警告でない URL を書かない" "$body" "evil.example.com"
+    expect_lacks "このリポジトリの警告でない URL を書かない" "$body" "evil.example.com"
     expect_has "開いている PR を調べる" "$(calls)" "pulls?state=open"
     expect_safe
 fi
@@ -316,8 +314,8 @@ if want codeql; then
         "Refs: N/A" \
         "" \
         "Claude-Auto-Fix-Key: codeql 7")"
-    expect_not_has "本文に変えたファイルを書かない" "$(pr_body)" "frontend/src/app.ts"
-    expect_not_has "標準エラーに変えたファイルを書かない" "$ERR" "frontend/src/app.ts"
+    expect_lacks "本文に変えたファイルを書かない" "$(pr_body)" "frontend/src/app.ts"
+    expect_lacks "標準エラーに変えたファイルを書かない" "$ERR" "frontend/src/app.ts"
     expect_safe
 fi
 
@@ -336,9 +334,9 @@ if want no-claude-text; then
         [ "$kind" != dependabot ] || pr=42
         run_ship "$kind" "$key" trigger "$pr" "" "$detail"
         expect_eq "$kind: 0で終わる" "$RC" 0
-        expect_not_has "$kind: 題名に Claude が書いた文が入らない" "$(pr_title)" "$MARK"
-        expect_not_has "$kind: 本文に Claude が書いた文が入らない" "$(pr_body)" "$MARK"
-        expect_not_has "$kind: コミットのメッセージに Claude が書いた文が入らない" \
+        expect_lacks "$kind: 題名に Claude が書いた文が入らない" "$(pr_title)" "$MARK"
+        expect_lacks "$kind: 本文に Claude が書いた文が入らない" "$(pr_body)" "$MARK"
+        expect_lacks "$kind: コミットのメッセージに Claude が書いた文が入らない" \
             "$(commit_msg "$(remote_ref "$(branch_of "$kind" "$key")")")" "$MARK"
         expect_safe
     done
@@ -360,8 +358,8 @@ if want red-check; then
     expect_eq "赤の検査ごとに Claude-Auto-Fix-Check の行を書く" "$(printf '%s\n' "$msg" | grep '^Claude-Auto-Fix-' | tr '\n' '|')" \
         "Claude-Auto-Fix-Key: npm left@1.2.3|Claude-Auto-Fix-Check: ci / test|Claude-Auto-Fix-Check: lint|"
     expect_eq "題名は決まった文" "$(printf '%s\n' "$msg" | head -n 1)" "fix: claude-auto-fix の PR #77 の赤の検査を直す"
-    expect_not_has "新しい PR を作らない" "$(calls)" "pr create"
-    expect_not_has "テストを変えていなければ pre-merge-check ラベルを付けない" "$(calls)" "pre-merge-check"
+    expect_lacks "新しい PR を作らない" "$(calls)" "pr create"
+    expect_lacks "テストを変えていなければ pre-merge-check ラベルを付けない" "$(calls)" "pre-merge-check"
     expect_safe
 fi
 
@@ -422,8 +420,8 @@ if want test-change-codeql; then
     make_final edit_expected
     run_ship codeql 7 trigger "" "" ""
     expect_has "codeql でも pre-merge-check ラベルを付ける" "$(cat "$CAP/pr-args")" "pre-merge-check"
-    expect_not_has "codeql ではテストのファイルの名前を本文に書かない" "$(pr_body)" "sample_test.go"
-    expect_not_has "codeql ではテストのファイルの名前を標準エラーに書かない" "$ERR" "sample_test.go"
+    expect_lacks "codeql ではテストのファイルの名前を本文に書かない" "$(pr_body)" "sample_test.go"
+    expect_lacks "codeql ではテストのファイルの名前を標準エラーに書かない" "$ERR" "sample_test.go"
     expect_safe
 fi
 
@@ -432,9 +430,9 @@ if want test-add; then
     make_final add_test
     run_ship go-module golang.org/x/net@0.40.0 trigger "" "" "$MODULE_DETAIL"
     expect_eq "テストを足すだけでも0で終わる" "$RC" 0
-    expect_not_has "テストを足すだけなら pre-merge-check ラベルを付けない" "$(cat "$CAP/pr-args")" "pre-merge-check"
-    expect_not_has "テストを足すだけなら所有者にレビューを頼まない" "$(calls)" "requested_reviewers"
-    expect_not_has "テストを足すだけなら本文に承認のことを書かない" "$(pr_body)" "所有者が承認するまで"
+    expect_lacks "テストを足すだけなら pre-merge-check ラベルを付けない" "$(cat "$CAP/pr-args")" "pre-merge-check"
+    expect_lacks "テストを足すだけなら所有者にレビューを頼まない" "$(calls)" "requested_reviewers"
+    expect_lacks "テストを足すだけなら本文に承認のことを書かない" "$(pr_body)" "所有者が承認するまで"
     expect_safe
 fi
 
@@ -463,7 +461,7 @@ if want red-test-label-fail; then
     run_ship npm left@1.2.3 red-check 77 '["lint"]' "$NPM_DETAIL"
     expect_eq "red-check でラベルを付けられなければ0以外で終わる" "$RC" 1
     expect_eq "red-check でラベルを付けられなければ push しない" "$(remote_ref "$b")" "$BASE"
-    expect_not_has "red-check でラベルを付けられなければ outcome=pr を書かない" "$OUT" "outcome=pr"
+    expect_lacks "red-check でラベルを付けられなければ outcome=pr を書かない" "$OUT" "outcome=pr"
     expect_safe
 fi
 
@@ -480,7 +478,7 @@ if want stale-branch; then
     expect_eq "閉じた PR のブランチが残っていても0で終わる" "$RC" 0
     h=$(remote_ref "$b")
     expect_eq "残っていたブランチを新しい PR のコミットに置き換える" "$(git --git-dir="$ORIGIN" rev-parse "$h^@" 2>/dev/null)" "$MAIN"
-    expect_not_has "残っていたコミットを新しい PR に含めない" "$(git --git-dir="$ORIGIN" rev-list "$h")" "$stale"
+    expect_lacks "残っていたコミットを新しい PR に含めない" "$(git --git-dir="$ORIGIN" rev-list "$h")" "$stale"
     expect_safe
 fi
 
@@ -500,7 +498,7 @@ if want pr-fail; then
     make_final edit_app
     run_ship npm left@1.2.3 trigger "" "" "$NPM_DETAIL"
     expect_eq "PR を作れなければ0以外で終わる" "$RC" 1
-    expect_not_has "PR を作れなければ outcome=pr を書かない" "$OUT" "outcome=pr"
+    expect_lacks "PR を作れなければ outcome=pr を書かない" "$OUT" "outcome=pr"
     expect_safe
 fi
 
@@ -510,7 +508,7 @@ if want push-fail; then
     git -C "$R" remote set-url origin "$WORK/no-such-origin.git"
     run_ship npm left@1.2.3 trigger "" "" "$NPM_DETAIL"
     expect_eq "push できなければ0以外で終わる" "$RC" 1
-    expect_not_has "push できなければ PR を作らない" "$(calls)" "pr create"
+    expect_lacks "push できなければ PR を作らない" "$(calls)" "pr create"
     git -C "$R" remote set-url origin "$ORIGIN"
     expect_safe
 fi
@@ -522,7 +520,7 @@ if want container; then
     run_ship container CVE-2026-1111 trigger "" "" ""
     expect_eq "container で0で終わる" "$RC" 0
     expect_has "本文に github-actions[bot] の Issue の URL を書く" "$(pr_body)" "- https://github.com/o/r/issues/30"
-    expect_not_has "ほかの人が書いた Issue の URL を書かない" "$(pr_body)" "issues/12"
+    expect_lacks "ほかの人が書いた Issue の URL を書かない" "$(pr_body)" "issues/12"
     expect_eq "題名は決まった文" "$(pr_title)" "fix: コンテナの脆弱性 CVE-2026-1111 を直す"
     expect_safe
 
@@ -578,7 +576,7 @@ if want file-names; then
     expect_eq "ファイルの名前の場合で0で終わる" "$RC" 0
     expect_has "ふつうの名前はそのまま書く" "$body" "- \`docs/plain-name_1.md\`"
     expect_has "日本語と空白の名前はそのまま書く" "$body" "- \`docs/日本語 の名前.md\`"
-    expect_not_has "バッククォートを含む名前を書かない" "$body" 'back`tick'
+    expect_lacks "バッククォートを含む名前を書かない" "$body" 'back`tick'
     expect_has "バッククォートを含む名前は決まった文に替える" "$body" "- (表示できない名前のファイル)"
     expect_safe
 fi

@@ -104,7 +104,6 @@ run_relock() {
     RC=$?
     HEADLINE=$(jq -r '.variables.input.message.headline' "$WORK/stub/graphql.json" 2>/dev/null)
 }
-expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(「$3」が無い: $2)"; fi; }
 
 NPM=dependabot/npm_and_yarn/frontend/vite-7.1.2
 ACTIONS=dependabot/github_actions/github-actions-cfb82bfe1d

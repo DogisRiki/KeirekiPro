@@ -119,45 +119,15 @@ seed() {
 
 # 使い方: seed し、変更を加えてから run_check <期待exit> <説明>
 run_check() {
-    local want="$1" name="$2" got
     git add -A && git commit -qm head --allow-empty
     : >"$WORK/summary.md"
     PR_BODY="$PR_BODY_VAL" OWNER_APPROVED="$OWNER_VAL" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$BASE" "$(git rev-parse HEAD)" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$2" "$?" "$1"
 }
 
-run_check_broken_git() {
-    local want="$1" name="$2" got
-    git add -A && git commit -qm head --allow-empty
-    : >"$WORK/summary.md"
-    PATH="$WORK/bin:$PATH" PR_BODY="$PR_BODY_VAL" OWNER_APPROVED="$OWNER_VAL" \
-        GITHUB_STEP_SUMMARY="$WORK/summary.md" \
-        bash "$SCRIPT" "$BASE" "$(git rev-parse HEAD)" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
-}
-
-check_summary() {
-    if grep -qF "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
+check_summary() { expect_file_has "$2" "$WORK/summary.md" "$1"; }
 
 touch_unrelated() { echo "note" >>README.md; }
 
@@ -213,19 +183,8 @@ go_plain_change() { sed -i 's/^    return a + b$/    sum := a + b\n    return su
 go_skip_outside() { mkdir -p tools && printf 'package tools\n\nfunc f(t T) { t.Skip() }\n' >tools/x_test.go; }
 
 # 所有者の承認があれば通るゲート隣接ファイル
-go_testcoverage_in_base() {
-    printf 'threshold:\n  total: 93\n' >backend/.testcoverage.yml
-    git add -A && git commit -qm base2
-    BASE=$(git rev-parse HEAD)
-}
 go_testcoverage_exclude() { printf 'exclude:\n  paths:\n    - ^internal/sample\n' >>backend/.testcoverage.yml; }
 go_testcoverage_new() { printf 'threshold:\n  total: 93\n' >backend/.testcoverage.yml; }
-go_makefile() { printf 'check:\n\tgo test ./...\n' >backend/Makefile; }
-go_golangci() { printf 'version: "2"\n' >backend/.golangci.yml; }
-go_gremlins() { printf 'unleash:\n  threshold:\n    efficacy: 80\n' >backend/.gremlins.yaml; }
-go_oapi() { mkdir -p backend/api && printf 'package: gen\n' >backend/api/oapi-codegen.yaml; }
-go_sqlc() { printf 'version: "2"\n' >backend/sqlc.yaml; }
-go_nested_makefile() { mkdir -p backend/tools && printf 'all:\n' >backend/tools/Makefile; }
 
 # 使い方: touch_path <パス>。ファイルが無ければフォルダごと作る
 touch_path() { mkdir -p "$(dirname "$1")" && echo "# changed" >>"$1"; }
@@ -509,7 +468,7 @@ touch_unrelated
 printf '#!/usr/bin/env bash\nexit 2\n' >"$WORK/bin/perl"
 chmod +x "$WORK/bin/perl"
 mv "$WORK/bin/git" "$WORK/git.stub"
-run_check_broken_git 1 "飛ばす書き方を見つけるスクリプトが失敗したら素通りせず落とす"
+PATH="$WORK/bin:$PATH" run_check 1 "飛ばす書き方を見つけるスクリプトが失敗したら素通りせず落とす"
 mv "$WORK/git.stub" "$WORK/bin/git"
 rm "$WORK/bin/perl"
 
@@ -952,13 +911,15 @@ check_summary "Go の検査の外しの追加" "coverage-ignore の追加が報�
 
 echo "--- 6b. Go 版の品質チェックとコード生成の設定 ---"
 seed
-go_testcoverage_in_base
+go_testcoverage_new
+commit_as_base
 go_testcoverage_exclude
 run_check 1 ".testcoverage.yml の変更は所有者の承認が無ければ失敗する"
 check_summary "backend/.testcoverage.yml" ".testcoverage.yml がゲート設定ファイルとして報告される"
 
 seed
-go_testcoverage_in_base
+go_testcoverage_new
+commit_as_base
 go_testcoverage_exclude
 approve
 run_check 0 ".testcoverage.yml の変更は所有者の承認があれば通る"
@@ -968,39 +929,12 @@ go_testcoverage_new
 approve
 run_check 0 ".testcoverage.yml を新しく作る変更は所有者の承認があれば通る"
 
-seed
-go_testcoverage_new
-run_check 1 ".testcoverage.yml を新しく作る変更は所有者の承認が無ければ失敗する"
-
-seed
-go_makefile
-run_check 1 "Makefile の変更は所有者の承認が無ければ失敗する"
-
-seed
-go_golangci
-run_check 1 ".golangci.yml の変更は所有者の承認が無ければ失敗する"
-
-seed
-go_gremlins
-run_check 1 ".gremlins.yaml の変更は所有者の承認が無ければ失敗する"
-
-seed
-go_oapi
-run_check 1 "api/oapi-codegen.yaml の変更は所有者の承認が無ければ失敗する"
-
-seed
-go_sqlc
-run_check 1 "sqlc.yaml の変更は所有者の承認が無ければ失敗する"
-
-seed
-go_nested_makefile
-run_check 0 "backend の直下でない Makefile の変更は通す"
-
 echo "--- 6c. 品質チェックが何を調べるかを決めるファイル ---"
 for p in \
     .gitleaksignore \
     .gitleaks.toml \
     .editorconfig \
+    frontend/.oxlintrc.json \
     frontend/.oxlintrc.jsonc \
     frontend/src/feature/.oxlintrc.json \
     frontend/oxlint.config.ts \
@@ -1016,6 +950,7 @@ for p in \
     frontend/tsconfig.app.json \
     frontend/tsconfig.node.json \
     frontend/src/feature/tsconfig.json \
+    frontend/.oxfmtrc.json \
     frontend/.oxfmtrc.jsonc \
     frontend/src/feature/.oxfmtrc.json \
     frontend/oxfmt.config.ts \
@@ -1024,8 +959,15 @@ for p in \
     frontend/.editorconfig \
     frontend/stryker.config.json \
     frontend/stryker.conf.mjs \
+    frontend/orval.config.ts \
     backend/GNUmakefile \
     backend/makefile \
+    backend/Makefile \
+    backend/.testcoverage.yml \
+    backend/.golangci.yml \
+    backend/.gremlins.yaml \
+    backend/api/oapi-codegen.yaml \
+    backend/sqlc.yaml \
     go.work \
     go.work.sum \
     backend/go.work \
@@ -1050,21 +992,6 @@ run_check 1 "backend/vendor をシンボリックリンクとして足す変更�
 check_summary "backend/vendor" "シンボリックリンクの backend/vendor が報告される"
 
 seed
-touch_path frontend/.oxlintrc.json
-run_check 1 ".oxlintrc.json の変更を見つける"
-check_summary "frontend/.oxlintrc.json" ".oxlintrc.json がゲート設定ファイルとして報告される"
-
-seed
-touch_path frontend/.oxfmtrc.json
-run_check 1 ".oxfmtrc.json の変更を見つける"
-check_summary "frontend/.oxfmtrc.json" ".oxfmtrc.json がゲート設定ファイルとして報告される"
-
-seed
-touch_path frontend/orval.config.ts
-run_check 1 "orval.config.ts の変更を見つける"
-check_summary "frontend/orval.config.ts" "orval.config.ts がゲート設定ファイルとして報告される"
-
-seed
 touch_path frontend/tsconfig.app.json
 approve
 run_check 0 "tsconfig.app.json の変更は所有者の承認があれば通る"
@@ -1081,6 +1008,7 @@ for p in \
     frontend/.prettierrc \
     frontend/prettier.config.js \
     backend/.checkov.yaml \
+    backend/tools/Makefile \
     backend/vendored/lib.txt \
     backend/internal/sample/vendor.txt \
     doc/go.work \
@@ -1430,6 +1358,6 @@ run_check 0 "tool の指す先を変える変更は所有者の承認があれ�
 echo "--- 変更ファイルの一覧が取れない場合 ---"
 seed
 touch_unrelated
-run_check_broken_git 1 "一覧の取得に失敗したら素通りせず落とす"
+PATH="$WORK/bin:$PATH" run_check 1 "一覧の取得に失敗したら素通りせず落とす"
 
 finish_tests

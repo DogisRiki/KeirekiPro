@@ -139,14 +139,7 @@ check_call_line() {
     fi
 }
 
-check_err() {
-    if grep -qF -- "$1" "$WORK/err.log"; then
-        echo "PASS: $2"
-    else
-        fail "$2 (標準エラーに「$1」がありません)"
-        sed 's/^/    stderr: /' "$WORK/err.log"
-    fi
-}
+check_err() { expect_file_has "$2" "$WORK/err.log" "$1"; }
 
 TAB=$'\t'
 

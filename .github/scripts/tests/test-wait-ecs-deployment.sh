@@ -42,12 +42,7 @@ service() {
             deployments: [split("\n")[] | select(. != "") | split("=")
                 | {status: .[0], taskDefinition: .[1], rolloutState: .[2]}]}]}' >"$FIX/service.$n.json"
 }
-reset() { rm -f "$FIX"/*; }
-run() {
-    OUT=$(bash "$SCRIPT" "$@" 2>&1)
-    RC=$?
-}
-has() { if grep -qF -- "$2" <<<"$OUT"; then ok "$1"; else ng "$1(出力に「$2」が無い: $OUT)"; fi; }
+run() { exec_script "$@"; }
 count() { cat "$FIX/count" 2>/dev/null || echo 0; }
 
 if want completed; then

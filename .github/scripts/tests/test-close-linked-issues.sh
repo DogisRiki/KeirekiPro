@@ -301,19 +301,26 @@ reset_scenario() {
     LAG=""
 }
 
+# 既定の場面に、開いた Issue #21 を、親を #30 にして置く(#30 の応答は呼び出し元が置く)
+child_of_30() {
+    reset_scenario
+    issue 21 OPEN
+    family 21 30 0 0
+}
+
+export STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" STUB_POSTED="$WORK/posted"
+export STUB_PR="$WORK/pr.json" STUB_PRS="$WORK/prs" STUB_PR_LIST="$WORK/pr-list.json"
+export STUB_ISSUES="$WORK/issues" STUB_ISSUE_QUERY="$WORK/issue-query.txt" STUB_COMMENTS="$WORK/comments"
+
 run() {
     : >"$WORK/calls.log"
     : >"$WORK/issue-query.txt"
     rm -rf "$WORK/posted"
     mkdir -p "$WORK/posted"
     PATH="$WORK/bin:$PATH" \
-        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
-        STUB_PR="$WORK/pr.json" STUB_ISSUES="$WORK/issues" STUB_ISSUE_QUERY="$WORK/issue-query.txt" \
-        STUB_POSTED="$WORK/posted" \
-        STUB_COMMENTS="$WORK/comments" STUB_FAIL_LIST="$FAIL_LIST" STUB_FAIL_NOTICE="$FAIL_NOTICE" \
+        STUB_FAIL_LIST="$FAIL_LIST" STUB_FAIL_NOTICE="$FAIL_NOTICE" \
         STUB_PR_MODE="$PR_MODE" STUB_FAIL_CLOSE="$FAIL_CLOSE" STUB_FAIL_COMMENT="$FAIL_COMMENT" \
-        STUB_PRS="$WORK/prs" STUB_PR_LIST="$WORK/pr-list.json" STUB_PR_LIST_MODE="$PR_LIST_MODE" \
-        STUB_LAG="$LAG" \
+        STUB_PR_LIST_MODE="$PR_LIST_MODE" STUB_LAG="$LAG" \
         GITHUB_REPOSITORY="owner/repo" GITHUB_REPOSITORY_OWNER="owner-name" GH_TOKEN="dummy" \
         bash "$SCRIPT" "${@:-7}" >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
@@ -324,16 +331,9 @@ run() {
     QUERIED_PRS=$(sed -n 's/^graphql pr //p' "$WORK/calls.log" | tr '\n' ' ' | sed 's/ $//')
 }
 
-ok() { echo "PASS: $1"; }
 ng() {
-    echo "FAIL: $1"
-    echo "  --- 標準出力 ---"
-    sed 's/^/  /' "$WORK/out.txt"
-    echo "  --- 標準エラー ---"
-    sed 's/^/  /' "$WORK/err.txt"
-    echo "  --- gh の呼び出し ---"
-    sed 's/^/  /' "$WORK/calls.log"
-    FAILED=1
+    fail "$1"
+    show_run_logs
 }
 
 # 書き込みの呼び出しの期待値を作る。使い方: closing <番号> ...(その順に、クローズと記録のコメント)
@@ -497,6 +497,13 @@ if [ "$(grep -c '^graphql pr 7$' "$WORK/calls.log")" -eq 1 ]; then
 else
     ng "PR を1回照会する"
 fi
+query_text=$(tr -s '[:space:]' ' ' <"$WORK/issue-query.txt")
+for want in 'subIssues(first: 100) { totalCount nodes { number state repository { nameWithOwner } } }' 'parent { number repository { nameWithOwner } }'; do
+    case "$query_text" in
+    *"$want"*) ok "Issue の照会で「$want」を求める" ;;
+    *) ng "Issue の照会で「$want」を求める (照会: $query_text)" ;;
+    esac
+done
 
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"
@@ -512,17 +519,6 @@ reset_scenario
 issue 21 CLOSED
 run
 check "閉じている Issue(閉じた記録が読めない)にも書き込まない" 0 "issue=21 result=untouched" ""
-
-reset_scenario
-issue 21 OPEN
-run
-query_text=$(tr -s '[:space:]' ' ' <"$WORK/issue-query.txt")
-for want in 'subIssues(first: 100) { totalCount nodes { number state repository { nameWithOwner } } }' 'parent { number repository { nameWithOwner } }'; do
-    case "$query_text" in
-    *"$want"*) ok "Issue の照会で「$want」を求める" ;;
-    *) ng "Issue の照会で「$want」を求める (照会: $query_text)" ;;
-    esac
-done
 
 reset_scenario
 issue 21 OPEN
@@ -554,9 +550,7 @@ expect_record() {
     fi
 }
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 2 1
 run
@@ -570,27 +564,21 @@ run
 check "同じ PR をもう一度処理しても、閉じた子にも閉じた親にも書き込まない" 0 "issue=21 result=untouched" ""
 expect_queried "もう一度の処理でも、閉じていた子の親を照会する(閉じていれば何もしない)" "21 30"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 3 1
 run
 check "閉じていない子が残っている親は閉じず、親に書き込まない(9.5)" 0 "issue=21 result=closed" "$(closing 21)"
 expect_queried "子が残っている親も、子を閉じた後に照会して確かめる" "21 30"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 CLOSED "$BEFORE_MERGE"
 family 30 - 1 0
 run
 check "親がすでに閉じていれば、子がすべて閉じても親に何もしない" 0 "issue=21 result=closed" "$(closing 21)"
 
 reopened_parent_case() {
-    reset_scenario
-    issue 21 OPEN
-    family 21 30 0 0
+    child_of_30
     issue 30 OPEN "$2"
     family 30 - 1 0
     run
@@ -599,18 +587,14 @@ reopened_parent_case() {
 reopened_parent_case "マージより後に閉じた記録がある開いた親(開き直された親)は、子がすべて閉じても閉じない" "$AFTER_MERGE"
 reopened_parent_case "親の閉じた記録がマージとちょうど同じ日時でも、開き直された親とみなして閉じない" "$MERGED_AT"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN "$BEFORE_MERGE"
 family 30 - 1 0
 run
 check "マージより前の閉じた記録しか無い開いた親は、子がすべて閉じたら閉じる" 0 \
     "$(printf 'issue=21 result=closed\nissue=30 result=parent-closed')" "$(closing 21 30)"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 issue 40 OPEN
@@ -622,9 +606,7 @@ check "子・親・親の親の3段で、子が閉じると親と親の親を順
 expect_record "親の親の記録には、最後に閉じた子として親の番号が書いてある" 40 "$(parent_record 30)"
 expect_queried "子・親・親の親の順に照会する" "21 30 40"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 issue 40 OPEN
@@ -676,9 +658,7 @@ check "同じ親を持つ子をどちらも閉じたら、親を1回だけ閉じ
 expect_record "同じ親を持つ子が複数なら、親の記録には並びの最後の子を書く" 30 "$(parent_record 22)"
 expect_queried "同じ親は1回だけ照会する" "21 22 30"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=21
@@ -687,9 +667,7 @@ check "子を閉じられなかったら、親は照会も書き込みもしな�
     "issue=21 result=close-failed" "$(printf 'issue close 21 --repo owner/repo\napi POST comments 21')"
 expect_queried "子を閉じられなかったら、親を照会しない" "21"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_COMMENT=21
@@ -758,9 +736,7 @@ run
 check "閉じていた子の親が別のリポジトリにあっても、親を照会も書き込みもしない" 0 "issue=21 result=untouched" ""
 expect_queried "閉じていた子でも、別のリポジトリの親の番号で照会しない" "21"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0 other-owner/other-repo
 issue 40 OPEN
@@ -787,9 +763,7 @@ PARENT_ALL_CLOSED_TEXT='この Issue から分けた Issue はすべて閉じま
 # 親を照会できない・応答の形が違うとき(子がすべて閉じたかを確かめられていない)の文面
 PARENT_UNCHECKED_TEXT='分けた Issue がすべて閉じたかを自動で確かめられなかったため、この Issue を閉じていません。'
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 : >"$WORK/issues/30.fail"
 run
 check "親を照会できなければ、親に知らせを付けて parent-close-failed を出し終了コード 0(子は閉じる)" 0 \
@@ -807,9 +781,7 @@ run
 check "2度目の実行では、親を照会できなくても知らせを増やさない(終了コード 0)" 0 \
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-close-failed')" ""
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 printf '%s\n' '{"data":{"repository":{"issue":{"state":"OPEN","timelineItems":{"nodes":[]},"parent":null}}}}' >"$WORK/issues/30.json"
 run
 check "親の応答に子の数が無ければ、親を閉じずに知らせを付けて parent-close-failed を出し終了コード 0" 0 \
@@ -826,9 +798,7 @@ run
 check "2度目の実行では、親の応答の形が違っても知らせを増やさない(終了コード 0)" 0 \
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-close-failed')" ""
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=30
@@ -842,9 +812,7 @@ expect_notice "親を閉じられないときの知らせに、起きたこと�
 expect_no_notice "親を閉じられないときの知らせは、確かめられなかったとは書かない" 30 '確かめられなかった'
 expect_mention "親を閉じられないときの知らせは所有者へのメンションで始まる" 30
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 issue 40 OPEN
@@ -857,9 +825,7 @@ check "親を閉じられなければ、親の親を閉じない" 0 \
 expect_queried "親を閉じられなければ、親の親を照会しない" "21 30"
 
 # 2度目の実行(1度目の知らせが一覧にある。親はまだ開いていて、閉じる操作はまた失敗する)
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=30
@@ -870,9 +836,7 @@ check "2度目の実行では、親を閉じられなくても知らせを増や
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-close-failed')" \
     "issue close 30 --repo owner/repo"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 issue 40 OPEN
@@ -890,9 +854,7 @@ parent_notice_fails() {
     check "$1" 1 "issue=21 result=closed" "$2"
     expect_err "$1(理由を標準エラーに出す)" "親の Issue #30 に知らせのコメントを付けられません"
 }
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=30
@@ -900,17 +862,13 @@ FAIL_NOTICE=30
 parent_notice_fails "親を閉じられず、知らせも付けられなければ終了コード 1(parent-close-failed と出さない)" \
     "$(printf '%s\nissue close 30 --repo owner/repo\napi POST comments 30' "$(closing 21)")"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 : >"$WORK/issues/30.fail"
 FAIL_NOTICE=30
 parent_notice_fails "親を照会できず、知らせも付けられなければ終了コード 1(parent-close-failed と出さない)" \
     "$(printf '%s\napi POST comments 30' "$(closing 21)")"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=30
@@ -918,9 +876,7 @@ FAIL_LIST=30
 parent_notice_fails "親を閉じられず、親のコメントの一覧を読めなければ知らせを付けず終了コード 1" \
     "$(printf '%s\nissue close 30 --repo owner/repo' "$(closing 21)")"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 FAIL_CLOSE=30
@@ -931,9 +887,7 @@ check "他人が書いた同じ目印のコメントがあっても、親に知�
     "$(printf 'issue=21 result=closed\nissue=30 result=parent-close-failed')" \
     "$(printf '%s\nissue close 30 --repo owner/repo\napi POST comments 30' "$(closing 21)")"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 issue 40 OPEN
@@ -963,9 +917,7 @@ bad_parent_field "Issue の応答の親のリポジトリに nameWithOwner が�
 bad_parent_field "Issue の応答の親のリポジトリの名前が文字列でなければ、何も書き込まず終了コード 1" \
     '.data.repository.issue.parent = {number: 30, repository: {nameWithOwner: 1}}'
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 1 0
 jq '.data.repository.issue.parent.repository = {}' "$WORK/issues/30.json" >"$WORK/issues/30.tmp" &&
@@ -977,9 +929,7 @@ check "親の応答の親のリポジトリの名前が無ければ、親を閉�
 expect_queried "親の応答の形が違えば、親の親を照会しない" "21 30"
 
 # 子の一覧の件数と、読めた子の数が違う(101件以上の子がある親など)ときは、確かめられなかったとして知らせる
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 1 0
 jq '.data.repository.issue.subIssues.totalCount = 2' "$WORK/issues/30.json" >"$WORK/issues/30.tmp" &&
@@ -992,9 +942,7 @@ expect_err "子の件数と一覧の数が違うことを、応答の形の違�
 
 # 閉じた直後に GitHub が古い子の一覧を返しても、親を閉じる。
 # 子 #21 → 親 #30 → #40 → #50 の4段。どの親の子の一覧も、直前に閉じた子を開いたまま返す
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 40 0 0
 children 30 21:OPEN 22:CLOSED
@@ -1022,9 +970,7 @@ run
 check "GitHub が先に閉じた子が親の子の一覧でまだ開いていても、照会で閉じていれば閉じたと数えて親を閉じる(#877)" 0 \
     "$(printf 'issue=21 result=untouched\nissue=30 result=parent-closed')" "$(closing 30)"
 
-reset_scenario
-issue 21 OPEN
-family 21 30 0 0
+child_of_30
 issue 30 OPEN
 family 30 - 0 0
 children 30 21:OPEN 21:OPEN:other-owner/other-repo
@@ -1686,12 +1632,7 @@ check_invocation() {
         [ "${var%%=*}" = "$omit" ] || envs+=("$var")
     done
     env -u GITHUB_REPOSITORY -u GITHUB_REPOSITORY_OWNER -u GH_TOKEN "${envs[@]}" \
-        PATH="$WORK/bin:$PATH" \
-        STUB_CALLS="$WORK/calls.log" STUB_UNEXPECTED="$WORK/unexpected.log" \
-        STUB_PR="$WORK/pr.json" STUB_ISSUES="$WORK/issues" STUB_ISSUE_QUERY="$WORK/issue-query.txt" \
-        STUB_POSTED="$WORK/posted" \
-        STUB_PRS="$WORK/prs" STUB_PR_LIST="$WORK/pr-list.json" \
-        bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
+        PATH="$WORK/bin:$PATH" bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
     if [ "$RC" -eq 1 ] && [ ! -s "$WORK/out.txt" ] && [ ! -s "$WORK/calls.log" ]; then
         ok "$name"

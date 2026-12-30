@@ -191,13 +191,7 @@ check_lines() {
     fi
 }
 # GitHub に書く呼び出しが無いことを確かめる
-no_write() {
-    if grep -Eq -- '(^| )(-X|--method)( |$)' "$FAKE_LOG" 2>/dev/null; then
-        ng "$1(GitHub に書く呼び出しがありました: $(grep -E -- '(^| )(-X|--method)( |$)' "$FAKE_LOG" | head -1))"
-    else
-        ok "$1"
-    fi
-}
+no_write() { expect_eq "$1" "$(grep -E -- '(^| )(-X|--method)( |$)' "$FAKE_LOG" 2>/dev/null)" ""; }
 
 if want args; then
     echo "== args"

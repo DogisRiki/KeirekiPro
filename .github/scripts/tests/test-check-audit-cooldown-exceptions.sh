@@ -174,36 +174,11 @@ run() {
     RC=$?
 }
 
-expect_rc() {
-    if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC / 標準エラー: $(head -c 400 "$WORK/err.log")"; fi
-}
-
 # 使い方: expect_line <説明> <行の全体>。報告に、その行がそのままある
-expect_line() {
-    if grep -qxF -- "$2" "$WORK/summary.md"; then
-        pass "$1"
-    else
-        fail "$1" "行が無い: $2 / 報告: $(head -c 1500 "$WORK/summary.md")"
-    fi
-}
-
-# 使い方: expect_has <説明> <文字列>。報告に、その文字列がある
-expect_has() {
-    if grep -qF -- "$2" "$WORK/summary.md"; then
-        pass "$1"
-    else
-        fail "$1" "文字列が無い: $2 / 報告: $(head -c 1500 "$WORK/summary.md")"
-    fi
-}
-
-# 使い方: expect_lacks <説明> <文字列>。報告に、その文字列が無い
-expect_lacks() {
-    if grep -qF -- "$2" "$WORK/summary.md"; then
-        fail "$1" "文字列がある: $2"
-    else
-        pass "$1"
-    fi
-}
+expect_line() { expect_file_has -x "$1" "$WORK/summary.md" "$2"; }
+# 使い方: expect_has <説明> <文字列>。報告に、その文字列がある。expect_lacks は、無いことを確認する
+expect_has() { expect_file_has "$1" "$WORK/summary.md" "$2"; }
+expect_lacks() { expect_file_lacks "$1" "$WORK/summary.md" "$2"; }
 
 expect_empty_summary() {
     if [ -s "$WORK/summary.md" ]; then
@@ -220,11 +195,13 @@ expect_rows() {
     if [ "$n" -eq "$2" ]; then pass "$1"; else fail "$1" "表の行が ${n} 行(期待は $2 行) / 報告: $(head -c 1500 "$WORK/summary.md")"; fi
 }
 
-# 使い方: expect_calls <説明> <grep の式> <回数>
-expect_calls() {
-    local n
-    n=$(grep -c -- "$2" "$WORK/calls.log")
-    if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
+# 使い方: expect_broken <説明の始まり> <PR番号>
+# その PR だけが検索に出るときに、終了コードが 2 になり、PR の番号が報告に出る
+expect_broken() {
+    search 1 "$2"
+    run
+    expect_rc "${1}終了コード 2 になる" 2
+    expect_has "${1} PR の番号が報告に出る" "#$2"
 }
 
 start_case() {
@@ -304,59 +281,38 @@ fi
 if want broken; then
     pull 18 "2026-01-08T00:00:00Z" "$(sha 2)"
     record_comment 18 "$BOT" "$(sha 2)" '@@@'
-    search 1 18
-    run
-    expect_rc "記録の base64 が壊れていれば終了コード 2 になる" 2
-    expect_has "記録の base64 が壊れていれば PR の番号が報告に出る" "#18"
+    expect_broken "記録の base64 が壊れていれば" 18
     expect_has "記録の base64 が壊れていれば、壊れていると報告に出る" "記録の JSON が壊れています"
 
     reset_all
     pull 19 "2026-01-08T00:00:00Z" "$(sha 3)"
     record_comment 19 "$BOT" "$(sha 3)" "$(b64 '{"schema": 1, "entries": [')"
-    search 1 19
-    run
-    expect_rc "記録の JSON が壊れていれば終了コード 2 になる" 2
-    expect_has "記録の JSON が壊れていれば PR の番号が報告に出る" "#19"
+    expect_broken "記録の JSON が壊れていれば" 19
 
     reset_all
     pull 19 "2026-01-08T00:00:00Z" "$(sha 3)"
     record_comment 19 "$BOT" "$(sha 3)" "$(b64 '{"schema": 1, "entries": []}')"
-    search 1 19
-    run
-    expect_rc "記録の JSON の形が違えば終了コード 2 になる" 2
-    expect_has "記録の JSON の形が違えば PR の番号が報告に出る" "#19"
+    expect_broken "記録の JSON の形が違えば" 19
 
     reset_all
     pull 19 "2026-01-08T00:00:00Z" "$(sha 3)"
     add_comment 19 "$BOT" "<!-- cooldown-exception-record kind=exception head=$(sha 3) -->"
-    search 1 19
-    run
-    expect_rc "記録のコメントに記録の JSON の行が無ければ終了コード 2 になる" 2
-    expect_has "記録のコメントに記録の JSON の行が無ければ PR の番号が報告に出る" "#19"
+    expect_broken "記録のコメントに記録の JSON の行が無ければ" 19
     expect_has "記録のコメントに記録の JSON の行が無ければ、行が無いと報告に出る" "記録の JSON の行がありません"
 
     reset_all
     pull 19 "2026-01-08T00:00:00Z" "$(sha 3)"
     record_comment 19 "$BOT" "$(sha 3)" "$(b64 "$(record_json 99 "$(sha 3)" axios)")"
-    search 1 19
-    run
-    expect_rc "記録の JSON の PR の番号が違えば終了コード 2 になる" 2
-    expect_has "記録の JSON の PR の番号が違えば PR の番号が報告に出る" "#19"
+    expect_broken "記録の JSON の PR の番号が違えば" 19
 
     reset_all
     pull 19 "2026-01-08T00:00:00Z" "$(sha 3)"
     record_comment 19 "$BOT" "$(sha 3)" "$(b64 "$(record_json 19 "$(sha 9)" axios)")"
-    search 1 19
-    run
-    expect_rc "記録の JSON の head がマージした head と違えば終了コード 2 になる" 2
-    expect_has "記録の JSON の head がマージした head と違えば PR の番号が報告に出る" "#19"
+    expect_broken "記録の JSON の head がマージした head と違えば" 19
 
     reset_all
     pull 20 "2026-01-08T00:00:00Z" "$(sha 4)" "<!-- ci-tool-cooldown-exception -->"
-    search 1 20
-    run
-    expect_rc "CI の道具の記録の目印に data が無ければ終了コード 2 になる" 2
-    expect_has "CI の道具の記録の目印に data が無ければ PR の番号が報告に出る" "#20"
+    expect_broken "CI の道具の記録の目印に data が無ければ" 20
 
     reset_all
     pull 20 "2026-01-08T00:00:00Z" "$(sha 4)" "$(ci_body '<base64>')"

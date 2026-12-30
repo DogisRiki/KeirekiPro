@@ -5,9 +5,6 @@
 # gh をスタブにし、終了コードと標準出力と標準エラーを確かめる。
 #   0 = 判定できた(標準出力に true か false) / 2 = 判定不能
 #
-# gh のスタブは、本物の API の形の変えたファイルのページを、--slurp のときの gh と同じく
-# ページの配列の配列にして返す。スクリプトの jq の式は本物の jq で当たる。
-#
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 実行には jq が要る(Linux のコンテナか CI で流す)。
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
@@ -17,39 +14,10 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-screen-files.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-pr-reviews.sh
+. "$(dirname "$0")/lib-test-pr-reviews.sh"
 CASE_HOOK=show_case
 
-mkdir -p "$WORK/bin"
-
-# ページごとの配列を1つの配列にまとめるのは、--paginate と --slurp を併せたときの gh と同じ形にするためである。
-cat >"$WORK/bin/gh" <<'STUB'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >>"${STUB_CALLS:?}"
-if [ "${STUB_FAIL:-}" = 1 ]; then
-    echo "gh: Server Error (HTTP 500)" >&2
-    exit 1
-fi
-if [[ "$2" =~ /pulls/[0-9]+$ ]]; then
-    if [ "${STUB_TOTAL:-}" = fail ]; then
-        echo "gh: Server Error (HTTP 500)" >&2
-        exit 1
-    fi
-    total="${STUB_TOTAL:-$(jq -s 'map(length) | add' "${STUB_DIR:?}"/page*.json)}"
-    jq -n --argjson total "$total" '{number: 42, changed_files: $total}' | jq -r "$4"
-    exit 0
-fi
-if [ -f "${STUB_DIR:?}/raw.txt" ]; then
-    cat "${STUB_DIR}/raw.txt"
-    exit 0
-fi
-jq -s . "${STUB_DIR}"/page*.json
-STUB
-chmod +x "$WORK/bin/gh"
-
-export PATH="$WORK/bin:$PATH"
-export STUB_DIR="$WORK/stub"
-export STUB_CALLS="$WORK/calls.txt"
-export GITHUB_REPOSITORY="owner/repo"
 PR=42
 
 # 本物の API の形の変えたファイルを1件作る。
@@ -60,46 +28,6 @@ file() {
     else
         printf '{"sha":"0","filename":"%s","status":"modified","additions":1,"deletions":0,"changes":1}' "$1"
     fi
-}
-
-# 引数: ページの番号 ファイル…(ファイルが無ければ空のページ)
-page() {
-    local n="$1" body
-    shift
-    body=$(
-        IFS=,
-        echo "$*"
-    )
-    printf '[%s]\n' "$body" >"$STUB_DIR/page${n}.json"
-}
-
-reset_all() {
-    mkdir -p "$STUB_DIR"
-    find "$STUB_DIR" -mindepth 1 -delete
-    page 1
-    : >"$STUB_CALLS"
-    STUB_FAIL=""
-    STUB_TOTAL=""
-    export STUB_FAIL STUB_TOTAL
-}
-
-run() {
-    bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-    OUT=$(cat "$WORK/out.txt")
-    ERR=$(cat "$WORK/err.txt")
-}
-
-# 引数: 期待する標準出力 期待する標準エラー
-expect_verdict() {
-    expect_eq "終了コード" "$RC" 0
-    expect_eq "標準出力" "$OUT" "$1"
-    expect_eq "標準エラー" "$ERR" "$2"
-}
-
-expect_unknown() {
-    expect_eq "終了コード" "$RC" 2
-    expect_eq "標準出力が空" "$OUT" ""
 }
 
 if want page-file; then

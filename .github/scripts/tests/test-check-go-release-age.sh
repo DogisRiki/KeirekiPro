@@ -18,33 +18,11 @@ unset GITHUB_REPOSITORY GITHUB_STEP_SUMMARY NOW_EPOCH
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-go-release-age.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-N=0
+# shellcheck source=.github/scripts/tests/lib-test-release-age.sh
+. "$(dirname "$0")/lib-test-release-age.sh"
 
-# 偽の gh と curl はどちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
-# 呼ばれた取り先を FAKE_LOG に1行ずつ書く。gh の取り先は「gh <API のパス>」、
-# curl の取り先は「curl <URL>」と書く。
-# gh は、行の無い取り先に 404 を返す。curl は、行の無い取り先につながらなかったとする。
-# curl の応答のファイルは、応答の見出しである(-D のファイルに写す)。
-
-mkdir -p "$WORK/bin"
-cat >"$WORK/bin/gh" <<'SH'
-#!/usr/bin/env bash
-[ "${1:-}" = api ] || { echo "偽の gh: 知らない呼び方です: $*" >&2; exit 9; }
-key="gh $2"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-if [ -z "$row" ]; then
-    echo '{"message":"Not Found"}'
-    echo "gh: Not Found (HTTP 404)" >&2
-    exit 1
-fi
-st=$(printf '%s\n' "$row" | cut -f2)
-cat "$(printf '%s\n' "$row" | cut -f3)"
-if [ "$st" -ge 400 ]; then
-    echo "gh: Server Error (HTTP ${st})" >&2
-    exit 1
-fi
-SH
+# 共通の偽の curl の代わりに置く。行の無い取り先には、つながらなかったとして終了コード 7 を返す。
+# 応答のファイルは、応答の見出しである(-D のファイルに写す)。
 cat >"$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 out="" hdr="" fmt="" url=""
@@ -72,15 +50,7 @@ st=$(printf '%s\n' "$row" | cut -f2)
 [ -n "$fmt" ] && printf '%s' "$st"
 exit 0
 SH
-chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
-
-export PATH="$WORK/bin:$PATH"
 export GO_DL_BASE="https://go.test/dl"
-export FAKE_MAP FAKE_LOG
-# git の設定は、この PC の設定を読まず、コミットの名前とメールを環境変数で渡す
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.test
-export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.test
 
 D1="sha256:b54b2639de8c1bfe538ec5ffc45f29b1932235ac5f6d63c059853646677112d9"
 # 2026-11-14T00:00:00Z
@@ -91,12 +61,13 @@ YOUNG="Thu, 12 Nov 2026 00:00:00 GMT"
 EDGE="Wed, 11 Nov 2026 00:00:00 GMT"
 EDGE1="Wed, 11 Nov 2026 00:00:01 GMT"
 
-# 使い方: fx <取り先> <HTTP の状態> <応答のファイルの中身>
+# 使い方: fx <gh|curl> <取り先> <HTTP の状態> <応答のファイルの中身>。
+# 共通の fx と違い、応答の見出しを渡したとおりに返すため、中身の終わりに改行を足さない
 fx() {
     local f
     f="$WORK/fx$N-$(wc -l <"$FAKE_MAP" | tr -d ' ').txt"
-    printf '%s' "$3" >"$f"
-    printf '%s\t%s\t%s\n' "$1" "$2" "$f" >>"$FAKE_MAP"
+    printf '%s' "$4" >"$f"
+    printf '%s %s\t%s\t%s\n' "$1" "$2" "$3" "$f" >>"$FAKE_MAP"
 }
 
 # 使い方: dl <版> <平台> <HTTP の状態> [<Last-Modified>]。配布元の応答を足す。
@@ -104,7 +75,7 @@ fx() {
 dl() {
     local lm=""
     [ -n "${4:-}" ] && lm="Last-Modified: $4"$'\r\n'
-    fx "curl https://go.test/dl/go$1.$2.tar.gz" "$3" \
+    fx curl "https://go.test/dl/go$1.$2.tar.gz" "$3" \
         "$(printf 'HTTP/2 302\r\nlocation: https://dl.google.com/go/go%s.%s.tar.gz\r\nlast-modified: Mon, 01 Jan 2024 00:00:00 GMT\r\n\r\nHTTP/2 %s\r\ncontent-type: application/x-gzip\r\n%s\r\n' "$1" "$2" "$3" "$lm")"
 }
 
@@ -114,10 +85,6 @@ release() {
     dl "$1" linux-amd64 200 "$2"
     dl "$1" linux-arm64 200 "${3:-$2}"
 }
-
-# 作業のリポジトリ $G/work の main に分かれ目のコミットを作り、head のブランチで
-# PR の変更をコミットする。両方を $G/remote.git に push し、head のブランチを
-# 履歴の深さ1で $G/head に取る。検査は $G/head の中で流す。
 
 # 使い方: new_repo。分かれ目のコミットのファイルを $G/work に置く。
 # Go の版は、backend/go.mod の go の行が 1.27.0、toolchain の行が go1.27.4、
@@ -136,36 +103,6 @@ new_repo() {
     echo "readme" >"$G/work/README.md"
 }
 
-# 使い方: commit_as <変数の名前>。作業のリポジトリの変更をコミットし、SHA を変数に入れる
-commit_as() {
-    git -C "$G/work" add -A
-    git -C "$G/work" commit -q -m "$1"
-    printf -v "$1" '%s' "$(git -C "$G/work" rev-parse HEAD)"
-}
-
-# 使い方: base_commit。分かれ目のコミットを作り、MB と MAIN_SHA に入れる
-base_commit() {
-    commit_as MB
-    MAIN_SHA="$MB"
-}
-
-# 使い方: branch_head。分かれ目のコミットから head のブランチを作る
-branch_head() {
-    git -C "$G/work" checkout -q -b head "$MB"
-}
-
-# 使い方: finish。head のコミットを作り、リモートに push して、head を履歴の深さ1で取る。
-# 比較の API の応答に、分かれ目のコミットを返す。
-finish() {
-    commit_as HEAD_SHA
-    git init -q --bare "$G/remote.git"
-    git -C "$G/remote.git" config uploadpack.allowAnySHA1InWant true
-    git -C "$G/work" push -q "file://$G/remote.git" main head 2>/dev/null
-    git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
-    fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 200 \
-        "{\"status\":\"ahead\",\"merge_base_commit\":{\"sha\":\"${MB}\"}}"
-}
-
 # 使い方: put <根からのパス> <中身>。作業のリポジトリにファイルを書く
 put() {
     mkdir -p "$(dirname "$G/work/$1")"
@@ -180,57 +117,6 @@ run() {
     (cd "$G/head" && GITHUB_REPOSITORY=o/r GITHUB_STEP_SUMMARY="$WORK/summary.md" NOW_EPOCH="${1:-$NOW}" \
         bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
-}
-
-# 使い方: expect <説明> <終了コード> [<確かめ> <値>]...
-# 確かめは次のどれか。値はそのままの文字で比べる。
-#   out / summary / log: そのファイルに、値と同じ行がある
-#   has-out: 標準出力に、値を含む行がある
-#   no-out / no-log: そのファイルに、値を含む行が無い
-#   lines-log: 呼ばれた取り先の記録の行の数が値と同じ
-expect() {
-    local name="$1" rc="$2" kind f
-    shift 2
-    if [ "$RC" -ne "$rc" ]; then
-        fail "$name" "終了コードが ${RC}(期待は ${rc})。出力: $(head -c 800 "$WORK/out.txt") / 標準エラー: $(head -c 300 "$WORK/err.txt")"
-        return
-    fi
-    while [ "$#" -ge 2 ]; do
-        kind="$1"
-        case "${kind#*-}" in
-        out) f="$WORK/out.txt" ;;
-        summary) f="$WORK/summary.md" ;;
-        log) f="$FAKE_LOG" ;;
-        esac
-        case "$kind" in
-        no-*)
-            if grep -qF -- "$2" "$f"; then
-                fail "$name" "${kind#no-} に「$2」を含む行があります: $(grep -F -- "$2" "$f" | head -n 1)"
-                return
-            fi
-            ;;
-        has-*)
-            if ! grep -qF -- "$2" "$f"; then
-                fail "$name" "${kind#has-} に「$2」を含む行がありません。中身: $(head -c 800 "$f")"
-                return
-            fi
-            ;;
-        lines-*)
-            if [ "$(grep -c '' "$f" 2>/dev/null)" != "$2" ]; then
-                fail "$name" "${kind#lines-} の行の数が $(grep -c '' "$f" 2>/dev/null)(期待は $2)。中身: $(tr '\n' '|' <"$f" 2>/dev/null)"
-                return
-            fi
-            ;;
-        *)
-            if ! grep -qxF -- "$2" "$f" 2>/dev/null; then
-                fail "$name" "${kind} に「$2」の行がありません。中身: $(head -c 800 "$f" 2>/dev/null)"
-                return
-            fi
-            ;;
-        esac
-        shift 2
-    done
-    pass "$name"
 }
 
 NOCHANGE="Go の版の公開からの時間の検査: Go の版の変更はありません。"
@@ -487,11 +373,7 @@ if want compare_fail; then
     base_commit
     branch_head
     bump 1.27.5
-    commit_as HEAD_SHA
-    git init -q --bare "$G/remote.git"
-    git -C "$G/work" push -q "file://$G/remote.git" main head 2>/dev/null
-    git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
-    fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 500 '{"message":"boom"}'
+    finish 500 '{"message":"boom"}'
     run
     expect "比較の API が失敗したら止める" 2 \
         has-out "::error::分かれ目のコミットを取れませんでした(比較の API が失敗しました" no-log "curl "
@@ -502,11 +384,7 @@ if want no_merge_base; then
     base_commit
     branch_head
     bump 1.27.5
-    commit_as HEAD_SHA
-    git init -q --bare "$G/remote.git"
-    git -C "$G/work" push -q "file://$G/remote.git" main head 2>/dev/null
-    git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
-    fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 200 '{"status":"ahead"}'
+    finish 200 '{"status":"ahead"}'
     run
     expect "比較の API の応答に分かれ目のコミットが無ければ止める" 2 \
         has-out "merge_base_commit.sha がありません" no-log "curl "

@@ -220,15 +220,15 @@ expect_result() {
     fi
 }
 
-# 使い方: expect_calls <説明> <grep の式> <回数>。スタブの記録に当たる行の数を比べる
-expect_calls() {
-    local n
-    n=$(grep -c -- "$2" "$WORK/calls.log")
-    if [ "$n" -eq "$3" ]; then pass "$1"; else fail "$1" "「$2」が ${n} 回(期待は $3 回)"; fi
-}
-
-expect_rc() {
-    if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC"; fi
+# 元のリポジトリと組み立ての設定が同じ、widget の 1.0.0 と 1.1.0 を置く。
+# 証明書は、openssl の実行を減らすため、最初に呼ばれたときだけ作る
+same_signer() {
+    reset
+    : "${CERT_100:=$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")}"
+    : "${CERT_110:=$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")}"
+    att widget 1.0.0 "$CERT_100"
+    att widget 1.1.0 "$CERT_110"
+    pkg widget 1.1.0
 }
 
 if want real_same; then
@@ -325,10 +325,7 @@ if want no_prior_signature; then
 fi
 
 if want gh_fail; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     : >"$STUB/gh.fail"
     run npm widget 1.0.0 1.1.0
     expect_result "gh attestation verify が失敗したら unknown になる" unknown
@@ -336,10 +333,7 @@ if want gh_fail; then
 fi
 
 if want att_fail; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     : >"$STUB/att/widget@1.1.0.fail"
     run npm widget 1.0.0 1.1.0
     expect_result "来歴の取得が失敗したら unknown になる(新しい版)" unknown
@@ -355,10 +349,7 @@ if want att_fail; then
 fi
 
 if want retry; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     : >"$STUB/att/widget@1.1.0.fail-once"
     : >"$STUB/doc/widget.fail-once"
     run npm widget 1.0.0 1.1.0
@@ -366,10 +357,7 @@ if want retry; then
 fi
 
 if want integrity_mismatch; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     printf 'tampered\n' | gzip -c >"$STUB/tgz/widget-1.1.0.tgz"
     run npm widget 1.0.0 1.1.0
     expect_result "tgz が dist.integrity と合わなければ unknown になる" unknown
@@ -396,10 +384,7 @@ if want bad_prev_cert; then
 fi
 
 if want doc_fail; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     : >"$STUB/doc/widget.fail"
     run npm widget 1.0.0 1.1.0
     expect_result "部品の文書を読めなければ unknown になる" unknown
@@ -407,10 +392,7 @@ if want doc_fail; then
 fi
 
 if want no_tarball; then
-    reset
-    att widget 1.0.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.0.0" "$REPO_URI")"
-    att widget 1.1.0 "$(mkcert "$ISS" 1001 "$WF@refs/tags/v1.1.0" "$REPO_URI")"
-    pkg widget 1.1.0
+    same_signer
     jq 'del(.versions["1.1.0"].dist.tarball)' "$STUB/doc/widget" >"$STUB/doc/widget.new" && mv "$STUB/doc/widget.new" "$STUB/doc/widget"
     run npm widget 1.0.0 1.1.0
     expect_result "部品の文書に tgz の URL が無ければ unknown になる" unknown
@@ -425,11 +407,7 @@ if want gomod_no_signature; then
     reset
     run gomod github.com/Example/Tool 1.1.0 1.2.0
     expect_result "gomod の部品は、署名の仕組みが無いので no-prior-signature になる" no-prior-signature
-    if [ -s "$WORK/calls.log" ]; then
-        fail "gomod の部品は、外部に問い合わせない" "$(head -c 300 "$WORK/calls.log")"
-    else
-        pass "gomod の部品は、外部に問い合わせない"
-    fi
+    expect_calls "gomod の部品は、外部に問い合わせない" '' 0
 fi
 
 if want bad_args; then
