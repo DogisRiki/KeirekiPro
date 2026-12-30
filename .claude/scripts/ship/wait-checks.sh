@@ -33,28 +33,16 @@
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
-pr="${1:-}"
-case "$pr" in
-    '' | *[!0-9]*)
-        echo "使い方: bash .claude/scripts/ship/wait-checks.sh <PR番号>" >&2
-        exit 64
-        ;;
-esac
+# shellcheck source=.claude/scripts/ship/lib-ship-wait.sh
+. "$(dirname "$0")/lib-ship-wait.sh" || exit 1
+
+read_pr_number "<PR番号>" "$@"
 # 読み直しの間隔(秒)。テストが短くするために変えられる
 interval="${SHIP_WAIT_INTERVAL:-20}"
 # GitHub の数分の障害では終わらないように、間隔と回数を掛けた時間を5分にする。間隔を変えるときは、回数も合わせて変える
 max_fail=15
 missing_limit=300
-
-top=$(git rev-parse --show-toplevel 2>/dev/null) || {
-    echo "git のリポジトリの外で動かした。作業フォルダの最上位で動かしてください。" >&2
-    exit 64
-}
-state_dir="${top//\\//}/.claude/.state/ship-watch"
-beat="$state_dir/checks-wait-$pr"
-mkdir -p "$state_dir" || exit 1
-trap 'rm -f "$beat" "$beat.tmp"' EXIT
-trap 'exit 143' TERM INT HUP
+start_beat checks-wait
 
 # PR の「状態 マージ先のブランチ」をタブ区切りの1行で出す。ブランチの名前は URL に入れられる形にする。読めなければ 1 で終わる
 read_pr() {

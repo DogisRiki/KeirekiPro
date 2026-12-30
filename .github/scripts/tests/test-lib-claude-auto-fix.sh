@@ -55,13 +55,11 @@ fi
 
 if want vuln_fix_branch_compat; then
     fe_line=$(grep -m1 'branch="chore/frontend-vuln-fix-' "$DIR/frontend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//')
-    be_slug=$(grep -m1 '^slug() {' "$DIR/backend-vuln-fix.sh")
     be_std=$(grep -m1 'branch="chore/backend-vuln-fix-go-stdlib-' "$DIR/backend-vuln-fix.sh" | sed -E 's/^.*(branch="chore\/backend-vuln-fix-go-stdlib-)/\1/')
     be_mod=$(grep -m1 'branch="chore/backend-vuln-fix-go-[^s]' "$DIR/backend-vuln-fix.sh" | sed -E 's/^[[:space:]]+//; s/; title=.*$//')
-    if [ -z "$fe_line" ] || [ -z "$be_slug" ] || [ -z "$be_std" ] || [ -z "$be_mod" ]; then
+    if [ -z "$fe_line" ] || [ -z "$be_std" ] || [ -z "$be_mod" ]; then
         ng "今の vuln-fix のブランチ名の作り方を読み出せませんでした"
     else
-        eval "$be_slug"
         # 大文字、点、アンダースコア、スコープ付きの名前、プレリリースの版を混ぜた組
         while IFS='|' read -r kind name ver; do
             branch=""

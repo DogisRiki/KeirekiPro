@@ -1904,6 +1904,53 @@ t_entered_worktree_usage() {
     done
 }
 
+# 呼び方の誤りで、終了コードが64になり、標準エラーが理由の1行だけであることを確かめる
+usage_error() { # <理由> <session.sh の引数>...
+    local want="[parallel] session.sh の呼び方の誤り: $1" err rc
+    shift
+    err=$(ss "$WT_DIR" "$@" 2>&1 >/dev/null)
+    rc=$?
+    [ "$rc" = 64 ] || die "'$*' の終了コードが64でない: $rc"
+    [ "$err" = "$want" ] || die "'$*' の標準エラーが違う: $err"
+}
+
+t_usage_messages() {
+    local u
+    u="check-start <N> [--session <ID>]"
+    usage_error "$u" check-start
+    usage_error "$u" check-start --session s
+    usage_error "--session の値が無い" check-start 42 --session
+    usage_error "知らないオプション --branch" check-start 42 --branch b
+    usage_error "知らないオプション -x" check-start -x
+    usage_error "引数が多い: 43" check-start 42 43
+    usage_error "Issueの番号 'abc' が、数でも vuln-<数> でもない" check-start abc
+    u="claim <N> --branch <ブランチ> [--session <ID>]"
+    usage_error "$u" claim 42
+    usage_error "$u" claim --branch b
+    usage_error "$u" claim 42 --branch ''
+    usage_error "--branch の値が無い" claim 42 --branch
+    usage_error "知らないオプション --from" claim 42 --from x
+    usage_error "引数が多い: 43" claim 42 --branch b 43
+    u="takeover <N> (--from <作業フォルダ> | --branch <ブランチ>) [--session <ID>]"
+    usage_error "$u" takeover 42
+    usage_error "$u" takeover --branch b
+    usage_error "$u" takeover 42 --from "$WT" --branch b
+    usage_error "$u" takeover 42 --from '' --branch b
+    usage_error "$u" takeover 42 --from "$WT" --branch ''
+    usage_error "$u" takeover 42 --from ''
+    usage_error "--from の値が無い" takeover 42 --from
+    usage_error "知らないオプション --bogus" takeover 42 --bogus
+    usage_error "引数が多い: 43" takeover 42 43 --branch b
+    u="entered-worktree [--session <ID>]"
+    usage_error "$u" entered-worktree extra
+    usage_error "$u" entered-worktree --branch b
+    usage_error "$u" entered-worktree --bogus
+    usage_error "$u" entered-worktree 42 --session
+    usage_error "--session の値が無い" entered-worktree --session
+    [ ! -d "$STATE/issues" ] || [ -z "$(ls "$STATE/issues")" ] || die "誤った呼び方で記録を書いた"
+    [ "$(cur_branch "$WT_DIR")" = feat/wt ] || die "誤った呼び方でブランチを切り替えた"
+}
+
 echo "--- folder-kind と entered-worktree: 本体のフォルダで開いた会話が worktree に移る(Issue #817)"
 run_test "folder-kind は本体のフォルダで main、worktree とその下のディレクトリで worktree を出し、余計な引数は終了コード64" t_folder_kind
 run_test "entered-worktree は .worktreeinclude に当たり無視されるファイルのうち worktree に無いものだけを写し、このセッションの記録の作業フォルダを書き直す" t_entered_worktree_copies_and_moves_record
@@ -1912,6 +1959,7 @@ run_test "セッションのIDが無ければ記録を書き直さずに標準�
 run_test "このセッションの記録が無ければ記録を作らずに終了コード0" t_entered_worktree_no_record
 run_test "写せないファイルがあれば、ほかのファイルを写し記録も書き直してから終了コード69" t_entered_worktree_copy_failure
 run_test "余計な引数、--session の値が無い、知らないオプション、パスを含むIDは終了コード64" t_entered_worktree_usage
+run_test "check-start・claim・takeover・entered-worktree の呼び方の誤りは、終了コード64で、誤りごとに決まった文を標準エラーに出す" t_usage_messages
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

@@ -75,14 +75,15 @@ case "$*" in
     fi
     cat "${STUB_COMMENTS:?}"
     ;;
-"pr comment 7 --repo owner/repo --body-file "*)
+"api -X POST repos/owner/repo/issues/7/comments -F body=@"*)
     if [ -n "${STUB_FAIL_POST:-}" ]; then
         echo "gh: Forbidden (HTTP 403)" >&2
         exit 1
     fi
     n=$(find "${STUB_POSTED_DIR:?}" -type f | wc -l)
-    cp "${!#}" "$STUB_POSTED_DIR/posted_$((n + 1)).md" || exit 1
-    echo "https://github.com/owner/repo/pull/7#issuecomment-1"
+    last="${!#}"
+    cp "${last#body=@}" "$STUB_POSTED_DIR/posted_$((n + 1)).md" || exit 1
+    echo '{"id":1,"html_url":"https://github.com/owner/repo/pull/7#issuecomment-1"}'
     ;;
 *)
     echo "stub: unexpected call: $*" >&2
@@ -178,6 +179,8 @@ iso_to_epoch() {
 
 PUBLISHED="2026-09-20T00:00:00Z"
 PUB_EPOCH=$(iso_to_epoch "$PUBLISHED") || exit 1
+# 知らせのコメントの1行目。notice_post が、本文の1行目の頭に所有者へのメンションを付ける
+FIRST_LINE="@owner-name このPRの自動マージを予約していません。"
 
 # 各場面の前に呼び、偽物の振る舞いを既定に戻す
 reset_scenario() {
@@ -360,10 +363,10 @@ expect_no_release_call "中身だけの更新ではリリースを問い合わ�
 expect_posted "中身だけの更新ではコメントを1件付ける" 1
 if [ "$POSTED" -ge 1 ]; then
     body="$WORK/posted/posted_1.md"
-    if [ "$(head -n 1 "$body")" = "@owner-name" ]; then
-        ok "コメントの1行目は所有者へのメンション"
+    if [ "$(head -n 1 "$body")" = "$FIRST_LINE" ]; then
+        ok "コメントの1行目は所有者へのメンションで始まる"
     else
-        echo "FAIL: コメントの1行目は所有者へのメンション (実際: $(head -n 1 "$body"))"
+        echo "FAIL: コメントの1行目は所有者へのメンションで始まる (実際: $(head -n 1 "$body"))"
         FAILED=1
     fi
     if [ "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" = "<!-- release-age: digest-only -->" ]; then
@@ -403,7 +406,7 @@ for mode in 404 500 invalid missing null; do
     expect_posted "リリースの取得が ${mode} ならコメントを1件付ける" 1
 done
 body="$WORK/posted/posted_1.md"
-if [ -f "$body" ] && [ "$(head -n 1 "$body")" = "@owner-name" ] &&
+if [ -f "$body" ] && [ "$(head -n 1 "$body")" = "$FIRST_LINE" ] &&
     [ "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" = "<!-- release-age: unavailable -->" ] &&
     grep -q '1日1回' "$body"; then
     ok "公開日時を取れないコメントはメンション・毎日の見直し・目印を持つ"
@@ -499,6 +502,13 @@ FAIL_COMMENTS=1
 run
 expect_undecided "既存のコメントを読めなければ判定できない"
 expect_posted "既存のコメントを読めなければコメントしない" 0
+
+reset_scenario
+tflint_patch "$OLD_LINE" "$SAME_TAG_NEW_DIGEST_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
+: >"$WORK/comments.json"
+run
+expect_undecided "既存のコメントの一覧の応答が空なら判定できない"
+expect_posted "既存のコメントの一覧の応答が空ならコメントしない" 0
 
 # Dependabot の gomod の更新の差分(require のブロックの1行を入れ替える)
 gomod_patch() {
@@ -650,7 +660,7 @@ run
 expect_decision "索引を読めなければ notify" notify "公開の時刻を取れない(Go のモジュールの索引"
 expect_posted "索引を読めなければコメントを1件付ける" 1
 body="$WORK/posted/posted_1.md"
-if [ -f "$body" ] && [ "$(head -n 1 "$body")" = "@owner-name" ] &&
+if [ -f "$body" ] && [ "$(head -n 1 "$body")" = "$FIRST_LINE" ] &&
     [ "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" = "<!-- release-age: gomod-unavailable -->" ] &&
     grep -q '1日1回の見直しで Go のモジュールの索引をもう一度読み' "$body" &&
     grep -q 'PR #7 の Go のモジュールの公開の時刻を取れない理由を調べて' "$body"; then
@@ -694,12 +704,17 @@ reset_scenario
 files_json "backend/go.mod" "-" >"$WORK/files.json"
 run
 expect_undecided "差分が大きすぎて patch の無い go.mod があれば判定できない"
-if grep -q '差分が大きすぎて中身を読めない go.mod があります: backend/go.mod' "$WORK/err.txt"; then
+if grep -q '差分が大きすぎて中身を読めない Dockerfile か go.mod があります: backend/go.mod' "$WORK/err.txt"; then
     ok "patch の無い go.mod の名前を理由に書く"
 else
     ng "patch の無い go.mod の名前を理由に書く"
 fi
 expect_gomod_calls "patch の無い go.mod では索引を読まない" 0
+
+reset_scenario
+files_json "backend/GO.MOD" "-" >"$WORK/files.json"
+run
+expect_undecided "名前が大文字の go.mod の差分に patch が無いときも判定できない"
 
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -5,3 +5,3 @@\n require (\n-\tgithub.com/jackc/pgx/v5 v5.7.5\n+\tgithub.com/jackc/pgx/v5 latest\n )\n')" >"$WORK/files.json"

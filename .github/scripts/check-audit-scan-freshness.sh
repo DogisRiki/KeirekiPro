@@ -69,6 +69,8 @@ set -Eeuo pipefail
 # ガードしていないコマンドの失敗は、逸脱(1)ではなく判定不能(2)にする。
 # -E で関数・コマンド置換の中の失敗にも適用する。
 trap 'exit 2' ERR
+# shellcheck source=.github/scripts/lib-audit-check.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
 # 引数・環境変数の欠落を ${n:?} に任せると終了コード1(逸脱あり)になるため、
 # 明示的に検査して判定不能(2)に倒す。
@@ -115,14 +117,7 @@ if ! [[ "$2" =~ ^[1-9][0-9]{0,4}$ ]]; then
     echo "::error::threshold_days は1〜99999の整数(先頭0なし)で指定してください: $2"
     exit 2
 fi
-if [ -z "${GITHUB_REPOSITORY:-}" ]; then
-    echo "::error::環境変数 GITHUB_REPOSITORY が必要です"
-    exit 2
-fi
-if [ -z "${GH_TOKEN:-}" ]; then
-    echo "::error::環境変数 GH_TOKEN が必要です"
-    exit 2
-fi
+audit_require_env GITHUB_REPOSITORY GH_TOKEN
 
 WORKFLOW_FILE="$1"
 THRESHOLD_DAYS="$2"
@@ -132,32 +127,17 @@ REPO="$GITHUB_REPOSITORY"
 LABEL="${3:-定期スキャン}"
 SUBJECT="${3:-スキャン}"
 
-NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
-# 算術展開に入るため、threshold_days と同じ理由で形を確かめる(12桁まで)。
-if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
-    echo "::error::NOW_EPOCH はエポック秒(先頭0なし・12桁まで)で指定してください: ${NOW_EPOCH}"
-    exit 2
-fi
+audit_now_epoch
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 THRESHOLD_SECONDS=$((THRESHOLD_DAYS * 86400))
 
 # 判定不能の報告と終了。API障害等の外部要因は同じrunの再実行で解消しうる。
 report_undecidable() {
-    local reason="$1"
-    {
-        echo "### :warning: ${LABEL}の稼働状況を確認できませんでした(判定不能)"
-        echo ""
-        echo "$reason"
-        echo "対象: \`repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs\`"
-        echo ""
-        echo "**成功に倒さず赤にしています。**"
-        echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行でも再判定できます。"
-        echo "繰り返し失敗する場合はAPIの応答を調べる必要があります。"
-        echo ""
-    } >>"$SUMMARY"
-    echo "${LABEL}の稼働状況を確認できませんでした(判定不能): ${reason}" >&2
-    exit 2
+    AUDIT_UNDECIDABLE_DETAIL="対象: \`repos/${REPO}/actions/workflows/${WORKFLOW_FILE}/runs\`" \
+        audit_undecidable "${LABEL}の稼働状況を確認できませんでした" "$1" \
+        "失敗したこのrunをre-run(同じrunの再実行)してください。" \
+        "新規の手動実行でも再判定できます。" \
+        "繰り返し失敗する場合はAPIの応答を調べる必要があります。"
 }
 
 # 取得の失敗を「成功ゼロ」と混同しない。混同すると、API障害のたびに

@@ -367,6 +367,22 @@ check_exact "$WORK/stderr.log" "表示名を省略したとき、判定不能の
 定期スキャンの稼働状況を確認できませんでした(判定不能): 実行一覧APIへの問い合わせに失敗しました。
 EOF
 
+# Summary のファイルに書けないときは、判定不能の報告を書く共通の関数(lib-audit-check.sh)の中の
+# 書き込みの失敗が ERR の trap に当たり、逸脱(1)ではなく判定不能(2)で終わる
+: >"$WORK/calls.log"
+PATH="$WORK/bin:$PATH" STUB_RUNS="$WORK/runs.json" STUB_RUNS_MAIN="" STUB_CALLS="$WORK/calls.log" \
+    STUB_GH_FAIL=yes STUB_DATE_FAIL="" GITHUB_REPOSITORY="owner/repo" GH_TOKEN="dummy" NOW_EPOCH="$NOW" \
+    GITHUB_STEP_SUMMARY="$WORK/no-such-dir/summary.md" \
+    bash "$SCRIPT" container-scan-scheduled.yaml 8 >"$WORK/stdout.log" 2>"$WORK/stderr.log"
+got=$?
+if [ "$got" -eq 2 ] && ! grep -qF "判定不能" "$WORK/stderr.log"; then
+    echo "PASS: 判定不能の報告を Summary に書けなければ、判定不能として2を返す"
+else
+    echo "FAIL: 判定不能の報告を Summary に書けなければ、判定不能として2を返す (exit $got)"
+    sed 's/^/    /' "$WORK/stderr.log"
+    FAILED=1
+fi
+
 echo "--- 表示名を渡したとき ---"
 # 見出しと本文の「定期スキャン」が表示名に置き換わり、「定期スキャン」が
 # どこにも残らないことを、4つの結果それぞれで確かめる。終了コードは変わらない。

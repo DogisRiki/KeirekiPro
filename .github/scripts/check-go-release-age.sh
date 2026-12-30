@@ -60,14 +60,8 @@ NOW="${NOW_EPOCH:-}"
 [ -n "$NOW" ] || NOW=$(date +%s)
 [[ "$NOW" =~ ^[0-9]+$ ]] || usage "今の時刻の形が違います: ${NOW}"
 
-TMP=$(mktemp -d) || exit 2
-[ -n "$TMP" ] && [ -d "$TMP" ] || exit 2
-trap 'rm -rf "$TMP"' EXIT
-
-# 使い方: err <文>。::error:: の行を出す。% は GitHub の書式で %25 にする
-err() {
-    echo "::error::${1//%/%25}"
-}
+# shellcheck source=.github/scripts/lib-merge-base.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-merge-base.sh" || exit 2
 
 # 使い方: iso <秒>。1970-01-01T00:00:00Z からの秒を 2026-11-10T16:48:48Z の形にする
 iso() {
@@ -91,20 +85,7 @@ collect() {
     done <"$TMP/tree"
 }
 
-if ! gh api "repos/${REPO}/compare/${BASE_SHA}...${HEAD_SHA}" >"$TMP/compare.json" 2>"$TMP/err"; then
-    err "分かれ目のコミットを取れませんでした(比較の API が失敗しました: $(head -n 1 "$TMP/err"))。ジョブを Re-run してください"
-    exit 2
-fi
-MB=$(jq -r '.merge_base_commit.sha? // empty' "$TMP/compare.json" 2>/dev/null)
-if ! [[ "$MB" =~ ^[0-9a-f]{40}$ ]]; then
-    err "分かれ目のコミットを取れませんでした(比較の API の応答に merge_base_commit.sha がありません)"
-    exit 2
-fi
-if ! git cat-file -e "${MB}^{commit}" 2>/dev/null &&
-    ! git fetch --quiet --no-tags --depth=1 origin "$MB" 2>"$TMP/err"; then
-    err "分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました: $(head -n 1 "$TMP/err"))"
-    exit 2
-fi
+merge_base_fetch "$REPO" "$BASE_SHA" "$HEAD_SHA" local
 
 if ! collect "$HEAD_SHA" "$TMP/head.tsv"; then
     err "head のコミット ${HEAD_SHA} のファイルを読めませんでした: $(head -n 1 "$TMP/err")"

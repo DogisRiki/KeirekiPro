@@ -67,9 +67,8 @@ undecided() {
 PR="${1:-}"
 [[ "$PR" =~ ^[1-9][0-9]*$ ]] || undecided "使い方: check-release-age.sh <PR番号>"
 REPO="${GITHUB_REPOSITORY:-}"
-OWNER="${GITHUB_REPOSITORY_OWNER:-}"
 [ -n "$REPO" ] || undecided "GITHUB_REPOSITORY がありません"
-[ -n "$OWNER" ] || undecided "GITHUB_REPOSITORY_OWNER がありません"
+[ -n "${GITHUB_REPOSITORY_OWNER:-}" ] || undecided "GITHUB_REPOSITORY_OWNER がありません"
 [ -n "${GH_TOKEN:-}" ] || undecided "GH_TOKEN がありません"
 NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
 [[ "$NOW_EPOCH" =~ ^[0-9]+$ ]] || undecided "NOW_EPOCH が数字ではありません"
@@ -81,6 +80,8 @@ export GOMOD_INDEX_BASE="${GOMOD_INDEX_BASE:-https://index.golang.org}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=.github/scripts/lib-gomod-index.sh
 . "$SCRIPT_DIR/lib-gomod-index.sh"
+# shellcheck source=.github/scripts/lib-notice-comment.sh
+. "$SCRIPT_DIR/lib-notice-comment.sh"
 
 # --paginate はページごとの配列を続けて出すため、jq -s でまとめて読む。
 if ! gh api --paginate "repos/${REPO}/pulls/${PR}/files" >"$TMP/files.json" 2>"$TMP/files.err"; then
@@ -92,16 +93,16 @@ if ! jq -s -e 'length > 0 and all(.[]; type == "array")' "$TMP/files.json" >/dev
 fi
 
 # 差分が大きすぎると patch が付かない。Dockerfile の patch が無ければ、
-# 対象のイメージの行が変わったかを確かめられない。
+# 対象のイメージの行が変わったかを確かめられない。go.mod の patch が無ければ、足された行を読めない。
 # ファイル名は大文字小文字を区別せず、Containerfile(Podman 等の呼び名)も含める。
 nopatch=$(jq -s -r '
     add | .[]
     | select((.patch | type) != "string")
     | .filename // ""
-    | select(test("(^|/)[^/]*(dockerfile|containerfile)[^/]*$"; "i"))' "$TMP/files.json") ||
+    | select(test("(^|/)([^/]*(dockerfile|containerfile)[^/]*|go[.]mod)$"; "i"))' "$TMP/files.json") ||
     undecided "PR #${PR} のファイル一覧を読めません"
 if [ -n "$nopatch" ]; then
-    undecided "差分が大きすぎて中身を読めない Dockerfile があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
+    undecided "差分が大きすぎて中身を読めない Dockerfile か go.mod があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
 fi
 
 # 結果は T_DECISION / T_REASON / T_KEY(知らせの目印)/ T_DETAIL(コメントの本文用)に入れる。
@@ -196,7 +197,7 @@ gomod_unquote() {
 }
 
 judge_gomod() {
-    local nopatch lines line body rhs young first ready block=""
+    local lines line body rhs young first ready block=""
     local re_pair='^(require[[:space:]]+)?([^[:space:]()]+)[[:space:]]+(v[0-9][^[:space:]]*)$'
     local re_rhs='^([^[:space:]]+)[[:space:]]+(v[0-9][^[:space:]]*)$'
     # 版を照らさない指示: Go の版の指定(go と toolchain)、モジュールの名前、道具の指定、
@@ -209,15 +210,6 @@ judge_gomod() {
     T_DETAIL=""
     T_GOMOD=""
 
-    nopatch=$(jq -s -r '
-        add | .[]
-        | select((.patch | type) != "string")
-        | .filename // ""
-        | select(test("(^|/)go[.]mod$"))' "$TMP/files.json") ||
-        undecided "PR #${PR} のファイル一覧を読めません"
-    if [ -n "$nopatch" ]; then
-        undecided "差分が大きすぎて中身を読めない go.mod があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
-    fi
     # 足された行(+)と、ブロックの中かを知るための前後の行(空白で始まる行)を読む。
     # 差分のまとまりの境(@@ の行)では、ブロックの中かが分からないので、ブロックの外として読む
     lines=$(jq -s -r '
@@ -331,49 +323,28 @@ elif [ -n "$T_GOMOD" ] && [ "$DECISION" = "reserve" ]; then
     REASON="${REASON}、${T_REASON}"
 fi
 
-# 同じ目印のコメントが既にあれば重ねない。目印を数えるのは、このスクリプトが使う
-# トークンで付けたコメントの作成者(github-actions[bot])が書いたコメントだけにする。他の人が同じ目印を
-# 書いても、所有者への知らせは止めない。
+# 知らせのコメントは notice_post で付ける。同じ目印のコメントが既にあれば重ねない。目印を数えるのは、
+# このスクリプトが使うトークンで付けたコメントの作成者(github-actions[bot])が書いたコメントだけで、
+# 他の人が同じ目印を書いても、所有者への知らせは止めない。
 # 既存のコメントを読めない、コメントを付けられないときは、
 # 知らせを届けられたと言えないため判定できないとする。
 if [ "$DECISION" = "notify" ]; then
-    marker="<!-- release-age: ${KEY} -->"
-    if ! gh api --paginate "repos/${REPO}/issues/${PR}/comments" >"$TMP/comments.json" 2>"$TMP/comments.err"; then
-        cat "$TMP/comments.err" >&2
-        undecided "PR #${PR} の既存のコメントを読めません"
-    fi
-    if ! exists=$(jq -s -r --arg m "$marker" --arg me 'github-actions[bot]' '
-        if all(.[]; type == "array") then . else error("形式が想定と違う") end
-        | [.[][] | select((.user.login // "") == $me) | (.body // "") | contains($m)] | any' \
-        "$TMP/comments.json" 2>/dev/null); then
-        undecided "PR #${PR} の既存のコメントの形が想定と違います"
-    fi
-
-    if [ "$exists" != "true" ]; then
-        if [ "$KEY" = "digest-only" ]; then
-            ask="Claude Code に \`/audit PR #${PR} の tflint の中身だけの更新を調べて\` と送ってください。このPRは自動の見直しの対象から外れているため、調べ終わるまで自動ではマージされません。"
-        elif [ "$KEY" = "gomod-unavailable" ]; then
-            ask="何もしなくてかまいません。1日1回の見直しで Go のモジュールの索引をもう一度読み、公開から72時間経っていれば自動マージを予約します。数日たっても予約されないときは、Claude Code に \`/audit PR #${PR} の Go のモジュールの公開の時刻を取れない理由を調べて\` と送ってください。"
-        else
-            ask="何もしなくてかまいません。1日1回の見直しで公開日時をもう一度確かめ、公開から72時間経っていれば自動マージを予約します。数日たっても予約されないときは、Claude Code に \`/audit PR #${PR} の tflint のリリースの公開日時を取れない理由を調べて\` と送ってください。"
-        fi
-        {
-            echo "@${OWNER}"
-            echo ""
-            echo "このPRの自動マージを予約していません。"
-            echo ""
-            echo "ご対応いただきたい事項: ${ask}"
-            echo ""
-            echo "理由: ${DETAIL}"
-            echo ""
-            echo "$marker"
-        } >"$TMP/comment.md"
-        if ! gh pr comment "$PR" --repo "$REPO" --body-file "$TMP/comment.md" >&2; then
-            undecided "PR #${PR} に知らせのコメントを付けられません"
-        fi
+    if [ "$KEY" = "digest-only" ]; then
+        ask="Claude Code に \`/audit PR #${PR} の tflint の中身だけの更新を調べて\` と送ってください。このPRは自動の見直しの対象から外れているため、調べ終わるまで自動ではマージされません。"
+    elif [ "$KEY" = "gomod-unavailable" ]; then
+        ask="何もしなくてかまいません。1日1回の見直しで Go のモジュールの索引をもう一度読み、公開から72時間経っていれば自動マージを予約します。数日たっても予約されないときは、Claude Code に \`/audit PR #${PR} の Go のモジュールの公開の時刻を取れない理由を調べて\` と送ってください。"
     else
-        echo "同じ知らせのコメントが既にあるため、コメントを重ねません。" >&2
+        ask="何もしなくてかまいません。1日1回の見直しで公開日時をもう一度確かめ、公開から72時間経っていれば自動マージを予約します。数日たっても予約されないときは、Claude Code に \`/audit PR #${PR} の tflint のリリースの公開日時を取れない理由を調べて\` と送ってください。"
     fi
+    {
+        echo "このPRの自動マージを予約していません。"
+        echo ""
+        echo "ご対応いただきたい事項: ${ask}"
+        echo ""
+        echo "理由: ${DETAIL}"
+    } >"$TMP/comment.md"
+    notice_post "$PR" "<!-- release-age: ${KEY} -->" "$TMP/comment.md" yes ||
+        undecided "PR #${PR} の既存のコメントを読めないか、知らせのコメントを付けられません"
 fi
 
 # 理由は1行にする($GITHUB_OUTPUT の key=value の形を崩さないため)

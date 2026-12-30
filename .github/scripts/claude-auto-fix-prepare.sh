@@ -61,94 +61,67 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$HERE/lib-claude-auto-fix.sh"
 
-usage() {
-    echo "::error::claude-auto-fix-prepare: $1" >&2
-    echo "使い方: claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>" >&2
-    exit 2
-}
-fail() {
-    echo "::error::claude-auto-fix-prepare: $1" >&2
-    exit 1
-}
+CAF_USAGE="claude-auto-fix-prepare.sh <kind> <key> <reason> <pr>"
 stop() {
     printf 'outcome=%s\ncause=%s\n' "$1" "$2"
     exit 0
 }
 is_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 
-[ $# -eq 4 ] || usage "引数は4つです(${#}個でした)"
+[ $# -eq 4 ] || caf_usage "引数は4つです(${#}個でした)"
 KIND="$1" KEY="$2" REASON="$3" PR="$4"
 case "$KIND" in
 npm | go-stdlib | go-module | codeql | container | dependabot) ;;
-*) usage "知らない種類です: ${KIND}" ;;
+*) caf_usage "知らない種類です: ${KIND}" ;;
 esac
 case "$REASON" in
 trigger | manual | retry | red-check) ;;
-*) usage "知らない reason です: ${REASON}" ;;
+*) caf_usage "知らない reason です: ${REASON}" ;;
 esac
-target_names "$KIND" "$KEY" >/dev/null || usage "key の形が違います"
+target_names "$KIND" "$KEY" >/dev/null || caf_usage "key の形が違います"
 if [ "$REASON" = red-check ] && ! [[ "$PR" =~ ^[1-9][0-9]*$ ]]; then
-    usage "red-check の PR の番号の形が違います"
+    caf_usage "red-check の PR の番号の形が違います"
 fi
-[ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || usage "RUNNER_TEMP のフォルダがありません"
-REPO=$(_caf_repo) || usage "GITHUB_REPOSITORY がありません"
+[ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || caf_usage "RUNNER_TEMP のフォルダがありません"
+REPO=$(_caf_repo) || caf_usage "GITHUB_REPOSITORY がありません"
 REQUIRED="${CAF_REQUIRED_CHECKS:-$HERE/../audit/required-checks.json}"
-[ -f "$REQUIRED" ] || usage "期待一覧がありません: ${REQUIRED}"
+[ -f "$REQUIRED" ] || caf_usage "期待一覧がありません: ${REQUIRED}"
 SUPPRESSIONS="${CAF_SUPPRESSIONS:-$HERE/../container-scan-suppressions.json}"
 if [ "$KIND" = container ]; then
-    [ -n "${TRIVY_RESULTS_DIR:-}" ] && [ -d "$TRIVY_RESULTS_DIR" ] || usage "TRIVY_RESULTS_DIR のフォルダがありません"
+    [ -n "${TRIVY_RESULTS_DIR:-}" ] && [ -d "$TRIVY_RESULTS_DIR" ] || caf_usage "TRIVY_RESULTS_DIR のフォルダがありません"
 fi
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || usage "今のフォルダが Git のリポジトリではありません"
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || caf_usage "今のフォルダが Git のリポジトリではありません"
 # 履歴の浅い clone では、main と PR の head の共通の祖先が無く、マージを作れない
-[ "$(git rev-parse --is-shallow-repository)" = false ] || usage "履歴の浅い clone です(checkout を fetch-depth: 0 にします)"
+[ "$(git rev-parse --is-shallow-repository)" = false ] || caf_usage "履歴の浅い clone です(checkout を fetch-depth: 0 にします)"
 
 PATCH="$RUNNER_TEMP/claude-auto-fix-base.patch"
 rm -f -- "$PATCH"
-TMP=$(mktemp -d "$RUNNER_TEMP/claude-auto-fix-prepare.XXXXXX") || fail "一時のフォルダを作れません"
+TMP=$(mktemp -d "$RUNNER_TEMP/claude-auto-fix-prepare.XXXXXX") || caf_die "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 
-pr_json=$(claude_pr "$KIND" "$KEY") || fail "Claude の変更の PR を読めません"
+pr_json=$(claude_pr "$KIND" "$KEY") || caf_die "Claude の変更の PR を読めません"
 BASE_SHA=""
 if [ "$REASON" = red-check ]; then
     [ -n "$pr_json" ] && [ "$(jq -r .number <<<"$pr_json")" = "$PR" ] || stop skipped pr-not-open
     BASE_SHA=$(jq -r .head_sha <<<"$pr_json")
-    is_sha "$BASE_SHA" || fail "PR #${PR} の head の SHA の形が違います"
+    is_sha "$BASE_SHA" || caf_die "PR #${PR} の head の SHA の形が違います"
 else
     [ -z "$pr_json" ] || stop skipped claude-pr-open
 fi
 
-# 知らせの Issue は、github-actions[bot] が起票し、本文に同じ key の目印を持つ、開いている Issue である。
-# 状態は、本文とコメントの github-actions[bot] が書いた目印のうち最も新しいもので決まる
+# 知らせの Issue の状態は、本文とコメントの github-actions[bot] が書いた目印のうち最も新しいもので決まる
 if [ "$REASON" = trigger ] || [ "$REASON" = retry ]; then
-    issues=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=open&per_page=100") ||
-        fail "ラベル ${CAF_LABEL} の Issue を読めません"
-    numbers=$(jq -r --arg bot "$CAF_BOT_LOGIN" --arg mark "claude-auto-fix-issue key=${KIND}:${KEY} " "$_CAF_JQ_PAGES"'
-        pages
-        | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot
-            and ((.body // "") | type) == "string" and ((.body // "") | contains($mark)))
-        | .number | tostring' <<<"$issues" 2>/dev/null) || fail "ラベル ${CAF_LABEL} の Issue の形が違います"
-    while IFS= read -r n; do
-        [ -n "$n" ] || continue
-        [[ "$n" =~ ^[1-9][0-9]*$ ]] || fail "Issue の番号の形が違います"
-        comments=$(gh api --paginate --slurp "repos/${REPO}/issues/${n}/comments?per_page=100") ||
-            fail "Issue #${n} のコメントを読めません"
-        # latest_marker は created_at が同じ項目を渡した順に並べるので、本文を先に、コメントを後ろに並べる
-        list=$(jq -c --argjson n "$n" --slurpfile issues <(printf '%s' "$issues") "$_CAF_JQ_PAGES"'
-            ($issues[0] | pages | map(select(.number == $n))[0:1]) + pages' <<<"$comments" 2>/dev/null) ||
-            fail "Issue #${n} のコメントの形が違います"
-        state=$(issue_state "$KIND" "$KEY" <<<"$list") || fail "Issue #${n} の状態を読めません"
-        [ "$state" = unfixed ] || continue
-        [ "$KIND" = dependabot ] || stop skipped unfixed-issue
-        retry=$(dependabot_retry "$KEY" <<<"$list") || fail "PR #${KEY} をもう一度直しに行くかを決められません"
-        [ "$retry" = retry ] || stop skipped unfixed-issue
-    done <<<"$numbers"
+    gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=open&per_page=100" >"$TMP/issues.json" ||
+        caf_die "ラベル ${CAF_LABEL} の Issue を読めません"
+    unfixed=$(unfixed_issue "$KIND" "$KEY" "$TMP/issues.json") || caf_die "知らせの Issue の状態を読めません"
+    [ "$unfixed" = no ] || stop skipped unfixed-issue
 fi
 
-gone=$(target_gone "$KIND" "$KEY" "$REQUIRED") || fail "対象が消えたかを読めません"
+gone=$(target_gone "$KIND" "$KEY" "$REQUIRED") || caf_die "対象が消えたかを読めません"
 case "$gone" in
 true) stop gone target-gone ;;
 false) ;;
-*) fail "対象が消えたかの判定が true でも false でもありません" ;;
+*) caf_die "対象が消えたかの判定が true でも false でもありません" ;;
 esac
 
 CHECKS=""
@@ -162,47 +135,47 @@ dependabot)
         bash "$HERE/check-audit-dependabot-stuck.sh" "$REQUIRED" >&2 || rc=$?
     case "$rc" in
     0 | 1) ;;
-    *) fail "止まった Dependabot の PR を判定できません(終わり方 ${rc})" ;;
+    *) caf_die "止まった Dependabot の PR を判定できません(終わり方 ${rc})" ;;
     esac
     entry=$(jq -c --argjson n "$KEY" 'map(select(.number == $n)) | first // empty' "$TMP/stuck.json" 2>/dev/null) ||
-        fail "止まった PR の一覧の形が違います"
+        caf_die "止まった PR の一覧の形が違います"
     [ -n "$entry" ] || stop skipped not-stuck
-    red=$(jq -c '[.red[].name] | unique' <<<"$entry" 2>/dev/null) || fail "PR #${KEY} の赤の検査の形が違います"
-    CHECKS=$(fixable_red_checks "$REQUIRED" "$red") || fail "赤の検査から直しても緑にならない検査を除けません"
+    red=$(jq -c '[.red[].name] | unique' <<<"$entry" 2>/dev/null) || caf_die "PR #${KEY} の赤の検査の形が違います"
+    CHECKS=$(fixable_red_checks "$REQUIRED" "$red") || caf_die "赤の検査から直しても緑にならない検査を除けません"
     [ "$(jq 'length' <<<"$CHECKS")" -gt 0 ] || stop skipped no-fixable-check
     if [ "$REASON" = red-check ]; then
         # red-check の起点は Claude の変更の PR の head で、直す赤の検査はその PR のものである
         CHECKS=""
     else
         MERGE_HEAD=$(jq -r '.sha' <<<"$entry")
-        is_sha "$MERGE_HEAD" || fail "PR #${KEY} の head の SHA の形が違います"
+        is_sha "$MERGE_HEAD" || caf_die "PR #${KEY} の head の SHA の形が違います"
     fi
     ;;
 container)
     # main から作った本番のイメージの Trivy の結果を、週次の検査と同じ report の形で判定する
     f="$TRIVY_RESULTS_DIR/trivy.json"
-    [ -f "$f" ] || fail "trivy.json がありません"
+    [ -f "$f" ] || caf_die "trivy.json がありません"
     rc=0
     GITHUB_STEP_SUMMARY=/dev/null bash "$HERE/check-container-scan.sh" "$f" arm64 "$SUPPRESSIONS" report \
         "$TMP/blocking.json" "$TMP/detected.json" >&2 || rc=$?
     case "$rc" in
     0 | 1) ;;
-    *) fail "trivy.json を判定できません(終わり方 ${rc})" ;;
+    *) caf_die "trivy.json を判定できません(終わり方 ${rc})" ;;
     esac
     hit=$(jq -r --arg id "$KEY" 'if type == "array" then any(.[]; .id == $id) else error("x") end' \
-        "$TMP/detected.json" 2>/dev/null) || fail "trivy.json の判定の結果の形が違います"
+        "$TMP/detected.json" 2>/dev/null) || caf_die "trivy.json の判定の結果の形が違います"
     [ "$hit" = true ] || stop gone gone-on-main
     ;;
 esac
 
-git fetch --no-tags --quiet origin "+refs/heads/main:refs/remotes/origin/main" || fail "main を取り込めません"
-MAIN_SHA=$(git rev-parse --verify --quiet "refs/remotes/origin/main^{commit}") || fail "main のコミットを読めません"
-: >"$PATCH" || fail "base.patch を書けません"
+git fetch --no-tags --quiet origin "+refs/heads/main:refs/remotes/origin/main" || caf_die "main を取り込めません"
+MAIN_SHA=$(git rev-parse --verify --quiet "refs/remotes/origin/main^{commit}") || caf_die "main のコミットを読めません"
+: >"$PATCH" || caf_die "base.patch を書けません"
 if [ -n "$MERGE_HEAD" ]; then
     git fetch --no-tags --quiet origin "+refs/pull/${KEY}/head:refs/remotes/origin/claude-auto-fix-pr" ||
-        fail "PR #${KEY} の head を取り込めません"
+        caf_die "PR #${KEY} の head を取り込めません"
     fetched=$(git rev-parse --verify --quiet "refs/remotes/origin/claude-auto-fix-pr^{commit}") ||
-        fail "PR #${KEY} の head のコミットを読めません"
+        caf_die "PR #${KEY} の head のコミットを読めません"
     # 検査を読んだあとに head が進んでいれば、読んだ赤の検査は今の head のものではない
     [ "$fetched" = "$MERGE_HEAD" ] || stop skipped head-moved
     rc=0
@@ -210,10 +183,10 @@ if [ -n "$MERGE_HEAD" ]; then
     case "$rc" in
     0) ;;
     1) stop skipped merge-conflict ;;
-    *) fail "main と PR #${KEY} の head をマージできません" ;;
+    *) caf_die "main と PR #${KEY} の head をマージできません" ;;
     esac
     tree=$(head -n 1 <<<"$merged")
-    git diff --binary --no-ext-diff --no-color "$MAIN_SHA" "$tree" >"$PATCH" || fail "base.patch を書けません"
+    git diff --binary --no-ext-diff --no-color "$MAIN_SHA" "$tree" >"$PATCH" || caf_die "base.patch を書けません"
     [ -s "$PATCH" ] || stop skipped already-on-main
 fi
 [ -n "$BASE_SHA" ] || BASE_SHA="$MAIN_SHA"

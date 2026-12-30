@@ -83,15 +83,19 @@ request() { # <URL> <curl の引数の数> <curl の引数>... <名前=値>...
         | curl -sS --connect-timeout 5 --max-time 15 ${options[@]+"${options[@]}"} -K - "$url" 2>/dev/null
 }
 
+# クライアントIDとクライアントシークレットを、呼び出し元の local の id と secret に入れる。
+# 書かれていない値があれば、誤りを出して終了コード1
+read_client() { # <GOOGLE か GITHUB>
+    id=$(env_value "${1}_CLIENT_ID")
+    secret=$(env_value "${1}_CLIENT_SECRET")
+    [ -n "$id" ] || report_empty "${1}_CLIENT_ID"
+    [ -n "$secret" ] || report_empty "${1}_CLIENT_SECRET"
+    [ -n "$id" ] && [ -n "$secret" ]
+}
+
 check_google() {
     local id secret body
-    id=$(env_value GOOGLE_CLIENT_ID)
-    secret=$(env_value GOOGLE_CLIENT_SECRET)
-    [ -n "$id" ] || report_empty GOOGLE_CLIENT_ID
-    [ -n "$secret" ] || report_empty GOOGLE_CLIENT_SECRET
-    if [ -z "$id" ] || [ -z "$secret" ]; then
-        return
-    fi
+    read_client GOOGLE || return 0
 
     body=$(request https://oauth2.googleapis.com/token 0 \
         "client_id=$id" "client_secret=$secret" "code=check" "grant_type=authorization_code" "redirect_uri=$REDIRECT_URI")
@@ -125,13 +129,7 @@ check_google() {
 
 check_github() {
     local id secret body
-    id=$(env_value GITHUB_CLIENT_ID)
-    secret=$(env_value GITHUB_CLIENT_SECRET)
-    [ -n "$id" ] || report_empty GITHUB_CLIENT_ID
-    [ -n "$secret" ] || report_empty GITHUB_CLIENT_SECRET
-    if [ -z "$id" ] || [ -z "$secret" ]; then
-        return
-    fi
+    read_client GITHUB || return 0
 
     body=$(request https://github.com/login/oauth/access_token 2 -H 'Accept: application/json' \
         "client_id=$id" "client_secret=$secret" "code=check" "redirect_uri=$REDIRECT_URI")

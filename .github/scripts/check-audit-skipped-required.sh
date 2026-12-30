@@ -70,6 +70,8 @@ set -Eeuo pipefail
 # ガードしていないコマンドの失敗は、逸脱(1)ではなく判定不能(2)にする。
 # -E で関数・コマンド置換の中の失敗にも適用する。
 trap 'exit 2' ERR
+# shellcheck source=.github/scripts/lib-audit-check.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
 # 引数・環境変数の欠落を ${n:?} に任せると終了コード1(逸脱あり)になるため、
 # 明示的に検査して判定不能(2)に倒す。
@@ -77,32 +79,13 @@ if [ "$#" -lt 1 ] || [ -z "$1" ]; then
     echo "::error::引数は1個必要です: <期待一覧(required-checks.json)のパス>"
     exit 2
 fi
-if [ -z "${GITHUB_REPOSITORY:-}" ]; then
-    echo "::error::環境変数 GITHUB_REPOSITORY が必要です"
-    exit 2
-fi
-if [ -z "${GITHUB_RUN_ID:-}" ]; then
-    echo "::error::環境変数 GITHUB_RUN_ID が必要です"
-    exit 2
-fi
-if [ -z "${GH_TOKEN:-}" ]; then
-    echo "::error::環境変数 GH_TOKEN が必要です"
-    exit 2
-fi
+audit_require_env GITHUB_REPOSITORY GITHUB_RUN_ID GH_TOKEN
 
 CHECKS_FILE="$1"
 REPO="$GITHUB_REPOSITORY"
 RUN_ID="$GITHUB_RUN_ID"
 
-NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
-# 7日窓の下限の算術展開に入るため、APIへ問い合わせる前に形を確かめる。
-# 英字は未定義変数、先頭0は8進数として扱われ、算術展開の誤りになるか
-# (010 のように)別の値として黙って通る。桁数が多すぎると64ビットを
-# 溢れて折り返す。先頭0なし・12桁までに限る。
-if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
-    echo "::error::NOW_EPOCH はエポック秒(先頭0なし・12桁まで)で指定してください: ${NOW_EPOCH}"
-    exit 2
-fi
+audit_now_epoch
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # shellcheck source=.github/scripts/lib-audit-window.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
@@ -110,50 +93,14 @@ STATUS_RUNS="$(cd "$(dirname "$0")" && pwd)/status-check-runs.sh"
 
 # 判定不能の報告と終了。API障害等の外部要因は同じrunの再実行で解消しうる。
 report_undecidable() {
-    local reason="$1"
-    {
-        echo "### :warning: 必須チェックの構成とスキップ状況を確認できませんでした(判定不能)"
-        echo ""
-        echo "$reason"
-        echo ""
-        echo "**成功に倒さず赤にしています。**"
-        echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できます。"
-        echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
-        echo ""
-    } >>"$SUMMARY"
-    echo "必須チェックの構成とスキップ状況を確認できませんでした(判定不能): ${reason}" >&2
-    exit 2
+    audit_undecidable "必須チェックの構成とスキップ状況を確認できませんでした" "$1" \
+        "失敗したこのrunをre-run(同じrunの再実行)してください。" \
+        "新規の手動実行(workflow_dispatch)でも、確認できなかった期間を確認できます。" \
+        "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
 }
 
-# 判定の基準となるデータが壊れていたら、照合にも走査にも進まず判定不能で
-# 止める。欠落や未知の値を黙って読み飛ばすと、期待一覧の書き誤りが
-# 「検査されないcontext」として静かに素通りするため、fail closed にする。
-if [ ! -f "$CHECKS_FILE" ]; then
-    report_undecidable "期待一覧が見つかりません: ${CHECKS_FILE}"
-fi
-
-if ! jq -e '.' "$CHECKS_FILE" >/dev/null 2>&1; then
-    report_undecidable "期待一覧(${CHECKS_FILE})をJSONとして解釈できませんでした。"
-fi
-
-# checks配列であること・context/mode/state/approval_gated の必須と値域・
-# state: paused のときのみ reason/issue 必須・未知フィールドの拒否。
-if ! jq -e '
-    (.checks | type) == "array"
-    and ([.checks[]
-        | (type == "object")
-          and ((keys - ["approval_gated", "context", "issue", "mode", "reason", "state"]) == [])
-          and has("context") and has("mode") and has("state") and has("approval_gated")
-          and ((.context | type) == "string")
-          and (.mode == "always" or .mode == "conditional")
-          and (.state == "active" or .state == "paused")
-          and ((.approval_gated | type) == "boolean")
-          and (if .state == "paused" then has("reason") and has("issue") else true end)
-    ] | all)
-' "$CHECKS_FILE" >/dev/null 2>&1; then
-    report_undecidable "期待一覧(${CHECKS_FILE})がスキーマに適合しません(必須フィールドの欠落・未知の値・未知のフィールド)。"
-fi
+# 判定の基準となるデータが壊れていたら、照合にも走査にも進まず判定不能で止める。
+audit_check_expected_list "$CHECKS_FILE"
 
 rules_json=""
 if ! rules_json=$(gh api "repos/${REPO}/rules/branches/main" 2>/dev/null); then

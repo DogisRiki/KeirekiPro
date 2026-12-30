@@ -31,7 +31,7 @@
 # =====================================================================
 
 KP_UI_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# frontend の準備(kp_frontend_prepare)と、順番待ちの知らせ・秒の読み方を run-check.sh と同じにするため読み込む。
+# frontend の準備(kp_frontend_prepare)と、枠の順番待ち・秒の読み方を run-check.sh と同じにするため読み込む。
 # run-check.sh は lib.sh も読み込む
 # shellcheck source=.claude/scripts/parallel/run-check.sh
 . "$KP_UI_DIR/run-check.sh"
@@ -72,14 +72,11 @@ _kp_ui_remove_containers() { # <鍵>
 
 # いまの作業フォルダが持つ ui の枠の番号を出す
 _kp_ui_my_slots() { # <鍵>
-    local state d k
+    local state k
     state=$(kp_state_dir) || return 1
-    for d in "$state"/slots/*/; do
-        [ -d "$d" ] || continue
-        k=$(basename "$d")
-        case "$k" in '' | *[!0-9]*) continue ;; esac
-        [ "$(kp_json_get "$d/owner.json" kind 2>/dev/null)" = ui ] || continue
-        [ "$(kp_json_get "$d/owner.json" folder_key 2>/dev/null)" = "$1" ] || continue
+    for k in $(_kp_slot_numbers "$state"); do
+        [ "$(kp_json_get "$state/slots/$k/owner.json" kind 2>/dev/null)" = ui ] || continue
+        [ "$(kp_json_get "$state/slots/$k/owner.json" folder_key 2>/dev/null)" = "$1" ] || continue
         printf '%s\n' "$k"
     done
 }
@@ -120,7 +117,7 @@ _kp_ui_check_oidc() { # <backend のポート>
 }
 
 kp_ui_start() {
-    local wait=0 folder key n main out rc s stopped limit interval waited_from told k
+    local wait=0 folder key n main out s stopped k
     local be_port fe_port own_port db exists tries pause i
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -153,34 +150,7 @@ kp_ui_start() {
             || _kp_ui_fail69 "本体のプロジェクトの $stopped を起こせない"
     fi
 
-    # 枠を取れないときの扱いは run-check.sh と同じ
-    limit=$(_kp_rc_seconds "${KP_WAIT_LIMIT_SECONDS:-}" 1800)
-    interval=$(_kp_rc_seconds "${KP_WAIT_INTERVAL_SECONDS:-}" 5)
-    waited_from=$(date +%s)
-    told=0
-    while :; do
-        out=$(kp_slot_acquire ui "ui start" 2>&1)
-        rc=$?
-        if [ "$rc" = 0 ]; then
-            k=${out##*$'\n'}
-            case "$k" in
-                '' | *[!0-9]*) _kp_ui_fail69 "枠の番号を読めない: $out" ;;
-            esac
-            break
-        fi
-        [ "$rc" = 69 ] && _kp_ui_fail69 "$out"
-        if [ "$told" = 0 ]; then
-            _kp_rc_print_holders "$n"
-            told=1
-        fi
-        [ "$wait" = 1 ] || exit 10
-        if [ $(($(date +%s) - waited_from)) -ge "$limit" ]; then
-            printf '[parallel] 待ちの上限(%s秒)に達した。待っていた枠:\n' "$limit"
-            _kp_rc_print_holders "$n"
-            exit 75
-        fi
-        sleep "$interval"
-    done
+    _kp_rc_wait_slot "$wait" "$n" _kp_ui_fail69 ui "ui start"
     KP_UI_SLOT=$k
     # 起動を終える前に止められたら、自分のコンテナを消して枠を返す
     trap '_kp_ui_cleanup' EXIT

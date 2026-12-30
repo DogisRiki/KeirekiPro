@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # =====================================================================
 # 台帳のIssueを探す・作る・コメントする・担当者に割り当てる共通の関数
-# (collect-inventory.sh / record-mutation-metrics.sh から source して使う)
+# (collect-inventory.sh / record-mutation-metrics.sh / claude-auto-fix-report.sh から source して使う)
 #
 # 台帳のIssue:
 #   定期実行の結果を積み重ねて残すための、決まったタイトルのIssue。
@@ -19,7 +19,8 @@
 #   通知はコメントの先頭行のメンションで既に届いている。ここで失敗にしても
 #   届く経路は増えず、記録と通知が止まる方が悪い(audit-issue.sh と同じ扱い)。
 #
-# source しても何もしない。関数を定義するだけで、シェルの設定(set -e など)と
+# source すると、同じフォルダの lib-notice-comment.sh も読み込む。読み込めなければ 1 を返す。
+# ほかには何もしない。関数を定義するだけで、シェルの設定(set -e など)と
 # trap を変えない。関数は exit せず、戻り値で成否を返す。関数の中の失敗しうる
 # コマンドはすべて条件の中で扱うため、呼び出し側が set -Eeuo pipefail と
 # ERR の trap を使っていても、警告で済ませる失敗が呼び出し側に漏れない。
@@ -49,29 +50,9 @@
 # テスト: .github/scripts/tests/test-lib-ledger-issue.sh
 # =====================================================================
 
-# 環境変数と jq を確かめる。足りなければ gh を1度も呼ばずに 1 を返す。
-_ledger_require() {
-    local v
-    for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER; do
-        if [ -z "${!v:-}" ]; then
-            echo "::error::環境変数 ${v} が必要です。" >&2
-            return 1
-        fi
-    done
-    if ! command -v jq >/dev/null 2>&1; then
-        echo "::error::jq が見つかりません。" >&2
-        return 1
-    fi
-    return 0
-}
-
-_ledger_valid_number() {
-    if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
-        return 0
-    fi
-    echo "::error::Issueの番号が不正です: '${1:-}'" >&2
-    return 1
-}
+# 環境変数と番号の確認(_notice_require と _notice_valid_number)に使う
+# shellcheck source=.github/scripts/lib-notice-comment.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-notice-comment.sh" || return 1
 
 _ledger_readable_file() {
     if [ -n "${1:-}" ] && [ -f "$1" ] && [ -r "$1" ]; then
@@ -90,7 +71,7 @@ ledger_find_or_create() {
         return 1
     fi
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
+    _notice_require || return 1
     repo="$GITHUB_REPOSITORY"
 
     # gh issue list は既定30件で打ち切られ、検索は部分一致のため使わない。
@@ -142,8 +123,8 @@ ledger_find_or_create() {
 #   https://cli.github.com/manual/gh_api
 ledger_assign_owner() {
     local number="${1:-}" repo owner resp
-    _ledger_valid_number "$number" || return 0
-    _ledger_require || return 0
+    _notice_valid_number "$number" || return 0
+    _notice_require || return 0
     repo="$GITHUB_REPOSITORY"
     owner="$GITHUB_REPOSITORY_OWNER"
     if ! resp=$(gh api -X POST "repos/${repo}/issues/${number}/assignees" \
@@ -162,9 +143,9 @@ ledger_assign_owner() {
 
 ledger_comment() {
     local number="${1:-}" body_file="${2:-}" tmp rc=0
-    _ledger_valid_number "$number" || return 1
+    _notice_valid_number "$number" || return 1
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
+    _notice_require || return 1
 
     # 渡されたファイルは書き換えず、メンションを付けた写しを送る
     if ! tmp=$(mktemp 2>/dev/null); then
@@ -190,9 +171,9 @@ ledger_comment() {
 
 ledger_replace_body() {
     local number="${1:-}" body_file="${2:-}"
-    _ledger_valid_number "$number" || return 1
+    _notice_valid_number "$number" || return 1
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
+    _notice_require || return 1
     if ! gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body_file" >/dev/null 2>&1; then
         echo "::error::台帳のIssue #${number} の本文を書き換えられませんでした。" >&2
         return 1
@@ -203,9 +184,9 @@ ledger_replace_body() {
 
 ledger_append_body() {
     local number="${1:-}" text_file="${2:-}" body tmp rc=0
-    _ledger_valid_number "$number" || return 1
+    _notice_valid_number "$number" || return 1
     _ledger_readable_file "$text_file" || return 1
-    _ledger_require || return 1
+    _notice_require || return 1
 
     # 本文を取れないまま編集すると、今の本文を追記の中身で上書きして消してしまう
     if ! body=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}" --jq '.body // ""' 2>/dev/null); then
