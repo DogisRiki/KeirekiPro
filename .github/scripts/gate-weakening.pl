@@ -816,7 +816,6 @@ sub shell_tree {
         return @trees;
     };
     my ($list, $command);
-    # 改行を読み飛ばす。ヒアドキュメントの内容は、1つの文として返す
     my $lines = sub {
         my @b;
         while ($next->('[ \t]+') || $sees->('\n')) {
