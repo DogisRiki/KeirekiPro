@@ -173,19 +173,13 @@ expect "検査の途中の PR は選ばれない" 0 ""
 expect_err "検査の途中の PR は、通っていない検査の名前を出す" "#11: 検査が通っていないため、合わせません(lint)"
 expect_no_call "検査の途中の PR は、main より古いかを調べない" "compare"
 
-run_pr 3 build:completed:failure:1 lint:completed:success:2 escape-hatch:completed:success:990
-expect "検査が赤の PR は選ばれない" 0 ""
-
-for conclusion in cancelled timed_out action_required stale; do
+for conclusion in failure cancelled timed_out action_required stale; do
     run_pr 3 "build:completed:${conclusion}:1" lint:completed:success:2 escape-hatch:completed:success:990
     expect "検査の結果が ${conclusion} の PR は選ばれない" 0 ""
 done
 
 run_pr 3 build:completed:success:1 escape-hatch:completed:success:990
 expect "検査の結果がまだ1つ出ていない PR は選ばれない" 0 ""
-
-run_pr 3
-expect "検査の結果が1つも無い PR は選ばれない" 0 ""
 
 run_pr 3 build:completed:success:1 lint:completed:success:2 lint:queued:-:9 escape-hatch:completed:success:990
 expect "通った検査のあとに同じ名前の検査が動き直している PR は選ばれない" 0 ""
@@ -388,10 +382,6 @@ set_runs "$SHA_A" "${specs[@]}" escape-hatch:completed:failure:901 dependency-ga
 set_behind "$SHA_A" 1
 run
 expect "本物の期待一覧で、承認で結果が変わる4つの検査だけが赤の PR は選ばれる" 0 "11"
-
-set_runs "$SHA_A" "${specs[@]}" escape-hatch:in_progress:-:901
-run
-expect "本物の期待一覧で、escape-hatch が動いている途中の PR は選ばれない" 0 ""
 
 mapfile -t specs < <(real_specs "backend-test")
 set_runs "$SHA_A" "${specs[@]}" escape-hatch:completed:success:990

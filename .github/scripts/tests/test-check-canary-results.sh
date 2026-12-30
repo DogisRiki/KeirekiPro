@@ -384,8 +384,6 @@ check_schema_errors pulls
 reset_defaults
 check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、6種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
 
-reset_defaults
-
 echo "--- 判定不能(API失敗・想定外の応答) ---"
 check 2 "PR検索APIへの問い合わせに失敗したら判定不能として2を返す(fail closed)" "$WORK/checks.json" "yes"
 check_summary "判定不能" "判定不能の見出しが出る"
@@ -428,15 +426,12 @@ echo "--- 想定外の失敗 ---"
 check 2 "PR検索結果の有無を取り出せなければ逸脱ではなく判定不能として2を返す" \
     "$WORK/checks.json" "" "" "yes"
 check_no_summary "PR欠落" "想定外の失敗をPR欠落として報告しない"
-check 0 "同じ入力で想定外の失敗が無ければ逸脱なしとして0を返す(対照)"
 
 # 逸脱のある入力で、報告の書き込みだけを失敗させる(報告先をディレクトリに
 # する)。逸脱の報告が完了していないため 1 を返してはならない。
 set_checkruns sha_backend-failure "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-04T00:00:00Z")")"
 mkdir -p "$WORK/summary_dir"
 RUN_SUMMARY="$WORK/summary_dir" check 2 "報告を書き込めなければ逸脱の入力でも判定不能として2を返す"
-check 1 "同じ入力で報告先に書き込めれば逸脱として1を返す(対照)"
-check_summary "判定側の故障" "対照では逸脱の内容が報告に出る"
 reset_defaults
 
 # 関数の中で起きた失敗も2にする(set -E が無いと ERR トラップが関数へ

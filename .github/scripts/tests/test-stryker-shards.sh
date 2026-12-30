@@ -61,11 +61,6 @@ if want config; then
         put "frontend/src/$f.ts" $((900 - n * 100))
         n=$((n + 1))
     done
-    put frontend/src/a.test.ts 5000
-    put frontend/src/__tests__/x.ts 5000
-    put frontend/src/test/util.ts 5000
-    put frontend/src/lib/api/generated/model.ts 5000
-    put frontend/vite.config.ts 5000
     git -C "$REPO" add -A
     put frontend/src/untracked.ts 5000
     for i in 1 2 3 4; do

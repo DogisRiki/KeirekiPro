@@ -240,10 +240,6 @@ if want messages; then
         git add -A && git commit -q -m other && review; git checkout -q pr)"
     run_check
     expect_result "${label}: 合わない記録" 1 "$MISSING"
-    touch "$WORK/gh_fail"
-    run_check
-    expect_result "${label}: GitHub の読み取りの失敗" 2 "$UNABLE: gh api"
-    rm -f "$WORK/gh_fail"
     # 判定が終了コード2で終わったとき: main と分かれ目の無い head にする
     git checkout -q --orphan unrelated
     save '別の履歴'

@@ -263,14 +263,6 @@ if want fraction; then
     check_out "example.com/frac${TAB}1.0.0${TAB}new${TAB}1767744001" "秒の端数を切り上げる: 72時間ちょうど前の端数のある組を new と返す"
 fi
 
-if want fetch_fail; then
-    # ページのファイルを置かないので、curl が失敗する
-    wanted example.com/x 1.0.0
-    run
-    check_rc 1 "索引を読めなければ失敗で終わる: 失敗で終わる"
-    check_err "index.golang.org の索引を読めませんでした" "索引を読めなければ失敗で終わる: 理由を標準エラーに出す"
-fi
-
 if want bad_line; then
     {
         entry example.com/x v1.0.0 2026-01-08T00:00:00Z

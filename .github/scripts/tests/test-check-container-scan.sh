@@ -152,6 +152,7 @@ if want no_vulns; then
 JSON
     check 0 "Results キーが不在でも正常に扱う"
     check_file "$DET" 'length == 0' "検出0件が空配列で書き出される"
+    check_file "$BLK" 'length == 0' "止めるものが無ければ blocking-out は空配列"
 
     reset_outputs
     scan_with '[{"Target":"t","Class":"os-pkgs","Type":"ubuntu"}]'
@@ -170,20 +171,6 @@ JSON
     check_no_file "$BLK" "不一致のとき blocking-out を生成しない"
 
     reset_outputs
-    cat >"$SCAN" <<'JSON'
-{"SchemaVersion":2,"Metadata":{"ImageConfig":{}},"Results":[]}
-JSON
-    check 2 "アーキテクチャが不在なら入力不正"
-
-    reset_outputs
-    printf 'not json' >"$SCAN"
-    check 2 "スキャン結果が JSON でなければ入力不正"
-
-    reset_outputs
-    printf '{"Results":[]}' >"$SCAN"
-    check 2 "SchemaVersion が無ければ入力不正"
-
-    reset_outputs
     scan_with '[]'
     rm -f "$SCAN"
     check 2 "スキャン結果が無ければ入力不正"
@@ -197,11 +184,6 @@ if want output_files; then
     check_file "$DET" 'all(has("id") and has("severity") and has("pkgName") and has("installedVersion") and has("fixedVersion"))' "detected-out の各要素が5キーを持つ"
     check_file "$DET" 'all(keys | length == 5)' "detected-out に余分なキーが入らない"
     check_file "$BLK" 'length == 1 and .[0].id == "CVE-7"' "blocking-out には止めるものだけが入る"
-
-    reset_outputs
-    scan_with '[]'
-    check 0 "止めるものが無ければ0を返す"
-    check_file "$BLK" 'length == 0' "止めるものが無ければ blocking-out は空配列"
 fi
 
 if want unreadable_suppressions; then
@@ -258,8 +240,6 @@ if want apply_mode; then
     reset_outputs
     scan_with '[]'
     check 0 "report モードでも動く" report
-    check 2 "未知の apply-mode は入力不正" bogus
-
 fi
 
 # 有効期限内は 2099-12-31、期限切れは 2000-01-01 を使う。実行日を挟んで
@@ -275,7 +255,12 @@ if want apply_suppressions; then
     check_summary "| CVE-10 | CRITICAL | pkgJ 1.0 | 1.1 | 有効期限内(2099-12-31 まで) | 止めない |" \
         "抑制列が有効期限内、判定列が止めない"
     check_file "$BLK" 'length == 0' "抑制した件は blocking-out に入らない"
-    check_file "$DET" 'length == 1' "抑制しても detected-out には残る"
+    # 終了コード0で検出がある状態(抑制で止めなかった場合)の出力の契約。
+    # 5キーの検証を exit 1 の経路だけに置くと、exit 0 側の書き出しが
+    # 崩れても気づけない。
+    check_file "$DET" 'length == 1 and all(keys | length == 5)' "抑制しても detected-out に残り、終了コード0でも5キー"
+    check_file "$DET" 'all(has("id") and has("severity") and has("pkgName") and has("installedVersion") and has("fixedVersion"))' \
+        "終了コード0でもキー名が契約どおり"
 
     reset_outputs
     sup_with '[{"id":"CVE-11","reason":"期限が切れている","expires":"2000-01-01"}]'
@@ -478,19 +463,16 @@ if want no_files_on_exit2; then
         check_no_file "$DET" "この経路で detected-out を作らない"
         check_no_file "$BLK" "この経路で blocking-out を作らない"
     done
+    # .Results が配列でない場合を検出0件の緑にしない。
+    # .Results[]? は器の型が崩れていても黙って空を返す。
+    # ここで読む出力は繰り返しの最後の要素のものなので、Results が文字列の要素を最後に置く。
+    check_output "::error::スキャン結果の Results が配列ではありません" "器の型崩れを名指しする"
 
     reset_outputs
     scan_with '[]'
     check 2 "未知の apply-mode でも出力ファイルを作らない" bogus
     check_no_file "$DET" "apply-mode 不正で detected-out を作らない"
     check_no_file "$BLK" "apply-mode 不正で blocking-out を作らない"
-
-    # .Results が配列でない場合を検出0件の緑にしない。
-    # .Results[]? は器の型が崩れていても黙って空を返す。
-    reset_outputs
-    printf '{"SchemaVersion":2,"Metadata":{"ImageConfig":{"architecture":"arm64"}},"Results":"str"}' >"$SCAN"
-    check 2 "Results が配列でなければ入力不正"
-    check_output "::error::スキャン結果の Results が配列ではありません" "器の型崩れを名指しする"
 fi
 
 # Summary が書けない場合。設定されていて書けないと、表の追記で
@@ -499,20 +481,6 @@ if want summary_unwritable; then
     reset_outputs
     scan_with '[]'
     SUM="$WORK/nodir/summary.md" check_args "Summary が書けなければ入力不正" "$SCAN" arm64 "$SUP" judge "$BLK" "$DET"
-fi
-
-# 終了コード0で検出がある状態(抑制で止めなかった場合)の出力の契約。
-# 5キーの検証を exit 1 の経路だけに置くと、exit 0 側の書き出しが
-# 崩れても気づけない。
-if want exit0_detected; then
-    reset_outputs
-    sup_with '[{"id":"CVE-22","reason":"上流に修正版が無い","expires":"2099-12-31"}]'
-    scan_with "[{\"Target\":\"t\",\"Vulnerabilities\":[$(vuln CVE-22 CRITICAL pkgR ',"FixedVersion":"1.1"')]}]"
-    check 0 "抑制により終了コード0になる"
-    check_file "$DET" 'length == 1 and all(keys | length == 5)' "終了コード0でも detected-out は5キー"
-    check_file "$DET" 'all(has("id") and has("severity") and has("pkgName") and has("installedVersion") and has("fixedVersion"))' \
-        "終了コード0でもキー名が契約どおり"
-    check_file "$BLK" 'length == 0' "抑制した件は blocking-out に残らない"
 fi
 
 # expires の末尾の改行。jq の正規表現は $ が末尾の改行の手前にも

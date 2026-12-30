@@ -745,6 +745,9 @@ case_nvd() {
         "$(ms CVE-2026-6001)" "go:golang.org/x/net|true|nvd|-"
     check "$name3(NVD を引けなかった番号は、範囲が無いままになる)" \
         "$(ms CVE-2026-6002)" "go:golang.org/x/net|null|-|no_range"
+    local name4="NVD の versionEndExcluding が直った版になり、versionEndIncluding だけを持つ範囲からは直った版が null になる"
+    check "$name4(NVD の範囲に入った部品の fixed)" \
+        "$(mf CVE-2026-6001)" "go:golang.org/x/net|true|0.16.0|0.17.0"
 
     newcase
     cat >"$CASE/lookup.json" <<'EOF'
@@ -765,20 +768,9 @@ EOF
     check "$name3(部品の鍵に引けない apache:http_server の CPE の範囲は当たらない)" \
         "$(ms CVE-2026-6102)" "go:golang.org/x/net|false|nvd|- image:node|null|-|no_range"
 
-    local name4="NVD の versionEndExcluding が直った版になり、versionEndIncluding だけを持つ範囲からは直った版が null になる"
     check "$name4(範囲の1つから決める)" \
         "$(rr 'join " ", map { F("nvd", $_) } (q({"criteria":"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*","versionStartIncluding":"10.1.1","versionEndExcluding":"10.1.35"}), q({"criteria":"cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:*","versionStartIncluding":"1.0","versionEndIncluding":"1.2"}), q({"criteria":"cpe:2.3:a:apache:tomcat:10.1.0:milestone1:*:*:*:*:*:*"}))')" \
         "10.1.35 null null"
-    newcase
-    put_nvd_records
-    put_cve CVE-2026-6001 200 "$CASE/norange.json" 200 "$CASE/empty.json"
-    put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2026-6001.json"
-    export KP_VULN_WATCH_NVD_WAIT=0
-    run_lookup CVE-2026-6001 '{}' 60 "$CASE/inventory.json" "$CASE/kev.json"
-    save_lookup
-    run_match "$CASE/lookup.json" "$CASE/inventory.json" "$CASE/kev.json"
-    check "$name4(NVD の範囲に入った部品の fixed)" \
-        "$(mf CVE-2026-6001)" "go:golang.org/x/net|true|0.16.0|0.17.0"
 }
 
 case_nvdwait() {

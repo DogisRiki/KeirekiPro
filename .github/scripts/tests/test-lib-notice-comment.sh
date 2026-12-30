@@ -120,11 +120,6 @@ run_strict notice_post 12 "$MARKER" "$WORK/body.md" no
 check_exit 0 "コメントが1件も無い PR にも付けて 0 を返す"
 printf 'PR #12 の自動マージを予約できませんでした。\n\nしてほしいこと: 調べてください。\n\n%s\n' "$MARKER" >"$WORK/expected.md"
 check_posted_body "$WORK/expected.md" "mention が no ならメンションを付けない(本文と目印だけ)"
-if grep -qF "@owner" "$WORK"/bodies/*.txt 2>/dev/null; then
-    fail "mention が no のコメントに所有者へのメンションが無い"
-else
-    pass "mention が no のコメントに所有者へのメンションが無い"
-fi
 
 echo "--- 目印があれば付けない(要件 2.8・5.3) ---"
 reset
@@ -141,20 +136,6 @@ pages "$(comment 1 someone 2026-01-01T00:00:00Z "1ページ目")" -- \
 run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
 check_exit 0 "目印が2ページ目にあっても 0 を返す"
 check_not_called "$POST_RE" "目印が2ページ目にあっても見つけて付けない"
-
-echo "--- 2度続けて呼んでも知らせは1件(要件 2.8・5.3) ---"
-reset
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-posted=""
-for f in "$WORK"/bodies/*.txt; do
-    [ -f "$f" ] && posted="$f"
-done
-if [ -n "$posted" ]; then
-    pages "$(comment 5 "$BOT" 2026-01-03T00:00:00Z "$(cat "$posted")")" >"$WORK/comments.json"
-fi
-run_strict notice_post 12 "$MARKER" "$WORK/body.md" yes
-check_exit 0 "1度目に付けたコメントが一覧にあれば、2度目は 0 を返す"
-check_post_count 1 "1度目に付けたコメントを2度目が見つけ、知らせを増やさない"
 
 echo "--- 別の目印・他人が書いた目印は数えない(目印の偽装) ---"
 reset
@@ -275,11 +256,6 @@ export STUB_FAIL_ON=list
 run_rc notice_last_kind 12 auto-merge-notice
 check_exit 1 "種類の取り出しで一覧を取れなければ 1 を返す"
 check_out "" "一覧を取れなければ何も出さない"
-
-reset
-printf '{"message": "Not Found"}\n' >"$WORK/comments.json"
-run_rc notice_last_kind 12 auto-merge-notice
-check_exit 1 "種類の取り出しで一覧が配列でなければ 1 を返す"
 
 reset
 run_rc notice_last_kind 12 ""

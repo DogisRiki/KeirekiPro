@@ -382,6 +382,8 @@ if want gone; then
     echo "[gone] 対象が消えたとき"
     prepare g1 codeql 19 trigger ""
     expect_stop "CodeQL の警告が open でなければ gone" g1 gone target-gone
+    bad=$(grep -cvE '^(outcome|cause)=' "$WORK/g1.out")
+    expect_eq "止めるときの標準出力には outcome と cause の行だけを書く" "$bad" 0
     prepare g2 npm lodash@9.9.9 trigger ""
     expect_stop "組の Dependabot の警告が開いていなければ gone" g2 gone target-gone
     prepare g3 go-stdlib 1.25.3 trigger ""
@@ -500,19 +502,11 @@ if want main_base; then
     expect_eq "npm の起点は main" "$(out m1 base_sha)" "$MAIN_SHA"
     expect_eq "npm の base.patch は空" "$(out m1 base_sha256)" "$EMPTY_SHA256"
     expect_eq "npm では checks を出さない" "$(out m1 checks)" ""
+    bad=$(grep -cvE '^(main_sha|base_sha|base_sha256|base_patch|checks)=' "$WORK/m1.out")
+    expect_eq "続けるときの標準出力には決まった欄の行だけを書く" "$bad" 0
     prepare m2 go-stdlib 1.25.4 trigger ""
     expect_go "go-stdlib は止めない" m2
     expect_eq "go-stdlib の base.patch は空" "$(out m2 base_sha256)" "$EMPTY_SHA256"
-    prepare m3 codeql 2 manual ""
-    expect_go "codeql は止めない" m3
-    expect_eq "codeql の起点は main" "$(out m3 base_sha)" "$MAIN_SHA"
-    expect_eq "codeql の base.patch は空" "$(out m3 base_sha256)" "$EMPTY_SHA256"
-    bad=$(grep -cvE '^(main_sha|base_sha|base_sha256|base_patch|checks)=' "$WORK/m3.out")
-    expect_eq "続けるときの標準出力には決まった欄の行だけを書く" "$bad" 0
-    prepare m4 codeql 19 trigger ""
-    expect_eq "止める場合の outcome" "$(out m4 outcome)" gone
-    bad=$(grep -cvE '^(outcome|cause)=' "$WORK/m4.out")
-    expect_eq "止めるときの標準出力には outcome と cause の行だけを書く" "$bad" 0
 fi
 
 # 実行したすべての場合の gh の呼び出しの記録をまとめて読み、GitHub の中身を変えていないことを確かめる

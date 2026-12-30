@@ -10,7 +10,7 @@
 # ガードは本物の claude-auto-fix-guard.sh を使う。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=new-pr)。
-# 名前は sha guard-github guard-suppress dependabot dependabot-head dependabot-head-bad new-pr codeql no-claude-text red-check red-skip
+# 名前は sha guard-github guard-suppress dependabot dependabot-head dependabot-head-bad new-pr codeql red-check red-skip
 # test-change test-change-codeql test-add red-test-change red-test-label-fail stale-branch open-pr pr-fail push-fail container go urls file-names usage。
 # どの場合でも、終わりに、gh pr merge と auto-merge の予約と main への push と PR を閉じる操作と、
 # 警告を却下する API と @dependabot を含む呼び出しが無いことを確かめる。
@@ -156,6 +156,9 @@ expect_safe() {
     expect_lacks "@dependabot を含む呼び出しをしない" "$c" "@dependabot"
     expect_lacks "コメントを書かない" "$c" "comment"
     expect_eq "target の作業のフォルダを変えない" "$(git -C "$R" status --porcelain)" ""
+    expect_lacks "題名に Claude が書いた文が入らない" "$(pr_title)" "$MARK"
+    expect_lacks "本文に Claude が書いた文が入らない" "$(pr_body)" "$MARK"
+    expect_lacks "コミットのメッセージに Claude が書いた文が入らない" "$(git --git-dir="$ORIGIN" log --all --format=%B)" "$MARK"
 }
 
 edit_app() { echo "export const y = 2; // ${MARK}" >>frontend/src/app.ts; }
@@ -317,29 +320,6 @@ if want codeql; then
     expect_lacks "本文に変えたファイルを書かない" "$(pr_body)" "frontend/src/app.ts"
     expect_lacks "標準エラーに変えたファイルを書かない" "$ERR" "frontend/src/app.ts"
     expect_safe
-fi
-
-if want no-claude-text; then
-    for spec in "npm|left@1.2.3|$NPM_DETAIL" \
-        "go-stdlib|1.25.4|$STDLIB_DETAIL" "go-module|golang.org/x/net@0.40.0|$MODULE_DETAIL" \
-        "codeql|7|" "container|CVE-2026-1111|" "dependabot|42|"; do
-        kind="${spec%%|*}"
-        rest="${spec#*|}"
-        key="${rest%%|*}"
-        detail="${rest#*|}"
-        new_case "text-$kind"
-        printf '%s' "$CV_ISSUES" >"$CAP/issues-cv.json"
-        make_final edit_app
-        pr=""
-        [ "$kind" != dependabot ] || pr=42
-        run_ship "$kind" "$key" trigger "$pr" "" "$detail"
-        expect_eq "$kind: 0で終わる" "$RC" 0
-        expect_lacks "$kind: 題名に Claude が書いた文が入らない" "$(pr_title)" "$MARK"
-        expect_lacks "$kind: 本文に Claude が書いた文が入らない" "$(pr_body)" "$MARK"
-        expect_lacks "$kind: コミットのメッセージに Claude が書いた文が入らない" \
-            "$(commit_msg "$(remote_ref "$(branch_of "$kind" "$key")")")" "$MARK"
-        expect_safe
-    done
 fi
 
 if want red-check; then

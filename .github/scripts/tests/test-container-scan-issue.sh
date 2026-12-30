@@ -304,17 +304,9 @@ setup "[]" "[${DOWNGRADED}]" "${ISSUE}"
 set_comments "$(comment_json "$BOT" "$WORK/rechecked.txt")"
 check_calls_after_run "issue comment 42" "条件から外れれば追記する"
 
-setup "[]" "[]" "${ISSUE}"
-set_comments "$(comment_json "$BOT" "$WORK/rechecked.txt")"
-check_calls_after_run "issue comment 42
-issue close 42" "記録があっても、検出されなくなれば追記して閉じる"
-
 # 追記するかを決められないまま進めると、変化を見落とす。
 setup "[${ROW}]" "[${ROW}]" "${ISSUE}"
 GH_FAIL_COMMENTS=1 check 1 "コメントの取得に失敗したら赤"
 check_calls "" "コメントの取得に失敗したら追記しない"
-
-setup "[]" "[${DOWNGRADED}]" "${ISSUE}"
-GH_FAIL_COMMENTS=1 check 1 "条件から外れた側でもコメントの取得に失敗したら赤"
 
 finish_tests

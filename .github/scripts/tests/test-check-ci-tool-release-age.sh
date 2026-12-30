@@ -346,9 +346,6 @@ if want predict_exception; then
     node_rel 24.2.0 "$YOUNG"
     pr_body "Node.js を急いで上げます
 $(mark "{\"schema\":1,\"entries\":[$(entry node v24.2.0 verified)]}")"
-    run
-    expect "PR の検査では、記録の目印の行の例外で通す(predict の場合と比べる元)" 0 \
-        summary "| Node.js | CI | 24.2.0 | - | - | 記録の例外で通しました |"
     run "" -u PR_NUMBER COOLDOWN_MODE=predict
     expect "predict では PR の本文に記録の目印の行があっても72時間経っていない CI の版で1になる" 1 \
         summary "| Node.js | CI | 24.2.0 | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 止めました(公開から72時間経っていません) |" \

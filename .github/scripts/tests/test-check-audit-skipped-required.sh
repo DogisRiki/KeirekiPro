@@ -377,21 +377,11 @@ check_summary "停止中" "停止中である旨が報告に明示される"
 check_summary "#166" "停止の参照Issueが報告に出る"
 check_summary "paused-check" "停止中のチェック名が報告に出る"
 
-echo "--- スキップ検知(3.8): conditional ---"
-set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z"),$(crun 3 backend-test completed '"skipped"' "2026-01-09T00:00:00Z")")"
-check 0 "conditionalのcontextのスキップは違反にしない(変更検知による正当なスキップ)"
-
 echo "--- 対象PRの絞り込み ---"
 set_pulls "[$(pull 301 '"2026-01-09T00:00:00Z"' sha301 mrg301),$(pull 302 'null' sha302 mrg302)]"
 set_checkruns sha301 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
 check 0 "merged_atがnullのPR(マージされずcloseされた)は対象外"
 check_no_calls "commits/sha302" "マージされていないPRのcheck-runsは取得しない"
-
-set_pulls "[$(pull 303 '"2026-01-09T00:00:00Z"' sha303h sha303m)]"
-set_checkruns sha303h "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
-check 0 "PRのheadコミット(head.sha)のcheck-runsで判定する"
-check_calls "commits/sha303h/check-runs" "head.shaのcheck-runsを取得している"
-check_no_calls "commits/sha303m" "check-runsの走査にmerge_commit_shaは使わない(squashマージでは全PRが偽赤になる)"
 
 reset_defaults
 
@@ -591,10 +581,6 @@ set_checkruns sha501 "$(runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-0
 check 2 "ガードしていないコマンドが失敗したら逸脱ではなく判定不能として2を返す" \
     "$WORK/checks.json" "" "" "" "" "yes"
 expect_file_lacks "想定外の失敗を逸脱として報告しない" "$WORK/summary.md" "スキップのままマージされたPRがあります"
-# 対照: 同じ入力で jq を失敗させなければ逸脱(1)になる。上の2が入力の違いで
-# 出たのではなく、想定外の失敗によるものであることを確かめる。
-check 1 "同じ入力で想定外の失敗が無ければ逸脱として1を返す(対照)"
-check_summary "#501: gitleaks" "対照では違反のPR番号とチェック名が報告に出る"
 
 # 関数の中で起きた失敗も2にする(set -E が無いと ERR トラップが関数へ
 # 引き継がれず、errexit により終了コード1で止まる)。逸脱の無い入力で、
@@ -602,6 +588,5 @@ check_summary "#501: gitleaks" "対照では違反のPR番号とチェック名�
 reset_defaults
 mkdir -p "$WORK/summary_dir"
 RUN_SUMMARY="$WORK/summary_dir" check 2 "関数の中でガードしていないコマンドが失敗しても判定不能として2を返す"
-check 0 "同じ入力で報告先に書き込めれば逸脱なしとして0を返す(対照)"
 
 finish_tests

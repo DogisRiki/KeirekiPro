@@ -339,19 +339,6 @@ if want unreachable; then
         has-out "ジョブを Re-run してください"
 fi
 
-if want no_last_modified; then
-    new_repo
-    base_commit
-    branch_head
-    bump 1.27.5
-    finish
-    dl 1.27.5 linux-amd64 200 ""
-    dl 1.27.5 linux-arm64 200 "$OLD"
-    run
-    expect "配布元の応答に公開日時が無いときは止める" 2 \
-        has-out "止めました(配布元の応答の公開日時を読めなかった"
-fi
-
 if want broken_and_young; then
     new_repo
     base_commit

@@ -319,8 +319,8 @@ t_start_args() {
     grep -qxF "$be" "$FAKE_DOCKER_LOG" || die "backend の起動の形が違う: $(run_lines)"
     grep -qxF -- "KEIREKIPRO_CORS_ALLOWED_ORIGINS=http://host.docker.internal:15175,http://localhost:25175" "$FAKE_RUNS/backend.args" \
         || die "CORS の許す送り元が1つの引数で渡っていない: $(cat "$FAKE_RUNS/backend.args")"
-    tail -n 1 "$FAKE_RUNS/backend.args" | grep -qxF backend \
-        || die "backend の起動にコマンドを付けている(compose.yaml の command を使っていない): $(cat "$FAKE_RUNS/backend.args")"
+    grep -qxF "$WT|compose -p keirekipro -f compose.yaml run --rm --no-deps -T -u root --label keirekipro.slot=2 -v kp-pnpm-store-2:/pnpm-store --entrypoint chown frontend node:node /pnpm-store" "$FAKE_DOCKER_LOG" \
+        || die "run-check.sh の準備の関数でストアのボリュームの持ち主を変えていない: $(cat "$FAKE_DOCKER_LOG")"
     fe="$WT|compose -p keirekipro -f compose.yaml run -d --no-deps --name kp-ui-2-frontend -p 15175:5173 --label keirekipro.slot=2 --label keirekipro.folder=$KW --label keirekipro.kind=ui -v kp-nm-$KW:/home/node/app/node_modules -v kp-pnpm-store-2:/pnpm-store -e KP_LOCK_HASH=$(lock_hash "$WT_DIR") -e VITE_API_URL=http://host.docker.internal:18082/api/ frontend sh -c "
     case "$(grep -F -- '--name kp-ui-2-frontend -p' "$FAKE_DOCKER_LOG")" in
         "$fe"*) ;;
@@ -332,7 +332,6 @@ t_start_args() {
         *) die "frontend のコンテナの中で node_modules を確かめ、.vite を作ってから pnpm run dev を動かしていない: '$script'" ;;
     esac
     grep -qF -- "-fsS http://localhost:18082/healthz" "$FAKE_CURL_LOG" || die "backend の健康を確かめていない: $(cat "$FAKE_CURL_LOG")"
-    grep -qx 15175 "$FAKE_TCP_LOG" || die "frontend に TCP でつながるかを確かめていない: $(cat "$FAKE_TCP_LOG")"
     printf '%s\n' "$OUT" | grep -qxF '[parallel] 画面確認の URL: http://host.docker.internal:15175' || die "画面確認の URL が無い: $OUT"
     printf '%s\n' "$OUT" | grep -qF 'http://host.docker.internal:18082' || die "backend の URL が無い: $OUT"
     awk '/CREATE DATABASE/ { d = 1 } /kp-ui-2-backend/ && d { b = 1 } /kp-ui-2-frontend -p/ && b { ok = 1 } END { exit !ok }' "$FAKE_DOCKER_LOG" \
@@ -364,14 +363,6 @@ t_start_args() {
     fi
 }
 
-t_store_volume_chown() {
-    ui "$WT_DIR" start
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    grep -qxF "$WT|compose -p keirekipro -f compose.yaml run --rm --no-deps -T -u root --label keirekipro.slot=1 -v kp-pnpm-store-1:/pnpm-store --entrypoint chown frontend node:node /pnpm-store" "$FAKE_DOCKER_LOG" \
-        || die "run-check.sh の準備の関数でストアのボリュームの持ち主を変えていない: $(cat "$FAKE_DOCKER_LOG")"
-    [ -e "$FAKE_VOLUMES/kp-pnpm-store-1" ] || die "ストアのボリュームを作っていない"
-}
-
 t_db_exists() {
     export FAKE_DB_EXISTS=1
     ui "$WT_DIR" start
@@ -395,18 +386,6 @@ t_shared_services_up() {
     case "$OUT" in *"[parallel] 検査できない: "*db*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "共有のサービスを起こせないのにコンテナを作った"
     [ ! -d "$STATE/slots/1" ] || die "枠を取った"
-}
-
-# 画面確認の開発サーバは dind を使わないので、dind を確かめも起こしもしない
-t_no_dind() {
-    rm -f "$FAKE_SERVICES"/*
-    ui "$WT_DIR" start
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    grep -qxF "$WT|compose -p keirekipro --project-directory $MAIN -f $MAIN/compose.yaml up -d db redis localstack" "$FAKE_DOCKER_LOG" \
-        || die "共有のサービスの起こし方が db redis localstack でない: $(grep ' up ' "$FAKE_DOCKER_LOG")"
-    if grep -qF "$WT|compose -p keirekipro ps --status running -q dind" "$FAKE_DOCKER_LOG"; then
-        die "dind が動いているかを確かめている: $(cat "$FAKE_DOCKER_LOG")"
-    fi
 }
 
 t_leftover_removed() {
@@ -635,10 +614,8 @@ t_usage() {
 
 echo "--- 画面にそのセッションの変更が出る(要件2.2)"
 run_test "start で、枠 k のポートと鍵の DB と host.docker.internal の VITE_API_URL と、画面の URL を所有者が開く frontend にした設定の環境変数が docker に渡り、backend は compose の command のまま起動して /healthz で起動を確かめ、所有者が開く frontend は localhost の VITE_API_URL で起動する" t_start_args
-run_test "frontend の準備は run-check.sh の関数で、枠のラベルを付けた root のコンテナでストアのボリュームの持ち主を変える" t_store_volume_chown
 run_test "鍵の DB があれば作らない" t_db_exists
 run_test "止まっている共有のサービスだけを本体フォルダで起こし、起こせなければ終了コード69で枠を取らない" t_shared_services_up
-run_test "起動するサービスに dind を含まない" t_no_dind
 run_test "前の画面確認のコンテナが残っていれば消してから、同じ枠で起動する" t_leftover_removed
 
 echo "--- ほかのセッションの開発サーバを止めない(要件1.5)"

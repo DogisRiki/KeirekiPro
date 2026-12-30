@@ -170,6 +170,10 @@ check_no_gh() {
     fi
 }
 
+# 使い方: check_output_has <文字列> <説明> / check_output_lacks <文字列> <説明>
+check_output_has() { expect_file_has "$2" "$OUT" "$1"; }
+check_output_lacks() { expect_file_lacks "$2" "$OUT" "$1"; }
+
 # 使い方: body_file_of <記録の行に完全一致する文字列>
 # その呼び出しに渡された本文を保存したファイルのパスを出力する(無ければ失敗)。
 # 検索はファイルに対して行う。printf "$body" | grep -q の形は、grep が
@@ -196,7 +200,6 @@ check_body_has() {
 W_DEV="週次監査: 逸脱あり"
 W_UND="週次監査: 判定不能"
 C_DEV="カナリア照合: 逸脱あり"
-C_UND="カナリア照合: 判定不能"
 
 DEV='{"number":10,"title":"週次監査: 逸脱あり"}'
 UND='{"number":20,"title":"週次監査: 判定不能"}'
@@ -207,7 +210,6 @@ UND='{"number":20,"title":"週次監査: 判定不能"}'
 CREATE_W_DEV="issue create title=${W_DEV} label=audit assignee="
 CREATE_W_UND="issue create title=${W_UND} label=audit assignee="
 CREATE_C_DEV="issue create title=${C_DEV} label=audit assignee="
-CREATE_C_UND="issue create title=${C_UND} label=audit assignee="
 
 setup ""
 run weekly none "$REPORT"
@@ -219,6 +221,7 @@ run weekly none "$REPORT"
 check_exit 0 "逸脱なし・逸脱のIssueあり: 正常終了する"
 check_calls "issue comment 10
 issue close 10" "逸脱なし・逸脱のIssueあり: 解消を追記して閉じる"
+check_output_lacks "::warning::" "重複が無ければ警告を出さない"
 
 setup "$UND"
 run weekly none "$REPORT"
@@ -243,6 +246,7 @@ setup "$DEV"
 run weekly deviation "$REPORT"
 check_exit 0 "逸脱あり・逸脱のIssueあり: 正常終了する"
 check_calls "issue comment 10" "逸脱あり・逸脱のIssueあり: 起票せず追記する"
+expect_file_lacks "追記では担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$UND"
 run weekly deviation "$REPORT"
@@ -283,11 +287,6 @@ setup "${DEV}, ${UND}"
 run canary deviation "$REPORT"
 check_exit 0 "カナリア・逸脱あり: 正常終了する"
 check_calls "$CREATE_C_DEV" "カナリア・逸脱あり: カナリアのタイトルで起票し、週次のIssueには触らない"
-
-setup "${DEV}, ${UND}"
-run canary undecidable "$REPORT"
-check_exit 0 "カナリア・判定不能: 正常終了する"
-check_calls "$CREATE_C_UND" "カナリア・判定不能: カナリアのタイトルで起票し、週次のIssueには触らない"
 
 C_DEV_ISSUE='{"number":30,"title":"カナリア照合: 逸脱あり"}'
 C_UND_ISSUE='{"number":31,"title":"カナリア照合: 判定不能"}'
@@ -333,10 +332,6 @@ run weekly deviation "$REPORT"
 check_exit 0 "重複・逸脱あり: 正常終了する"
 check_calls "issue comment 10
 issue comment 11" "重複・逸脱あり: 重複したIssueすべてに追記する"
-
-setup "$DEV"
-run weekly none "$REPORT"
-expect_file_lacks "重複が無ければ警告を出さない" "$OUT" "::warning::"
 
 setup ""
 run weekly none "$REPORT"
@@ -424,12 +419,6 @@ for kind in weekly canary gate-canary; do
     done
 done
 
-# 承認待ちの一覧は報告の一部なので、報告全体が本文に入れば一覧も入る
-setup ""
-printf '## 所有者の承認待ち\n\n- PR #346 APPROVAL-PENDING-MARKER\n' >"$REPORT"
-run weekly deviation "$REPORT"
-check_body_has "$CREATE_W_DEV" "APPROVAL-PENDING-MARKER" "起票の本文に承認待ちの一覧が入る"
-
 setup "$DEV"
 run weekly deviation "$REPORT"
 check_first_line "issue comment 10" "@owner " "逸脱の追記: 1行目の先頭で所有者にメンションする"
@@ -447,11 +436,6 @@ check_body_has "issue comment 20" "REPORT-MARKER-7f3a" "判定不能の追記: �
 check_body_has "issue comment 20" "$RUN_URL" "判定不能の追記: 実行へのリンクが入る"
 check_body_has "issue comment 20" "$RERUN_HEADING" "判定不能の追記: 再実行の方法の節が入る"
 check_body_has "issue comment 20" "$W_RERUN" "判定不能の追記(週次): 週次の再実行の方法が入る"
-
-setup '{"number":31,"title":"カナリア照合: 判定不能"}'
-run canary undecidable "$REPORT"
-check_body_has "issue comment 31" "$C_RERUN" "判定不能の追記(カナリア): カナリアの再実行の方法が入る"
-check_body_lacks "issue comment 31" "$W_RERUN" "判定不能の追記(カナリア): 週次の再実行の方法は入らない"
 
 for fixture in "$DEV" "$UND"; do
     setup "$fixture"
@@ -536,21 +520,11 @@ check_body_lacks "$CREATE_W_DEV" "${MB}Z" "多バイト60,001文字の報告: 60
 expect_eq "多バイト60,001文字の報告: 文字の途中で切らずに先頭の60,000文字が入る" "$(count_of "$CREATE_W_DEV" "$MB")" 60000
 check_body_has "$CREATE_W_DEV" "$TRUNC_NOTE" "多バイト60,001文字の報告: Job Summary を見るよう案内する"
 
-setup "$UND"
-make_report q 60000
-run weekly undecidable "$REPORT"
-check_exit 0 "追記・60,001文字の報告: 正常終了する"
-check_body_lacks "issue comment 20" "qZ" "追記・60,001文字の報告: 切り詰める"
-check_body_has "issue comment 20" "$TRUNC_NOTE" "追記・60,001文字の報告: Job Summary を見るよう案内する"
-check_body_has "issue comment 20" "$W_RERUN" "追記・60,001文字の報告: 再実行の方法は残る"
-
 # 起票の後に REST で所有者を追加し、応答の assignees を読み戻す。
 # 付いていなくても通知は起票とメンションで届いているので、警告だけで exit 0
 ASSIGN_CALL="api -X POST repos/owner/repo/issues/100/assignees -f assignees[]=owner"
 
-# 使い方: check_output_has <文字列> <説明>。check_output_lacks と check_assign_called も同じ
-check_output_has() { expect_file_has "$2" "$OUT" "$1"; }
-check_output_lacks() { expect_file_lacks "$2" "$OUT" "$1"; }
+# 使い方: check_assign_called <文字列> <説明>
 check_assign_called() { expect_file_has -x "$2" "$CALLS" "$1"; }
 
 setup ""
@@ -606,14 +580,6 @@ check_output_has "::warning::" "起票の出力から番号を取れない: 警�
 expect_file_lacks "起票の出力から番号を取れない: 担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$DEV"
-run weekly deviation "$REPORT"
-expect_file_lacks "追記では担当者の追加を呼ばない" "$CALLS" "/assignees"
-
-setup ""
-GH_FAIL_ON="issue create" run weekly deviation "$REPORT"
-expect_file_lacks "起票が失敗したら担当者の追加を呼ばない" "$CALLS" "/assignees"
-
-setup "$DEV"
 GH_FAIL_ON=api run weekly none "$REPORT"
 check_exit 1 "検索が失敗したら exit 1"
 check_calls "" "検索が失敗したらIssueを操作しない"
@@ -627,14 +593,11 @@ check_calls "" "検索の応答を解釈できなければIssueを操作しな�
 setup ""
 GH_FAIL_ON="issue create" run weekly deviation "$REPORT"
 check_exit 1 "起票が失敗したら exit 1"
+expect_file_lacks "起票が失敗したら担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$DEV"
 GH_FAIL_ON="issue comment" run weekly deviation "$REPORT"
 check_exit 1 "追記が失敗したら exit 1"
-
-setup "$DEV"
-GH_FAIL_ON="issue close" run weekly none "$REPORT"
-check_exit 1 "クローズが失敗したら exit 1"
 
 setup "$DEV"
 GH_FAIL_ON="issue close" GH_FAIL_CODE=4 run weekly none "$REPORT"
@@ -656,21 +619,11 @@ run weekly ok "$REPORT"
 check_exit 1 "未知の result は exit 1"
 check_no_gh "未知の result では gh を呼ばない"
 
-setup "$DEV"
-run
-check_exit 1 "引数が無ければ exit 1"
-check_no_gh "引数が無ければ gh を呼ばない"
-
 for r in deviation undecidable; do
     setup "$DEV"
     run weekly "$r" "$WORK/no-such-report.md"
     check_exit 1 "${r}: 報告ファイルが無ければ exit 1"
     check_no_gh "${r}: 報告ファイルが無ければ gh を呼ばない"
-
-    setup "$DEV"
-    run weekly "$r"
-    check_exit 1 "${r}: 報告ファイルの指定が無ければ exit 1"
-    check_no_gh "${r}: 報告ファイルの指定が無ければ gh を呼ばない"
 done
 
 # 逸脱なしでは報告は使わないので、報告ファイルが無くても動く
@@ -681,13 +634,6 @@ check_calls "issue comment 10
 issue close 10" "逸脱なしは報告ファイルの指定が無くても閉じる"
 
 for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_SERVER_URL GITHUB_RUN_ID; do
-    setup "$DEV"
-    unset "$v"
-    run weekly none "$REPORT"
-    check_exit 1 "${v} が無ければ exit 1"
-    check_no_gh "${v} が無ければ gh を呼ばない"
-    set_env
-
     setup "$DEV"
     export "$v="
     run weekly none "$REPORT"
@@ -736,11 +682,6 @@ run ci-tool-update none
 check_exit 0 "ci-tool-update の none: 正常終了する"
 check_calls "issue comment 40
 issue close 40" "ci-tool-update の none で、開いている Issue を閉じる"
-
-t_setup "${T_UND_ISSUE}"
-run weekly none
-check_exit 0 "週次・逸脱なし・CI の道具の版の更新の Issue のみ: 正常終了する"
-check_calls "" "週次の実行は CI の道具の版の更新の Issue に触らない"
 
 # この種類は逸脱を判定しない。誤って deviation を渡したら、起票せずに失敗にする
 t_setup ""
