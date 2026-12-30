@@ -198,7 +198,19 @@ if [ -n "$CI" ] &&
 fi
 case "$1" in
 a) expect_deny a ;;
+*) expect_deny other ;;
 esac
+out=$(
+    echo first
+    exit 0
+)
+expect_eq "$(
+    bash known.sh
+)" "$out"
+while read -r o; do expect_deny "$o"; done < <(cat list)
+mapfile -t all < <(
+    cat list
+)
 cat >fake <<'E'
 echo one
 E
@@ -550,7 +562,16 @@ finds "繰り返しの中の確認を、新しい条件の中に入れる" "$MOV
     "sed -i 's/^    expect_deny \"\$o\"/    if [ a = b ]; then\n&\n    fi/' .claude/hooks/tests/test-guard-main.sh"
 finds "今ある条件の途中に、else を足す" "$MOVED: expect_deny ci" "sed -i 's/^    expect_deny ci/    :\nelse\n&/' $T/test-shapes.sh"
 finds "今ある条件に、別の条件を足す" "$MOVED: if" "sed -i '1a [ a = b ] \&\&' $T/test-shapes.sh"
-finds "case の今ある枝の前に、枝を足す" "$MOVED: case" "sed -i 's/^a) /*) ;;\n&/' $T/test-shapes.sh"
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+for line in '*) expect_deny b ;;' '[a-c]) expect_deny b ;;' 'b | a) expect_deny b ;;' '$2) expect_deny b ;;' 'b) ;;' 'b) : x ;;'; do
+    # shellcheck disable=SC2034 # run_change の eval が読む
+    ADDED=$line
+    finds "case の今ある枝の前に、枝 $line を足す" "$MOVED: case" 'printf "%s\n" "$ADDED" >added; sed -i "/^case/r added" $T/test-shapes.sh; rm added'
+done
+finds "\$( ) の中の行を、新しい条件の中に入れる" "$MOVED: out=\$(" "sed -i 's/^    echo first/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
+finds "\$( ) の中で、終わる行を前に移す" "$MOVED: out=\$(" "sed -i -e '/^    exit 0/d' -e 's/^    echo first/    exit 0\n&/' $T/test-shapes.sh"
+finds "引用符の中の \$( ) の中の行を、新しい条件の中に入れる" "$MOVED: expect_eq" "sed -i 's/^    bash known.sh/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
+finds "<( ) の中の行を、新しい条件の中に入れる" "$MOVED: mapfile" "sed -i 's/^    cat list/if [ a = b ]; then\n&\nfi/' $T/test-shapes.sh"
 finds_exit "標準入力の文を実行するコマンドに、合格にして終わる文を渡す" "$EARLY" ". /dev/stdin <<'E'"
 finds "シェルでないテストの確認を、空白のあとに語を書いたヒアドキュメントに入れる" "今あるテストの確かめが" "sed -i \"1s/.*/print << 'X';\n&\nX/\" $T/fake.pl"
 finds_exit "UTF-8 でないバイトで終わるヒアドキュメントのあとで合格にして終わる" "$UNREADABLE" $'cat <<\351\n\350\ncat <<\'E\'\n\351'
@@ -568,7 +589,7 @@ if want "このリポジトリのシェルのテストは、どれも終わり�
     while IFS= read -r -d '' f; do
         n=$((n + 1))
         cp "$root/$f" "$T/real/$n-${f##*/}"
-    done < <(cd "$root" && find .github .claude -path .claude/worktrees -prune -o -path '*/tests/*' ! -path '*/fixtures/*' -name '*.sh' -print0 2>/dev/null)
+    done < <(cd "$root" && find .github .claude -path .claude/worktrees -prune -o \( -path '*/tests/*' -o -name 'test-*' \) ! -path '*/fixtures/*' -name '*.sh' -print0 2>/dev/null)
     git add -A
     git commit -q -m real
     real_base=$(git rev-parse HEAD)
@@ -606,7 +627,7 @@ passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n
 passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
 passes "今ある構文の中と、新しい構文の中に、確認を足す" "sed -i -e 's/^    expect_deny ci/&\n    expect_deny more\nelse\n    expect_deny local/' \
     -e 's/^a) .*/&\nb) expect_deny b ;;/' -e 's/^echo one/&\necho two/' -e 's/^for o in x.*/&\n    z \\\\/' -e 's/^    expect_deny \"\$o\"/&\n    expect_allow \"\$o\"/' \
-    -e '\$i more() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
+    -e 's/^    cat list/&\n    echo more/' -e '\$i more() (\n    bash known.sh\n    exit \"\$?\"\n)\nmore() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
 passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
 passes "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"

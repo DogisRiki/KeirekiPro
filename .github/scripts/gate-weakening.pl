@@ -496,13 +496,13 @@ my $RESERVED = qr/(?:then|do|else|elif|if|while|until|time|!|\{)/;
 # 4つ目の値は、コマンドではないと読んだ部分の、exit と、false か true を使う条件の語を ;; ;; に置き換えた文である。bash がその部分を
 # コマンドと読むと文の間違いになるので、bash -n に渡すと、この処理が bash と違う読み方をしたことが分かる。
 # 5つ目の値は shell_tree に渡す配列で、3つ目の値から引用符の中の $( ) の文を除き、空の引用符を Q にした文と、その1文字ごとの
-# 元の文での位置と、注釈を空白に置き換えた元の文である。
+# 元の文での位置と、注釈を空白に置き換えた元の文と、行をまたぐ $( ) と <( ) の中の文の位置と文である。
 # 使い方: shell_lines <シェルの文>
 sub shell_lines {
     my ($s) = @_;
     my @at = ("code");
     # wait: 次の改行から内容が始まるヒアドキュメント。word: 語の途中か。start: コマンドの先頭か。cases: 閉じていない case
-    my $code = sub { return { kind => "code", close => $_[0], wait => $_[1] // [], word => 0, start => 1, cases => [], own => !$_[1] } };
+    my $code = sub { return { kind => "code", open => pos($s), close => $_[0], wait => $_[1] // [], word => 0, start => 1, cases => [], own => !$_[1] } };
     my @stack = $code->("");
     my $skip = sub { push @at, ("quote") x ($_[0] =~ tr/\n//) };
     my $expansion = sub {
@@ -520,7 +520,7 @@ sub shell_lines {
     };
     pos($s) = 0;
     my ($bare, $from, $quoted_from, $in_word) = ("");
-    my ($plain, @plain_at, @notes) = ("");
+    my ($plain, @plain_at, @notes, @inside) = ("");
     my $keep = sub {
         my ($text, $start) = @_;
         $bare .= $text;
@@ -666,6 +666,7 @@ sub shell_lines {
             else {
                 last READ if $f->{close} ne ")" || @{ $f->{cases} } || ($f->{own} && @{ $f->{wait} });
                 pop @stack;
+                push @inside, [$f->{open}, substr($s, $f->{open}, pos($s) - 1 - $f->{open})] if $f->{own} && substr($s, $f->{open}, pos($s) - $f->{open}) =~ /\n/;
                 $f->{own} and $stack[-1]{word} = 1 and $stack[-1]{start} = 0;
                 next if $f->{own};
                 $f = $stack[-1];
@@ -704,7 +705,7 @@ sub shell_lines {
     my $clean = $s;
     substr($clean, $_->[0], $_->[1]) = " " x $_->[1] for @notes;
     $bare .= "\n" . substr($blank, $_->[0], $_->[1]) for @nested;
-    return (\@at, $rest ? scalar @at : 0, $bare, $probe, [$plain, \@plain_at, $clean]);
+    return (\@at, $rest ? scalar @at : 0, $bare, $probe, [$plain, \@plain_at, $clean, \@inside]);
 }
 
 # bash がシェルの文として読めないか、bash と違う読み方をしうる最初の行の番号を返す。無ければ 0 を返す。
@@ -773,7 +774,7 @@ sub exits_early {
 # 構文の heads は条件や case の枝のパターン、bodies は heads ごとの、中に並べた文である。
 # 使い方: shell_tree <shell_lines の5つ目の値>
 sub shell_tree {
-    my ($bare, $at, $clean) = @{ $_[0] };
+    my ($bare, $at, $clean, $inside) = @{ $_[0] };
     my ($i, $n) = (0, length $bare);
     my $src = sub { return $_[0] >= $n ? length $clean : $at->[$_[0]] };
     # 使い方: $raw->(<始め>, <終わり>, <行の終わりの \ で続く行をつなぐ文字。省くと空白>)
@@ -788,6 +789,20 @@ sub shell_tree {
     my $bad = sub { die { line => 1 + (substr($clean, 0, $src->($i)) =~ tr/\n//) } };
     my $sees = sub { pos($bare) = $i; return $bare =~ /\G(?:$_[0])/ };
     my $next = sub { pos($bare) = $i; return 0 unless $bare =~ /\G(?:$_[0])/gc; $i = pos $bare; return 1 };
+    # 行をまたぐ $( ) と <( ) の中の文を、外側のものだけ木にする。使い方: $kids->(<始め>, <終わり>)
+    my $kids = sub {
+        my ($from, $to) = map { $src->($_) } @_;
+        my ($end, @trees) = (0);
+        for (sort { $a->[0] <=> $b->[0] } @$inside) {
+            next if $_->[0] < $from || $_->[0] >= $to || $_->[0] < $end;
+            $end = $_->[0] + length $_->[1];
+            my (undef, $stuck, undef, undef, $map) = shell_lines($_->[1]);
+            my $tree = $stuck || shell_tree($map);
+            ref $tree or $bad->();
+            push @trees, $tree;
+        }
+        return @trees;
+    };
     my ($list, $command);
     # 改行を読み飛ばす。ヒアドキュメントの内容は、1つの文として返す
     my $lines = sub {
@@ -860,8 +875,9 @@ sub shell_tree {
             $lines->();
             # 試す入力の一覧には、行を足してよい
             my $head = $raw->($from, $i, "\n");
+            my @kids = $kids->($from, $i);
             $want->("do");
-            return $compound->($w, [$head], [$until->("done")]);
+            return $compound->($w, [$head], [$until->("done"), @kids]);
         }
         if ($w eq "case") {
             $i += 4;
@@ -904,7 +920,7 @@ sub shell_tree {
         }
         1 while $word->();
         $i > $from or $bad->();
-        return $raw->($from, $i);
+        return { type => "", heads => [$raw->($from, $i)], bodies => [$kids->($from, $i)], tail => "" };
     };
     $list = sub {
         my %stop = map { $_ => 1 } @_;
@@ -962,38 +978,86 @@ sub same_statement {
     for my $j (0 .. $#$p) {
         my ($x, $y) = ($p->[$j], $q->[$j]);
         return 0 if ref $x ne ref $y;
-        if (!ref $x) {
-            # 今ある1行の文が、行をまたぐ引用符の中に入っていれば、同じ文ではない
-            next if $x eq $y;
-            my ($s, $t) = map { (split /\n/)[0] } $x, $y;
-            return 0 if $x !~ /\n/ || $s ne $t || lost([code_lines($x)], [code_lines($y)]);
-            next;
-        }
+        if (!ref $x) { return 0 if $x ne $y; next }
         return 0 if $x->{type} ne $y->{type} || $x->{tail} ne $y->{tail};
+        if ($x->{type} eq "case") { return 0 unless same_arms($x, $y, $deep); next }
         # 今ある枝のあとに枝が増えても、今ある枝の文は同じ条件で実行される
         for my $b (0 .. $#{ $x->{heads} }) {
             my ($s, $t) = map { $_->{heads}[$b] // "" } $x, $y;
             return 0 unless ref $s ? ref $t && @$s == @$t && !defined misplaced($s, $t)
-                : $x->{type} =~ /\A(?:for|heredoc)\z/ ? !lost([code_lines($s)], [code_lines($t)]) : $s eq $t;
+                : $s eq $t || ($x->{type} =~ /\A(?:for|heredoc|)\z/ && !lost([code_lines($s)], [code_lines($t)])
+                    # 今ある1行の文が、行をまたぐ引用符の中に入っていれば、同じ文ではない
+                    && ($x->{type} ne "" || ($s =~ /\n/ && (split /\n/, $s)[0] eq (split /\n/, $t)[0])));
         }
         for my $b (0 .. $#{ $x->{bodies} }) {
             my $at = misplaced($x->{bodies}[$b], $y->{bodies}[$b]);
             next unless defined $at;
-            $$deep //= $at;
+            # $( ) の中の文の位置は、その中での位置なので使わない
+            $$deep //= $at if $x->{type} ne "";
             return 0;
         }
     }
     return 1;
 }
 
-# 足した文のうち、テストを終わらせて、続く確認を実行しなくするものを返す。変数を渡す exit と、テストの最後の文と
-# 同じ関数の呼び出しである。使い方: ends_test <前の文の行の配列> <後の文の行の配列>
+# case の今ある枝が、後の case に同じ順番であり、間に増えた枝が、続く今ある枝の代わりに選ばれないかを調べる。
+# 使い方: same_arms <前の case> <後の case> <無い文の位置を入れる変数の参照>
+sub same_arms {
+    my ($x, $y, $deep) = @_;
+    return 0 if $x->{heads}[0] ne $y->{heads}[0];
+    my $k = 1;
+    for my $j (1 .. $#{ $x->{heads} }) {
+        while (1) {
+            return 0 if $k > $#{ $y->{heads} };
+            if ($x->{heads}[$j] eq $y->{heads}[$k]) {
+                my $at = misplaced($x->{bodies}[$j], $y->{bodies}[$k]);
+                $k++, last unless defined $at;
+                $$deep //= $at;
+            }
+            return 0 if hides_arm($y->{heads}[$k], $y->{bodies}[$k], @{ $x->{heads} }[$j .. $#{ $x->{heads} }]);
+            $k++;
+        }
+    }
+    return 1;
+}
+
+# 増えた枝が、続く今ある枝の代わりに選ばれて、確認を実行しなくするか。何もしない枝と、値を読み取れないパターンの枝は、
+# 選ばれるものとして扱う。使い方: hides_arm <増えた枝のパターン> <増えた枝の文> <続く今ある枝のパターン>...
+sub hides_arm {
+    my ($head, $body, @later) = @_;
+    my $patterns = sub { return map { s/\A\s+|\s+\z//gr } split /\|/, $_[0] =~ s/\) ;[;&]+\z//r =~ s/["'\\]//gr };
+    return 1 unless grep { my $p = $_->{parts}; @$p > 1 || !ref $p->[0] || $p->[0]{type} ne "" || $p->[0]{heads}[0] !~ /\A(?::|true|continue|break|return)(?=\s|\z)/ } @$body;
+    for my $p ($patterns->($head)) {
+        return 1 if $p =~ /[\$`(]/ || $p !~ /[^*?]/;
+        my $glob = join "", map { $_ eq "*" ? ".*" : /\A[?\[]/ ? "." : quotemeta } $p =~ /(\[[^\]]*\]|.)/gs;
+        return 1 if grep { $_ ne "*" && /\A$glob\z/s } map { $patterns->($_) } @later;
+    }
+    return 0;
+}
+
+# 丸括弧の外で実行されるコマンド。|| のうしろは、準備に失敗したときにテストを止める書き方なので除く
+sub commands_of {
+    my ($tree) = @_;
+    my @out;
+    for my $s (@$tree) {
+        my $p = $s->{parts};
+        for my $j (0 .. $#$p) {
+            my $x = $p->[$j];
+            next if !ref $x || $x->{type} =~ m{\A(?:\(|heredoc|\[\[)\z} || ($j && !ref $p->[$j - 1] && $p->[$j - 1] eq "||");
+            push @out, $x->{type} eq "" ? $x->{heads}[0] : map { ref $_ ? commands_of($_) : () } @{ $x->{heads} }, @{ $x->{bodies} };
+        }
+    }
+    return @out;
+}
+
+# 足したコマンドのうち、テストを終わらせて、続く確認を実行しなくするものを返す。変数を渡す exit と、テストの最後の文と
+# 同じ関数の呼び出しである。使い方: ends_test <前の木> <後の木>
 sub ends_test {
-    my ($old, $new) = @_;
-    my ($last) = ($old->[-1] // "") =~ /\A([A-Za-z_]\w*)(?=\s|\z)/;
-    my $end = defined $last && $last !~ /\A(?:echo|printf|exit|test|rm|fi|done|esac)\z/ ? qr/exit\s+["']?\$|$last(?=[\s;&|)]|\z)/ : qr/exit\s+["']?\$/;
-    # || のうしろの exit は、準備に失敗したときにテストを止める書き方なので除く
-    return grep { /(?:\A|(?<!\|)\|\s*|[;&{(]\s*|\b(?:then|do|else)\s+)$end/ } lost($new, $old);
+    my @c = map { [map { s{["'\\]}{}gr =~ s{\A(?:\w+=\S*\s+|(?:command|builtin)\s+(?:-\S*\s+)*)+}{}r } commands_of($_)] } @_;
+    my ($last) = ($c[0][-1] // "") =~ m{\A([A-Za-z_]\w*)(?=\s|\z)};
+    # 最後の文と同じコマンドを前にも呼んでいれば、テストを終わらせる関数ではない
+    $last = "exit" if !defined $last || $last =~ m{\A(?:echo|printf|test|rm)\z} || ($last !~ /\Afinish/ && 1 < grep { m{\A$last(?=\s|\z)} } @{ $c[0] });
+    return grep { m{\Aexit\s+\$} || ($last ne "exit" && m{\A$last(?=\s|\z)}) } lost($c[1], $c[0]);
 }
 
 sub check_test {
@@ -1021,7 +1085,7 @@ sub check_test {
     my $moved = $was && $is && !@rest ? misplaced($was, $is) : undef;
     report("test-removed", $path, "今あるテストの行の順番が変わっているか、行が新しい条件、繰り返し、関数などの中に入っています: " . substr($old, $moved) =~ s{\n.*}{}sr) if defined $moved;
     my $why = "テストを途中で合格にするか、続く行を動かさなくする書き方が足されています";
-    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]), $was && $is ? ends_test([code_lines($p)], [code_lines($q)]) : ();
+    report("test-removed", $path, "$why: $_") for lost([stops_test($q_bare)], [stops_test($p_bare)]), $was && $is ? ends_test($was, $is) : ();
     for (map { lost([code_lines($_->[1])], [code_lines($_->[0])]) } @views) {
         report("test-removed", $path, "$why: $_") if hits($_, qr/\A(?:exit|return)(?:\s+["']?0["']?)?\s*(?:;|\z)/) || exits_early($_) || /$DEAD/ || /$RUNS_INPUT/ || /&&\s*(?:continue|break)\b|\bthen\s+(?:continue|break)\b|\A(?:continue|break)\b/;
     }
