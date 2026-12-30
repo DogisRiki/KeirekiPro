@@ -66,15 +66,16 @@ run() {
 
 # 使い方: check <期待exit> <説明> [apply-mode] [expected-arch]
 check() {
-    local want="$1" name="$2" got
     run "${3:-judge}" "${4:-arm64}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "ok   ${name}"
-    else
-        echo "FAIL ${name} (期待 exit=${want} / 実際 exit=${got})"
-        FAILED=1
-    fi
+    expect_eq "$2" "$?" "$1"
+}
+
+# 使い方: check_args <説明> [<スクリプトの引数>...]。入力不正(終了コード2)になることを確認する
+check_args() {
+    local name="$1"
+    shift
+    GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" "$@" >/dev/null 2>&1
+    expect_eq "$name" "$?" 2
 }
 
 # 使い方: check_file <ファイル> <jq式> <説明>
@@ -100,33 +101,10 @@ check_no_file() {
 # 使い方: check_output <期待する文字列> <説明>
 # 注釈の種別(::error:: か ::warning:: か)まで含めて突き合わせる。
 # 終了コードだけでは judge と report の書き分けが崩れても気づけない。
-check_output() {
-    if grep -qF "$1" "$OUT"; then
-        echo "ok   $2"
-    else
-        echo "FAIL $2 (出力に '$1' が無い)"
-        FAILED=1
-    fi
-}
-
+check_output() { expect_file_has "$2" "$OUT" "$1"; }
 # 使い方: check_no_output <出てはいけない文字列> <説明>
-check_no_output() {
-    if grep -qF "$1" "$OUT"; then
-        echo "FAIL $2 (出力に '$1' が出ている)"
-        FAILED=1
-    else
-        echo "ok   $2"
-    fi
-}
-
-check_summary() {
-    if grep -qF "$1" "$SUM"; then
-        echo "ok   $2"
-    else
-        echo "FAIL $2 (Summaryに '$1' が出ていない)"
-        FAILED=1
-    fi
-}
+check_no_output() { expect_file_lacks "$2" "$OUT" "$1"; }
+check_summary() { expect_file_has "$2" "$SUM" "$1"; }
 
 if want judge; then
     reset_outputs
@@ -246,41 +224,16 @@ if want exit_codes; then
     # 週次が「止めるものがある」と解釈してIssue操作へ進む。
     reset_outputs
     scan_with '[]'
-    GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" >/dev/null 2>&1
-    if [ $? -eq 2 ]; then
-        echo "ok   引数が無ければ入力不正"
-    else
-        echo "FAIL 引数が無ければ入力不正"
-        FAILED=1
-    fi
-
-    GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" "$SCAN" arm64 "$SUP" judge "$BLK" >/dev/null 2>&1
-    if [ $? -eq 2 ]; then
-        echo "ok   引数が5個なら入力不正"
-    else
-        echo "FAIL 引数が5個なら入力不正"
-        FAILED=1
-    fi
+    check_args "引数が無ければ入力不正"
+    check_args "引数が5個なら入力不正" "$SCAN" arm64 "$SUP" judge "$BLK"
 
     reset_outputs
     scan_with '[]'
-    GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" "$SCAN" arm64 "$SUP" judge "$WORK/nodir/b.json" "$DET" >/dev/null 2>&1
-    if [ $? -eq 2 ]; then
-        echo "ok   出力先が書けなければ入力不正"
-    else
-        echo "FAIL 出力先が書けなければ入力不正"
-        FAILED=1
-    fi
+    check_args "出力先が書けなければ入力不正" "$SCAN" arm64 "$SUP" judge "$WORK/nodir/b.json" "$DET"
 
     reset_outputs
     scan_with '[]'
-    GITHUB_STEP_SUMMARY="$SUM" bash "$SCRIPT" "$SCAN" arm64 "$SUP" judge "" "$DET" >/dev/null 2>&1
-    if [ $? -eq 2 ]; then
-        echo "ok   出力先が空文字列なら入力不正"
-    else
-        echo "FAIL 出力先が空文字列なら入力不正"
-        FAILED=1
-    fi
+    check_args "出力先が空文字列なら入力不正" "$SCAN" arm64 "$SUP" judge "" "$DET"
 fi
 
 if want apply_mode; then

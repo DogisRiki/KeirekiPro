@@ -15,63 +15,8 @@ set -uo pipefail
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib-ci-tool-releases.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-N=0
-
-# 偽の gh と curl。どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
-# 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
-
-mkdir -p "$WORK/bin"
-cat >"$WORK/bin/gh" <<'SH'
-#!/usr/bin/env bash
-[ "${1:-}" = api ] || { echo "偽の gh: 知らない呼び方です: $*" >&2; exit 9; }
-key="gh $2"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-if [ -z "$row" ]; then
-    echo '{"message":"Not Found"}'
-    echo "gh: Not Found (HTTP 404)" >&2
-    exit 1
-fi
-st=$(printf '%s\n' "$row" | cut -f2)
-cat "$(printf '%s\n' "$row" | cut -f3)"
-if [ "$st" -ge 400 ]; then
-    echo "gh: Server Error (HTTP ${st})" >&2
-    exit 1
-fi
-SH
-cat >"$WORK/bin/curl" <<'SH'
-#!/usr/bin/env bash
-out="" fmt="" url=""
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-    -o) out="$2"; shift 2 ;;
-    -w) fmt="$2"; shift 2 ;;
-    --max-time | --retry) shift 2 ;;
-    -*) shift ;;
-    *) url="$1"; shift ;;
-    esac
-done
-key="curl $url"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-st=404 body=/dev/null
-if [ -n "$row" ]; then
-    st=$(printf '%s\n' "$row" | cut -f2)
-    body=$(printf '%s\n' "$row" | cut -f3)
-fi
-[ -n "$fmt" ] && printf '%s' "$st"
-if [ "$st" -ge 400 ]; then
-    echo "curl: (22) The requested URL returned error: ${st}" >&2
-    exit 22
-fi
-if [ -n "$out" ]; then cat "$body" >"$out"; else cat "$body"; fi
-SH
-chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
-
-export PATH="$WORK/bin:$PATH"
-export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_HASHICORP_API="https://hc.test"
-export FAKE_MAP FAKE_LOG
+# shellcheck source=.github/scripts/tests/lib-test-release-age.sh
+. "$(dirname "$0")/lib-test-release-age.sh"
 
 reset_fx() {
     N=$((N + 1))
@@ -79,38 +24,6 @@ reset_fx() {
     FAKE_LOG="$WORK/log$N.txt"
     : >"$FAKE_MAP"
     : >"$FAKE_LOG"
-}
-
-# 使い方: fx <gh|curl> <取り先> <HTTP の状態> <応答の本文>
-fx() {
-    local f
-    f="$WORK/fx$N-$(wc -l <"$FAKE_MAP" | tr -d ' ').json"
-    printf '%s\n' "$4" >"$f"
-    printf '%s %s\t%s\t%s\n' "$1" "$2" "$3" "$f" >>"$FAKE_MAP"
-}
-
-# 使い方: call <関数> [<引数>...]。標準出力を $WORK/out.txt に、標準エラーを
-# $WORK/err.txt に、終了コードを $RC に入れる
-call() {
-    bash -c '. "$1" && shift && "$@"' _ "$LIB" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-}
-
-# 使い方: expect_out <説明> [<期待の行>...]。期待の行は「版|公開日時」の形で書く。
-# 終了コードが 0 で、標準出力が期待の行と同じ並びで一致すれば通る
-expect_out() {
-    local desc="$1"
-    shift
-    if [ "$#" -eq 0 ]; then
-        : >"$WORK/want.txt"
-    else
-        printf '%s\n' "$@" | tr '|' '\t' >"$WORK/want.txt"
-    fi
-    if [ "$RC" -eq 0 ] && cmp -s "$WORK/want.txt" "$WORK/out.txt"; then
-        pass "$desc"
-    else
-        fail "$desc" "終了コード ${RC} / 出力: $(tr '\t' '|' <"$WORK/out.txt" | head -c 600) / 期待: $(tr '\t' '|' <"$WORK/want.txt" | head -c 600) / 標準エラー: $(head -c 300 "$WORK/err.txt")"
-    fi
 }
 
 # 使い方: expect_err <説明> <終了コード> <標準エラーの行>。終了コードが一致し、
@@ -135,6 +48,7 @@ expect_log() {
     fi
 }
 
+# 次の2つは、共通の関数と違い、試作の版と下書きを見分ける欄も返す
 # 使い方: node_rel <版> <published_at>。Node.js の GitHub のリリースの応答を足す
 node_rel() {
     fx gh "repos/nodejs/node/releases/tags/v$1" 200 \
@@ -368,7 +282,6 @@ if want list_tf_field; then
         "terraform 1.16.0: ${TFLIST} から timestamp_created を取れませんでした(応答に欄がありません)"
 fi
 
-export CTR_DOCKER_HUB="https://hub.test"
 D1="sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c"
 D2="sha256:a5d5a5a892c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a"
 # 2026-11-04T00:00:00Z
@@ -458,24 +371,9 @@ if want check_ng_times; then
     reset_fx
     node_rel 24.22.3 2026-11-01T01:00:00Z
     NOW_EPOCH=$NOW call ci_tool_age_check "$ROOT" node 24.22.3 - -
-    if [ "$RC" -eq 1 ] && [ "$(cat "$WORK/out.txt")" = "$(printf 'ci\t24.22.3\t2026-11-01T01:00:00Z\t2026-11-04T01:00:00Z\tng\t公開から72時間経っていません')" ]; then
-        pass "ng の行に公開日時と通る日時を出す"
-    else
-        fail "ng の行に公開日時と通る日時を出す" "終了コード ${RC} / 出力: $(tr '\t' '|' <"$WORK/out.txt")"
-    fi
+    expect_rows "ng の行に公開日時と通る日時を出す" 1 \
+        "ci|24.22.3|2026-11-01T01:00:00Z|2026-11-04T01:00:00Z|ng|公開から72時間経っていません"
 fi
-
-# 使い方: expect_rows <説明> <終了コード> <期待の行>...。期待の行は欄を「|」で区切って書く
-expect_rows() {
-    local desc="$1" rc="$2"
-    shift 2
-    printf '%s\n' "$@" | tr '|' '\t' >"$WORK/want.txt"
-    if [ "$RC" -eq "$rc" ] && cmp -s "$WORK/want.txt" "$WORK/out.txt"; then
-        pass "$desc"
-    else
-        fail "$desc" "終了コード ${RC} / 期待: ${rc} / 出力: $(tr '\t' '|' <"$WORK/out.txt" | head -c 600) / 期待の出力: $(tr '\t' '|' <"$WORK/want.txt" | head -c 600)"
-    fi
-}
 
 if want check_dev_young; then
     reset_fx

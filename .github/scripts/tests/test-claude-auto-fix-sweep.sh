@@ -22,8 +22,6 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-expect_has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(含むはずの文: [$3] 実際: [$2])"; fi; }
-expect_not_has() { if grep -qF -- "$3" <<<"$2"; then ng "$1(含まないはずの文: [$3] 実際: [$2])"; else ok "$1"; fi; }
 CASE_HOOK=show_case
 
 # 後始末のスクリプトと共通の部品を写し、結果を書くスクリプトを偽物に替える
@@ -282,11 +280,11 @@ input() { jq -r --arg k "$1" --arg key "$2" --arg f "$3" 'select(.kind == $k and
 safety() {
     local calls
     calls=$(cat "$CAP/gh.calls")
-    expect_not_has "マージしない" "$calls" "merge"
-    expect_not_has "警告を却下しない" "$calls" "dismiss"
-    expect_not_has "Dependabot へのコマンドを打たない" "$calls" "@dependabot"
-    expect_not_has "Dependabot の警告を変えない" "$calls" "-X PATCH repos/o/r/dependabot"
-    expect_not_has "CodeQL の警告を変えない" "$calls" "-X PATCH repos/o/r/code-scanning"
+    expect_lacks "マージしない" "$calls" "merge"
+    expect_lacks "警告を却下しない" "$calls" "dismiss"
+    expect_lacks "Dependabot へのコマンドを打たない" "$calls" "@dependabot"
+    expect_lacks "Dependabot の警告を変えない" "$calls" "-X PATCH repos/o/r/dependabot"
+    expect_lacks "CodeQL の警告を変えない" "$calls" "-X PATCH repos/o/r/code-scanning"
     if jq -e 'any(.args[]; . == "record")' "$CAP/report.calls" >/dev/null 2>&1; then
         ng "record の形を呼ばない"
     else
@@ -342,7 +340,7 @@ if want red_check; then
     expect_eq "種類が codeql の PR では detail を渡さない" "$(input codeql 10 detail)" ""
     expect_eq "種類が npm の PR では、本文の detail を渡す" "$(input npm lodash@4.17.21 detail)" '{"name":"lodash","version":"4.17.20"}'
     expect_eq "timed_out も赤に数える" "$(input npm lodash@4.17.21 checks)" '["backend-test"]'
-    expect_not_has "PR を閉じない" "$(ops)" "close-pr"
+    expect_lacks "PR を閉じない" "$(ops)" "close-pr"
     expect_eq "結果を書くスクリプトを呼ばない" "$(cat "$CAP/report.calls")" ""
     safety
 fi
@@ -486,7 +484,7 @@ close-pr 552"
     expect_eq "対象が消えた PR では、赤の検査でも実行を起動しない" "$(dispatched)" ""
     body=$(jq -r '.comments["550"][0].body' "$CAP/state.json")
     expect_has "コメントに、対象が消えたことを書く" "$body" "消えています"
-    expect_not_has "コメントで所有者に呼びかけない" "$body" "@o "
+    expect_lacks "コメントで所有者に呼びかけない" "$body" "@o "
     safety
 fi
 
@@ -592,10 +590,10 @@ comment 106 <!-- claude-auto-fix-notice kind=gone -->
 close-issue 106
 comment 107 <!-- claude-auto-fix-notice kind=gone -->
 close-issue 107"
-    expect_not_has "対象が残る知らせの Issue を閉じない" "$(ops)" "close-issue 102"
+    expect_lacks "対象が残る知らせの Issue を閉じない" "$(ops)" "close-issue 102"
     body=$(jq -r '.comments["100"][0].body' "$CAP/state.json")
     expect_has "コメントに、対象が消えたことを書く" "$body" "消えています"
-    expect_not_has "コメントに、CodeQL の警告の中身を書かない" "$body" "codeql:90"
+    expect_lacks "コメントに、CodeQL の警告の中身を書かない" "$body" "codeql:90"
     safety
 fi
 
@@ -641,8 +639,4 @@ if want fails; then
     safety
 fi
 
-if [ -n "$CASE" ] && [ "$RAN" -eq 0 ]; then
-    echo "知らない場合の名前です: $CASE" >&2
-    exit 1
-fi
 finish_tests

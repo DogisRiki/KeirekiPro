@@ -16,17 +16,17 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/ci-tool-version-update.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-N=0
+# shellcheck source=.github/scripts/tests/lib-test-release-age.sh
+. "$(dirname "$0")/lib-test-release-age.sh"
 
-# 偽の gh と curl。どちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
-# 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
-# gh の api 以外の呼び方は、引数と GH_TOKEN を FAKE_LOG に1行で書く。pr list は
+# 偽の gh は、api の呼び方を共通の偽の gh(gh-api)に渡す。
+# api 以外の呼び方は、引数と GH_TOKEN を FAKE_LOG に1行で書く。pr list は
 # FAKE_DIR/prs-<道具>.json を返し(無ければ [])、pr create は題名と本文を
 # FAKE_DIR/title-<道具> と FAKE_DIR/body-<道具> に書く。FAKE_PR_CREATE_FAIL があれば
 # pr create は失敗する。pr edit は題名と本文を FAKE_DIR/edit-title-<番号> と
 # FAKE_DIR/edit-body-<番号> に書く。FAKE_PR_EDIT_FAIL があれば pr edit は失敗する。
 
-mkdir -p "$WORK/bin"
+mv "$WORK/bin/gh" "$WORK/bin/gh-api"
 cat >"$WORK/bin/gh" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" != api ]; then
@@ -70,59 +70,10 @@ if [ "${1:-}" != api ]; then
     echo "偽の gh: 知らない呼び方です: $sub" >&2
     exit 9
 fi
-key="gh $2"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-if [ -z "$row" ]; then
-    echo '{"message":"Not Found"}'
-    echo "gh: Not Found (HTTP 404)" >&2
-    exit 1
-fi
-st=$(printf '%s\n' "$row" | cut -f2)
-cat "$(printf '%s\n' "$row" | cut -f3)"
-if [ "$st" -ge 400 ]; then
-    echo "gh: Server Error (HTTP ${st})" >&2
-    exit 1
-fi
+exec "${0%/*}/gh-api" "$@"
 SH
-cat >"$WORK/bin/curl" <<'SH'
-#!/usr/bin/env bash
-out="" fmt="" url=""
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-    -o) out="$2"; shift 2 ;;
-    -w) fmt="$2"; shift 2 ;;
-    --max-time | --retry) shift 2 ;;
-    -*) shift ;;
-    *) url="$1"; shift ;;
-    esac
-done
-key="curl $url"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-st=404 body=/dev/null
-if [ -n "$row" ]; then
-    st=$(printf '%s\n' "$row" | cut -f2)
-    body=$(printf '%s\n' "$row" | cut -f3)
-fi
-[ -n "$fmt" ] && printf '%s' "$st"
-if [ "$st" -ge 400 ]; then
-    echo "curl: (22) The requested URL returned error: ${st}" >&2
-    exit 22
-fi
-if [ -n "$out" ]; then cat "$body" >"$out"; else cat "$body"; fi
-SH
-chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
-
-export PATH="$WORK/bin:$PATH"
-export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_HASHICORP_API="https://hc.test"
-export CTR_DOCKER_HUB="https://hub.test"
-export FAKE_MAP FAKE_LOG FAKE_DIR
-# git の設定は、この PC の設定を読まず、コミットの名前とメールを環境変数で渡す
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.test
-export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.test
+chmod +x "$WORK/bin/gh"
+export FAKE_DIR
 
 D1="sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c"
 D2="sha256:a5d5a5a892c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a"
@@ -136,40 +87,16 @@ YOUNG=2026-11-03T00:00:00Z
 OLD=2026-10-01T00:00:00Z
 OLDER=2026-09-01T00:00:00Z
 
-# 使い方: fx <gh|curl> <取り先> <HTTP の状態> <応答の本文>
-fx() {
-    local f
-    f="$WORK/fx$N-$(wc -l <"$FAKE_MAP" | tr -d ' ').json"
-    printf '%s\n' "$4" >"$f"
-    printf '%s %s\t%s\t%s\n' "$1" "$2" "$3" "$f" >>"$FAKE_MAP"
-}
-
 # 使い方: node_list <版>...。nodejs.org の index.json の応答を足す。版は新しい順に渡す
 node_list() {
     fx curl "https://node.test/dist/index.json" 200 \
         "$(printf '%s\n' "$@" | jq -R '{version: ("v" + .), date: "2026-01-01"}' | jq -s .)"
 }
 
-# 使い方: node_rel <版> <公開日時>。GitHub の Node.js の Release の応答を足す
-node_rel() {
-    fx gh "repos/nodejs/node/releases/tags/v$1" 200 "{\"tag_name\":\"v$1\",\"published_at\":\"$2\"}"
-}
-
-# 使い方: node_tag <版> <digest> <tag_last_pushed>。Docker Hub の node のタグの応答を足す
-node_tag() {
-    fx curl "https://hub.test/v2/namespaces/library/repositories/node/tags/$1-bookworm-slim" 200 \
-        "{\"name\":\"$1-bookworm-slim\",\"digest\":\"$2\",\"tag_last_pushed\":\"$3\"}"
-}
-
 # 使い方: trivy_list <版>=<公開日時>...。GitHub の Trivy の Release の一覧の応答を足す。新しい順に渡す
 trivy_list() {
     fx gh "repos/aquasecurity/trivy/releases?per_page=100&page=1" 200 \
         "$(printf '%s\n' "$@" | jq -R 'split("=") | {tag_name: ("v" + .[0]), published_at: .[1], draft: false, prerelease: false}' | jq -s .)"
-}
-
-# 使い方: trivy_rel <版> <公開日時>。GitHub の Trivy の Release の応答を足す
-trivy_rel() {
-    fx gh "repos/aquasecurity/trivy/releases/tags/v$1" 200 "{\"tag_name\":\"v$1\",\"published_at\":\"$2\"}"
 }
 
 # 使い方: tf_list <版>=<公開日時>...。HashiCorp の Terraform の版の一覧の応答を足す。新しい順に渡す
@@ -429,33 +356,59 @@ body_has() {
     pass "$n"
 }
 
-# 使い方: body_lacks <文字>。出力に渡した文字があれば 1 を返す
-body_lacks() {
-    ! grep -qF -- "$1" "$G/out"
-}
-
 # Trivy の CI の版を 0.60.0 から 0.61.1 に上げる本文。0.62.0 は書き換え先の版より新しい
-trivy_body() {
+if want body_trivy; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     trivy_list "0.62.0=$YOUNG" "0.61.1=$OLD" "0.61.0=$OLDER" "0.60.0=$OLDER"
     run_body trivy 0.61.1 0.60.0 - "$OLD" - -
-}
+    body_has "本文の版の表に今の CI の版と書き換え先の版が入る" \
+        "| 書き場所 | 今の版 | 書き換え先の版 |" \
+        "| CI(\`.github/workflows/container-scan.yaml\`) | 0.60.0 | 0.61.1 |"
+    expect_file_lacks "開発環境の無い Trivy の版の表に開発環境の行が入らない" "$G/out" "| 開発環境"
+    body_has "本文に書き換え先の版の公開日時と取り先が入る" \
+        "- 0.61.1 の公開日時: ${OLD}(取り先: https://api.github.com/repos/aquasecurity/trivy/releases/tags/v0.61.1 の \`published_at\`)"
+    expect_file_lacks "Trivy の本文に配布元のイメージのタグが入らない" "$G/out" "配布元のイメージのタグ"
+    expect_eq "今の版より新しく書き換え先の版以下の版だけに、変更点の文書のリンクが入る(Trivy)" \
+        "$(grep -F -- '- [' "$G/out")" \
+        "- [0.61.1](https://github.com/aquasecurity/trivy/releases/tag/v0.61.1)
+- [0.61.0](https://github.com/aquasecurity/trivy/releases/tag/v0.61.0)"
+    expect_file_lacks "Trivy の本文に本番に適用する Terraform の版の節が入らない" "$G/out" "## 本番に適用する Terraform の版"
+    expect_eq "本文の最後の行が Refs: N/A になる" "$(tail -n 1 "$G/out")" "Refs: N/A"
+fi
 
 # Node.js の CI と開発環境の版を 24.22.2 から 24.23.0 に上げる本文
-node_body() {
+if want body_node; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     run_body node 24.23.0 24.22.2 24.22.2 "$OLD" "$D3" "$OLD"
-}
+    body_has "本文の版の表に開発環境の行が入る(Node.js)" \
+        "| CI(\`.github/workflows/ci.yaml\`、\`.github/workflows/guardrails.yaml\`) | 24.22.2 | 24.23.0 |" \
+        "| 開発環境(\`docker/frontend/Dockerfile\`) | 24.22.2 | 24.23.0 |"
+    body_has "本文に配布元のイメージのタグと digest と公開日時が入る(Node.js)" \
+        "- 配布元のイメージのタグ \`node:24.23.0-bookworm-slim\`" \
+        "  - digest: \`${D3}\`" \
+        "  - 公開日時: ${OLD}(取り先: https://hub.test/v2/namespaces/library/repositories/node/tags/24.23.0-bookworm-slim の \`tag_last_pushed\`)"
+    expect_file_lacks "Node.js の本文に本番に適用する Terraform の版の節が入らない" "$G/out" "## 本番に適用する Terraform の版"
+fi
 
 # Terraform の CI と開発環境の版を 1.17.1 から 1.17.2 に上げる本文
-tf_body() {
+if want body_terraform; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     tf_rel 1.17.1 "$OLDER"
     tf_list "1.17.2=$OLD" "1.17.1=$OLDER"
     run_body terraform 1.17.2 1.17.1 1.17.1 "$OLD" "$D3" "$OLD"
-}
+    body_has "本文の版の表に開発環境の行が入る(Terraform)" \
+        "| CI(\`.github/workflows/terraform-apply.yaml\`) | 1.17.1 | 1.17.2 |" \
+        "| 開発環境(\`docker/terraform/Dockerfile\`) | 1.17.1 | 1.17.2 |"
+    body_has "本文に配布元のイメージのタグと digest と公開日時が入る(Terraform)" \
+        "- 配布元のイメージのタグ \`hashicorp/terraform:1.17.2\`" \
+        "  - digest: \`${D3}\`" \
+        "  - 公開日時: ${OLD}(取り先: https://hub.test/v2/namespaces/hashicorp/repositories/terraform/tags/1.17.2 の \`tag_last_pushed\`)"
+    body_has "Terraform の本文に本番に適用する Terraform の版の節が入る" \
+        "## 本番に適用する Terraform の版" \
+        "本番に適用するワークフロー(\`.github/workflows/terraform-apply.yaml\`)の Terraform の版が、1.17.1 から 1.17.2 に変わります。新しい版が本番に使われるのは、この PR のマージのあとに、誰かが本番に適用するワークフローを動かしたときです。"
+fi
 
 if want dev_title; then
     # CI の版は 24.23.0 で、開発環境の版 24.22.2 だけを 24.23.0 にそろえる
@@ -471,101 +424,20 @@ if want dev_title; then
     fi
 fi
 
-if want table_ci; then
-    trivy_body
-    if [ "$RC" = 0 ] && ! body_lacks "| 開発環境"; then
-        fail "本文の版の表に今の CI の版と書き換え先の版が入る" "開発環境の無い Trivy の表に開発環境の行があります"
-    else
-        body_has "本文の版の表に今の CI の版と書き換え先の版が入る" \
-            "| 書き場所 | 今の版 | 書き換え先の版 |" \
-            "| CI(\`.github/workflows/container-scan.yaml\`) | 0.60.0 | 0.61.1 |"
-    fi
-fi
-
-if want table_dev; then
-    node_body
-    body_has "Node.js と Terraform の本文の版の表に開発環境の行が入る(Node.js)" \
-        "| CI(\`.github/workflows/ci.yaml\`、\`.github/workflows/guardrails.yaml\`) | 24.22.2 | 24.23.0 |" \
-        "| 開発環境(\`docker/frontend/Dockerfile\`) | 24.22.2 | 24.23.0 |"
-    tf_body
-    body_has "Node.js と Terraform の本文の版の表に開発環境の行が入る" \
-        "| CI(\`.github/workflows/terraform-apply.yaml\`) | 1.17.1 | 1.17.2 |" \
-        "| 開発環境(\`docker/terraform/Dockerfile\`) | 1.17.1 | 1.17.2 |"
-fi
-
-if want pub_source; then
-    trivy_body
-    body_has "本文に書き換え先の版の公開日時と取り先が入る" \
-        "- 0.61.1 の公開日時: ${OLD}(取り先: https://api.github.com/repos/aquasecurity/trivy/releases/tags/v0.61.1 の \`published_at\`)"
-fi
-
-if want image; then
-    trivy_body
-    if [ "$RC" = 0 ] && ! body_lacks "配布元のイメージのタグ"; then
-        fail "Node.js と Terraform の本文に配布元のイメージのタグと digest と公開日時が入る" "Trivy の本文にイメージのタグがあります"
-    else
-        node_body
-        body_has "Node.js と Terraform の本文に配布元のイメージのタグと digest と公開日時が入る(Node.js)" \
-            "- 配布元のイメージのタグ \`node:24.23.0-bookworm-slim\`" \
-            "  - digest: \`${D3}\`" \
-            "  - 公開日時: ${OLD}(取り先: https://hub.test/v2/namespaces/library/repositories/node/tags/24.23.0-bookworm-slim の \`tag_last_pushed\`)"
-        tf_body
-        body_has "Node.js と Terraform の本文に配布元のイメージのタグと digest と公開日時が入る" \
-            "- 配布元のイメージのタグ \`hashicorp/terraform:1.17.2\`" \
-            "  - digest: \`${D3}\`" \
-            "  - 公開日時: ${OLD}(取り先: https://hub.test/v2/namespaces/hashicorp/repositories/terraform/tags/1.17.2 の \`tag_last_pushed\`)"
-    fi
-fi
-
 if want notes_links; then
-    # Trivy: 0.60.0 より新しく 0.61.1 以下の 0.61.1 と 0.61.0 だけ。0.62.0 と 0.60.0 は入らない
-    trivy_body
+    # 開発環境の版 24.22.2 が CI の版 24.23.0 より古いので、24.22.2 より新しい版から数える
+    new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
+    node_list 24.23.0 24.22.3 24.22.2
+    node_rel 24.23.0 "$OLD"
+    node_rel 24.22.3 "$OLDER"
+    run_body node 24.23.0 24.23.0 24.22.2 "$OLD" "$D3" "$OLD"
     got=$(grep -F -- '- [' "$G/out")
-    exp="- [0.61.1](https://github.com/aquasecurity/trivy/releases/tag/v0.61.1)
-- [0.61.0](https://github.com/aquasecurity/trivy/releases/tag/v0.61.0)"
-    if [ "$RC" != 0 ] || [ "$got" != "$exp" ]; then
-        fail "今の版と書き換え先の版のあいだの版ごとに、変更点の文書のリンクが入る" "Trivy の変更点が「${got}」でした"
-    else
-        # Node.js: 開発環境の版 24.22.2 が CI の版 24.23.0 より古いので、24.22.2 より新しい版から数える
-        new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-        node_list 24.23.0 24.22.3 24.22.2
-        node_rel 24.23.0 "$OLD"
-        node_rel 24.22.3 "$OLDER"
-        run_body node 24.23.0 24.23.0 24.22.2 "$OLD" "$D3" "$OLD"
-        got=$(grep -F -- '- [' "$G/out")
-        exp="- [24.23.0](https://github.com/nodejs/node/releases/tag/v24.23.0)
+    exp="- [24.23.0](https://github.com/nodejs/node/releases/tag/v24.23.0)
 - [24.22.3](https://github.com/nodejs/node/releases/tag/v24.22.3)"
-        if [ "$RC" != 0 ] || [ "$got" != "$exp" ]; then
-            fail "今の版と書き換え先の版のあいだの版ごとに、変更点の文書のリンクが入る" "Node.js の変更点が「${got}」でした"
-        else
-            pass "今の版と書き換え先の版のあいだの版ごとに、変更点の文書のリンクが入る"
-        fi
-    fi
-fi
-
-if want tf_section; then
-    trivy_body
-    if [ "$RC" = 0 ] && ! body_lacks "## 本番に適用する Terraform の版"; then
-        fail "Terraform の本文に本番に適用する Terraform の版の節が入り、ほかの道具の本文には入らない" "Trivy の本文に節があります"
+    if [ "$RC" != 0 ] || [ "$got" != "$exp" ]; then
+        fail "今の版と書き換え先の版のあいだの版ごとに、変更点の文書のリンクが入る" "終了コード ${RC}、Node.js の変更点が「${got}」でした"
     else
-        node_body
-        if [ "$RC" = 0 ] && ! body_lacks "## 本番に適用する Terraform の版"; then
-            fail "Terraform の本文に本番に適用する Terraform の版の節が入り、ほかの道具の本文には入らない" "Node.js の本文に節があります"
-        else
-            tf_body
-            body_has "Terraform の本文に本番に適用する Terraform の版の節が入り、ほかの道具の本文には入らない" \
-                "## 本番に適用する Terraform の版" \
-                "本番に適用するワークフロー(\`.github/workflows/terraform-apply.yaml\`)の Terraform の版が、1.17.1 から 1.17.2 に変わります。新しい版が本番に使われるのは、この PR のマージのあとに、誰かが本番に適用するワークフローを動かしたときです。"
-        fi
-    fi
-fi
-
-if want refs_last; then
-    trivy_body
-    if [ "$RC" != 0 ] || [ "$(tail -n 1 "$G/out")" != "Refs: N/A" ]; then
-        fail "本文の最後の行が Refs: N/A になる" "終了コード ${RC}、最後の行「$(tail -n 1 "$G/out")」でした"
-    else
-        pass "本文の最後の行が Refs: N/A になる"
+        pass "今の版と書き換え先の版のあいだの版ごとに、変更点の文書のリンクが入る"
     fi
 fi
 
@@ -736,6 +608,10 @@ if want pr_one; then
         fail "$n" "題名か本文かコミットの1行目が違います: $(cat "$FAKE_DIR/title-node" 2>/dev/null)"
     elif [ "$(grep -c 'gh pr create' "$FAKE_LOG")" != 1 ]; then
         fail "$n" "上げる先の版の無い道具にも PR を作りました"
+    elif [ "$(head -n 1 "$FAKE_LOG")" != "gh auth setup-git  GH_TOKEN=app-token" ]; then
+        fail "$n" "最初の gh の呼び出しが、GitHub App の鍵を GH_TOKEN に入れた gh auth setup-git ではありません: $(head -n 1 "$FAKE_LOG")"
+    elif ! grep -qF 'GH_TOKEN=app-token' < <(grep 'gh pr create' "$FAKE_LOG"); then
+        fail "$n" "pr create の GH_TOKEN に GitHub App の鍵が入っていません"
     else
         pass "$n"
     fi
@@ -795,27 +671,12 @@ if want pr_token; then
     finish
     trivy_up
     quiet node terraform
-    run_run app-token
-    n="GH_TOKEN の GitHub App の鍵 で push し、PR を作る"
-    first=$(grep -n '^gh auth setup-git ' "$FAKE_LOG" | head -n 1 | cut -d: -f1)
-    if [ "$RC" != 0 ]; then
-        fail "$n" "終了コードが ${RC} です。標準エラー: $(head -n 1 "$G/err")"
-    elif [ -z "$first" ] || ! grep -qF 'gh auth setup-git  GH_TOKEN=app-token' "$FAKE_LOG"; then
-        fail "$n" "push の前に GH_TOKEN の GitHub App の鍵 で gh auth setup-git を呼んでいません"
-    elif [ "$first" -ne 1 ]; then
-        fail "$n" "gh auth setup-git が最初の gh の呼び出しではありません"
-    elif ! grep -qF 'GH_TOKEN=app-token' < <(grep 'gh pr create' "$FAKE_LOG"); then
-        fail "$n" "pr create に GH_TOKEN の GitHub App の鍵 が渡っていません"
+    run_run ""
+    n="GH_TOKEN が無ければ、問い合わせも push もせずに終了コード 2 で終わる"
+    if [ "$RC" != 2 ] || [ -s "$FAKE_LOG" ] || rgit rev-parse -q --verify refs/heads/chore/ci-tool-version-update-trivy >/dev/null; then
+        fail "$n" "終了コードが ${RC} か、問い合わせか push をしました"
     else
         pass "$n"
-    fi
-    new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
-    trivy_up
-    quiet node terraform
-    run_run ""
-    if [ "$RC" != 2 ] || [ -s "$FAKE_LOG" ] || rgit rev-parse -q --verify refs/heads/chore/ci-tool-version-update-trivy >/dev/null; then
-        fail "$n" "GH_TOKEN が無いのに終了コードが ${RC} で、問い合わせか push をしました"
     fi
 fi
 

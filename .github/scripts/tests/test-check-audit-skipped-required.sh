@@ -21,6 +21,8 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-audit-skipped-required.sh"
 REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-required-checks.sh
+. "$(dirname "$0")/lib-test-required-checks.sh"
 
 # 判定の基準時刻。2026-01-10T00:00:00Z
 NOW=1768003200
@@ -142,15 +144,9 @@ run() {
 
 # 使い方: check <期待exit> <説明> [期待一覧パス] [rules失敗] [wfruns失敗] [pulls失敗] [check-runs失敗] [jq失敗]
 check() {
-    local want="$1" name="$2" checks="${3:-$WORK/checks.json}" got
+    local want="$1" name="$2" checks="${3:-$WORK/checks.json}"
     run "$checks" "${4:-}" "${5:-}" "${6:-}" "${7:-}" "${8:-}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
 # 引数・環境変数を任意に与えて起動する。gh は正常な応答を返す状態にしておき、
@@ -158,7 +154,7 @@ check() {
 # 時刻固定の値は INVOKE_NOW で差し替えられる(既定は $NOW)。
 # 使い方: [INVOKE_NOW=<値>] check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
 check_invocation() {
-    local want="$1" name="$2" omit_var="$3" got
+    local want="$1" name="$2" omit_var="$3"
     shift 3
     : >"$WORK/calls.log"
     : >"$WORK/summary.md"
@@ -175,48 +171,12 @@ check_invocation() {
         STUB_JQ_FAIL="" NOW_EPOCH="${INVOKE_NOW-$NOW}" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$@" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
-check_summary() {
-    # パターンが「- 」で始まっても引数として扱えるよう -- を挟む
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (呼び出しログに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "FAIL: $2 (呼び出しログに '$1' が現れてしまう)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_rules() { printf '%s' "$1" >"$WORK/rules.json"; }
 set_wfruns() { printf '%s' "$1" >"$WORK/wfruns.json"; }
 set_pulls() { printf '%s' "$1" >"$WORK/pulls.json"; }
-set_checkruns() { printf '%s' "$2" >"$WORK/checkruns_$1.json"; }
 
 # 実APIと同じ形のruleset応答を組み立てる。引数: 必須チェックのcontext名の列。
 # required_status_checks 以外のルール(deletion等)も含め、抽出側の選別を検証する。
@@ -236,10 +196,6 @@ wfruns() { printf '{"total_count":0,"workflow_runs":[%s]}' "$1"; }
 
 # 使い方: pull <PR番号> <merged_at(JSON。文字列は引用符込み)> <head SHA> <merge_commit SHA>
 pull() { printf '{"number":%s,"state":"closed","merged_at":%s,"head":{"sha":"%s"},"merge_commit_sha":"%s","base":{"ref":"main"}}' "$1" "$2" "$3" "$4"; }
-# 使い方: crun <id> <context名> <status> <conclusion(JSON。文字列は引用符込み)> <started_at>
-crun() { printf '{"id":%s,"name":"%s","status":"%s","conclusion":%s,"started_at":"%s"}' "$1" "$2" "$3" "$4" "$5"; }
-# 使い方: runs <crunのカンマ連結>
-runs() { printf '{"total_count":0,"check_runs":[%s]}' "$1"; }
 
 # 実物と同じスキーマの最小の期待一覧。
 # always/conditional・active/paused・approval_gated を1件ずつ以上含める。
@@ -464,12 +420,7 @@ set_pulls "[$(pull 602 '"2026-01-09T00:00:00Z"' sha602 mrg602),$(pull 601 '"2026
 set_checkruns sha602 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-09T00:00:00Z")")"
 check 1 "必須チェックを足したあとにマージしたPRは、そのチェックが無ければ違反にする"
 check_summary "#602: claude-md-size" "足したあとのPRの違反が報告に出る"
-if grep -qF -- "#601: claude-md-size" "$WORK/summary.md"; then
-    echo "FAIL: 足す前のPRは違反として報告しない (#601 が違反に出ている)"
-    FAILED=1
-else
-    echo "PASS: 足す前のPRは違反として報告しない"
-fi
+expect_file_lacks "足す前のPRは違反として報告しない" "$WORK/summary.md" "#601: claude-md-size"
 
 # 対照: 版を分けなければ(=今の期待一覧で判定すると)PR 601 も違反になる。
 # 上の緑が、マージした時点の版を読んだことによることを確かめる。
@@ -525,28 +476,7 @@ check_no_calls "commits/sha605" "merge_commit_shaが無ければcheck-runsへ進
 reset_defaults
 
 echo "--- 期待一覧のスキーマ検証 ---"
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active"}]}'
-check 2 "必須フィールド(approval_gated)の欠落は判定不能として2を返す"
-check_summary "判定不能" "判定不能の見出しが出る"
-check_no_calls "rules/branches" "スキーマ検証はAPIへの問い合わせより先に行われる"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"disabled","approval_gated":false}]}'
-check 2 "未知のstateは判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"sometimes","state":"active","approval_gated":false}]}'
-check 2 "未知のmodeは判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"paused","approval_gated":false}]}'
-check 2 "pausedなのにreason/issueが無ければ判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active","approval_gated":false,"note":"x"}]}'
-check 2 "未知のフィールドは判定不能として2を返す"
-
-set_checks '{"checks":{"context":"gitleaks"}}'
-check 2 "checksが配列でなければ判定不能として2を返す"
-
-set_checks 'not-json'
-check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
+check_schema_errors rules/branches
 
 set_rules "$(rules_with frontend-test backend-test e2e-test escape-hatch claude-md-size gitleaks dependency-gate pre-merge-check terraform-static dependency-graph-generate dependency-graph-submit dependency-review dependency-cooldown docker-smoke detect-changes detect-terraform-changes container-scan-script-tests container-scan detect-codeql-languages codeql-complete vuln-review gate-weakening checks-ran)"
 check 0 "実物の期待一覧(required-checks.json)はスキーマ検証と集合照合を通過する" "$REAL_CHECKS"
@@ -561,18 +491,16 @@ done <<<"$REAL_OTHERS"
 set_pulls "[$(pull 701 '"2026-01-09T00:00:00Z"' sha701 mrg701)]"
 set_checkruns sha701 "$(runs "$real_runs")"
 if [ "$i" -gt 0 ] && grep -qx 'vuln-review' < <(jq -r '.checks[] | select(.mode == "always" and .state == "active") | .context' "$REAL_CHECKS"); then
-    echo "PASS: 実物の期待一覧に、常時の必須チェック vuln-review と、ほかの常時の必須チェックがある"
+    pass "実物の期待一覧に、常時の必須チェック vuln-review と、ほかの常時の必須チェックがある"
 else
-    echo "FAIL: 実物の期待一覧に、常時の必須チェック vuln-review が無い(ほかの常時の必須チェック: $i 件)"
-    FAILED=1
+    fail "実物の期待一覧に、常時の必須チェック vuln-review が無い" "ほかの常時の必須チェック: $i 件"
 fi
 check 1 "実物の期待一覧で、vuln-review の結果の無いマージ済みのPRを違反にする" "$REAL_CHECKS"
 check_summary "#701: vuln-review" "実物の期待一覧で、vuln-review の結果の無いマージ済みのPRを報告する"
 if grep -F -- "#701:" "$WORK/summary.md" | grep -vqF -- "#701: vuln-review"; then
-    echo "FAIL: vuln-review のほかの常時の必須チェックは違反にしない ($(grep -F -- "#701:" "$WORK/summary.md" | tr '\n' ' '))"
-    FAILED=1
+    fail "vuln-review のほかの常時の必須チェックは違反にしない" "$(grep -F -- "#701:" "$WORK/summary.md" | tr '\n' ' ')"
 else
-    echo "PASS: vuln-review のほかの常時の必須チェックは違反にしない"
+    pass "vuln-review のほかの常時の必須チェックは違反にしない"
 fi
 set_checkruns sha701 "$(runs "${real_runs},$(crun 99 vuln-review completed '"success"' "2026-01-09T00:00:00Z")")"
 check 0 "実物の期待一覧で、vuln-review が成功したマージ済みのPRは違反にしない" "$REAL_CHECKS"
@@ -617,17 +545,7 @@ check_summary "判定不能" "判定不能の見出しが出る"
 
 echo "--- 入力の欠落・不正 ---"
 reset_defaults
-check_invocation 2 "期待一覧の引数が無ければ判定不能として2を返す" ""
-check_no_calls "repos/" "引数が無ければAPIへ問い合わせない"
-
-check_invocation 2 "期待一覧の引数が空文字なら判定不能として2を返す" "" ""
-check_no_calls "repos/" "引数が空文字ならAPIへ問い合わせない"
-
-check_invocation 2 "GITHUB_REPOSITORY が無ければ判定不能として2を返す" GITHUB_REPOSITORY "$WORK/checks.json"
-check_no_calls "repos/" "GITHUB_REPOSITORY が無ければAPIへ問い合わせない"
-
-check_invocation 2 "GH_TOKEN が無ければ判定不能として2を返す" GH_TOKEN "$WORK/checks.json"
-check_no_calls "repos/" "GH_TOKEN が無ければAPIへ問い合わせない"
+check_missing_inputs "$WORK/checks.json"
 
 check_invocation 2 "GITHUB_RUN_ID が無ければ判定不能として2を返す" GITHUB_RUN_ID "$WORK/checks.json"
 check_no_calls "repos/" "GITHUB_RUN_ID が無ければAPIへ問い合わせない"
@@ -662,12 +580,7 @@ set_pulls "[$(pull 501 '"2026-01-09T00:00:00Z"' sha501 mrg501)]"
 set_checkruns sha501 "$(runs "$(crun 1 gitleaks completed '"skipped"' "2026-01-09T00:00:00Z"),$(crun 2 dependency-gate completed '"success"' "2026-01-09T00:00:00Z")")"
 check 2 "ガードしていないコマンドが失敗したら逸脱ではなく判定不能として2を返す" \
     "$WORK/checks.json" "" "" "" "" "yes"
-if grep -qF "スキップのままマージされたPRがあります" "$WORK/summary.md"; then
-    echo "FAIL: 想定外の失敗を逸脱として報告しない (逸脱の見出しが出ている)"
-    FAILED=1
-else
-    echo "PASS: 想定外の失敗を逸脱として報告しない"
-fi
+expect_file_lacks "想定外の失敗を逸脱として報告しない" "$WORK/summary.md" "スキップのままマージされたPRがあります"
 
 # 関数の中で起きた失敗も2にする(set -E が無いと ERR トラップが関数へ
 # 引き継がれず、errexit により終了コード1で止まる)。逸脱の無い入力で、

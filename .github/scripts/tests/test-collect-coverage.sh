@@ -42,45 +42,11 @@ for f in "$REAL_VITE" "$REAL_GO_MOD" "$REAL_TESTCOVERAGE"; do
 done
 
 # 使い方: check_eq <期待> <実際> <説明>
-check_eq() {
-    if [ "$1" = "$2" ]; then
-        pass "$3"
-    else
-        fail "$3"
-        echo "     期待: $1"
-        echo "     実際: $2"
-    fi
-}
-
-# 使い方: check_rc <期待する戻り値> <実際の戻り値> <説明>
-check_rc() {
-    if [ "$1" -eq "$2" ]; then
-        pass "$3"
-    else
-        fail "$3 (期待 $1 / 実際 $2)"
-    fi
-}
-
+check_eq() { expect_eq "$3" "$2" "$1"; }
 # 使い方: check_has <探す文字列> <対象の文字列> <説明>
-check_has() {
-    if grep -qF -- "$1" <<<"$2"; then
-        pass "$3"
-    else
-        fail "$3"
-        echo "     含むはず: $1"
-        echo "     実際: $2"
-    fi
-}
-
+check_has() { expect_has "$3" "$2" "$1"; }
 # 使い方: check_not_has <探す文字列> <対象の文字列> <説明>
-check_not_has() {
-    if grep -qF -- "$1" <<<"$2"; then
-        fail "$3"
-        echo "     含まないはず: $1"
-    else
-        pass "$3"
-    fi
-}
+check_not_has() { expect_lacks "$3" "$2" "$1"; }
 
 # 使い方: row <出力> <種別>
 # 表の中の種別の行を取り出す(例: "| lines | 95.6% | 80% |")
@@ -218,7 +184,7 @@ go_profile() {
 # 使い方: new_case <名前>。FAKE と基準値のリポジトリ(今のファイルの写し)を用意する
 new_case() {
     FAKE="$WORK/$1"
-    mkdir -p "$FAKE/api" "$FAKE/runs" "$FAKE/root/frontend" "$FAKE/root/backend"
+    mkdir -p "$FAKE/api/frontend-test-results" "$FAKE/api/backend-go-coverage" "$FAKE/runs" "$FAKE/root/frontend" "$FAKE/root/backend"
     : >"$FAKE/calls.log"
     cp "$REAL_VITE" "$FAKE/root/frontend/vite.config.ts"
     cp "$REAL_GO_MOD" "$FAKE/root/backend/go.mod"
@@ -246,7 +212,6 @@ SHA_E=eeeeeee555555555555555555555555555555555
 
 echo "== 成果物の選び方と値の計算 =="
 new_case select
-mkdir -p "$FAKE/api/frontend-test-results"
 # frontend: 1ページ目に main の古いもの・main 以外の新しいもの・期限切れの main、
 # 2ページ目に最新の main(これを選ぶ)
 page "$(artifact_json 101 2026-09-01T00:00:00Z main false "$SHA_A")" \
@@ -260,7 +225,6 @@ put_frontend 102 "$(summary_json 2 2 2 2)"
 put_frontend 103 "$(summary_json 3 3 3 3)"
 put_frontend 104 "$(summary_json 94.41 81.7 95.2 95.56)"
 # backend: main 以外の新しいものと、最新の main(これを選ぶ)
-mkdir -p "$FAKE/api/backend-go-coverage"
 page "$(artifact_json 251 2026-09-24T00:00:00Z feat/y false "$SHA_A")" \
     "$(artifact_json 252 2026-09-22T00:00:00Z main false "$SHA_C")" \
     >"$FAKE/api/backend-go-coverage/page1.json"
@@ -282,7 +246,7 @@ put_backend_go 252 "$(go_profile \
     'internal/platform/database/sqlcgen/q.go:1.1,2.2 50 0'
     printf 'github.com/example/other/internal/z.go:1.1,2.2 30 0\n')"
 run_script
-check_rc 0 "$RC" "値を読めたら終了コード 0"
+check_eq 0 "$RC" "値を読めたら終了コード 0"
 check_has "--paginate" "$(grep 'api' "$FAKE/calls.log" | head -n 1)" "成果物の一覧をページ送りで取る"
 check_has "actions/artifacts?name=frontend-test-results&per_page=100" "$(cat "$FAKE/calls.log")" "frontend の成果物を名前で探す"
 check_has "run download 104" "$(cat "$FAKE/calls.log")" "2ページ目にある最新の main の成果物を取る"
@@ -322,7 +286,7 @@ sed -E -i 's/(statements:[[:space:]]*)[0-9.]+/\111/; s/(branches:[[:space:]]*)[0
     "$FAKE/root/frontend/vite.config.ts"
 sed -E -i 's/^([[:space:]]+total:[[:space:]]*)[0-9.]+/\188.5/' "$FAKE/root/backend/.testcoverage.yml"
 run_script
-check_rc 0 "$RC" "基準値だけでも終了コード 0"
+check_eq 0 "$RC" "基準値だけでも終了コード 0"
 check_eq "| statements | 取得できず | 11% |" "$(row "$OUT" statements)" "今の書き方の vite.config.ts から statements を読む"
 check_eq "| branches | 取得できず | 22.5% |" "$(row "$OUT" branches)" "branches を読む(小数)"
 check_eq "| functions | 取得できず | 33% |" "$(row "$OUT" functions)" "functions を読む"
@@ -353,7 +317,7 @@ new_case unreadable
 # lines を変数にし、type 宣言の number だけが残る形にする
 sed -E -i 's/(lines:[[:space:]]*)[0-9.]+/\1coverageLines/' "$FAKE/root/frontend/vite.config.ts"
 run_script
-check_rc 0 "$RC" "基準値を読めなくても終了コード 0"
+check_eq 0 "$RC" "基準値を読めなくても終了コード 0"
 check_eq "| lines | 取得できず | 読み取れず |" "$(row "$OUT" lines)" "lines を読めないと読み取れず"
 check_has "| statements | 取得できず | " "$(row "$OUT" statements)" "他の種別の行は続ける"
 check_not_has "読み取れず" "$(row "$OUT" statements)" "他の種別は読める"
@@ -361,7 +325,7 @@ check_not_has "読み取れず" "$(row "$OUT" statements)" "他の種別は読�
 new_case nofile
 rm "$FAKE/root/frontend/vite.config.ts" "$FAKE/root/backend/.testcoverage.yml"
 run_script
-check_rc 0 "$RC" "設定のファイルが無くても終了コード 0"
+check_eq 0 "$RC" "設定のファイルが無くても終了コード 0"
 for k in statements branches functions lines; do
     check_eq "| $k | 取得できず | 読み取れず |" "$(row "$OUT" "$k")" "ファイルが無いと $k は読み取れず"
 done
@@ -374,7 +338,6 @@ check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")"
 
 echo "== 90日以内に main の成果物が無いとき =="
 new_case none
-mkdir -p "$FAKE/api/frontend-test-results"
 # main 以外と期限切れしか無い
 page "$(artifact_json 301 2026-09-25T00:00:00Z feat/x false "$SHA_A")" \
     "$(artifact_json 302 2026-06-01T00:00:00Z main true "$SHA_B")" \
@@ -383,7 +346,7 @@ put_frontend 301 "$(summary_json 1 1 1 1)"
 put_frontend 302 "$(summary_json 1 1 1 1)"
 # backend は一覧が空
 run_script
-check_rc 0 "$RC" "成果物が無くても終了コード 0"
+check_eq 0 "$RC" "成果物が無くても終了コード 0"
 check_has "frontend: 取得できず(90日以内に main でテストを実行したCIが無い)" "$OUT" "frontend に理由を併記する"
 check_eq "backend: 取得できず(90日以内に main でテストを実行したCIが無い)" "$(go_header "$OUT")" "backend に理由を併記する"
 check_has "| statements | 取得できず | " "$(go_row "$OUT")" "backend の値の欄も取得できず"
@@ -394,21 +357,19 @@ check_not_has "読み取れず" "$(row "$OUT" lines)" "取得できずでも基�
 
 echo "== 成果物にカバレッジのファイルが無いとき =="
 new_case missing
-mkdir -p "$FAKE/api/frontend-test-results"
 # 最新の main にはファイルが無い。古い main にはあるが、探さない
 page "$(artifact_json 401 2026-09-01T00:00:00Z main false "$SHA_A")" \
     "$(artifact_json 402 2026-09-22T00:00:00Z main false "$SHA_B")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 put_frontend 401 "$(summary_json 50 50 50 50)"
 put_frontend 402 ""
-mkdir -p "$FAKE/api/backend-go-coverage"
 page "$(artifact_json 551 2026-09-03T00:00:00Z main false "$SHA_E")" \
     "$(artifact_json 552 2026-09-24T00:00:00Z main false "$SHA_E")" \
     >"$FAKE/api/backend-go-coverage/page1.json"
 put_backend_go 551 "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 1 0')"
 put_backend_go 552 ""
 run_script
-check_rc 0 "$RC" "ファイルが無くても終了コード 0"
+check_eq 0 "$RC" "ファイルが無くても終了コード 0"
 check_has "frontend: 取得できず(成果物にカバレッジのファイルが無い)" "$OUT" "frontend に理由を併記する"
 check_not_has "run download 401" "$(cat "$FAKE/calls.log")" "frontend の古い成果物を探さない"
 check_not_has "50.0%" "$OUT" "古い成果物の値を出さない"
@@ -420,40 +381,37 @@ check_has "| statements | 取得できず | " "$(go_row "$OUT")" "backend の値
 
 echo "== 値の一部を読めないとき =="
 new_case partial
-mkdir -p "$FAKE/api/frontend-test-results"
 page "$(artifact_json 601 2026-09-20T00:00:00Z main false "$SHA_A")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 # pct が数でない種別(0件のときの "Unknown")
 put_frontend 601 "$(summary_json 90 '"Unknown"' 90 90)"
 run_script
-check_rc 0 "$RC" "一部を読めなくても終了コード 0"
+check_eq 0 "$RC" "一部を読めなくても終了コード 0"
 check_has "| branches | 取得できず | " "$(row "$OUT" branches)" "pct が数でない種別は取得できず"
 check_has "| statements | 90.0% | " "$(row "$OUT" statements)" "他の種別は出す"
 
 new_case badjson
-mkdir -p "$FAKE/api/frontend-test-results"
 page "$(artifact_json 701 2026-09-20T00:00:00Z main false "$SHA_A")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 put_frontend 701 "not json"
 run_script
-check_rc 0 "$RC" "JSON として読めなくても終了コード 0"
+check_eq 0 "$RC" "JSON として読めなくても終了コード 0"
 check_has "| lines | 取得できず | " "$(row "$OUT" lines)" "JSON として読めないと取得できず"
 
 echo "== 一覧・取得の失敗 =="
 new_case apifail
 : >"$FAKE/api-fail"
 run_script
-check_rc 0 "$RC" "一覧を取れなくても終了コード 0"
+check_eq 0 "$RC" "一覧を取れなくても終了コード 0"
 check_has "frontend: 取得できず(成果物の一覧を取得できない)" "$OUT" "一覧の失敗を併記する"
 check_eq "backend: 取得できず(成果物の一覧を取得できない)" "$(go_header "$OUT")" "backend も一覧の失敗を併記する"
 
 new_case dlfail
-mkdir -p "$FAKE/api/frontend-test-results"
 # 取得先の run が無い(偽物の gh の run download が失敗する)
 page "$(artifact_json 801 2026-09-20T00:00:00Z main false "$SHA_A")" \
     >"$FAKE/api/frontend-test-results/page1.json"
 run_script
-check_rc 0 "$RC" "取得に失敗しても終了コード 0"
+check_eq 0 "$RC" "取得に失敗しても終了コード 0"
 check_has "frontend: 取得できず(成果物をダウンロードできない)" "$OUT" "取得の失敗を併記する"
 check_has "https://github.example/o/r/actions/runs/801" "$OUT" "取得の失敗でも実行へのリンクを添える"
 
@@ -462,33 +420,34 @@ echo "== backend の coverage.out から文の割合を出す =="
 # backend の成果物だけを置いた場合を作る(設定のファイルを変えるときは、run_script の前に変える)
 go_case() {
     new_case "$1"
-    mkdir -p "$FAKE/api/backend-go-coverage"
     page "$(artifact_json 1001 2026-09-20T00:00:00Z main false "$SHA_A")" \
         >"$FAKE/api/backend-go-coverage/page1.json"
     put_backend_go 1001 "$2"
 }
 
-go_case go_all "$(go_profile 'internal/a/a.go:1.1,2.2 3 1' 'internal/a/a.go:3.1,4.2 2 5')"
-run_script
-check_rc 0 "$RC" "backend を読めたら終了コード 0"
-check_eq "| statements | 100.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "すべて動いたら 100.0%"
+# 使い方: check_go <名前> <coverage.out の内容> <期待する値> <説明>
+check_go() {
+    go_case "$1" "$2"
+    run_script
+    check_eq "| statements | $3 |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "$4"
+}
 
-go_case go_round_up "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 15 0')"
-run_script
+check_go go_all "$(go_profile 'internal/a/a.go:1.1,2.2 3 1' 'internal/a/a.go:3.1,4.2 2 5')" \
+    "100.0%" "すべて動いたら 100.0%"
+check_eq 0 "$RC" "backend を読めたら終了コード 0"
+
 # 1/16=6.25 は go-test-coverage と同じく 6.3 に丸める(偶数への丸めの 6.2 にしない)
-check_eq "| statements | 6.3% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "小数第2位の5は切り上げる"
+check_go go_round_up "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 15 0')" \
+    "6.3%" "小数第2位の5は切り上げる"
 
-go_case go_mode_set "$(go_profile 'mode: set' 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 3 0')"
-run_script
-check_eq "| statements | 25.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "計り方が set でも読む"
+check_go go_mode_set "$(go_profile 'mode: set' 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 3 0')" \
+    "25.0%" "計り方が set でも読む"
 
-go_case go_mode_count "$(go_profile 'mode: count' 'internal/a/a.go:1.1,2.2 1 4' 'internal/a/a.go:3.1,4.2 1 0')"
-run_script
-check_eq "| statements | 50.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "計り方が count でも読む"
+check_go go_mode_count "$(go_profile 'mode: count' 'internal/a/a.go:1.1,2.2 1 4' 'internal/a/a.go:3.1,4.2 1 0')" \
+    "50.0%" "計り方が count でも読む"
 
-go_case go_crlf "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 3 0' | sed 's/$/\r/')"
-run_script
-check_eq "| statements | 25.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "改行が CRLF でも読む"
+check_go go_crlf "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 3 0' | sed 's/$/\r/')" \
+    "25.0%" "改行が CRLF でも読む"
 
 # .testcoverage.yml の数えないパスを読む(今の値と違うパスに変えた写し)
 go_case go_excludes "$(go_profile \
@@ -514,44 +473,36 @@ run_script
 # a(動いた)と gen(動かず)を数え、b と c は数えない。exclude: の外の paths: は使わない
 check_eq "| statements | 50.0% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" ".testcoverage.yml の数えないパスを読む"
 
-go_case go_badmode "$(go_profile 'mode: unknown' 'internal/a/a.go:1.1,2.2 1 1')"
-run_script
-check_rc 0 "$RC" "backend の計り方の行が違っても終了コード 0"
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "計り方の行が違うと取得できず"
+check_go go_badmode "$(go_profile 'mode: unknown' 'internal/a/a.go:1.1,2.2 1 1')" \
+    "取得できず" "計り方の行が違うと取得できず"
+check_eq 0 "$RC" "backend の計り方の行が違っても終了コード 0"
 check_not_has "取得できず(" "$(go_header "$OUT")" "成果物は取れたので見出しに理由は書かない"
 
-go_case go_nomode "$(printf '%s/internal/a/a.go:1.1,2.2 1 1\n' "$MODULE")"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "計り方の行が無いと取得できず"
+check_go go_nomode "$(printf '%s/internal/a/a.go:1.1,2.2 1 1\n' "$MODULE")" \
+    "取得できず" "計り方の行が無いと取得できず"
 
-go_case go_fields "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 1')"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "欄の足りない行があると取得できず"
+check_go go_fields "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 1')" \
+    "取得できず" "欄の足りない行があると取得できず"
 
-go_case go_notnum "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 x 0')"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "文の数が数でないと取得できず"
+check_go go_notnum "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 x 0')" \
+    "取得できず" "文の数が数でないと取得できず"
 
-go_case go_negative "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 1 -1')"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "回数が負の数だと取得できず"
+check_go go_negative "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 1 -1')" \
+    "取得できず" "回数が負の数だと取得できず"
 
-go_case go_badblock "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3-4 1 0')"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "箇所の形が違うと取得できず"
+check_go go_badblock "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3-4 1 0')" \
+    "取得できず" "箇所の形が違うと取得できず"
 
-go_case go_only_mode "$(go_profile)"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "箇所が1つも無いと取得できず"
+check_go go_only_mode "$(go_profile)" \
+    "取得できず" "箇所が1つも無いと取得できず"
 
-go_case go_no_internal "$(go_profile 'cmd/x/main.go:1.1,2.2 3 1' 'internal/httpapi/gen/g.go:1.1,2.2 3 1')"
-run_script
-check_has "| statements | 取得できず | " "$(go_row "$OUT")" "数える箇所が無いと取得できず(0% にしない)"
+check_go go_no_internal "$(go_profile 'cmd/x/main.go:1.1,2.2 3 1' 'internal/httpapi/gen/g.go:1.1,2.2 3 1')" \
+    "取得できず" "数える箇所が無いと取得できず(0% にしない)"
 
 go_case go_no_gomod "$(go_profile 'internal/a/a.go:1.1,2.2 1 1')"
 rm "$FAKE/root/backend/go.mod"
 run_script
-check_rc 0 "$RC" "go.mod が無くても終了コード 0"
+check_eq 0 "$RC" "go.mod が無くても終了コード 0"
 check_has "| statements | 取得できず | " "$(go_row "$OUT")" "go.mod が無いと取得できず"
 check_not_has "読み取れず" "$(go_row "$OUT")" "go.mod が無くても基準値は読む"
 
@@ -563,17 +514,16 @@ check_has "| statements | 取得できず | " "$(go_row "$OUT")" "go.mod に mod
 go_case go_no_config "$(go_profile 'internal/a/a.go:1.1,2.2 1 1')"
 rm "$FAKE/root/backend/.testcoverage.yml"
 run_script
-check_rc 0 "$RC" ".testcoverage.yml が無くても終了コード 0"
+check_eq 0 "$RC" ".testcoverage.yml が無くても終了コード 0"
 check_eq "| statements | 取得できず | 読み取れず |" "$(go_row "$OUT")" ".testcoverage.yml が無いと値も基準値も読めない"
 
 echo "== 表に入れる値の検査 =="
 new_case inject
-mkdir -p "$FAKE/api/frontend-test-results"
 page "$(artifact_json 901 '2026-09-20T00:00:00Z|x' main false 'zz|<b>')" \
     >"$FAKE/api/frontend-test-results/page1.json"
 put_frontend 901 "$(summary_json 90 90 90 90)"
 run_script
-check_rc 0 "$RC" "想定外の値でも終了コード 0"
+check_eq 0 "$RC" "想定外の値でも終了コード 0"
 check_not_has "<b>" "$OUT" "コミットの形でない値を出さない"
 check_not_has "|x" "$OUT" "日付の後ろの余計な値を出さない"
 check_has "コミット 不明" "$OUT" "コミットの形でない値は不明とする"
@@ -584,15 +534,15 @@ echo "== 引数と環境変数、出力先 =="
 new_case args
 PATH="$WORK/bin:$PATH" GH_TOKEN=dummy GITHUB_REPOSITORY=o/r COVERAGE_REPO_ROOT="$FAKE/root" \
     bash "$SCRIPT" >/dev/null 2>&1
-check_rc 2 $? "出力ファイルの引数が無いと終了コード 2"
+check_eq 2 $? "出力ファイルの引数が無いと終了コード 2"
 PATH="$WORK/bin:$PATH" GH_TOKEN=dummy GITHUB_REPOSITORY='' COVERAGE_REPO_ROOT="$FAKE/root" \
     bash "$SCRIPT" "$FAKE/o.md" >/dev/null 2>&1
-check_rc 2 $? "GITHUB_REPOSITORY が無いと終了コード 2"
+check_eq 2 $? "GITHUB_REPOSITORY が無いと終了コード 2"
 PATH="$WORK/bin:$PATH" GH_TOKEN='' GITHUB_REPOSITORY=o/r COVERAGE_REPO_ROOT="$FAKE/root" \
     bash "$SCRIPT" "$FAKE/o.md" >/dev/null 2>&1
-check_rc 2 $? "GH_TOKEN が無いと終了コード 2"
+check_eq 2 $? "GH_TOKEN が無いと終了コード 2"
 run_script "$FAKE/no-such-dir/out.md"
-check_rc 2 "$RC" "出力ファイルに書けないと終了コード 2"
+check_eq 2 "$RC" "出力ファイルに書けないと終了コード 2"
 
 echo
 finish_tests

@@ -171,22 +171,8 @@ check_no_gh() {
 }
 
 # 使い方: check_output_has <文字列> <説明> / check_output_lacks <文字列> <説明>
-check_output_has() {
-    if grep -qF -- "$1" "$OUT"; then
-        pass "$2"
-    else
-        fail "$2"
-        sed 's/^/     | /' "$OUT"
-    fi
-}
-check_output_lacks() {
-    if grep -qF -- "$1" "$OUT"; then
-        fail "$2"
-        sed 's/^/     | /' "$OUT"
-    else
-        pass "$2"
-    fi
-}
+check_output_has() { expect_file_has "$2" "$OUT" "$1"; }
+check_output_lacks() { expect_file_lacks "$2" "$OUT" "$1"; }
 
 # 使い方: body_file_of <記録の行に完全一致する文字列>
 # その呼び出しに渡された本文を保存したファイルのパスを出力する(無ければ失敗)。
@@ -260,11 +246,7 @@ setup "$DEV"
 run weekly deviation "$REPORT"
 check_exit 0 "逸脱あり・逸脱のIssueあり: 正常終了する"
 check_calls "issue comment 10" "逸脱あり・逸脱のIssueあり: 起票せず追記する"
-if grep -qF "/assignees" "$CALLS"; then
-    fail "追記では担当者の追加を呼ばない"
-else
-    pass "追記では担当者の追加を呼ばない"
-fi
+expect_file_lacks "追記では担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$UND"
 run weekly deviation "$REPORT"
@@ -342,11 +324,8 @@ check_calls "issue comment 10
 issue close 10
 issue comment 11
 issue close 11" "重複・逸脱なし: 重複したIssueをすべて閉じる"
-if grep -qF "::warning::" "$OUT" && grep -qF "$W_DEV" "$OUT"; then
-    pass "重複: タイトルを添えて警告を出す"
-else
-    fail "重複: タイトルを添えて警告を出す"
-fi
+expect_file_has "重複: 警告を出す" "$OUT" "::warning::"
+expect_file_has "重複: 警告にタイトルを添える" "$OUT" "$W_DEV"
 
 setup "${DEV}, ${DEV_B}"
 run weekly deviation "$REPORT"
@@ -356,12 +335,8 @@ issue comment 11" "重複・逸脱あり: 重複したIssueすべてに追記す
 
 setup ""
 run weekly none "$REPORT"
-if grep -qxF "api repos/owner/repo/issues?labels=audit&state=open&per_page=100 --paginate --slurp" "$CALLS"; then
-    pass "検索はラベル付きの open をページ送りで全件取る"
-else
-    fail "検索はラベル付きの open をページ送りで全件取る"
-    echo "     実際: $(tr '\n' '|' <"$CALLS")"
-fi
+expect_file_has -x "検索はラベル付きの open をページ送りで全件取る" "$CALLS" \
+    "api repos/owner/repo/issues?labels=audit&state=open&per_page=100 --paginate --slurp"
 
 printf '[[%s],[%s]]' "$UND" "$DEV" >"$API_FIXTURE"
 : >"$CALLS"
@@ -523,12 +498,7 @@ make_report q 60000
 run weekly deviation "$REPORT"
 check_exit 0 "60,001文字の報告: 正常終了する"
 check_body_lacks "$CREATE_W_DEV" "qZ" "60,001文字の報告: 60,001文字目以降は入らない"
-got=$(count_of "$CREATE_W_DEV" q)
-if [ "$got" = "60000" ]; then
-    pass "60,001文字の報告: 先頭の60,000文字が入る"
-else
-    fail "60,001文字の報告: 先頭の60,000文字が入る (実際 ${got})"
-fi
+expect_eq "60,001文字の報告: 先頭の60,000文字が入る" "$(count_of "$CREATE_W_DEV" q)" 60000
 check_body_has "$CREATE_W_DEV" "$TRUNC_NOTE" "60,001文字の報告: Job Summary を見るよう案内する"
 check_body_has "$CREATE_W_DEV" "$RUN_URL" "60,001文字の報告: 実行へのリンクは残る"
 check_body_has "$CREATE_W_DEV" "$DOC_URL" "60,001文字の報告: 監査手順書へのリンクは残る"
@@ -547,26 +517,15 @@ make_report "$MB" 60000
 run weekly deviation "$REPORT"
 check_exit 0 "多バイト60,001文字の報告: 正常終了する"
 check_body_lacks "$CREATE_W_DEV" "${MB}Z" "多バイト60,001文字の報告: 60,001文字目以降は入らない"
-got=$(count_of "$CREATE_W_DEV" "$MB")
-if [ "$got" = "60000" ]; then
-    pass "多バイト60,001文字の報告: 文字の途中で切らずに先頭の60,000文字が入る"
-else
-    fail "多バイト60,001文字の報告: 文字の途中で切らずに先頭の60,000文字が入る (実際 ${got})"
-fi
+expect_eq "多バイト60,001文字の報告: 文字の途中で切らずに先頭の60,000文字が入る" "$(count_of "$CREATE_W_DEV" "$MB")" 60000
 check_body_has "$CREATE_W_DEV" "$TRUNC_NOTE" "多バイト60,001文字の報告: Job Summary を見るよう案内する"
 
 # 起票の後に REST で所有者を追加し、応答の assignees を読み戻す。
 # 付いていなくても通知は起票とメンションで届いているので、警告だけで exit 0
 ASSIGN_CALL="api -X POST repos/owner/repo/issues/100/assignees -f assignees[]=owner"
 
-check_assign_called() {
-    if grep -qxF "$1" "$CALLS"; then
-        pass "$2"
-    else
-        fail "$2"
-        echo "     実際: $(tr '\n' '|' <"$CALLS")"
-    fi
-}
+# 使い方: check_assign_called <文字列> <説明>
+check_assign_called() { expect_file_has -x "$2" "$CALLS" "$1"; }
 
 setup ""
 run weekly deviation "$REPORT"
@@ -618,11 +577,7 @@ setup ""
 GH_CREATE_OUTPUT="起票しました" run weekly deviation "$REPORT"
 check_exit 0 "起票の出力から番号を取れない: exit 0"
 check_output_has "::warning::" "起票の出力から番号を取れない: 警告を出す"
-if grep -qF "/assignees" "$CALLS"; then
-    fail "起票の出力から番号を取れない: 担当者の追加を呼ばない"
-else
-    pass "起票の出力から番号を取れない: 担当者の追加を呼ばない"
-fi
+expect_file_lacks "起票の出力から番号を取れない: 担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$DEV"
 GH_FAIL_ON=api run weekly none "$REPORT"
@@ -638,11 +593,7 @@ check_calls "" "検索の応答を解釈できなければIssueを操作しな�
 setup ""
 GH_FAIL_ON="issue create" run weekly deviation "$REPORT"
 check_exit 1 "起票が失敗したら exit 1"
-if grep -qF "/assignees" "$CALLS"; then
-    fail "起票が失敗したら担当者の追加を呼ばない"
-else
-    pass "起票が失敗したら担当者の追加を呼ばない"
-fi
+expect_file_lacks "起票が失敗したら担当者の追加を呼ばない" "$CALLS" "/assignees"
 
 setup "$DEV"
 GH_FAIL_ON="issue comment" run weekly deviation "$REPORT"
@@ -707,48 +658,27 @@ t_setup() {
 
 t_setup "${DEV}, ${UND}"
 run ci-tool-update undecidable "$REPORT"
-if [ "$LAST_EXIT" -eq 0 ] && [ "$(grep -E '^issue (create|comment|close) ' "$CALLS" || true)" = "$CREATE_T_UND" ]; then
-    pass "ci-tool-update の undecidable で、題名が CI の道具の版の更新: 判定不能 の Issue を作る"
-else
-    fail "ci-tool-update の undecidable で、題名が CI の道具の版の更新: 判定不能 の Issue を作る (exit=${LAST_EXIT})"
-    sed 's/^/     | /' "$CALLS"
-fi
+check_exit 0 "ci-tool-update の undecidable: 正常終了する"
+check_calls "$CREATE_T_UND" "ci-tool-update の undecidable で、題名が CI の道具の版の更新: 判定不能 の Issue を作る"
 check_first_line "$CREATE_T_UND" "@owner " "ci-tool-update の起票: 1行目の先頭で所有者にメンションする"
-f=$(body_file_of "$CREATE_T_UND" || true)
-if [ -n "$f" ] && grep -qxF -- "$T_REPORT_LINE" "$f" && grep -qF -- "- 実行: ${RUN_URL}" "$f"; then
-    pass "本文に報告のファイルの行と失敗した実行へのリンクが入る"
-else
-    fail "本文に報告のファイルの行と失敗した実行へのリンクが入る"
-    [ -z "$f" ] || echo "     本文: $(head -c 600 "$f" | tr '\n' '|')"
-fi
-if [ -n "$f" ] && grep -qF -- "$RERUN_HEADING" "$f" && grep -qF -- "$C_RERUN" "$f"; then
-    pass "やり直しの案内に、Re-run と手での起動の両方が入る"
-else
-    fail "やり直しの案内に、Re-run と手での起動の両方が入る"
-    [ -z "$f" ] || echo "     本文: $(head -c 600 "$f" | tr '\n' '|')"
-fi
+expect_file_has -x "ci-tool-update の起票: 本文に報告のファイルの行が入る" "$(body_file_of "$CREATE_T_UND" || true)" "$T_REPORT_LINE"
+check_body_has "$CREATE_T_UND" "- 実行: ${RUN_URL}" "ci-tool-update の起票: 本文に失敗した実行へのリンクが入る"
+check_body_has "$CREATE_T_UND" "$RERUN_HEADING" "ci-tool-update の起票: やり直しの案内の見出しが入る"
+check_body_has "$CREATE_T_UND" "$C_RERUN" "ci-tool-update の起票: やり直しの案内に、Re-run と手での起動の両方が入る"
 check_body_lacks "$CREATE_T_UND" "$W_RERUN" "ci-tool-update の起票: 週次の再実行の方法は入らない"
 
 t_setup "${DEV}, ${UND}, ${T_UND_ISSUE}"
 run ci-tool-update undecidable "$REPORT"
-if [ "$LAST_EXIT" -eq 0 ] && [ "$(grep -E '^issue (create|comment|close) ' "$CALLS" || true)" = "issue comment 40" ]; then
-    pass "開いている Issue があれば追記する"
-else
-    fail "開いている Issue があれば追記する (exit=${LAST_EXIT})"
-    sed 's/^/     | /' "$CALLS"
-fi
+check_exit 0 "ci-tool-update の undecidable・開いている Issue あり: 正常終了する"
+check_calls "issue comment 40" "開いている Issue があれば追記する"
 check_body_has "issue comment 40" "$T_REPORT_LINE" "ci-tool-update の追記: 今回の報告の行が入る"
 check_body_has "issue comment 40" "$C_RERUN" "ci-tool-update の追記: 手での起動の案内が入る"
 
 t_setup "${DEV}, ${UND}, ${T_UND_ISSUE}"
 run ci-tool-update none
-if [ "$LAST_EXIT" -eq 0 ] && [ "$(grep -E '^issue (create|comment|close) ' "$CALLS" || true)" = "issue comment 40
-issue close 40" ]; then
-    pass "ci-tool-update の none で、開いている Issue を閉じる"
-else
-    fail "ci-tool-update の none で、開いている Issue を閉じる (exit=${LAST_EXIT})"
-    sed 's/^/     | /' "$CALLS"
-fi
+check_exit 0 "ci-tool-update の none: 正常終了する"
+check_calls "issue comment 40
+issue close 40" "ci-tool-update の none で、開いている Issue を閉じる"
 
 # この種類は逸脱を判定しない。誤って deviation を渡したら、起票せずに失敗にする
 t_setup ""

@@ -65,17 +65,7 @@ chmod +x "$BIN/gh"
 export PATH="$BIN:$PATH"
 
 # --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない検査
-cat >"$FX/required.json" <<'EOF'
-{"checks": [
-  {"context": "frontend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "backend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "dependency-review", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "pre-merge-check", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-cooldown", "mode": "always", "state": "active", "approval_gated": true}
-]}
-EOF
+write_required_checks "$FX/required.json"
 export CAF_REQUIRED_CHECKS="$FX/required.json"
 
 # --- Git のリポジトリ: origin(bare)と、スクリプトを動かす clone
@@ -377,7 +367,6 @@ if want unfixed; then
     expect_go "reason が manual なら unfixed の Issue があっても止まらない" u-manual
     prepare u2 codeql 21 trigger ""
     expect_go "ほかの利用者が書いた unfixed の目印は読まない" u2
-    : >"$FAKE_LOG"
     prepare u3 codeql 22 trigger ""
     expect_go "ほかの利用者が起票した Issue は読まない" u3
     if grep -qF "issues/22/comments" "$FAKE_LOG"; then ng "ほかの利用者が起票した Issue のコメントを読んでいる"; else ok "ほかの利用者が起票した Issue のコメントを読まない"; fi
@@ -520,25 +509,12 @@ if want main_base; then
     expect_eq "go-stdlib の base.patch は空" "$(out m2 base_sha256)" "$EMPTY_SHA256"
 fi
 
-if want readonly; then
-    echo "[readonly] GitHub の中身を変えない"
-    : >"$FAKE_LOG"
-    prepare w1 dependabot 42 trigger ""
-    prepare w2 codeql 18 trigger ""
-    prepare w3 container CVE-2025-0001 trigger ""
-    for w in w1 w2 w3; do
-        expect_eq "読む形の確かめの場合 ${w} が最後まで動く" "$(rc "$w")" 0
-    done
-    if grep -qE '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)' "$FAKE_LOG"; then
-        ng "gh で GitHub の中身を変える形の呼び出しがある"
-    else
-        ok "gh は読む形でしか呼ばない"
-    fi
-    if grep -qvE '^api ' "$FAKE_LOG"; then
-        ng "gh を api のほかの形で呼んでいる"
-    else
-        ok "gh は api の形でしか呼ばない"
-    fi
+# 実行したすべての場合の gh の呼び出しの記録をまとめて読み、GitHub の中身を変えていないことを確かめる
+expect_file_lacks -E "gh は読む形でしか呼ばない" "$FAKE_LOG" '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)'
+if grep -qvE '^api ' "$FAKE_LOG"; then
+    ng "gh を api のほかの形で呼んでいる"
+else
+    ok "gh は api の形でしか呼ばない"
 fi
 
 finish_tests

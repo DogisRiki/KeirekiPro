@@ -112,15 +112,25 @@ decide() {
         value '"$d->{action}:$d->{halt}:$d->{remaining_count}:$d->{incomplete_count}"'
 }
 
-# 使い方: plan <指摘の JSON の配列> [<head>]   PR 7 の審査の結果から操作の一覧を作り、$WORK/plan に書く
-plan() {
-    local tree="${2:-$C1}"
+# 使い方: known <コミット> [引数…]   head がそのコミットの PR 7 の審査役に渡す、知られている指摘の一覧を出す
+known() {
+    local commit="$1"
+    shift
     issues_file
-    echo "{\"pr\":7,\"head\":\"$tree\",\"tree\":\"$tree\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
-    echo "{\"status\":\"remaining\",\"findings\":$1}" >"$WORK/outcome"
+    findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$commit" --tree="$commit" "$@"
+}
+
+# 使い方: run_plan <outcome の JSON> [<head>] [<meta の halt などの欄>]   PR 7 の操作の一覧を作り、$WORK/plan に書く
+run_plan() {
+    local tree="${2:-$C1}" fields="${3:-\"halt\":\"\"}"
+    issues_file
+    echo "{\"pr\":7,\"head\":\"$tree\",\"tree\":\"$tree\",\"base\":\"$C1\",$fields}" >"$WORK/meta"
+    echo "$1" >"$WORK/outcome"
     findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
         --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
 }
+# 使い方: plan <指摘の JSON の配列> [<head>]   PR 7 の審査の結果から操作の一覧を作り、$WORK/plan に書く
+plan() { run_plan "{\"status\":\"remaining\",\"findings\":$1}" "${2:-}"; }
 found() { printf '{"kind":"%s","place":"%s","origin":"%s","same_as":"%s","description":"%s"}' "$1" "$2" "$3" "$4" "${5:-説明}"; }
 # 新しく作るものの番号は 0 にする
 planned() { value '"$d->{status} " . join ",", map { "$_->{number}:$_->{blocking}" } @{ $d->{issues} }' <"$WORK/plan"; }
@@ -296,17 +306,13 @@ if want matching; then
 fi
 
 if want moved_file; then
-    known_list() {
-        issues_file
-        findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$HEAD_SHA" --tree="$HEAD_SHA"
-    }
     git mv a.go moved.go
     commit
     renamed=$HEAD_SHA
 
     start
     finding 3 existing injection a.go:7
-    expect_eq "名前を変えたファイルの指摘も、審査役に渡す" "$(known_list | grep -c -e '^## vuln-1$' -e '^- 今のコード: ')" "2"
+    expect_eq "名前を変えたファイルの指摘も、審査役に渡す" "$(known "$HEAD_SHA" | grep -c -e '^## vuln-1$' -e '^- 今のコード: ')" "2"
     plan "[$(found injection moved.go:7 existing vuln-1)]" "$renamed"
     expect_eq "名前を変えただけの、前からの脆弱性の Issue を増やさない" "$(planned)" "recorded 1:0"
     plan "[$(found injection moved.go:7 existing none)]" "$renamed"
@@ -347,13 +353,9 @@ if want main_issue; then
     entry='"number":1,"kind":"injection","place":"a.go:7","origin":"existing","blocking":0'
     # 使い方: settle <状態に書いた1件の中身>   PR 7 の判定し直しを行い、$WORK/plan に書く
     settle() {
-        issues_file
         recorded="{\"status\":\"recorded\",\"change\":\"c1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"issues\":[{$1}]}"
         echo "$recorded" >"$WORK/state"
-        echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
-        echo '{"status":"settle"}' >"$WORK/outcome"
-        findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
-            --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+        run_plan '{"status":"settle"}'
     }
     # 使い方: still_passes <名前> <Issue を作った PR> <origin> <Issue を変える perl の文> <状態に書いた1件の中身>
     still_passes() {
@@ -395,15 +397,10 @@ if want text; then
     else
         ok "説明で知らせと PR へのリンクを作らない"
     fi
-    issues_file
-    known() {
-        findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$C1" --tree="$C1"
-    }
-    expect_eq "知られている指摘が無ければ、無いと書く" "$(known | tail -n 1)" "すでに知られている指摘はありません。"
+    expect_eq "知られている指摘が無ければ、無いと書く" "$(known "$C1" | tail -n 1)" "すでに知られている指摘はありません。"
     finding 7 pr injection a.go:7
     finding 3 pr xss b.tsx:4
-    issues_file
-    expect_eq "この PR の指摘だけを、番号と説明を添えて渡す" "$(known | grep '^## \|^指摘' | tr '\n' ' ')" "## vuln-1 指摘の説明 "
+    expect_eq "この PR の指摘だけを、番号と説明を添えて渡す" "$(known "$C1" | grep '^## \|^指摘' | tr '\n' ' ')" "## vuln-1 指摘の説明 "
     echo '[{"login":"a","type":"User"},{"login":"DogisRiki-bot","type":"User"}][{"login":"b","type":"User"},{"login":"c[bot]","type":"Bot"}]' >"$WORK/list"
     expect_eq "知らせる開発者から、Claude のアカウントと App を除く" \
         "$(findings people --accounts="$WORK/accounts" <"$WORK/list" | tr '\n' ' ')" "a b "
@@ -438,12 +435,8 @@ if want finish; then
     finding 7 pr injection a.go:7
     finding 7 pr xss b.tsx:4
     store 'act(1, "close", "owner-user", "NOT_PLANNED")'
-    issues_file
-    echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"limit\"}" >"$WORK/meta"
-    echo '{"status":"settle"}' >"$WORK/outcome"
     echo '{"status":"remaining","checked_at":"2020-01-01T00:00:00Z"}' >"$WORK/state"
-    findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
-        --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+    run_plan '{"status":"settle"}' "" '"halt":"limit"'
     expect_eq "審査をやめると決めたあとに開発者が操作すれば、見張りが動かし直せるように、判定した時刻を進めない" \
         "$(value '"$d->{operated} $d->{keep_checked_at}"' <"$WORK/plan")" "1 1"
 fi
@@ -598,12 +591,8 @@ if want report_in_review; then
     entry=$(value 'JSON::PP->new->encode($d->{issues}[0])' <"$WORK/plan")
     # 使い方: settled   取り下げた Issue に結び付けた記録のある PR で、審査せずに判定し直し、判定と操作の数を出す
     settled() {
-        issues_file
         echo "{\"status\":\"recorded\",\"tree\":\"$C1\",\"base\":\"$C1\",\"issues\":[$entry]}" >"$WORK/state"
-        echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"\"}" >"$WORK/meta"
-        echo '{"status":"settle"}' >"$WORK/outcome"
-        findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
-            --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+        run_plan '{"status":"settle"}'
         echo "$(planned) $(value 'scalar @{ $d->{ops} }' <"$WORK/plan")"
     }
     expect_eq "取り下げが効いている間は、判定し直しても止めない" "$(settled)" "recorded 1:0 0"
@@ -641,11 +630,7 @@ if want targets; then
     }
     # 使い方: judged <指摘の配列> <審査役の答えの配列>   直すはずの Issue の判定を出す
     judged() {
-        issues_file
-        echo "{\"pr\":7,\"head\":\"$C1\",\"tree\":\"$C1\",\"base\":\"$C1\",\"halt\":\"\",\"targets\":\"1\"}" >"$WORK/meta"
-        echo "{\"status\":\"recorded\",\"findings\":$1,\"targets\":$2}" >"$WORK/outcome"
-        findings plan --meta="$WORK/meta" --outcome="$WORK/outcome" --state="$WORK/state" --issues="$WORK/issues" \
-            --accounts="$WORK/accounts" --merged="$WORK/merged" --people="$WORK/people" --repo=o/r >"$WORK/plan"
+        run_plan "{\"status\":\"recorded\",\"findings\":$1,\"targets\":$2}" "" '"halt":"","targets":"1"'
         value '"$d->{status} " . join ",", map { "$_->{number}:$_->{result}" } @{ $d->{targets} }' <"$WORK/plan"
     }
     start
@@ -673,7 +658,7 @@ if want targets; then
     expect_eq "直すはずの Issue をまだ判定していなければ、審査が済んでいても審査する" "$(decide_on "{$same}")" "review"
     expect_eq "判定していれば、審査し直さない" "$(decide_on "{$same,\"targets\":[{\"number\":1,\"result\":\"remains\"}]}")" "none"
     expect_eq "直すはずの Issue を、審査役に渡す一覧に印を付けて出す" \
-        "$(findings known --issues="$WORK/issues" --accounts="$WORK/accounts" --merged="$WORK/merged" --pr=7 --head="$C1" --tree="$C1" --branch=fix/b |
+        "$(known "$C1" --branch=fix/b |
             grep -c -e '^## vuln-' -e 'この PR が直すはずの脆弱性: はい')" "2"
 fi
 

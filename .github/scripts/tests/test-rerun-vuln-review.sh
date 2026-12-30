@@ -364,8 +364,8 @@ if want arguments; then
 fi
 
 if want workflow; then
-    label="ワークフローは手で動かすときだけ動き、検査を動かし直す権限を審査のジョブに持たせない"
-    if perl -0777 -ne '
+    expect_workflow "ワークフローは手で動かすときだけ動き、検査を動かし直す権限を審査のジョブに持たせない" "$WORKFLOW" "$(
+        cat <<'EOF'
         my @want = (
             qr/^name: Vulnerability Review CI$/m,
             qr/^on:\n  workflow_dispatch:\n    inputs:\n      pr:\n/m,
@@ -374,7 +374,6 @@ if want workflow; then
             qr/^  rerun:\n    name: rerun\n    needs: review\n    runs-on: ubuntu-latest\n    permissions:\n      actions: write\n      checks: read\n      contents: read\n      pull-requests: read\n    timeout-minutes: 15\n/m,
             qr/^        run: bash \.github\/scripts\/rerun-vuln-review\.sh "\$PR_NUMBER"$/m,
         );
-        my @missing;
         for my $re (@want) { push @missing, "$re" unless $_ =~ $re }
         my ($on) = /^on:\n((?:  .*\n|\n)*?)(?=^\S)/m;
         my @events = ($on // "") =~ /^  (\w+):/mg;
@@ -384,12 +383,8 @@ if want workflow; then
         my @runs = /^\s+run: (.*)$/mg;
         push @missing, "ほかのコマンドを動かしている: @runs"
             if grep { !m{\Abash \.github/scripts/(?:vuln-review-ci|rerun-vuln-review)\.sh } } @runs;
-        if (@missing) { print "$_\n" for @missing; exit 1 }
-    ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
-        ok "$label"
-    else
-        ng "${label}: $(cat "$WORK/workflow.out")"
-    fi
+EOF
+    )"
 fi
 
 finish_tests

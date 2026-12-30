@@ -27,21 +27,18 @@ mkdir -p "$WORK/bin" "$FIX"
 cat >"$WORK/bin/gh" <<'GH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FIX/calls.txt"
+# 使い方: reply <問い合わせの回数を書くファイル> <一覧のファイルの名前の、最初の「.」より前>
+reply() {
+    local n
+    n=$(($(cat "$FIX/$1" 2>/dev/null || echo 0) + 1))
+    echo "$n" >"$FIX/$1"
+    [ ! -f "$FIX/$2.$n.fail" ] || exit 1
+    while [ "$n" -gt 1 ] && [ ! -f "$FIX/$2.$n.json" ]; do n=$((n - 1)); done
+    cat "$FIX/$2.$n.json"
+}
 case "$2" in
-    */attempts/*/jobs*)
-        n=$(($(cat "$FIX/count" 2>/dev/null || echo 0) + 1))
-        echo "$n" >"$FIX/count"
-        [ ! -f "$FIX/jobs.$n.fail" ] || exit 1
-        while [ "$n" -gt 1 ] && [ ! -f "$FIX/jobs.$n.json" ]; do n=$((n - 1)); done
-        cat "$FIX/jobs.$n.json"
-        ;;
-    */workflows/guardrails.yaml/runs*)
-        n=$(($(cat "$FIX/runs-count" 2>/dev/null || echo 0) + 1))
-        echo "$n" >"$FIX/runs-count"
-        [ ! -f "$FIX/runs.$n.fail" ] || exit 1
-        while [ "$n" -gt 1 ] && [ ! -f "$FIX/runs.$n.json" ]; do n=$((n - 1)); done
-        cat "$FIX/runs.$n.json"
-        ;;
+    */attempts/*/jobs*) reply count jobs ;;
+    */workflows/guardrails.yaml/runs*) reply runs-count runs ;;
     */logs)
         id=${2%/logs}
         cat "$FIX/log.${id##*/}.txt"
@@ -80,12 +77,7 @@ runs() {
             | {id: (.[0] | tonumber), run_number: (.[1] | tonumber), run_attempt: (.[2] | tonumber),
                event: .[3], head_sha: .[4]}]}' >"$FIX/runs.$n.json"
 }
-reset() { rm -f "$FIX"/*; }
-run() {
-    OUT=$(bash "$SCRIPT" "$@" 2>&1)
-    RC=$?
-}
-has() { if grep -qF -- "$2" <<<"$OUT"; then ok "$1"; else ng "$1(出力に「$2」が無い: $OUT)"; fi; }
+run() { exec_script "$@"; }
 
 if want all_success; then
     echo "[all_success] すべての組が success なら、終わるまで待ってから成功する"

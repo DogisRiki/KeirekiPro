@@ -1459,16 +1459,18 @@ if want dispatch_steps; then
         "$(jq '[.jobs | (.dispatch, .sweep) | ."timeout-minutes" | tostring] == ["30","30"]' "$DJ")"
     idx_of() { jq -r --arg j "$1" --arg p "$2" '[.jobs[$j].steps[]? | .run // "" | test($p)] | index(true) // -1' "$DJ"; }
     d=$(idx_of dispatch '(^|[^-[:alnum:]_])claude-auto-fix-dispatch\.sh')
-    s=$(idx_of sweep '(^|[^-[:alnum:]_])claude-auto-fix-sweep\.sh')
     bad=""
-    for t in test-claude-auto-fix-workflows test-claude-auto-fix-dispatch test-lib-claude-auto-fix; do
-        i=$(idx_of dispatch "tests/$t\\.sh")
-        { [ "$i" -ge 0 ] && [ "$d" -gt "$i" ]; } || bad="$bad dispatch:$t"
-    done
-    for t in test-claude-auto-fix-sweep test-lib-claude-auto-fix; do
-        i=$(idx_of sweep "tests/$t\\.sh")
-        { [ "$i" -ge 0 ] && [ "$s" -gt "$i" ]; } || bad="$bad sweep:$t"
-    done
+    while read -r j script tests; do
+        s=$(idx_of "$j" "(^|[^-[:alnum:]_])${script}\\.sh")
+        for t in $tests; do
+            i=$(idx_of "$j" "tests/$t\\.sh")
+            { [ "$i" -ge 0 ] && [ "$s" -gt "$i" ]; } || bad="$bad $j:$t"
+        done
+    done <<'EOF'
+dispatch claude-auto-fix-dispatch test-claude-auto-fix-workflows test-claude-auto-fix-dispatch test-lib-claude-auto-fix
+sweep claude-auto-fix-sweep test-claude-auto-fix-sweep test-lib-claude-auto-fix
+run-branch claude-auto-fix-run-branch test-claude-auto-fix-run-branch test-lib-claude-auto-fix
+EOF
     check "スクリプトを呼ぶ前に、ワークフローのテストとスクリプトのテストと共通の関数のテストを流す(外れ:${bad:- なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
     # 振り分けのスクリプトが dependabot で呼ぶ、赤の検査を動かし直すスクリプトのテストも、スクリプトを呼ぶ前に流す
@@ -1477,13 +1479,15 @@ if want dispatch_steps; then
     check "Test dispatch script の手順が test-claude-auto-fix-dependabot-rerun.sh を流す(手順: ${tds:-なし})" \
         "$(if has "$tds" "bash .github/scripts/tests/test-claude-auto-fix-dependabot-rerun.sh" && [ "$i" -ge 0 ] && [ "$d" -gt "$i" ]; then
             echo true; else echo false; fi)"
-    tb=$(jq -r '[.jobs | (.dispatch, .sweep) | .steps[]? | .run // "" | select(test("tests/test-"))] | .[]' "$DJ" |
+    tb=$(jq -r '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]? | .run // "" | select(test("tests/test-"))] | .[]' "$DJ" |
         sed 's/[[:space:]]*$//' | grep -vxE 'bash \.github/scripts/tests/test-[a-z-]+\.sh( && bash \.github/scripts/tests/test-[a-z-]+\.sh)*' | tr '\n' ' ')
     check "テストの手順は、テストを bash で呼んで && でつなぐだけで、失敗を握りつぶさない(外れ: ${tb:-なし})" "$([ -z "$tb" ] && echo true || echo false)"
+    check "テストの手順に if と continue-on-error が無い" \
+        "$(jq '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]? | select((.run // "") | test("tests/test-"))] as $tests
+            | ($tests | length > 0) and ([$tests[] | select(has("if") or has("continue-on-error"))] | length == 0)' "$DJ")"
     check "テストが失敗したら、スクリプトの手順を動かさない" \
-        "$(jq '([.jobs | (.dispatch, .sweep) | .steps[]? | select(((.run // "") | test("tests/test-")) and ((."continue-on-error" // false) | tostring) != "false")] | length == 0)
-            and ([.jobs | (.dispatch, .sweep) | .steps[]? | select((.run // "") | test("claude-auto-fix-(dispatch|sweep)\\.sh")) | select(.if != null and .if != "")] | length == 0)
-            and ([.jobs | (.dispatch, .sweep) | .steps[]?] | length > 0)' "$DJ")"
+        "$(jq '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]?] as $steps | ($steps | length > 0)
+            and ([$steps[] | select((.run // "") | test("claude-auto-fix-(dispatch|sweep|run-branch)\\.sh")) | select(.if != null and .if != "")] | length == 0)' "$DJ")"
     # dispatch の手順を、2つのスクリプトを差し替えたフォルダで、きっかけごとに動かす。
     # workflow_run は、今の4つのワークフローの終わりでは trigger、ほかのワークフロー(CAF_CHECK_WORKFLOWS と、知らない名前)の
     # 終わりでは dependabot、workflow_dispatch は manual、schedule は retry で呼び、ほかのきっかけでは呼ばずに失敗する
@@ -1544,21 +1548,6 @@ if want dispatch_run_branch; then
                 | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false"))
             and ([$r.steps[]? | select((.run // "") | test("tests/test-"))] as $t
                 | ($t | length) > 0 and all($t[]; tojson | test("secrets|github\\.token") | not))' "$DJ" 2>/dev/null || echo false)"
-    # テストの手順が失敗したら、run-branch ジョブはスクリプトを呼ばずに止まる
-    rb_idx() { jq -r --arg p "$1" '[.jobs["run-branch"].steps[]? | .run // "" | test($p)] | index(true) // -1' "$DJ"; }
-    s=$(rb_idx '(^|[^-[:alnum:]_])claude-auto-fix-run-branch\.sh')
-    bad=""
-    for t in test-claude-auto-fix-run-branch test-lib-claude-auto-fix; do
-        i=$(rb_idx "tests/$t\\.sh")
-        { [ "$i" -ge 0 ] && [ "$s" -gt "$i" ]; } || bad="$bad 順番:$t"
-    done
-    jq -e '[.jobs["run-branch"].steps[]? | select((.run // "") | test("tests/test-")) | select(has("if") or has("continue-on-error"))]
-        | length == 0' "$DJ" >/dev/null 2>&1 || bad="$bad if/continue-on-error"
-    tb=$(jq -r '[.jobs["run-branch"].steps[]? | .run // "" | select(test("tests/test-"))] | .[]' "$DJ" |
-        sed 's/[[:space:]]*$//' | grep -vxE 'bash \.github/scripts/tests/test-[a-z-]+\.sh( && bash \.github/scripts/tests/test-[a-z-]+\.sh)*' | tr '\n' ' ')
-    [ -z "$tb" ] || bad="$bad テストの呼び方:$tb"
-    check "run-branch ジョブが、テストを流す手順のあとに claude-auto-fix-run-branch.sh を呼び、テストを流す手順に if と continue-on-error が無い(外れ:${bad:- なし})" \
-        "$([ -z "$bad" ] && echo true || echo false)"
 fi
 
 # lib-claude-auto-fix.sh の定数 CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED CAF_RERUN_NEEDS

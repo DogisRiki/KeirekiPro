@@ -66,21 +66,18 @@ run() {
     SUMMARY=$(cat "$WORK/summary.md")
     OUT=$(cat "$WORK/out.log")
 }
-# 使い方: has <名前> <全体> <含むはずの文字列> / lacks <名前> <全体> <含まないはずの文字列>
-has() { if [[ "$2" == *"$3"* ]]; then ok "$1"; else ng "$1(無い文字列: [$3] 全体: [$2])"; fi; }
-lacks() { if [[ "$2" != *"$3"* ]]; then ok "$1"; else ng "$1(あった文字列: [$3])"; fi; }
 
 T1=2026-12-14T10:00:00Z T2=2026-12-15T10:00:00Z
 
 if want stops-on-unapplied; then
     run "$LATER" "$(apply_run "$BASE" $T1)"
     expect_eq "適用していない変更があれば止まる" "$RC" 1
-    has "先に Terraform Apply を動かすよう出す" "$SUMMARY" "## 先に Terraform Apply を動かしてください"
-    has "止まった理由をログにも出す" "$OUT" "::error::先に Terraform Apply を動かしてください"
-    has "terraform を変えたコミットを出し、HTML の記号を文字にする" "$SUMMARY" "[\`${TF:0:8}\`](https://github.com/owner/repo/commit/${TF}) feat: キューを足す &lt;b&gt;&amp; (#5)"
-    lacks "アプリだけのコミットを出さない" "$SUMMARY" "(#6)"
-    lacks "文書だけのコミットを出さない" "$SUMMARY" "(#3)"
-    has "main の成功した実行だけを問い合わせる" "$(cat "$WORK/gh.log")" "workflows/terraform-apply.yaml/runs?branch=main&status=success"
+    expect_has "先に Terraform Apply を動かすよう出す" "$SUMMARY" "## 先に Terraform Apply を動かしてください"
+    expect_has "止まった理由をログにも出す" "$OUT" "::error::先に Terraform Apply を動かしてください"
+    expect_has "terraform を変えたコミットを出し、HTML の記号を文字にする" "$SUMMARY" "[\`${TF:0:8}\`](https://github.com/owner/repo/commit/${TF}) feat: キューを足す &lt;b&gt;&amp; (#5)"
+    expect_lacks "アプリだけのコミットを出さない" "$SUMMARY" "(#6)"
+    expect_lacks "文書だけのコミットを出さない" "$SUMMARY" "(#3)"
+    expect_has "main の成功した実行だけを問い合わせる" "$(cat "$WORK/gh.log")" "workflows/terraform-apply.yaml/runs?branch=main&status=success"
 fi
 
 if want passes-when-applied; then
@@ -118,15 +115,15 @@ fi
 if want no-apply-run; then
     run "$LATER" ""
     expect_eq "成功した Terraform Apply が無ければ止まる" "$RC" 1
-    has "見つからないことを出す" "$SUMMARY" "成功した Terraform Apply の実行が見つかりません"
+    expect_has "見つからないことを出す" "$SUMMARY" "成功した Terraform Apply の実行が見つかりません"
 fi
 
 if want reason-given; then
     run "$LATER" "$(apply_run "$BASE" $T1)" $'  使わない部品を消すため <i>\n## 見出し  '
     expect_eq "理由があれば進む" "$RC" 0
-    has "理由を1行で、HTML の記号を文字にして出す" "$SUMMARY" "- 書かれた理由: 使わない部品を消すため &lt;i&gt; ## 見出し"$'\n'
-    has "理由で進むときも、変更したコミットを出す" "$SUMMARY" "(#5)"
-    lacks "理由で進むときは、止めた文を出さない" "$SUMMARY" "先に Terraform Apply を動かしてください"
+    expect_has -x "理由を1行で、HTML の記号を文字にして出す" "$SUMMARY" "- 書かれた理由: 使わない部品を消すため &lt;i&gt; ## 見出し"
+    expect_has "理由で進むときも、変更したコミットを出す" "$SUMMARY" "(#5)"
+    expect_lacks "理由で進むときは、止めた文を出さない" "$SUMMARY" "先に Terraform Apply を動かしてください"
     run "$LATER" "$(apply_run "$BASE" $T1)" $' \t '
     expect_eq "空白だけの理由では進まない" "$RC" 1
     run "$LATER" "$(apply_run "$TF" $T1)" "理由"
