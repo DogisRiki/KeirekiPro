@@ -626,7 +626,8 @@ our $LEX_DEPTH  = 0;
 our $EVAL_DEPTH = 0;
 my $NEST_MAX = 30;
 
-sub _new_word { return { lit => '', pat => '', uq => '', undet => 0, glob => 0, brace => 0, subs => [], raw => '' } }
+# segs は、字句の部分を [足した関数, 文字] で読んだ順に持つ。引用符と変数の部分を見分けて波かっこを展開するのに使う
+sub _new_word { return { lit => '', pat => '', uq => '', undet => 0, glob => 0, brace => 0, subs => [], raw => '', segs => [] } }
 
 sub _glob_escape {
     my ($t) = @_;
@@ -637,6 +638,7 @@ sub _glob_escape {
 # 引用符の中の文字と、\ で打ち消した文字
 sub _add_q {
     my ($w, $t) = @_;
+    push @{ $w->{segs} }, [\&_add_q, $t];
     $w->{lit} .= $t;
     $w->{pat} .= _glob_escape($t);
 }
@@ -644,6 +646,7 @@ sub _add_q {
 # 引用符の外の文字。* ? [ があればパターンとして展開する
 sub _add_uq {
     my ($w, $t) = @_;
+    push @{ $w->{segs} }, [\&_add_uq, $t];
     $w->{lit} .= $t;
     (my $p = $t) =~ tr{\\}{/};
     $w->{pat} .= $p;
@@ -654,9 +657,79 @@ sub _add_uq {
 # 変数やコマンドの置き換え。この字句の値は決まらない
 sub _add_x {
     my ($w, $t) = @_;
+    push @{ $w->{segs} }, [\&_add_x, $t];
     $w->{lit} .= $t;
     $w->{pat} .= _glob_escape($t);
     $w->{undet} = 1;
+}
+
+# 波かっこの展開で作る字句の数の上限。超えたら、点検できないコマンドとして止める
+my $BRACE_MAX = 10000;
+
+# 並び {x..y} と {x..y..間隔} の値を返す。並びでなければ空を返す
+sub _brace_seq {
+    my ($t) = @_;
+    my ($x, $y, $step) = $t =~ /\A(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.(-?\d+))?\z/ or return;
+    my $num = $x =~ /\d/;
+    return if $num != ($y =~ /\d/ ? 1 : 0);
+    my $width = $num && grep({ /\A-?0\d/ } $x, $y) ? length($x) > length($y) ? length $x : length $y : 0;
+    ($x, $y) = (ord $x, ord $y) unless $num;
+    $step = abs($step || 1);
+    die "波かっこの展開が多すぎて読めない\n" if abs($y - $x) / $step > $BRACE_MAX;
+    my @v;
+    for (my $i = $x; $x <= $y ? $i <= $y : $i >= $y; $i += $x <= $y ? $step : -$step) { push @v, $i }
+    return map { $num ? sprintf("%0${width}d", $_) : chr } @v;
+}
+
+# 字の一覧([足した関数, 文字])の波かっこを、Bash と同じ順に展開し、字の一覧の一覧を返す
+sub _brace_expand {
+    my ($c) = @_;
+    my $is = sub { $c->[$_[0]][0] == \&_add_uq && $c->[$_[0]][1] eq $_[1] };
+    for my $i (0 .. $#$c) {
+        next unless $is->($i, '{');
+        my ($depth, $end, @cut) = (0, undef, $i);
+        for my $j ($i + 1 .. $#$c) {
+            if    ($is->($j, '{')) { $depth++ }
+            elsif ($is->($j, '}')) { if (!$depth--) { $end = $j; last } }
+            elsif (!$depth && $is->($j, ',')) { push @cut, $j }
+        }
+        next unless defined $end;
+        my @in = @$c[$i + 1 .. $end - 1];
+        my @alts;
+        if (@cut > 1) {
+            push @cut, $end;
+            @alts = map { _brace_expand([ @$c[$cut[$_] + 1 .. $cut[$_ + 1] - 1] ]) } 0 .. $#cut - 1;
+        } elsif (!grep { $_->[0] != \&_add_uq } @in) {
+            @alts = map { [[\&_add_q, $_]] } _brace_seq(join '', map { $_->[1] } @in);
+        }
+        next unless @alts;
+        my @tails = _brace_expand([ @$c[$end + 1 .. $#$c] ]);
+        die "波かっこの展開が多すぎて読めない\n" if @alts * @tails > $BRACE_MAX;
+        my @head = @$c[0 .. $i - 1];
+        return map { my $alt = $_; map { [ @head, @$alt, @$_ ] } @tails } @alts;
+    }
+    return $c;
+}
+
+# 波かっこを展開した字句の一覧を返す。コマンドの置き換えは、くり返し点検しないように、最初の字句だけに残す
+sub brace_words {
+    my ($w) = @_;
+    return $w unless $w->{brace};
+    my @c = map { my $s = $_; $s->[0] == \&_add_uq ? map({ [ $s->[0], $_ ] } split //, $s->[1]) : $s } @{ $w->{segs} };
+    my @r;
+    for my $alt (_brace_expand(\@c)) {
+        my $n = _new_word();
+        $_->[0]->($n, $_->[1]) for @$alt;
+        $n->{raw} = $n->{lit};
+        push @r, $n;
+    }
+    # Bash は、引用符の無い空の字句を引数にしない
+    @r = grep { @{ $_->{segs} } } @r;
+    @r = (_new_word()) unless @r;
+    $r[0]{subs} = $w->{subs};
+    my $alts = { words => [ map { { %$_ } } @r ], seen => {} };
+    $_->{alts} = $alts for @r;
+    return @r;
 }
 
 # 字句の値の一部から、新しい字句を作る(--target-directory=X の X など)
@@ -754,7 +827,7 @@ sub _bash_word {
         $first = 0;
     }
     $w->{raw}   = substr($$r, $start, (pos($$r) || 0) - $start);
-    $w->{brace} = $w->{uq} =~ /\{[^{}]*(?:,|\.\.)[^{}]*\}/ ? 1 : 0;
+    $w->{brace} = $w->{uq} =~ /\{.*(?:,|\.\.).*\}/s ? 1 : 0;
     return $w;
 }
 
@@ -1044,7 +1117,7 @@ sub _parse_list {
                 my @vals = _ps_literal_values($x->{subs}[0][1]);
                 if (@vals) { $vals[0]{subs} = $x->{subs}; push @words, @vals; next }
             }
-            if ($x->{redir}) { push @redirs, $x } else { push @words, $x }
+            if ($x->{redir}) { push @redirs, $x } else { push @words, brace_words($x) }
         }
         push @elems, { words => \@words, redirs => \@redirs };
     }
@@ -1173,6 +1246,8 @@ sub check_path {
 # 字句の値を、* ? [ と { , } を展開した値の一覧にする
 sub expand_word {
     my ($S, $w) = @_;
+    # 波かっこから展開した字句は、どれが書き先になるかがコマンドで変わるので、同じ波かっこの字句をすべて書き先とみなす
+    return map { expand_word($S, $_) } @{ $w->{alts}{words} } if $w->{alts};
     return ($w->{lit}) unless $w->{glob} || $w->{brace};
     my $pat = $w->{pat};
     $pat =~ s{\A/([A-Za-z])(?=/|\z)}{$1:} if is_windows();
@@ -1187,6 +1262,11 @@ sub expand_word {
 sub check_word {
     my ($S, $w) = @_;
     return unless $w;
+    if (my $alts = $w->{alts}) {
+        return if $alts->{seen}{ $S->{cwd} // '' }++;
+        check_word($S, $_) for @{ $alts->{words} };
+        return;
+    }
     return suffix_check($S, $w->{lit}) if $w->{undet};
     check_path($S, $_) for expand_word($S, $w);
 }
@@ -1390,7 +1470,8 @@ sub check_redirs {
     for my $x (@$redirs) {
         eval_subs($S, $x->{target}{subs}) if $x->{target};
         eval_subs($S, $x->{subs}) if $x->{subs};
-        check_word($S, $x->{target}) if $x->{out} && $x->{target};
+        next unless $x->{out} && $x->{target};
+        check_word($S, $_) for brace_words($x->{target});
     }
 }
 
@@ -1902,13 +1983,15 @@ sub copy_like {
     }
     elsif (@pos) { push @targets, pop @pos; push @srcs, @pos }
     check_word($S, $_) for @vals, @targets;
+    my %seen;
     for my $target (grep { !$_->{undet} } @targets) {
+        next if $target->{alts} && $seen{ $target->{alts} }++;
         for my $tl (expand_word($S, $target)) {
             my $abs = norm_path($tl, $S->{cwd});
             next unless $tl =~ m{[/\\]\z} || $tl eq '.' || (defined $abs && -d $abs);
             (my $t = $tl) =~ s{(?<=.)[/\\]+\z}{};
             for my $src (grep { !$_->{undet} } @srcs) {
-                for my $sl (expand_word($S, $src)) {
+                for my $sl (expand_word($S, { %$src, alts => undef })) {
                     check_path($S, "$t/$sl") if $parents && !_is_abs(_slashes($sl));
                     (my $b = $sl) =~ s{[/\\]+\z}{};
                     $b =~ s{\A.*[/\\]}{};
@@ -1982,6 +2065,9 @@ sub parse_git {
         my $l = $w->{lit};
         last unless $l =~ /\A-/;
         shift @a;
+        # シェルが -C のフォルダを * や ? で展開すると、見張りのプログラムが見る場所と、git が動く場所が変わる
+        return { unknown => 'git -C のフォルダに、* か ? か [ があります。フォルダの名前をすべて書いてください。' }
+            if $l =~ /\A-C/ && ($w->{glob} || ($l eq '-C' && @a && $a[0]{glob}));
         if ($l eq '-C') {
             return { unknown => 'git -C の値がありません。' } unless @a;
             push @dirs, shift @a;
@@ -3222,16 +3308,17 @@ sub git_push {
     return { deny => "git push の送り先 $remote は、登録された送り先(origin など)ではありません。" };
 }
 
-# 字句の一覧の、波かっこを含む字句のうしろに、波かっこを展開した字句を足した一覧を返す。
-# 波かっこと * を両方含むパスは、check_word が動くフォルダから展開するので、元の字句も残す
-sub _brace_words {
-    my ($args) = @_;
-    my $flags = File::Glob::GLOB_NOCHECK() | File::Glob::GLOB_QUOTE() | File::Glob::GLOB_BRACE();
-    return map {
-        my $w = $_;
-        ($w, $w->{brace} ? map { _word_from($w, $_) } File::Glob::bsd_glob($w->{pat}, $flags) : ());
-    } @$args;
+# うしろの字句を値として読みうる字句か。値を取らないと分かっている書き方のほかのオプションと、値の決まらない字句を含める
+sub _takes_next {
+    my ($w) = @_;
+    return 1 if $w->{undet} || $w->{glob};
+    return $w->{lit} =~ /\A-./ && $w->{lit} !~ /\A(?:-\d+|-[kns]|--[^=]+=.*|--stdout|--no-[a-z-]+)\z/s;
 }
+
+# 検索の文字を値に取るオプション。git shortlog の --committer は値を取らない
+my %GIT_SEARCH = map { $_ => 1 } qw(--grep --author --committer --grep-reflog -S -G);
+my %GIT_SEARCH_SUB = map { $_ => 1 } qw(diff-tree diff-index diff-files range-diff whatchanged reflog rev-list shortlog
+    blame annotate stash);
 
 # git の出力の書き先(--output と、archive と format-patch の -o)を見る。
 # 差分と履歴を扱うサブコマンドの多くが --output を受け付けるので、数え上げの漏れが出ないように、知っているサブコマンドを
@@ -3246,7 +3333,7 @@ sub git_check_output {
             || $sub eq 'format-patch';
     }
     my $T = { %$S, cwd => $dir };
-    my @w = _brace_words($args);
+    my @w = @$args;
     my $short_o = $sub eq 'archive' || $sub eq 'format-patch';
     my ($elsewhere, $rest) = (0, 0);
     # git は、-- や --output を、前のオプションの値として読むことがある(--subject-prefix -- など)。
@@ -3255,10 +3342,22 @@ sub git_check_output {
         my $l = $w[$i]{lit};
         my ($opt, $v) = $l =~ /\A(--output(?:-directory)?)(?:=(.*))?\z/s;
         ($opt, $v) = $l =~ /\A(-[^-o]*o)(.+)?\z/s if $short_o && !defined $opt;
-        check_word($T, defined $v ? _word_from($w[$i], $v) : $w[$i + 1]) if defined $opt;
+        my $value = $i > 0 && _takes_next($w[$i - 1]);
+        # 検索のオプションのうしろの字句は、そのオプションが別のオプションの値でないと分かるときだけ、検索の文字として読む
+        next if $value && $GIT_SEARCH_SUB{$sub} && !$w[$i - 1]{undet} && $GIT_SEARCH{ $w[$i - 1]{lit} }
+            && !($sub eq 'shortlog' && $w[$i - 1]{lit} eq '--committer') && !($i > 1 && _takes_next($w[$i - 2]));
+        if (defined $v) {
+            check_word($T, _word_from($w[$i], $v));
+        } elsif (defined $opt) {
+            # 値が空の変数の字句は、シェルが消すので、そのうしろの字句も書き先として見る
+            for my $j ($i + 1 .. $#w) {
+                check_word($T, $w[$j]);
+                last unless $w[$j]{undet};
+            }
+        }
         $rest = 1 if $l eq '--';
-        # -Sfoo のような別のオプションの値の o を、書き先の指定に数えない
-        $elsewhere = 1 if !$rest && ($l eq '--stdout' || (defined $opt && $opt =~ /\A(?:-o|--output)/));
+        # 別のオプションの値かもしれない字句と、-Sfoo のような値の中の o を、書き先の指定に数えない
+        $elsewhere = 1 if !$rest && !$value && ($l eq '--stdout' || (defined $opt && $opt =~ /\A(?:-o|--output)/));
     }
     # format-patch は、書き先のフォルダが無いときは、今のフォルダにパッチのファイルを書く
     check_path($T, '.') if $sub eq 'format-patch' && !$elsewhere;
@@ -3308,7 +3407,7 @@ sub git_judge {
     return { deny => undef, msg => $S->{res}{msg} } if defined $S->{res}{msg};
 
     if ($GIT_PASS{$sub} || $GIT_READ{$sub} || $sub eq 'archive' || $sub eq 'format-patch') {
-        my @w = _brace_words($g->{args});
+        my @w = @{ $g->{args} };
         # git grep -O は、見つけたファイルをほかのプログラムで開く
         return _cannot('git grep の -O が、ほかのプログラムを動かす')
             if $sub eq 'grep' && grep { !$_->{undet} && $_->{lit} =~ /\A(?:-[^-efABCmO=]*O|--ope)/ } @w;
