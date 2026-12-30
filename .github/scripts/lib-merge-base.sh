@@ -11,7 +11,7 @@ TMP=$(mktemp -d) || exit 2
 [ -n "$TMP" ] && [ -d "$TMP" ] || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-# 使い方: err <文>。::error:: の行を出す。% は GitHub の書式で %25 にする
+# % は GitHub の書式で %25 にする
 err() {
     echo "::error::${1//%/%25}"
 }

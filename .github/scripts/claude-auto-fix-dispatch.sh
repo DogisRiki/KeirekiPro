@@ -533,8 +533,6 @@ collect_codeql() {
     done <<<"$numbers"
 }
 
-# stuck_list
-#   止まった Dependabot の PR の一覧を $TMP/stuck.json に作る。判定できなければ1を返す
 stuck_list() {
     local rc=0
     STUCK_JSON_OUT="$TMP/stuck.json" GITHUB_STEP_SUMMARY=/dev/null \
@@ -549,7 +547,6 @@ stuck_list() {
 }
 
 # consider_stuck <PR の番号> <赤の検査の名前の JSON の配列> <reason> <決まりの2を掛けるか>
-#   直しても緑にならない検査を除き、検査が残れば consider を呼ぶ
 consider_stuck() {
     local n="$1" checks
     checks=$(fixable_red_checks "$REQUIRED" "$2") || {

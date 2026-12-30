@@ -55,7 +55,7 @@ sub command_run_limited {
     my $deadline = Time::HiRes::time() + $seconds;
     while (Time::HiRes::time() < $deadline) {
         if ($r) {
-            # 子が標準出力を閉じるまで読む。パイプが詰まって子が止まらないよう、終わりを待つ前に読み切る
+            # パイプが詰まって子が止まらないよう、終わりを待つ前に読み切る
             my $rin = '';
             vec($rin, fileno($r), 1) = 1;
             next unless select(my $rout = $rin, undef, undef, 0.1) > 0;
@@ -141,7 +141,6 @@ sub _command_quote {
     return "\"$s\"";
 }
 
-# 子に TERM を送り、2秒待っても終わらなければ KILL で止める
 sub _command_stop {
     my ($pid) = @_;
     kill 'TERM', $pid;

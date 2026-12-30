@@ -79,7 +79,6 @@ expect() { # <期待する出力> <説明>
     [ "$OUT" = "$1" ] || die "$2: 期待 '$1' / 実際 '$OUT'"
 }
 
-# 部品を読み込んだシェルで kp_toplevel_of を呼び、出たものを OUT、終了コードを RC に入れる
 top_of() { # <ディレクトリ>...
     # shellcheck source=.claude/hooks/work-folder.sh
     OUT=$(. "$LIB" && kp_toplevel_of "$@")

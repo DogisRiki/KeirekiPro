@@ -509,7 +509,6 @@ if want fetch_fail; then
     run
     expect "分かれ目のコミットがローカルに無く、git fetch が失敗したら止める" 2 \
         has-out "::error::分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました"
-    # 分かれ目のコミットがローカルにあれば、git fetch を省くので、リモートを読めなくても判定できる
     git -C "$G/head" remote set-url origin "file://$G/remote.git"
     git -C "$G/head" fetch -q --no-tags --depth=1 origin "$MB" 2>/dev/null
     git -C "$G/head" remote set-url origin "file://$G/gone.git"

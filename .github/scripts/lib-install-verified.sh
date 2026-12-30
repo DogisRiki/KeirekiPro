@@ -21,14 +21,12 @@ fail() {
     exit 1
 }
 
-# 使い方: check_install_env <版>。版の形と、ランナーの CPU と、GITHUB_PATH があることを確かめる
 check_install_env() {
     [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版の形が違います: $1"
     [ "$(uname -m)" = x86_64 ] || fail "x64 のランナーにだけ対応しています: $(uname -m)"
     [ -n "${GITHUB_PATH:-}" ] || fail "GITHUB_PATH がありません。"
 }
 
-# 終わるときに消す作業のフォルダを WORK に作り、gpg の鍵の置き場をその中の空のフォルダにする
 make_work() {
     WORK=$(mktemp -d)
     GNUPGHOME="$WORK/gnupg"

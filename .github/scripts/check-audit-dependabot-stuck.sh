@@ -110,7 +110,6 @@ report_undecidable() {
         "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
 }
 
-# 判定の基準となるデータが壊れていたら、集計に進まず判定不能で止める。
 audit_check_expected_list "$CHECKS_FILE"
 
 # context → approval_gated の対応表。以降の集計はこの表に載るcontextだけを見る

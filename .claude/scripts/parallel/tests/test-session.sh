@@ -1799,7 +1799,6 @@ t_entered_worktree_usage() {
     done
 }
 
-# 呼び方の誤りで、終了コードが64になり、標準エラーが理由の1行だけであることを確かめる
 usage_error() { # <理由> <session.sh の引数>...
     local want="[parallel] session.sh の呼び方の誤り: $1" err rc
     shift

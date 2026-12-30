@@ -665,8 +665,6 @@ if want fetch_fail; then
     branch_head
     edit README.md readme "readme の変更"
     finish
-    # 分かれ目のコミットをローカルに取り出してから、リモートを読めなくする。
-    # この検査は、コミットがローカルにあっても git fetch を省かない
     git -C "$G/head" fetch -q --no-tags --depth=1 origin "$MB" 2>/dev/null
     git -C "$G/head" remote set-url origin "file://$G/gone.git"
     run

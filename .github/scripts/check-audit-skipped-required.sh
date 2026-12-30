@@ -99,7 +99,6 @@ report_undecidable() {
         "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
 }
 
-# 判定の基準となるデータが壊れていたら、照合にも走査にも進まず判定不能で止める。
 audit_check_expected_list "$CHECKS_FILE"
 
 rules_json=""

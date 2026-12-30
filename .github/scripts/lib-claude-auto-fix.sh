@@ -85,7 +85,6 @@ _caf_fail() {
     return 1
 }
 
-# caf_usage と caf_die は、読み込んだスクリプトの名前を $0 から作って知らせに付ける。
 # コマンド置換の中でも呼ぶので、知らせは標準エラーに書く(Actions は標準エラーの ::error:: も読む)
 caf_usage() {
     echo "::error::$(basename "$0" .sh): $1" >&2

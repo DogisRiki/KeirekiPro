@@ -234,7 +234,6 @@ unfixed_text() {
     } >"$1"
 }
 
-# 種類が container の key の、ラベル container-vuln の Issue の番号を書く。無ければ失敗する
 need_container_issue() {
     local n
     n=$(container_issue "$KEY") || caf_die "ラベル container-vuln の Issue を読めません"

@@ -101,7 +101,6 @@ if ! [[ "$TARGET_MONTH" =~ ^[0-9]{4}(0[1-9]|1[0-2])$ ]]; then
     report_undecidable "対象年月の書式が不正です(YYYYMM を期待): ${TARGET_MONTH}"
 fi
 
-# 判定の基準となるデータが壊れていたら、照合に進まず判定不能で止める。
 audit_check_expected_list "$CHECKS_FILE"
 
 # 停止中と記録されたcontext→参照Issueの対応。一覧に無いcontextはここに

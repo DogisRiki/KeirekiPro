@@ -10,13 +10,8 @@
 # 判定が一度も完了していないのに「逸脱あり」として扱われる。
 #
 # 使い方: source .github/scripts/lib-audit-check.sh
-# テスト: source する6本の判定スクリプトのテスト(.github/scripts/tests/test-check-audit-*.sh と
-#   test-check-canary-results.sh)。判定不能の報告の全文と、Summary に書けないときの終了コードは
-#   test-check-audit-scan-freshness.sh が確かめる
 # =====================================================================
 
-# 使い方: audit_require_env <環境変数の名前>...
-# 渡した順に確かめ、空か無いものがあれば ::error:: の行を出して 2 で終わる。
 # 欠落を ${n:?} に任せると、終了コード1(逸脱あり)になる。
 audit_require_env() {
     local v
@@ -28,7 +23,6 @@ audit_require_env() {
     done
 }
 
-# NOW_EPOCH が無ければ今の時刻を入れる。形が違えば ::error:: の行を出して 2 で終わる。
 # 算術展開に入る値なので、API に問い合わせる前に形を確かめる。英字は未定義の変数、
 # 先頭の 0 は8進数として扱われ、算術展開の誤りになるか(010 のように)別の値として
 # 黙って通る。桁数が多すぎると64ビットを溢れて折り返す。先頭0なし・12桁までに限る。

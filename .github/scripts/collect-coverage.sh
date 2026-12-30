@@ -81,7 +81,6 @@ is_number() {
     grep -qE '^[0-9]+(\.[0-9]+)?$' <<<"$1"
 }
 
-# 使い方: percent_or <数> <数でないときの文> → 「<数>%」または渡した文
 percent_or() {
     if is_number "$1"; then
         printf '%s%%' "$1"

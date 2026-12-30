@@ -53,7 +53,6 @@
 # テスト: .github/scripts/tests/test-lib-notice-comment.sh
 # =====================================================================
 
-# 環境変数と jq を確かめる。足りなければ gh を1度も呼ばずに 1 を返す。
 # _notice_require と _notice_valid_number は、lib-ledger-issue.sh の関数も呼ぶ。
 _notice_require() {
     local v

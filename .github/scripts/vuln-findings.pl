@@ -1198,7 +1198,6 @@ sub cmd_issue {
     print_json({ area => $mark->{area}, open => $issue->{is_open} ? 1 : 0, text => $text });
 }
 
-# 使い方: input_text(<空のときの失敗の文>)   --text のファイルの文を、Issue に書ける形で、末尾に改行を付けて返す
 sub input_text {
     my ($empty) = @_;
     my $text = read_file(option('text'));
