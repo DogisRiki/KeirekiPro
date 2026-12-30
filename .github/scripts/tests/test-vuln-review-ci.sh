@@ -11,7 +11,8 @@
 #     指摘の欄 ORIGIN、SAME_AS、PLACE は、$WORK/claude.origin、claude.same_as、claude.place の値にする。
 #     呼ばれるたびに、受け持ちの番号を $WORK/claude.calls に1行足す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
-# 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。空ならすべてを流す。
+# 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
+# 空なら、場合ごとにこのテストを起動し直し、すべての場合を同時に流す(lib-test.sh の run_cases_in_parallel)。
 # =====================================================================
 # perl に渡す式と Markdown の ` を、単引用符の中にそのまま書く
 # shellcheck disable=SC2016
@@ -23,6 +24,14 @@ APP_TREE="$(dirname "$TESTS_DIR")/vuln-review-app-tree.pl"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$TESTS_DIR/lib-test.sh"
 CASE_HOOK=show_case
+
+# 場合は、それぞれ自分の一時フォルダに origin と偽物を作り、start_pr で状態を作り直してから始まるので、
+# 同時に実行しても互いの結果を変えない
+if [ -z "$CASE" ]; then
+    run_cases_in_parallel "$0"
+    finish_tests
+    exit
+fi
 
 export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AGAIN GH_TOKEN FINDINGS_TOKEN CLAUDE_CODE_OAUTH_TOKEN HAS_KEYS HEAD_REPO BASE_REPO HEAD_REF LABELS
@@ -160,6 +169,21 @@ start_pr() {
     git checkout -q -B pr
     rm -f "$WORK"/gh.log "$WORK"/store.json "$WORK"/fail "$WORK"/claude.*
     echo ok >"$WORK/claude_mode"
+}
+
+# いまの状態(2つのリポジトリ、CI の作業フォルダ、偽物の状態)を取っておき、restore_state で同じ状態に戻す。
+# 同じ変更と審査から始まる確かめのたびに、審査を最初からやり直すと長くかかるためである
+STATE_DIRS=(dev origin.git ci rt)
+keep_state() {
+    rm -rf "$WORK/kept"
+    mkdir "$WORK/kept" || exit 1
+    (cd "$WORK" && cp -a "${STATE_DIRS[@]}" store.json gh.log claude_mode claude.* kept/) || exit 1
+}
+restore_state() {
+    cd "$WORK" || exit 1
+    rm -rf "${STATE_DIRS[@]}" "$WORK"/fail "$WORK"/claude.*
+    cp -a kept/. . || exit 1
+    cd "$WORK/dev" || exit 1
 }
 
 # 使い方: change_app <中身>   アプリのコードを変えて PR に送る
@@ -440,20 +464,19 @@ if want dismiss; then
 fi
 
 if want evidence; then
-    dismiss_with_evidence() {
-        start_pr
-        printf 'package internal\n\nfunc check(id string) bool {\n\treturn id != ""\n}\n' >backend/internal/check.go
-        change_app 'user := findRaw(id)'
-        echo finding >"$WORK/claude_mode"
-        review_round
-        anchor=$(perl "$(dirname "$SCRIPT")/vuln-findings.pl" anchor --commit="$HEAD_SHA" --place=backend/internal/check.go:4)
-        body="<!-- vuln-evidence v1 {\"commit\":\"$HEAD_SHA\",\"anchors\":[$anchor]} -->"
-        store "act(1, 'comment', 'DogisRiki-bot', q{$body
+    start_pr
+    printf 'package internal\n\nfunc check(id string) bool {\n\treturn id != ""\n}\n' >backend/internal/check.go
+    change_app 'user := findRaw(id)'
+    echo finding >"$WORK/claude_mode"
+    review_round
+    anchor=$(perl "$(dirname "$SCRIPT")/vuln-findings.pl" anchor --commit="$HEAD_SHA" --place=backend/internal/check.go:4)
+    body="<!-- vuln-evidence v1 {\"commit\":\"$HEAD_SHA\",\"anchors\":[$anchor]} -->"
+    store "act(1, 'comment', 'DogisRiki-bot', q{$body
 根拠の文})"
-        human 1 close NOT_PLANNED
-        review_round
-    }
-    dismiss_with_evidence
+    human 1 close NOT_PLANNED
+    review_round
+    keep_state
+    dismissed_head=$HEAD_SHA
     expect_eq "根拠のある取り下げで合格にする" "$(gate)" "0"
     echo vuln-1 >"$WORK/claude.same_as"
     printf 'package internal\n\nfunc unrelated() {}\n' >backend/internal/unrelated.go
@@ -465,12 +488,15 @@ if want evidence; then
     review_round
     expect_eq "根拠のコードが変われば、取り下げは効かなくなる" "$ACTION $(gate) $(issues)" "review 1 1:OPEN:origin/pr"
 
+    restore_state
+    HEAD_SHA=$dismissed_head
+    echo vuln-1 >"$WORK/claude.same_as"
+    AGAIN=true review_round
+    keep_state
     # 使い方: evidence_broken <名前> <コメントを変える perl の文>
     evidence_broken() {
         local before
-        dismiss_with_evidence
-        echo vuln-1 >"$WORK/claude.same_as"
-        AGAIN=true review_round
+        restore_state
         before=$(gate)
         store "$2"
         AGAIN=true review_round
@@ -599,13 +625,15 @@ if want filing; then
     review_round
     expect_eq "書き換えられた状態のファイルは使わずに、審査し直す" "$ACTION $(state status) $(issues)" "review remaining 1:OPEN:origin/pr"
 
+    start_pr
+    change_app 'user := findSafe(id)'
+    review_round
+    store '$s->{before} = $s->{files}{7}{content}'
+    AGAIN=true review_round
+    keep_state
     # 使い方: distrusted <名前> <状態のファイルを変える perl の文>   合格にした PR で、状態を使わずに審査し直すかを確かめる
     distrusted() {
-        start_pr
-        change_app 'user := findSafe(id)'
-        review_round
-        store '$s->{before} = $s->{files}{7}{content}'
-        AGAIN=true review_round
+        restore_state
         review_round
         expect_eq "$1: 前は、状態を使う" "$ACTION" "none"
         store "$2"
