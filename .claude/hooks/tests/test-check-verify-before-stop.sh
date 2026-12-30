@@ -12,6 +12,8 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-verify-before-stop.sh"
@@ -45,13 +47,7 @@ WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 OUT="$WT/.claude/worktrees/gate-work-feat-out"
 REC_DIR="$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/keirekipro-gate-work"
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
+RUN_TEST_SETUP=reset_folders
 
 # 外の作業フォルダを片付け、2つの作業フォルダを、最初のコミットの状態に戻し、記録を消す(場合の中で足したコミットも戻す)
 reset_folders() {
@@ -65,22 +61,6 @@ reset_folders() {
         git -C "$d" reset -q --hard "$SEED"
         git -C "$d" clean -q -fdx
     done
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    reset_folders
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
 }
 
 # Stop フックの入力の JSON を作る(cwd が空なら cwd の欄を入れない)
@@ -591,13 +571,7 @@ t_other_background_task_blocks() {
     expect_areas backend
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 echo "--- 作業フォルダの決め方(要件2.5)"
 run_test "cwd が worktree のとき worktree の変更と記録を見る" t_worktree_uses_worktree_changes_and_record
@@ -640,6 +614,4 @@ run_test "外の作業フォルダの品質チェックの実行中は、記録�
 run_test "品質チェックが終わったあとは、記録が無ければ止める" t_finished_check_blocks
 run_test "品質チェックでないコマンドだけを実行しているときは止める" t_other_background_task_blocks
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

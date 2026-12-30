@@ -51,8 +51,9 @@ jobs=$((cpus < JOBS_MAX ? cpus : JOBS_MAX))
 # 「for …; do run_test …; done」のように、行の途中にある呼び出しも数える
 split_cases() { # <ファイル>
     local names calls
+    # KP_TEST_CASE で関数を選ぶ run_test を、自分で定義するテストか、共通の lib-run-test.sh から読み込むテストだけを分ける
     # shellcheck disable=SC2016 # テストのファイルに書かれた変数の名前をそのまま探す
-    grep -qF 'case " $KP_TEST_CASE " in *" $fn "*)' "$1" || return 0
+    grep -qF 'case " $KP_TEST_CASE " in *" $fn "*)' "$1" || grep -qE '^\. .*/lib-run-test\.sh"$' "$1" || return 0
     names=$(sed -n 's/^run_test .*[[:space:]]\([A-Za-z_][A-Za-z0-9_]*\)$/\1/p' "$1")
     calls=$(grep -vE '^[[:space:]]*#' "$1" | grep -oE '(^|[^[:alnum:]_])run_test[[:space:]]' | grep -c .)
     [ "$(printf '%s\n' "$names" | grep -c .)" = "$calls" ] || return 0

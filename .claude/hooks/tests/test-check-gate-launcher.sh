@@ -14,6 +14,8 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)と git
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -28,29 +30,6 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 : >"$WORK/gitconfig"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 # clone の今のコミットを、手元の refs/remotes/origin/main にする
 publish() {
@@ -237,13 +216,7 @@ t_settings_calls_hook() {
     ' -- "$ROOT/.claude/settings.json" || die "settings.json の項目が決まりと違う"
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 run_test "起動の部品が置かれ、この clone が登録されていると通す" t_installed_passes
 run_test "起動の部品が置かれていないと依頼を止め、install-launcher.sh のコマンドを理由に書く" t_not_installed_blocks
@@ -254,6 +227,4 @@ run_test "手元の origin の main が古いとき、理由に書いたコマ�
 run_test "origin の main に雛形が無いと通す" t_no_template_passes
 run_test "UserPromptSubmit に check-gate-launcher.sh がある" t_settings_calls_hook
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

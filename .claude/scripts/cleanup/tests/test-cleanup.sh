@@ -288,7 +288,9 @@ t_caches() {
     has "backend のキャッシュ: 19.3GBを削除した" && has "ビルドのキャッシュ: 20.19GBを削除した" \
         && has "Docker の使用量: 90.0GBから60.0GBに減った" || return 1
     grep -qx 'buildx prune -f --filter until=24h --max-used-space 10000000000' "$FAKE_LOG" \
-        || die "ビルドのキャッシュの上限か、直近の1日の除外が違う"
+        || die "ビルドのキャッシュの上限か、直近の1日の除外が違う" || return 1
+    ! grep -qE '^(desktop|stop|restart|kill|system|compose|rm )|volume prune' "$FAKE_LOG" \
+        || die "Docker かコンテナを停止するコマンドか、範囲の広い削除を実行した: $(cat "$FAKE_LOG")"
 }
 
 t_cache_error() {
@@ -356,13 +358,6 @@ t_lock() {
     [ ! -e "$STATE/cleanup.lock" ] || die "ロックを外していない"
 }
 
-t_never_stops_docker() {
-    export FAKE_TOTAL=1GB FAKE_FREED=1
-    run "$WT_DIR"
-    ! grep -qE '^(desktop|stop|restart|kill|system|compose|rm )|volume prune' "$FAKE_LOG" \
-        || die "Docker かコンテナを停止するコマンドか、範囲の広い削除を実行した: $(cat "$FAKE_LOG")"
-}
-
 t_trim() {
     local c="$TMP_ROOT/cache" i out
     rm -rf "$c"
@@ -415,14 +410,13 @@ run_test "書き込みを禁止した古いフォルダも削除する" t_temp_r
 run_test "一時フォルダの中の登録されている worktree を残す" t_temp_worktree_kept
 run_test "worktree が無いボリュームだけを削除し、失敗してもほかの削除を続ける" t_volumes
 run_test "不要なイメージだけを削除し、使用中とほかのアプリのものを残す" t_images
-run_test "2つのキャッシュの減った量を出力する" t_caches
+run_test "2つのキャッシュの減った量を出力し、Docker とコンテナを停止しない" t_caches
 run_test "backend のキャッシュの削除に失敗しても、ほかの削除を続ける" t_cache_error
 run_test "backend のイメージが無いときは、frontend のイメージで backend のキャッシュを削除する" t_cache_other_image
 run_test "Docker のデータを削除したときだけ案内する" t_notice
 run_test "前回から1日が過ぎるまで何も削除しない" t_once_a_day
 run_test "Docker に接続できないときは一時ファイルだけを削除する" t_docker_down
 run_test "同時に2つ実行しない" t_lock
-run_test "Docker とコンテナを停止しない" t_never_stops_docker
 run_test "Go のビルドのキャッシュを古い順に削除し、直近の1日の分を残す" t_trim
 run_test "手順の文書とプログラムの出力が合っている" t_docs
 

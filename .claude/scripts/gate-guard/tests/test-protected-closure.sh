@@ -19,30 +19,14 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)。git は使わない(コンテナに読むだけの形で渡したフォルダでも流せる)
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/lib-run-test.sh"
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 LIST="$ROOT/.claude/scripts/gate-guard/protected.json"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 WORK=$(cd "$TMP_ROOT" && pwd)
-
-pass=0
-fail=0
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 # フックから届くファイルを「<パス><タブ><そのパスを参照したファイル>」の行で出す perl のプログラム。引数はリポジトリの最上位
 tracer_src() {
@@ -281,14 +265,14 @@ print "$_\t$reached{$_}\n" for sort keys %reached;
 PERL
 }
 
-# 保護の一覧と、届くファイルの一覧を比べる perl のプログラム。引数は <protected.json> <届くファイルの一覧> <調べること>
+# 保護の一覧と、届くファイルの一覧を比べる perl のプログラム。引数は <protected.json> <届くファイルの一覧>
 checker_src() {
     cat <<'PERL'
 use strict;
 use warnings;
 use JSON::PP;
 
-my ($list_file, $reached_file, $what) = @ARGV;
+my ($list_file, $reached_file) = @ARGV;
 open my $lf, '<:raw', $list_file or die "保護の一覧を読めない: $list_file\n";
 my $list = JSON::PP->new->decode(do { local $/; <$lf> });
 close $lf;
@@ -317,64 +301,31 @@ sub listed {
 }
 
 my @bad;
-if ($what eq 'listed') {
-    push @bad, "届くファイルに .claude/settings.json が無い(たどれていない)" unless exists $reached{'.claude/settings.json'};
-    push @bad, "届くファイルが .claude/settings.json のほかに無い(たどれていない)" if keys %reached < 2;
-    for my $p (sort keys %reached) {
-        push @bad, "保護の一覧の protected にも everywhere にも無い: $p($reached{$p} から届く)" unless listed($p);
-    }
-} elsif ($what eq 'unreached') {
-    push @bad, "保護の一覧の unreached が空" unless @unreached;
-    for my $p (@unreached) {
-        push @bad, "unreached のファイルにフックから届く: $p($reached{$p} から届く)" if exists $reached{$p};
-    }
-} elsif ($what eq 'everywhere') {
-    push @bad, "everywhere に .claude/settings.local.json が無い" unless grep { $_ eq '.claude/settings.local.json' } @everywhere;
-} else {
-    die "知らない調べること: $what\n";
+push @bad, "届くファイルに .claude/settings.json が無い(たどれていない)" unless exists $reached{'.claude/settings.json'};
+push @bad, "届くファイルが .claude/settings.json のほかに無い(たどれていない)" if keys %reached < 2;
+for my $p (sort keys %reached) {
+    push @bad, "保護の一覧の protected にも everywhere にも無い: $p($reached{$p} から届く)" unless listed($p);
 }
+push @bad, "保護の一覧の unreached が空" unless @unreached;
+for my $p (@unreached) {
+    push @bad, "unreached のファイルにフックから届く: $p($reached{$p} から届く)" if exists $reached{$p};
+}
+push @bad, "everywhere に .claude/settings.local.json が無い" unless grep { $_ eq '.claude/settings.local.json' } @everywhere;
 print "$_\n" for @bad;
 exit(@bad ? 1 : 0);
 PERL
 }
 
-trace() {
-    perl -e "$(tracer_src)" "$ROOT" >"$WORK/reached.txt" || {
-        echo "フックから届くファイルをたどれなかった"
-        return 1
-    }
-}
-
-t_reached_files_are_listed() {
-    trace || return 1
+t_protected_list_covers_hooks() {
+    perl -e "$(tracer_src)" "$ROOT" >"$WORK/reached.txt" || die "フックから届くファイルをたどれなかった"
     echo "--- フックから届くファイル(パスと、参照したファイル)"
     cat "$WORK/reached.txt"
     echo "---"
-    perl -e "$(checker_src)" "$LIST" "$WORK/reached.txt" listed
+    perl -e "$(checker_src)" "$LIST" "$WORK/reached.txt"
 }
 
-t_unreached_files_are_not_reached() {
-    trace || return 1
-    perl -e "$(checker_src)" "$LIST" "$WORK/reached.txt" unreached
-}
+check_case_names
 
-t_everywhere_has_settings_local() {
-    : >"$WORK/reached.txt"
-    perl -e "$(checker_src)" "$LIST" "$WORK/reached.txt" everywhere
-}
+run_test "フックから届くファイルがすべて protected か everywhere に入り、unreached のファイルには届かず、everywhere に .claude/settings.local.json がある(要件3の1、要件3の4)" t_protected_list_covers_hooks
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
-
-run_test "フックから届くファイルがすべて protected か everywhere に入っている(要件3の1)" t_reached_files_are_listed
-run_test "unreached のファイルにフックから届かない(要件3の1)" t_unreached_files_are_not_reached
-run_test "everywhere に .claude/settings.local.json がある(要件3の4)" t_everywhere_has_settings_local
-
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

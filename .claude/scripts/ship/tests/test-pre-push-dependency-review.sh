@@ -18,13 +18,8 @@ trap 'rm -rf "$TMP_RAW"' EXIT
 # PATH には、区切りの : を含まない元の形(/tmp/...)を足す
 TMP_ROOT=$(cd "$TMP_RAW" && { pwd -W 2>/dev/null || pwd -P; })
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
-has() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else ng "$1 (出力に [$3] が無い)"; fi; }
-hasnt() { if printf '%s' "$2" | grep -qF -- "$3"; then ng "$1 (出力に [$3] がある)"; else ok "$1"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 # 偽の gh。--jq の式で、名前を返す問い合わせか、脆弱性の行を返す問い合わせかを見分ける。
 # STUB/fail があれば失敗する。呼ばれた引数を STUB/calls に1行ずつ書く
@@ -149,6 +144,4 @@ out=$(perl "$DEPS" "$D/base" "$D/head")
 has "1行の形の require を読み、版の先頭の v を落とす" "$out" "$(printf 'gomod\tgithub.com/a/b\t1.2.3')"
 hasnt "module の行を部品として読まない" "$out" "example"
 
-echo ""
-echo "pass=$pass fail=$failn"
-[ "$failn" -eq 0 ]
+finish_tests

@@ -67,6 +67,12 @@ wait_past_utc_midnight() {
 # CASE_HOOK に入れて使う
 show_case() { echo "[$1]"; }
 
+# 標準入力の JSON を d に読み、式の値を出力する。使い方: js '<式>'
+js() { node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = eval(process.argv[1]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1"; }
+
+# PC の git の設定に名前と署名があっても同じ結果になるように、git を実行する
+g() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+
 # テストの最後の行で呼ぶ。KP_TEST_CASE の名前に合う場合が無かったときと、失敗した確かめがあったときは 1 を返し、
 # どちらも無ければ 0 を返す。テストは、最後の行の返した値を終了コードにして終わる。
 # exit で終わらせないのは、shellcheck が、exit で必ず終わるスクリプトの、名前で呼ばれない関数

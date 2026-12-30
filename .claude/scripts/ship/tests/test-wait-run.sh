@@ -7,6 +7,8 @@
 # 前提: bash・perl(JSON::PP)。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/wait-run.sh"
 TMP_ROOT=$(mktemp -d)
@@ -38,22 +40,11 @@ export FAKE_GH_DIR="$FIX" SHIP_WAIT_INTERVAL=0
 export PATH="$TMP_ROOT/bin:$PATH"
 [ "$(command -v gh)" = "$TMP_ROOT/bin/gh" ] || { echo "偽の gh が PATH の先頭に来ていない"; exit 1; }
 
-pass=0
-fail=0
+reset_fixture() { rm -rf "${FIX:?}"/*; }
+RUN_TEST_SETUP=reset_fixture
+
 SINCE=2026-12-22T03:48:55Z
 URL=https://example.test/runs/7
-
-die() { printf '%s\n' "$*"; exit 1; }
-
-run_test() { # <テスト名> <関数>
-    local out
-    rm -rf "${FIX:?}"/*
-    if out=$("$2" 2>&1); then
-        pass=$((pass + 1)); printf 'ok: %s\n' "$1"
-    else
-        fail=$((fail + 1)); printf 'FAIL: %s\n' "$1"; printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 put() { printf '%s' "$2" >"$FIX/$1"; } # <種類.回数> <中身>
 view() { printf '{"status":"%s","conclusion":"%s","url":"%s"}' "$1" "${2:-}" "$URL"; }
@@ -130,6 +121,8 @@ t_bad_arguments() {
     [ ! -f "$FIX/calls.txt" ] || die "引数が誤っているのに gh を呼んだ"
 }
 
+check_case_names
+
 run_test "実行が始まるのを待ち、承認を待つ状態で終わる" t_waits_for_approval
 run_test "承認者のいない環境の待ちでは終わらない" t_waiting_without_reviewers_continues
 run_test "承認を待たずに終わった実行の結果を出す" t_next_completed
@@ -139,5 +132,4 @@ run_test "1回読めなくても待ち続ける" t_transient_failure
 run_test "続けて5回読めなければ 1 で終わる" t_repeated_failure
 run_test "呼び方の誤りは 64 で終わる" t_bad_arguments
 
-printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+finish_tests

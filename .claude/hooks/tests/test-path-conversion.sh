@@ -12,22 +12,10 @@
 # 前提: bash・perl(JSON::PP)・git。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../scripts/tests/lib-check.sh"
 
 SETTINGS="$(dirname "$0")/../../settings.json"
-
-pass=0
-fail=0
-
-ok() {
-    pass=$((pass + 1))
-    printf 'ok: %s\n' "$1"
-}
-
-ng() { # <場合の名前> <理由>
-    fail=$((fail + 1))
-    printf 'FAIL: %s\n' "$1"
-    printf '    %s\n' "$2"
-}
 
 skip() { # <場合の名前> <理由>
     printf 'skip: %s: 確かめない(%s)\n' "$1" "$2"
@@ -100,6 +88,4 @@ else
     skip "$CASE4" "Claude Code の外で流したため"
 fi
 
-echo
-echo "成功 ${pass} 件 / 失敗 ${fail} 件"
-[ "$fail" -eq 0 ]
+finish_tests

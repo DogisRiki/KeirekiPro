@@ -16,29 +16,10 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 INVENTORY="$(cd "$HERE/.." && pwd)/inventory.pl"
 FIX="$HERE/fixtures/test-inventory"
-TMP_ROOT=$(mktemp -d)
-trap 'rm -rf "$TMP_ROOT"' EXIT
-WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd -P; })
-
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
-
-# 標準入力の JSON を $d に読み、perl の式を評価した値を出す: pj '<式>'
-pj() {
-    perl -MJSON::PP -e '
-        my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
-        binmode STDOUT, ":encoding(UTF-8)";
-        my $v = eval $ARGV[0];
-        die $@ if $@;
-        print defined $v ? $v : "<undef>";
-    ' "$1"
-}
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
+# shellcheck source=.claude/scripts/vuln-watch/tests/lib-vuln-watch.sh
+. "$(dirname "$0")/lib-vuln-watch.sh"
 
 # inventory_read を呼び、返した値を JSON で $CASE/out.json に書く
 run_inventory() {
@@ -75,9 +56,6 @@ place_more() {
     cp -r "$FIX/actions/." "$1/.github/actions/"
 }
 
-# git を静かに動かす: g <リポジトリ> <引数...>
-g() { git -C "$@" >/dev/null 2>&1 || { echo "git の準備に失敗した: $*" >&2; exit 2; }; }
-
 # 見本を main に置いて1回コミットする: commit_all <リポジトリ> <メッセージ>
 commit_all() {
     g "$1" add -A
@@ -85,24 +63,9 @@ commit_all() {
 }
 
 # 場合ごとの一時フォルダを作り、偽の gh を gh の名前で写して PATH の先頭に置き、HOME を替え、origin にする裸のリポジトリと、それを origin に持つリポジトリを作る
-ORIG_PATH=$PATH
-CASE_NO=0
 newcase() {
-    CASE_NO=$((CASE_NO + 1))
-    CASE="$WORK/c$CASE_NO"
-    mkdir -p "$CASE/home" "$CASE/bin" "$CASE/gh"
-    cp "$FIX/../fake-gh.sh" "$CASE/bin/gh"
-    chmod +x "$CASE/bin/gh"
-    # PATH は : で区切るので、C:/ の形でなく、bash の形の場所を置く
-    export PATH="$TMP_ROOT/c$CASE_NO/bin:$ORIG_PATH"
-    if [ "$(command -v gh)" != "$TMP_ROOT/c$CASE_NO/bin/gh" ]; then
-        echo "偽の gh が PATH の先頭にない: $(command -v gh)" >&2
-        exit 2
-    fi
     # 依存の一覧の見本は置かない。偽の gh は、見本が無い呼び出しに 2 で終わる
-    export KP_FAKE_GH_DIR="$CASE/gh"
-    unset KP_FAKE_GH_FAIL
-    export HOME="$CASE/home"
+    stub_case gh
     git init -q --bare -b main "$CASE/origin.git" || exit 2
     git init -q -b main "$CASE/repo" || exit 2
     place "$CASE/repo"
@@ -184,7 +147,7 @@ push_more() {
 # KP_SEL の正規表現に合う鍵だけを COMPONENTS の形で並べる
 COMPONENTS_SEL='join " ", map { my $c = $d->{components}{$_}; "$_=" . join(",", @{ $c->{versions} }) . ($c->{partial} ? "~" : "") } grep { /$ENV{KP_SEL}/ } sort keys %{ $d->{components} }'
 
-case_images_ci() {
+case_images_ci_aws() {
     push_more
     run_inventory
     check "イメージと terraform と AWS と CI の5行の部品の鍵が、表の版の列のとおりの版で読まれる。1-trixie が partial になり、trixie-slim の版が分からないものになる" \
@@ -197,11 +160,6 @@ case_images_ci() {
         "$(KP_SEL='^image:(?:builder|scratch|test|empty|\$)' out "$COMPONENTS_SEL")" ""
     check "frontend と backend の部品は変わらない" \
         "$(KP_SEL='^(?:npm:|go:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
-}
-
-case_aws() {
-    push_more
-    run_inventory
     check "aws_db_instance の resource が aws:rds の鍵になり、aws:rds と aws:elasticache が engine_version と major_engine_version の一部だけの版で読まれる。ほかの aws: の鍵は版が分からないものになる" \
         "$(KP_SEL='^aws:' out "$COMPONENTS_SEL")" \
         "aws:db= aws:elasticache=8~ aws:rds=17~ aws:s3= aws:security="
@@ -233,26 +191,6 @@ case_sbom() {
         "$(out '($d->{sbom_ok} ? "sbom_ok" : "sbom_ng") . " " . $d->{components}{"npm:pnpm"}{versions}[0]')" "sbom_ng 11.10.0"
 }
 
-CASES='components main_not_worktree head_fallback images_ci aws sbom'
-
-selected=$CASES
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for want in $KP_TEST_CASE; do
-        case " $CASES " in
-        *" $want "*) ;;
-        *)
-            echo "どの場合にも合わない名前: $want" >&2
-            exit 2
-            ;;
-        esac
-    done
-    selected=$KP_TEST_CASE
-fi
-for name in $selected; do
-    newcase
-    "case_$name"
-done
-
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+CASES='components main_not_worktree head_fallback images_ci_aws sbom'
+run_cases newcase
+finish_tests

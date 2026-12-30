@@ -17,11 +17,7 @@ CASE_HOOK=new_case
 ORIG_PATH=$PATH
 has() { if grep -qF -- "$2" <<<"$3"; then ok "$1"; else ng "$1(「$2」が無い: $3)"; fi; }
 hasnt() { if grep -qE -- "$2" <<<"$3"; then ng "$1(「$2」がある: $3)"; else ok "$1"; fi; }
-
-# 標準入力の JSON を d に読み、式の値を出す: js '<式>'
-js() { node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = eval(process.argv[1]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1"; }
-
-g() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+export STUB_GH_LIB="$ROOT/.github/scripts/tests/stub-gh.cjs"
 
 new_case() {
     show_case "$1"
@@ -58,40 +54,16 @@ shards() { mkdir -p "$REPO/.github/workflows" && printf "env:\n  STRYKER_SHARDS:
 fake_gh() {
     cat <<'EOF'
 #!/usr/bin/env node
-const fs = require("fs");
-const path = require("path");
-const { execFileSync } = require("child_process");
-const dir = process.env.GH;
-const args = process.argv.slice(2);
-const all = args.join(" ");
-const load = (n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
-const save = (n, v) => fs.writeFileSync(path.join(dir, n), JSON.stringify(v));
-const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-const say = (v) => {
-    const jq = after("--jq");
-    process.stdout.write(jq ? execFileSync("jq", ["-c", jq], { input: JSON.stringify(v) }) : JSON.stringify(v) + "\n");
-};
+const { fs, path, dir, args, all, url, exists, load, save, after, say, fail, start, writeComment, create, closeIssue, unknown } = require(process.env.STUB_GH_LIB);
 const artifacts = (run) => [path.join(dir, "artifacts-" + run), path.join(dir, "artifacts")].find((d) => fs.existsSync(d));
-const bot = { login: "github-actions[bot]" };
-const url = args.find((a) => a.startsWith("repos/")) ?? "";
-if (fs.existsSync(path.join(dir, "down"))) { console.error("HTTP 403: secret detail"); process.exit(1); }
-fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
+start();
 if (args[0] === "api" && after("--method") === "POST" && url.endsWith("/labels")) save("labels", [after("-f")]);
-else if (/\/labels\/origin%2Fexisting$/.test(url)) { if (!fs.existsSync(path.join(dir, "labels"))) { console.error("HTTP 404"); process.exit(1); } say({}); }
+else if (/\/labels\/origin%2Fexisting$/.test(url)) { if (!exists("labels")) fail("HTTP 404"); say({}); }
 else if (args[1] === "graphql") say({ data: { repository: { issues: { nodes: load("findings"), pageInfo: { hasNextPage: false, endCursor: null } } } } });
 else if (args[0] === "api" && after("--input")) save("sent", [...load("sent"), { method: after("--method"), url, body: JSON.parse(fs.readFileSync(after("--input"), "utf8")) }]);
-else if (args[0] === "api" && after("-F")) {
-    if (fs.existsSync(path.join(dir, "norecord"))) { console.error("HTTP 502"); process.exit(1); }
-    const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
-    let list = load("comments");
-    let id = Number((url.match(/issues\/comments\/(\d+)/) || [])[1]);
-    if (id) list = list.map((c) => (c.id === id ? { ...c, body } : c));
-    else list.push({ id: (id = 1000 + list.length), user: bot, body });
-    save("comments", list);
-    say({ id });
-}
+else if (args[0] === "api" && after("-F")) writeComment();
 else if (/\/(collaborators|assignees)\?/.test(url)) {
-    if (url.includes("collaborators") && fs.existsSync(path.join(dir, "nolist"))) { console.error("HTTP 403: secret detail"); process.exit(1); }
+    if (url.includes("collaborators") && exists("nolist")) fail("HTTP 403: secret detail");
     say(load("people").map((login) => ({ login, type: "User" })));
 }
 else if (/\/comments\?/.test(url)) say(load("comments"));
@@ -101,22 +73,16 @@ else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName
 else if (all.startsWith("run list ")) say(load("runs").filter((r) => after("--status") === "completed" || r.conclusion === after("--status")));
 else if (all.startsWith("run download ")) {
     const names = fs.readdirSync(artifacts(args[2])).filter((n) => n.startsWith(after("--pattern").replace("*", "")));
-    if (!names.length) { console.error("no artifact matches any of the names or patterns provided"); process.exit(1); }
+    if (!names.length) fail("no artifact matches any of the names or patterns provided");
     names.forEach((n) => fs.cpSync(path.join(artifacts(args[2]), n), path.join(after("--dir"), n), { recursive: true }));
 }
 else if (args[1] === "create") {
-    const file = args[0] === "pr" ? "prs" : "issues";
-    const list = load(file);
-    const number = (args[0] === "pr" ? 500 : 77) + list.length;
     // GitHub は、256字を超える題名を拒む
-    if ([...after("--title")].length > 256) { console.error("title is too long (maximum is 256 characters)"); process.exit(1); }
-    const labels = args.flatMap((a, i) => (args[i - 1] === "--label" ? [a] : []));
-    list.push({ number, user: bot, state: "open", title: after("--title"), body: fs.readFileSync(after("--body-file"), "utf8"), labels, headRefName: after("--head"), isCrossRepository: false });
-    save(file, list);
-    console.log(`https://github.com/o/r/${args[0] === "pr" ? "pull" : "issues"}/${number}`);
+    if ([...after("--title")].length > 256) fail("title is too long (maximum is 256 characters)");
+    create({ labels: args.flatMap((a, i) => (args[i - 1] === "--label" ? [a] : [])) });
 }
-else if (all.startsWith("issue close ")) save("issues", load("issues").map((i) => (String(i.number) === args[2] ? { ...i, state: "closed" } : i)));
-else { console.error("偽の gh が知らないコマンド: " + all); process.exit(9); }
+else if (all.startsWith("issue close ")) closeIssue();
+else unknown();
 EOF
 }
 

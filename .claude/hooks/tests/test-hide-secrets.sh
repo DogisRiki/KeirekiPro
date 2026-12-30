@@ -7,8 +7,10 @@
 # =====================================================================
 set -u
 
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
+
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/hide-secrets.pl"
-SETTINGS="$(cd "$(dirname "$0")/../.." && pwd)/settings.json"
 REL=docker/localstack/.env.local
 
 TMP=$(mktemp -d)
@@ -399,20 +401,12 @@ PROJECT="$TMP_DIR/empty" run_hook < <(command_json Bash "$TMP_DIR/empty" "grep -
 quiet
 check ".env.local が無いリポジトリでは、何も止めない" $?
 
-out=$(perl -MJSON::PP -e '
-    local $/;
-    open my $fh, "<", $ARGV[0] or die;
-    my $s = decode_json(<$fh>);
-    my %want = (PreToolUse => "Bash|PowerShell|Monitor", PostToolUse => "*", PostToolUseFailure => "*");
-    for my $event (sort keys %want) {
-        my $n = grep { my $g = $_; ($g->{matcher} // "") eq $want{$event}
-            && grep { $_->{command} =~ /hide-secrets\.pl/ && !$_->{async} } @{ $g->{hooks} } } @{ $s->{hooks}{$event} || [] };
-        print "$event の登録が無い\n" unless $n;
-    }
-    print "Read の禁止が無い\n" unless grep { $_ eq "Read(//**/.env.local)" } @{ $s->{permissions}{deny} };
-' -- "$SETTINGS")
-[ -z "$out" ]
-check "会話の設定が、フックと読み取りの禁止を登録している" $?
+out=$(for event in PreToolUse PostToolUse PostToolUseFailure; do hook_matchers "$event" hide-secrets.pl; done)
+diff <(printf 'Bash|PowerShell|Monitor\n*\n*\n') - <<<"$out" >/dev/null
+check "Claude Code の設定が、値を伏せるフックを3つのイベントに登録している" $?
+out=$(perl -MJSON::PP -0777 -ne 'print grep { $_ eq "Read(//**/.env.local)" } @{ decode_json($_)->{permissions}{deny} }' "$SETTINGS")
+[ -n "$out" ]
+check "Claude Code の設定が、.env.local の読み取りを禁止している" $?
 
 printf '合格 %d 件、失敗 %d 件\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -601,18 +601,13 @@ case "$err" in
 esac
 
 echo "--- 入力が読めないとき"
-T='入力が JSON でないときに通す'
-got=$(printf 'not json' | bash "$HOOK" >/dev/null 2>&1; echo $?)
-if [ "$got" = 0 ]; then pass=$((pass + 1)); else
-    fail=$((fail + 1))
-    printf 'FAIL: %s: 期待 0 / 実際 %s\n' "$T" "$got"
-fi
-T='コマンドの欄が無いときに通す'
-got=$(printf '{"tool_input":{},"cwd":"%s"}' "$M" | bash "$HOOK" >/dev/null 2>&1; echo $?)
-if [ "$got" = 0 ]; then pass=$((pass + 1)); else
-    fail=$((fail + 1))
-    printf 'FAIL: %s: 期待 0 / 実際 %s\n' "$T" "$got"
-fi
+for bad_input in 'not json' "{\"tool_input\":{},\"cwd\":\"$M\"}"; do
+    got=$(printf '%s' "$bad_input" | bash "$HOOK" >/dev/null 2>&1; echo $?)
+    if [ "$got" = 0 ]; then pass=$((pass + 1)); else
+        fail=$((fail + 1))
+        printf 'FAIL: JSON でないか、コマンドの無い入力を通す: 期待 0 / 実際 %s: %s\n' "$got" "$bad_input"
+    fi
+done
 
 echo
 echo "結果: ${pass} 件成功 / ${fail} 件失敗"

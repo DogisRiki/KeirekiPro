@@ -13,11 +13,14 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash からも Linux からも流せる。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR KP_SESSION_ID
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/restore-after-compact.sh"
 TOP="$(cd "$(dirname "$0")/../../.." && pwd)"
-SETTINGS="$TOP/.claude/settings.json"
 CLAUDE_MD="$TOP/CLAUDE.md"
 ACCEPTANCE_REVIEWER="$TOP/.claude/agents/acceptance-reviewer.md"
 TMP_ROOT=$(mktemp -d)
@@ -31,13 +34,7 @@ OUTSIDE_DIR="$WORK/outside"
 REPO=""
 STATE=""
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
+RUN_TEST_SETUP=reset_repo
 
 # 一時的なリポジトリを作り直す。main にファイルを1つ置いてコミットしてから、ブランチ feat/sample を開く
 reset_repo() {
@@ -75,22 +72,6 @@ write_session_record() { # <session_id> <作業フォルダ>
             last_seen => 1700000000, responding => JSON::PP::false,
         }), "\n";
     ' -- "$STATE/sessions/$1.json" "$1" "$2"
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    reset_repo
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
 }
 
 payload() { # <source> <cwd> [<追加のキー> <値>]...
@@ -322,7 +303,7 @@ $CTX"
 }
 
 # settings.json を JSON::PP で読み、<確かめること> の問題を1行ずつ出す。問題が無ければ何も出さない
-settings_problems() { # <window|session_start|no_model>
+settings_problems() { # <window|no_model>
     perl -MJSON::PP -e '
         my ($file, $mode) = @ARGV;
         open my $fh, "<:raw", $file or do { print "settings.json が読めない: $file\n"; exit 0 };
@@ -337,26 +318,6 @@ settings_problems() { # <window|session_start|no_model>
             my $enc = JSON::PP->new->allow_nonref->encode($env->{CLAUDE_CODE_AUTO_COMPACT_WINDOW});
             print "env の CLAUDE_CODE_AUTO_COMPACT_WINDOW が文字列の \"500000\" でない: $enc\n"
                 unless $enc eq q{"500000"};
-        } elsif ($mode eq "session_start") {
-            my $hooks = $s->{hooks};
-            my $ss = ref $hooks eq "HASH" ? $hooks->{SessionStart} : undef;
-            unless (ref $ss eq "ARRAY") { print "hooks.SessionStart が配列でない\n"; exit 0 }
-            my $want_compact = q{bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/restore-after-compact.sh"};
-            my $want_registry = q{bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/session-registry.sh"};
-            my ($compact, $registry) = (0, 0);
-            for my $e (@$ss) {
-                next unless ref $e eq "HASH" && ref $e->{hooks} eq "ARRAY";
-                for my $h (@{ $e->{hooks} }) {
-                    next unless ref $h eq "HASH" && ($h->{type} // "") eq "command";
-                    my $c = $h->{command} // "";
-                    $compact++ if defined $e->{matcher} && $e->{matcher} eq "compact"
-                        && $c eq $want_compact && ($h->{timeout} // 0) == 10;
-                    $registry++ if !exists $e->{matcher} && $c eq $want_registry;
-                }
-            }
-            print "SessionStart に、matcher compact で restore-after-compact.sh を timeout 10 で呼ぶ項目が1つでない($compact 個)\n"
-                unless $compact == 1;
-            print "SessionStart に、matcher の無い session-registry.sh の項目が無い\n" unless $registry >= 1;
         } elsif ($mode eq "no_model") {
             for my $k (qw(model effortLevel)) {
                 print "settings.json に $k のキーがある\n" if exists $s->{$k};
@@ -428,7 +389,10 @@ t_settings_compact_window() {
 }
 
 t_settings_session_start() {
-    expect_no_problems "$(settings_problems session_start)"
+    local got
+    got=$(hook_matchers SessionStart restore-after-compact.sh 10)
+    [ "$got" = compact ] || die "SessionStart に、matcher が compact で timeout 10 の項目が1つでない: [$got]"
+    hook_matchers SessionStart session-registry.sh | grep -qxF '(なし)' || die "SessionStart に、matcher の無い session-registry.sh の項目が無い"
 }
 
 t_settings_no_model_keys() {
@@ -449,13 +413,7 @@ t_claude_md_compact_instructions() {
         '=レビュー担当の AI に渡す資料(Issue の「完了条件」、差分の全文)を要約で置き換えない')"
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 echo "--- 圧縮のあとに作業の状態を差し込む"
 run_test "compact のとき、作業フォルダ・ブランチ・Issue の番号が出る" t_compact_outputs_state
@@ -483,6 +441,4 @@ run_test "settings.json に model と effortLevel のキーが無く、acceptanc
 echo "--- 要約のあとに作業を続けるための文書"
 run_test "CLAUDE.md に # Compact instructions の節があり、7つの項目の言葉が入っている" t_claude_md_compact_instructions
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

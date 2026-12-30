@@ -24,6 +24,10 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。本物の docker には触れない。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/scripts/parallel/tests/lib-parallel-test.sh
+. "$(dirname "$0")/lib-parallel-test.sh"
 
 RUN_CHECK="$(cd "$(dirname "$0")/.." && pwd)/run-check.sh"
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
@@ -166,10 +170,7 @@ export FAKE_TOOL_LOG="$WORK/tool.log"
 export FAKE_VOLUMES="$WORK/volumes"
 export FAKE_IMAGES="$WORK/images.txt"
 
-MAIN_DIR="$WORK/RepoMain"
-WT_DIR="$WORK/RepoWT"
-git init -q "$MAIN_DIR"
-git -C "$MAIN_DIR" checkout -q -B main
+init_main_repo
 mkdir -p "$MAIN_DIR/frontend" "$MAIN_DIR/backend" "$MAIN_DIR/terraform"
 echo 'services: {}' >"$MAIN_DIR/compose.yaml"
 for area in frontend backend terraform; do
@@ -182,24 +183,8 @@ echo 'lockfileVersion: 9.0' >"$MAIN_DIR/frontend/pnpm-lock.yaml"
 echo '{"name":"x"}' >"$MAIN_DIR/frontend/package.json"
 echo seed >"$MAIN_DIR/backend/seed.txt"
 echo seed >"$MAIN_DIR/terraform/seed.txt"
-git -C "$MAIN_DIR" add -A
-git -C "$MAIN_DIR" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m seed
-git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
-MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
-WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
-STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
+commit_and_branch_wt
 
-# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
-fkey() {
-    local f
-    f=$(git -C "$1" rev-parse --show-toplevel)
-    if [ "$(git -C "$1" config --get core.ignorecase)" = true ]; then
-        f=$(printf '%s' "$f" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
-    fi
-    printf '%s' "$f" | git hash-object --stdin | cut -c1-12
-}
-lock_hash() { cat "$1/frontend/pnpm-lock.yaml" "$1/frontend/package.json" | git hash-object --stdin; }
-now() { date +%s; }
 # 領域のいまの中身の値、領域が検査済みか、領域のイメージの名前(lib.sh と run-check.sh の関数で求める)
 content_of() { bash -c '. "$1" && kp_area_fingerprint "$2" "$3"' _ "$LIB" "$1" "$2"; } # <作業フォルダ> <領域>
 verified() { bash -c '. "$1" && kp_area_verified "$2" "$3"' _ "$LIB" "$1" "$2"; }      # <作業フォルダ> <領域>
@@ -215,19 +200,6 @@ expect_record() { # <作業フォルダ> <記録のファイルの名前> <中�
 expect_no_record() { # <作業フォルダ> <あったときの文>
     [ -z "$(records "$1")" ] || die "$2: $(records "$1")"
 }
-
-# 記録の下書き(lib.sh の書き込みに頼らずに置く)
-put_owner() { # <k> <folder> <folder_key> <kind> <started_at>
-    mkdir -p "$STATE/slots/$1"
-    printf '{"command":"x","folder":"%s","folder_key":"%s","kind":"%s","session_id":"s-x","started_at":%s}\n' \
-        "$2" "$3" "$4" "$5" >"$STATE/slots/$1/owner.json"
-}
-put_issue() { # <N> <folder> <branch>
-    mkdir -p "$STATE/issues"
-    printf '{"branch":"%s","folder":"%s","handed_over_from":[],"issue":%s,"session_id":"","updated_at":1}\n' \
-        "$3" "$2" "$1" >"$STATE/issues/$1.json"
-}
-slots() { git -C "$MAIN_DIR" config keirekipro.parallelSlots "$1"; }
 
 # rc <フォルダ> <run-check.sh の引数>...: そのフォルダで run-check.sh を呼び、出力を $OUT、終了コードを $RC に入れる
 rc() {
@@ -259,30 +231,9 @@ reset_state() {
     echo dind-id >"$FAKE_DIND_PS"
 }
 
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
 SEED_IMAGES=$(for area in frontend backend terraform; do image_of "$MAIN_DIR" "$area"; done)
 
-pass=0
-fail=0
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+RUN_TEST_SETUP=reset_state
 
 t_worktree_run() {
     local line key
@@ -365,14 +316,6 @@ t_dind_up() {
     case "$OUT" in *"[parallel] 検査できない: "*dind*) ;; *) die "理由の文が無い: $OUT" ;; esac
     [ -z "$(run_lines)" ] || die "dind を起こせないのにコンテナを作った"
     expect_no_record "$WT_DIR" "記録を書いた"
-}
-
-t_dind_running() {
-    rc "$WT_DIR" backend make check
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    if grep -q '| *compose .* up ' "$FAKE_DOCKER_LOG"; then
-        die "dind が動いているのに up を打った"
-    fi
 }
 
 t_chown_fail() {
@@ -840,6 +783,9 @@ t_backend_area() {
         "$WT|compose -p keirekipro -f compose.yaml run --rm --no-deps -T --label keirekipro.slot=1 --label keirekipro.folder=$(fkey "$WT_DIR") --entrypoint sh backend -c "*" -- make check") ;;
         *) die "サービス backend で、ほかの引数を付けずに make check を動かしていない: $line" ;;
     esac
+    if grep -q '| *compose .* up ' "$FAKE_DOCKER_LOG"; then
+        die "dind が動いているのに up を打った"
+    fi
     [ ! -d "$STATE/slots/1" ] || die "終わったのに枠を返していない"
 }
 
@@ -900,20 +846,14 @@ t_no_prune_other_area() {
     [ -z "$(prune_lines)" ] || die "backend でないのに消した: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 echo "--- そのセッションの作業フォルダを検査する(要件2.1)"
 run_test "worktree で呼ぶとその最上位で -p keirekipro run --rm --no-deps と枠のラベルが渡る" t_worktree_run
 run_test "領域が frontend backend terraform のどれでもなければ終了コード69になる" t_unknown_area
 
 echo "--- backend の領域"
-run_test "backend の領域で make check を動かす" t_backend_area
+run_test "backend の領域で make check を動かし、dind が動いていれば起こさない" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
 run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
 
@@ -926,7 +866,6 @@ echo "--- 検査できないときは合格にしない(要件2.4)"
 run_test "compose の読み込みに失敗すると終了コード69で記録を書かない" t_config_fail
 run_test "Docker のデーモンにつながらなければ終了コード69で、コンテナを作らず記録を書かず枠を返す" t_daemon_down
 run_test "backend で dind が止まっていれば本体フォルダで起こし、起こせなければ終了コード69になる" t_dind_up
-run_test "backend で dind が動いていれば起こさない" t_dind_running
 run_test "pnpm のストアのボリュームの持ち主を変えられなければ終了コード69でボリュームを残さない" t_chown_fail
 
 echo "--- そのセッションの品質チェックだけを数える(要件2.5)"
@@ -972,6 +911,4 @@ run_test "frontend の準備の関数を読み込んで呼ぶと、載せるボ�
 echo "--- 途中で止められたとき"
 run_test "途中で止められても枠を返し、記録を書かない" t_trap_release
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

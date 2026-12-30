@@ -25,25 +25,11 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd -P; })
 # 本物の会話の記録の置き場所を使わないように、Claude Code の設定の場所を外す
 unset CLAUDE_CONFIG_DIR
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 # 場所の英数字でない文字を1文字ずつ - に替えた名前を出す。Claude Code がプロジェクトのディレクトリの名前を作る決まりである
 encname() { printf '%s' "$1" | perl -CS -pe 's/[^A-Za-z0-9]/-/g'; }
-
-# 標準入力の JSON を $d に読み、perl の式を評価した値を出す: pj '<式>'
-pj() {
-    perl -MJSON::PP -e '
-        my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
-        binmode STDOUT, ":encoding(UTF-8)";
-        my $v = eval $ARGV[0];
-        die $@ if $@;
-        print defined $v ? $v : "<undef>";
-    ' "$1"
-}
 
 sha() { perl -MDigest::SHA=sha256_hex -e 'open my $f, "<:raw", $ARGV[0] or die; local $/; print sha256_hex(<$f>)' "$1"; }
 
@@ -64,9 +50,6 @@ newcase() {
 
 # メモリのディレクトリにファイルを書く: memfile <名前> <中身>
 memfile() { mkdir -p "$MEMDIR" && printf '%s' "$2" >"$MEMDIR/$1"; }
-
-CASES=''
-addcase() { CASES="$CASES $1"; }
 
 case_list_order() {
     memfile b.md 'b'
@@ -458,24 +441,5 @@ homefiles() {
     ' "$HOME"
 }
 
-selected=$CASES
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for want in $KP_TEST_CASE; do
-        case " $CASES " in
-        *" $want "*) ;;
-        *)
-            echo "どの場合にも合わない名前: $want" >&2
-            exit 2
-            ;;
-        esac
-    done
-    selected=$KP_TEST_CASE
-fi
-for name in $selected; do
-    newcase
-    "case_$name"
-done
-
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+run_cases newcase
+finish_tests

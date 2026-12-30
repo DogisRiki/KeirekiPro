@@ -22,6 +22,10 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。本物の docker には触れない。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/scripts/parallel/tests/lib-parallel-test.sh
+. "$(dirname "$0")/lib-parallel-test.sh"
 
 UI="$(cd "$(dirname "$0")/.." && pwd)/ui.sh"
 TMP_ROOT=$(mktemp -d)
@@ -179,52 +183,16 @@ export FAKE_TCP_LOG="$WORK/tcp.log"
 export FAKE_TCP_OK="$WORK/tcp.ok"
 export FAKE_TCP_NG="$WORK/tcp.ng"
 
-MAIN_DIR="$WORK/RepoMain"
-WT_DIR="$WORK/RepoWT"
-git init -q "$MAIN_DIR"
-git -C "$MAIN_DIR" checkout -q -B main
+init_main_repo
 mkdir -p "$MAIN_DIR/frontend" "$MAIN_DIR/backend"
 echo 'services: {}' >"$MAIN_DIR/compose.yaml"
 echo 'lockfileVersion: 9.0' >"$MAIN_DIR/frontend/pnpm-lock.yaml"
 echo '{"name":"x"}' >"$MAIN_DIR/frontend/package.json"
 echo seed >"$MAIN_DIR/backend/seed.txt"
-git -C "$MAIN_DIR" add -A
-git -C "$MAIN_DIR" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m seed
-git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
-MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
-WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
-STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
-
-# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
-fkey() {
-    local f
-    f=$(git -C "$1" rev-parse --show-toplevel)
-    if [ "$(git -C "$1" config --get core.ignorecase)" = true ]; then
-        f=$(printf '%s' "$f" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
-    fi
-    printf '%s' "$f" | git hash-object --stdin | cut -c1-12
-}
-lock_hash() { cat "$1/frontend/pnpm-lock.yaml" "$1/frontend/package.json" | git hash-object --stdin; }
-now() { date +%s; }
+commit_and_branch_wt
 KM=$(fkey "$MAIN_DIR")
 KW=$(fkey "$WT_DIR")
 
-# 記録の下書き(lib.sh の書き込みに頼らずに置く)
-put_owner() { # <k> <folder> <folder_key> <kind> <started_at> <session_id>
-    mkdir -p "$STATE/slots/$1"
-    printf '{"command":"x","folder":"%s","folder_key":"%s","kind":"%s","session_id":"%s","started_at":%s}\n' \
-        "$2" "$3" "$4" "$6" "$5" >"$STATE/slots/$1/owner.json"
-}
-put_session() { # <session_id> <folder> <folder_key>
-    mkdir -p "$STATE/sessions"
-    printf '{"folder":"%s","folder_key":"%s","last_seen":1,"session_id":"%s","started_at":1}\n' \
-        "$2" "$3" "$1" >"$STATE/sessions/$1.json"
-}
-put_issue() { # <N> <folder> <branch>
-    mkdir -p "$STATE/issues"
-    printf '{"branch":"%s","folder":"%s","handed_over_from":[],"issue":%s,"session_id":"","updated_at":1}\n' \
-        "$3" "$2" "$1" >"$STATE/issues/$1.json"
-}
 put_container() { # <名前> <ラベル>...
     local name="$1"
     shift
@@ -234,7 +202,6 @@ owner_get() { # <k> <キー>
     perl -MJSON::PP -e 'open my $f, "<", $ARGV[0] or exit 1; local $/; my $d = decode_json(<$f>); print $d->{$ARGV[1]} // ""' \
         -- "$STATE/slots/$1/owner.json" "$2"
 }
-slots() { git -C "$MAIN_DIR" config keirekipro.parallelSlots "$1"; }
 
 # ui <フォルダ> <ui.sh の引数>...: ui.sh を読み込み、TCP の確かめを偽物に差し替えて呼ぶ。
 # 出力を $OUT、終了コードを $RC に入れる
@@ -280,25 +247,7 @@ reset_state() {
     unset KP_UI_BACKEND_TRIES KP_UI_BACKEND_INTERVAL_SECONDS KP_UI_FRONTEND_TRIES KP_UI_FRONTEND_INTERVAL_SECONDS
 }
 
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-pass=0
-fail=0
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+RUN_TEST_SETUP=reset_state
 
 t_start_args() {
     local be fe script s
@@ -633,6 +582,8 @@ t_usage() {
     [ ! -s "$FAKE_DOCKER_LOG" ] || die "docker を呼んだ"
 }
 
+check_case_names
+
 echo "--- 画面にそのセッションの変更が出る(要件2.2)"
 run_test "start で、枠 k のポートと鍵の DB と host.docker.internal の VITE_API_URL と、画面の URL を所有者が開く frontend にした設定の環境変数が docker に渡り、backend は compose の command のまま起動して /healthz で起動を確かめ、所有者が開く frontend は localhost の VITE_API_URL で起動する" t_start_args
 run_test "frontend の準備は run-check.sh の関数で、枠のラベルを付けた root のコンテナでストアのボリュームの持ち主を変える" t_store_volume_chown
@@ -660,6 +611,4 @@ echo "--- frontend の TCP の確かめと使い方"
 run_test "frontend の TCP の確かめは perl で、待ち受けがあれば真、無ければ偽になる" t_tcp_check
 run_test "start と stop のどちらでもなければ終了コード69で使い方を出す" t_usage
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

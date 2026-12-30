@@ -82,26 +82,25 @@ die() {
     exit 1
 }
 
-wait_call() {
-    local i
+# 条件のコマンドが成功するまで、0.1秒おきに100回まで実行する。1回も成功しなければ、理由を出力して場面を失敗にする
+wait_until() { # <成功しなかったときの理由> <条件のコマンド>...
+    local reason="$1" i
+    shift
     for i in $(seq 1 100); do
-        grep -qxF "$1" "$FAKE_CALLS" && return 0
+        "$@" && return 0
         sleep 0.1
     done
-    die "10秒待っても「$1」が起きない($i 回見た)"
+    die "${reason}($i 回見た)"
 }
 
-wait_status() {
-    local i
-    for i in $(seq 1 100); do
-        [ "$(cat "$DEV_SERVER_DIR/status" 2>/dev/null)" = "$1" ] && return 0
-        sleep 0.1
-    done
-    die "10秒待っても状態が $1 にならない($i 回見た)"
-}
+called() { grep -qxF "$1" "$FAKE_CALLS"; }
+status_is() { [ "$(cat "$DEV_SERVER_DIR/status" 2>/dev/null)" = "$1" ]; }
+built_twice() { [ "$(grep -c build "$FAKE_CALLS")" -ge 2 ]; }
+wait_call() { wait_until "10秒待っても「$1」が起きない" called "$1"; }
+wait_status() { wait_until "10秒待っても状態が $1 にならない" status_is "$1"; }
 
 reject_call() {
-    ! grep -qxF "$1" "$FAKE_CALLS" || die "「$1」が起きた"
+    ! called "$1" || die "「$1」が起きた"
 }
 
 t_start_and_change() {
@@ -124,12 +123,8 @@ t_new_file() {
     wait_call "start v1"
     mkdir -p "$WORK/app/db/migrations"
     echo "SELECT 1;" >"$WORK/app/db/migrations/V2__x.sql"
-    local i
-    for i in $(seq 1 100); do
-        [ "$(grep -c build "$FAKE_CALLS")" -lt 2 ] || break
-        sleep 0.1
-    done
-    [ "$(grep -c build "$FAKE_CALLS")" -eq 2 ] || die "増えたファイルに気づいて組み立てていない($i 回見た)"
+    wait_until "増えたファイルに気づいて組み立てていない" built_twice
+    [ "$(grep -c build "$FAKE_CALLS")" -eq 2 ] || die "増えたファイルに気づいたあと、2回以上組み立てた"
     sleep 1
     reject_call "stop v1"
 }

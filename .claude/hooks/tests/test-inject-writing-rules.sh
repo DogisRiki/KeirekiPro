@@ -9,10 +9,13 @@
 # 前提: bash・perl(JSON::PP)。ホストの Git Bash からも Linux からも流せる。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/inject-writing-rules.sh"
 TOP="$(cd "$(dirname "$0")/../../.." && pwd)"
-SETTINGS="$TOP/.claude/settings.json"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 PROJECT="$TMP_ROOT/project"
@@ -26,27 +29,8 @@ NOTICE='[writing] この入力は、所有者の文ではなく、バックグ�
 - 所有者への質問の回答を待っているとき: 質問を全文で書き直さず、返事の最後に、回答を待っている質問が何についての質問かを1行で書く。'
 REAL_RULES="$TOP/.kiro/settings/rules/owner-writing.md"
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    rm -rf "$PROJECT"
-    mkdir -p "$(dirname "$RULES")"
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+reset_project() { rm -rf "$PROJECT"; mkdir -p "$(dirname "$RULES")"; }
+RUN_TEST_SETUP=reset_project
 
 # フックを動かし、標準出力を OUT に、終了コードを CODE に入れる
 run_hook() { # [フックの入力。省けば所有者の入力]
@@ -211,33 +195,12 @@ t_unknown_input() {
 }
 
 t_registered() {
-    local problems
-    # perl が止まったときは、登録を確かめないまま合格にしないよう、テストの失敗にする
-    if ! problems=$(perl -MJSON::PP -e '
-        my ($file) = @ARGV;
-        open my $fh, "<:raw", $file or do { print "settings.json が読めない: $file\n"; exit 0 };
-        local $/; my $text = <$fh>; close $fh;
-        my $s = eval { JSON::PP->new->utf8->decode($text) };
-        unless (ref $s eq "HASH") { print "settings.json が JSON のオブジェクトとして読めない: $file\n"; exit 0 }
-        my $hooks = $s->{hooks};
-        my $ups = ref $hooks eq "HASH" ? $hooks->{UserPromptSubmit} : undef;
-        unless (ref $ups eq "ARRAY") { print "hooks.UserPromptSubmit が配列でない\n"; exit 0 }
-        my $want = q{bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-writing-rules.sh"};
-        my $n = 0;
-        for my $e (@$ups) {
-            next unless ref $e eq "HASH" && ref $e->{hooks} eq "ARRAY";
-            for my $h (@{ $e->{hooks} }) {
-                next unless ref $h eq "HASH" && ($h->{type} // "") eq "command";
-                $n++ if ($h->{command} // "") eq $want && ($h->{timeout} // 0) == 10;
-            }
-        }
-        print "UserPromptSubmit に、inject-writing-rules.sh を timeout 10 で呼ぶ項目が1つでない($n 個)\n"
-            unless $n == 1;
-    ' -- "$SETTINGS" 2>&1); then
-        die "settings.json を確かめる perl が失敗した: $problems"
-    fi
-    [ -z "$problems" ] || die "$problems"
+    local got
+    got=$(hook_matchers UserPromptSubmit inject-writing-rules.sh 10)
+    [ "$got" = "(なし)" ] || die "UserPromptSubmit に、matcher が無く timeout 10 の項目が1つでない: [$got]"
 }
+
+check_case_names
 
 echo "--- 決まりの要点を渡す"
 run_test "決まりが3つあるとき、3つの名前と1文目だけを書き、例の文を書かない" t_three_rules
@@ -255,6 +218,4 @@ run_test "入力を読めないとき、決まりを書く" t_unknown_input
 echo "--- 登録"
 run_test "settings.json の UserPromptSubmit に、このフックが10秒の打ち切りで登録されている" t_registered
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

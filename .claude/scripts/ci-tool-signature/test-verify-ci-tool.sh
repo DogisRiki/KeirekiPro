@@ -243,10 +243,11 @@ reset() {
     publish_key "$FT" "$FT"
 }
 
-# 使い方: run <引数>...。出力を $WORK/out.txt に、終了コードを $RC に入れる
+# 使い方: run <引数>...。出力を $WORK/out.txt に、終了コードを $RC に入れる。
+# 信頼する署名した者のファイルを変えるときは、TEST_SIGNERS=<ファイル> run <引数>... の形で呼ぶ
 run() {
     PATH="$WORK/bin:$PATH" STUB_DIR="$STUB" STUB_CALLS="$WORK/calls.log" STUB_TMP="$WORK/gtmp" \
-        TRUSTED_SIGNERS_FILE="$WORK/signers.json" \
+        TRUSTED_SIGNERS_FILE="${TEST_SIGNERS:-$WORK/signers.json}" \
         bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.log"
     RC=$?
 }
@@ -655,9 +656,7 @@ if want trivy_signers; then
     reset
     trivy_put "$(at 3600)"
     perl -pe 's/\{version\}//' "$WORK/signers.json" >"$WORK/bad-signers.json"
-    PATH="$WORK/bin:$PATH" STUB_DIR="$STUB" STUB_CALLS="$WORK/calls.log" STUB_TMP="$WORK/gtmp" \
-        TRUSTED_SIGNERS_FILE="$WORK/bad-signers.json" bash "$SCRIPT" trivy "$TV" "$INSTRUCTION" >"$WORK/out.txt" 2>"$WORK/err.log"
-    RC=$?
+    TEST_SIGNERS="$WORK/bad-signers.json" run trivy "$TV" "$INSTRUCTION"
     expect "identity_template に {version} が無ければ終了コード 2 になる" 2 unknown
     expect_detail "identity_template に {version} が無ければ理由が出る" "trivy の identity_template を読めませんでした"
 fi
@@ -686,9 +685,7 @@ if want args; then
     expect "版に使えない文字があれば終了コード 2 と result=unknown になる" 2 unknown
     expect_calls "引数の誤りなら何も取りに行かない" "^GET \|^DOCKER " 0
     printf '{"node":{"fingerprints":["abc"]}}\n' >"$WORK/bad-signers.json"
-    PATH="$WORK/bin:$PATH" STUB_DIR="$STUB" STUB_CALLS="$WORK/calls.log" STUB_TMP="$WORK/gtmp" \
-        TRUSTED_SIGNERS_FILE="$WORK/bad-signers.json" bash "$SCRIPT" node "$V" "$INSTRUCTION" >"$WORK/out.txt" 2>"$WORK/err.log"
-    RC=$?
+    TEST_SIGNERS="$WORK/bad-signers.json" run node "$V" "$INSTRUCTION"
     expect "信頼する署名した者のファイルの指紋の形が違えば終了コード 2 になる" 2 unknown
 fi
 

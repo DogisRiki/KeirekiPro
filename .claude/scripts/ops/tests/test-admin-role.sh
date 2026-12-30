@@ -51,18 +51,12 @@ AWS
 chmod +x "$TMP_ROOT/bin/aws"
 export PATH="$TMP_ROOT/bin:$PATH"
 
-pass=0
-fail=0
-ok() {
-    pass=$((pass + 1))
-    printf 'ok: %s\n' "$1"
-}
-ng() {
-    fail=$((fail + 1))
-    printf 'FAIL: %s\n    出力: %s\n' "$1" "$OUT"
-}
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
+# 失敗の原因が分かるように、admin-role.sh の出力も表示する
+ng() { fail=$((fail + 1)); printf 'NG   %s\n     出力: %s\n' "$1${2:+ ($2)}" "$OUT"; }
+# lib-check.sh の has と違い、admin-role.sh の出力から探す: has <名前> <含むはずの文字列>
 has() { if grep -qF -- "$2" <<<"$OUT"; then ok "$1"; else ng "$1"; fi; }
-is() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1(得た値: $2)"; fi; }
 calls() { grep -c -- "$1" "$FAKE_AWS_DIR/calls.txt" 2>/dev/null || true; }
 
 ADMIN_ARN=arn:aws:sts::1:assumed-role/keirekipro-admin-role/me
@@ -85,12 +79,12 @@ log() { printf '%s' "$2" >"$FAKE_AWS_DIR/log.$1"; } # <出来事の名前> <中�
 new_case
 log admin_granted '["{\"msg\":\"admin_granted\",\"granted\":true,\"mail_sent\":true}"]'
 run grant user@example.com
-is "grant: 0 で終わる" "$RC" 0
-is "grant: アプリに渡す引数" "$(cat "$FAKE_AWS_DIR/overrides.txt")" \
+check "grant: 0 で終わる" "$RC" 0
+check "grant: アプリに渡す引数" "$(cat "$FAKE_AWS_DIR/overrides.txt")" \
     '{"containerOverrides":[{"name":"keirekipro-backend","command":["grant-admin","user@example.com"]}]}'
 has "grant: メールを送れたことを書く" "知らせるメールを送りました"
-is "grant: 切り替え済みならログインし直さない" "$(calls '^login')" 0
-is "grant: 本番を変えるのは管理のプロファイルで行う" "$(calls 'ecs run-task.*--profile keirekipro-admin')" 1
+check "grant: 切り替え済みならログインし直さない" "$(calls '^login')" 0
+check "grant: 本番を変えるのは管理のプロファイルで行う" "$(calls 'ecs run-task.*--profile keirekipro-admin')" 1
 if grep -qF user@example.com <<<"$OUT"; then ng "メールアドレスを出力に書かない"; else ok "メールアドレスを出力に書かない"; fi
 
 new_case
@@ -105,13 +99,13 @@ has "すでに管理者のときは、何も変わっていないと書く" "何
 
 new_case
 run grant user@example.com
-is "ログが届かなくても、役割を変えたことは伝える" "$RC" 0
+check "ログが届かなくても、役割を変えたことは伝える" "$RC" 0
 has "ログが届かなければ、メールを送れたかを読めなかったと書く" "メールを送れたかを読めませんでした"
 
 new_case
 log admin_revoked '["{\"revoked\":true,\"mail_sent\":true}"]'
 run revoke user@example.com
-is "revoke: アプリに渡す引数" "$(cat "$FAKE_AWS_DIR/overrides.txt")" \
+check "revoke: アプリに渡す引数" "$(cat "$FAKE_AWS_DIR/overrides.txt")" \
     '{"containerOverrides":[{"name":"keirekipro-backend","command":["revoke-admin","user@example.com"]}]}'
 has "revoke: 役割を外したと書く" "管理者の役割とパスキーを外しました"
 
@@ -120,28 +114,28 @@ for shape in '["{\"error.message\":\"利用者が居ない\"}"]' '["{\"error\":{
     echo 1 >"$FAKE_AWS_DIR/exit"
     log grant_admin_failed "$shape"
     run grant user@example.com
-    is "役割を変えられなければ 1 で終わる" "$RC" 1
+    check "役割を変えられなければ 1 で終わる" "$RC" 1
     has "役割を変えられなかった理由を書く" "理由: 利用者が居ない"
 done
 
 new_case
 echo None >"$FAKE_AWS_DIR/exit"
 run grant user@example.com
-is "アプリが起動できなければ 1 で終わる" "$RC" 1
+check "アプリが起動できなければ 1 で終わる" "$RC" 1
 has "アプリが起動できなければ、役割は変わっていないと書く" "起動できませんでした"
 
 for code in "" 137; do
     new_case
     echo "$code" >"$FAKE_AWS_DIR/exit"
     run grant user@example.com
-    is "結果を読めないか途中で止められたら 1 で終わる(${code:-空})" "$RC" 1
+    check "結果を読めないか途中で止められたら 1 で終わる(${code:-空})" "$RC" 1
     has "結果を読めないか途中で止められたら、分からないと書く(${code:-空})" "役割が変わったかは分かりません"
 done
 
 new_case
 touch "$FAKE_AWS_DIR/wait-fails"
 run grant user@example.com
-is "終わったかを確かめられなければ 1 で終わる" "$RC" 1
+check "終わったかを確かめられなければ 1 で終わる" "$RC" 1
 has "終わったかを確かめられなければ、分からないと書く" "役割が変わったかは分かりません"
 
 new_case
@@ -153,23 +147,22 @@ new_case
 echo arn:aws:sts::1:assumed-role/developer/me >"$FAKE_AWS_DIR/arn"
 echo "$ADMIN_ARN" >"$FAKE_AWS_DIR/arn.after"
 run grant user@example.com
-is "切り替えていなければ、ログインしてから続ける" "$RC/$(calls '^login')" 0/1
+check "切り替えていなければ、ログインしてから続ける" "$RC/$(calls '^login')" 0/1
 
 new_case
 : >"$FAKE_AWS_DIR/arn"
 run grant user@example.com
-is "切り替えられなければ、本番のアプリを動かさない" "$RC/$(calls 'run-task')" 1/0
+check "切り替えられなければ、本番のアプリを動かさない" "$RC/$(calls 'run-task')" 1/0
 
 for email in "" "user" 'a"b@example.com' 'a b@example.com' 'a\b@example.com'; do
     new_case
     run grant "$email"
     # 1回も aws を呼ばないので、記録のファイルが無い
-    is "メールアドレスの形でなければ、AWS に触れない: ${email}" "$RC/$([ -e "$FAKE_AWS_DIR/calls.txt" ] && echo 触れた || echo 触れない)" "1/触れない"
+    check "メールアドレスの形でなければ、AWS に触れない: ${email}" "$RC/$([ -e "$FAKE_AWS_DIR/calls.txt" ] && echo 触れた || echo 触れない)" "1/触れない"
 done
 
 new_case
 run other user@example.com
-is "呼び方の誤りは 64 で終わる" "$RC" 64
+check "呼び方の誤りは 64 で終わる" "$RC" 64
 
-printf '\n%s 件成功、%s 件失敗\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+finish_tests
