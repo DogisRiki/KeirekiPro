@@ -791,7 +791,6 @@ sub verdict_names {
     return qr/(?:$any)(?!\w)/;
 }
 
-# 変数の値を変える組み込みコマンド
 my $ASSIGNS = qr/(?:local|declare|typeset|readonly|export|read|unset|let|mapfile|readarray|getopts|for|select|printf[ \t]+-v|wait[ \t]+-\w*p)\b/;
 # 計算式の中で、変数の値を変える演算子。1から99までの数を加えるものは、失敗の数を記録する書き方なので除く
 my $CHANGES = qr/(?:\[[^\]\n]*\])?[ \t]*(?:=(?!=)|--|(?:[-*\/%&^]|<<|>>)=|\+=(?![ \t]*[1-9]\d?[ \t]*[,)"']))/;
