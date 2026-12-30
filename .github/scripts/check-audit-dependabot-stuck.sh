@@ -128,8 +128,6 @@ report_undecidable() {
 # 判定の基準となるデータが壊れていたら、集計に進まず判定不能で止める。
 # 欠落や未知の値を黙って読み飛ばすと、期待一覧の書き誤りが「検査されない
 # context」として静かに素通りするため、fail closed にする。
-# checks配列であること・context/mode/state/approval_gated の必須と値域・
-# state: paused のときのみ reason/issue 必須・未知フィールドの拒否。
 if ! jq -e '
     (.checks | type) == "array"
     and ([.checks[]

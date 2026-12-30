@@ -949,8 +949,6 @@ sub ranges_refs {
     return (\%refs, 1);
 }
 
-# gh で一覧を取り、JSON の配列を返す。取れなければ undef を返す。
-# 待つ時間を $deadline の時刻までに抑え、時刻を過ぎていれば gh を呼ばずに undef を返す
 sub _ranges_gh_list {
     my ($deadline, @cmd) = @_;
     my $seconds = _ranges_min($RANGES_REFS_TIMEOUT, $deadline - time);

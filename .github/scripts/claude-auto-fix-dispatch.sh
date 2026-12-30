@@ -605,9 +605,7 @@ collect_stuck() {
 }
 
 # pass_dependabot <reason>
-#   止まった PR の一覧を作り、claude-auto-fix-dependabot-rerun.sh で PR ごとに赤の検査を1回だけ動かし直すかを
-#   判定し、PR ごとの結果をまとめに1行ずつ書く。結果が ready の PR についてだけ、直しても緑にならない
-#   検査を除いて consider を呼ぶ。鍵の Issue が開いていても、動かし直しとまとめの行までは行う
+#   鍵の Issue が開いていても、動かし直しとまとめの行までは行う
 pass_dependabot() {
     local reason="$1" rc=0 line n sha action notes tail names red checks
     STUCK_JSON_OUT="$TMP/stuck.json" GITHUB_STEP_SUMMARY=/dev/null \
@@ -781,9 +779,7 @@ collect_container() {
 }
 
 # retry_outcome <結果のファイルの JSON>
-#   結果のファイルに残した入力で、対象ごとの実行を起動する。reason が空なら retry にする。
-#   vuln-fix の種類で detail が無ければ、2つの vuln-fix のワークフローの最新の成果物の組から作る。
-#   赤の検査を直す実行(pr を持つ実行)は、その PR が開いていれば、今の head の SHA で起動する
+#   結果のファイルに残した入力で、対象ごとの実行を起動する
 retry_outcome() {
     local rec="$1" kind key label reason checks detail pr names branch sha
     if ! kind=$(jq -r .kind <<<"$rec") || ! key=$(jq -r .key <<<"$rec") ||

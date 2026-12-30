@@ -283,9 +283,6 @@ check 1 "unreviewed-code の PR で vuln-review が動いていなければ赤�
 reset_defaults
 
 echo "--- 作る側(create-canary-prs.sh) ---"
-# 作る側を、git・gh・go・python3 を偽物にして、空のフォルダの中で動かす。偽物の git は、ブランチを作る
-# git switch -c の引数を記録する。偽物の gh は、pr create の --body の値を、作ったブランチごとのファイルに書く。
-# 偽物の go は、作る側が確かめる行を go.mod に書く。Dockerfile.prod には、作る側が行を差し込む目印の行だけを置く。
 GEN="$(cd "$(dirname "$0")/.." && pwd)/create-canary-prs.sh"
 mkdir -p "$WORK/genbin" "$WORK/gen/backend" "$WORK/gen/docker/backend" "$WORK/genout"
 cat >"$WORK/genbin/git" <<'STUB'

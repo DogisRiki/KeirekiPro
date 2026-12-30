@@ -143,7 +143,6 @@ commit_as() {
     printf -v "$1" '%s' "$(git -C "$G/work" rev-parse HEAD)"
 }
 
-# 使い方: base_commit。分かれ目のコミットを作って MAIN_SHA に入れ、そこから head のブランチを作る
 base_commit() {
     commit_as MAIN_SHA
     git -C "$G/work" checkout -q -b head "$MAIN_SHA"

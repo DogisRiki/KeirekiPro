@@ -293,7 +293,6 @@ judge_gomod() {
     done | sed 's/、$//') は公開から72時間経っていない(${ready} 以降の見直しで予約する)"
 }
 
-# 判定の強さは、知らせる > 待つ > 予約する の順。
 rank() {
     case "$1" in
     notify) echo 2 ;;
@@ -308,7 +307,6 @@ DECISION="$T_DECISION"
 REASON="$T_REASON"
 KEY="$T_KEY"
 DETAIL="$T_DETAIL"
-# イメージの判定と Go のモジュールの更新の判定の、強い方を採る。どちらも予約するときは、理由を並べる。
 judge_gomod
 if [ "$(rank "$T_DECISION")" -gt "$(rank "$DECISION")" ]; then
     DECISION="$T_DECISION"

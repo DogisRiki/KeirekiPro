@@ -198,7 +198,7 @@ fi
 
 if want newest_check; then
     label="検査が複数あれば、始まりがいちばん新しい検査で決める(始まりが同じなら ID の大きい検査)"
-    # 使い方: run_json <ID> <結論> <始まりの時刻>   check suite の ID は、検査の ID に 100 を足した数にする
+    # check suite の ID を検査の ID と別の数にするのは、2つの取り違えを検出するためである
     run_json() {
         printf '{"id":%s,"status":"completed","conclusion":"%s","started_at":"%s","check_suite":{"id":%s}}' \
             "$1" "$2" "$3" "$(($1 + 100))"

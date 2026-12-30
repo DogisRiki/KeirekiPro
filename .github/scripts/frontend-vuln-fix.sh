@@ -140,7 +140,6 @@ pr_body() {
     printf '\nRefs: N/A\n'
 }
 
-# PR を作れなかった組を、VULN_FIX_UNRESOLVED のファイルに1行の JSON で足す
 unresolved() {
     jq -nc --argjson g "$1" --arg r "$2" '{kind: "npm", group: $g, reason: $r}' >>"$VULN_FIX_UNRESOLVED" ||
         echo "::error::vuln-fix の結果のファイルに書けませんでした($2)。"

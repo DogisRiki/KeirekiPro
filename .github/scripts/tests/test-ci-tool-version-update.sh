@@ -190,10 +190,6 @@ tf_tag() {
         "{\"name\":\"$1\",\"digest\":\"$2\",\"tag_last_pushed\":\"$3\"}"
 }
 
-# new_repo が、作業のリポジトリ $G/work に今の main と同じ並びのファイルを置く。plan と body は
-# $G/work の中で流す。run を流す場合は、finish が $G/work をコミットし、bare のリモート
-# $G/remote.git に push して、main を $G/main に取り、run は $G/main の中で流す。
-
 # 使い方: new_repo <Node.js の CI の版> <Node.js の開発環境の版> <Trivy の CI の版>
 #   <Terraform の CI の版> <Terraform の開発環境の版>
 new_repo() {
