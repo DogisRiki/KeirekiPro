@@ -67,6 +67,38 @@ wait_past_utc_midnight() {
 # CASE_HOOK に入れて使う
 show_case() { echo "[$1]"; }
 
+# 使い方: run_cases_in_parallel <テストのファイル>
+# テストのファイルの「if want <名前>; then」の行から場合の名前を読み、場合ごとに KP_TEST_CASE を設定してテストを起動し、
+# CPU の数だけ同時に実行する。出力は、すべての場合が終了してから、ファイルに書かれた順に表示する。
+# RAN に場合の数を入れ、失敗で終了した場合があれば FAILED を 1 にする。
+# 場合がそれぞれ、自分の一時フォルダだけに書き、ほかの場合の結果を使わないテストで使う。
+# 名前を読み取れない want の呼び出しがあるテストでは、実行されない場合が出ないように、1つも起動せずに失敗にする
+run_cases_in_parallel() {
+    local self="$1" dir="$WORK/cases" names calls name
+    names=$(sed -n 's/^if want \([A-Za-z0-9_]*\); then$/\1/p' "$self")
+    calls=$(grep -vE '^[[:space:]]*#' "$self" | grep -cE '(^|[^[:alnum:]_])want[[:space:]]')
+    if [ -z "$names" ] || [ "$(grep -c . <<<"$names")" != "$calls" ] || [ -n "$(LC_ALL=C sort <<<"$names" | uniq -d)" ]; then
+        ng "場合の名前を読み取れない want の呼び出しか、同じ名前の場合があります"
+        return 1
+    fi
+    if ! mkdir -p "$dir"; then
+        ng "場合ごとの出力を書くフォルダを作れません"
+        return 1
+    fi
+    # 引数は、テストのファイル、出力を書くフォルダ、場合の名前の順である
+    # shellcheck disable=SC2016 # $1 から $3 は、xargs が起動する bash の引数である
+    xargs -n 1 -P "$(nproc 2>/dev/null || echo 4)" bash -c '
+        KP_TEST_CASE="$3" bash "$1" >"$2/$3.log" 2>&1 </dev/null
+        echo "$?" >"$2/$3.rc"
+    ' _ "$self" "$dir" <<<"$names"
+    for name in $names; do
+        RAN=$((RAN + 1))
+        cat "$dir/$name.log" 2>/dev/null
+        # 終了コードのファイルを書けなかった場合も、失敗として数える
+        [ "$(cat "$dir/$name.rc" 2>/dev/null)" = 0 ] || ng "$name: 場合が失敗で終了しました"
+    done
+}
+
 # テストの最後の行で呼ぶ。KP_TEST_CASE の名前に合う場合が無かったときと、失敗した確かめがあったときは 1 を返し、
 # どちらも無ければ 0 を返す。テストは、最後の行の返した値を終了コードにして終わる。
 # exit で終わらせないのは、shellcheck が、exit で必ず終わるスクリプトの、名前で呼ばれない関数

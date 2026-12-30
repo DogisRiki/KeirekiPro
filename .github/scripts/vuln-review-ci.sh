@@ -403,14 +403,17 @@ make_materials() {
 # 使い方: write_meta <審査の番号> <受け持ちの数>   審査の控えを書く。prepare の変数を読む
 write_meta() {
     perl -MJSON::PP -e '
-        my %m = @ARGV;
+        my ($file, %m) = @ARGV;
+        open my $in, "<:raw", $file or exit 2;
+        my $decision = JSON::PP->new->utf8->decode(do { local $/; <$in> });
+        for my $key (qw(remaining_count incomplete_count halt)) {
+            my $v = $decision->{$key};
+            $m{$key} = defined $v && !ref $v ? $v : "";
+        }
         $m{$_} += 0 for qw(parts remaining_count incomplete_count pr);
         print JSON::PP->new->utf8->canonical->encode(\%m);
-    ' id "$1" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$2" \
-        remaining_count "$(state_field "$WORK/decision.json" remaining_count)" \
-        incomplete_count "$(state_field "$WORK/decision.json" incomplete_count)" \
-        halt "$(state_field "$WORK/decision.json" halt)" targets "$targets" \
-        >"$WORK/meta.json" || die "審査の控えを書けません"
+    ' "$WORK/decision.json" id "$1" pr "$pr" head "$head" base "$base" tree "$tree" change "$change" parts "$2" \
+        targets "$targets" >"$WORK/meta.json" || die "審査の控えを書けません"
 }
 
 # 使い方: meta <欄>   審査の控えの欄の値を出す

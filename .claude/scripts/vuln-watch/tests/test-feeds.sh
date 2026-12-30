@@ -57,9 +57,27 @@ pj() {
     ' "$1"
 }
 
-# feeds_collect を呼び、返した値を JSON で $CASE/out.json に書く
+# feeds_collect を呼び、返した値を JSON で $CASE/out.json に書く。
+# FEEDS_CLOCK を設定すると、feeds.pl が読む時計を、テストの時計に替える。テストの時計は、出どころの応答が
+# FEEDS_CLOCK の数だけ届くまで止まり、そのあとは、読まれるたびに1秒進む。打ち切りまでの秒数を、実際には
+# 待たずに確かめるためである。進んだ秒数は $CASE/clock に書く
 run_feeds() {
-    (cd "$CASE/work" && perl -MJSON::PP -MTime::Local=timegm -e '
+    (cd "$CASE/work" && FEEDS_CLOCK_FILE="$CASE/clock" perl -MJSON::PP -MTime::Local=timegm -e '
+        BEGIN {
+            if (my $answers = $ENV{FEEDS_CLOCK}) {
+                my $passed = 0;
+                *CORE::GLOBAL::time = sub () {
+                    if (open my $in, "<", "feeds.curl-out") {
+                        my $lines = () = <$in>;
+                        $passed++ if $lines >= $answers;
+                    }
+                    open my $out, ">", $ENV{FEEDS_CLOCK_FILE} or die "clock: $!";
+                    print $out $passed;
+                    close $out;
+                    return 1_000_000_000 + $passed;
+                };
+            }
+        }
         require $ARGV[0];
         my ($y, $mo, $d, $h, $mi, $s) = $ENV{KP_VULN_WATCH_TEST_NOW} =~ /\A(\d+)-(\d+)-(\d+)T(\d+):(\d+):(\d+)Z\z/ or die "bad now";
         my $now = timegm($s, $mi, $h, $d, $mo - 1, $y);
@@ -165,9 +183,8 @@ addcase jpcert_503
 
 case_kev_timeout() {
     export KP_FAKE_CURL_DELAY="$KEV_URL=60"
-    start=$(date +%s)
-    run_feeds
-    elapsed=$(($(date +%s) - start))
+    FEEDS_CLOCK=3 run_feeds
+    elapsed=$(cat "$CASE/clock")
     check "KEV の応答を60秒遅らせると、feeds.pl が40秒で打ち切る" \
         "$([ "$elapsed" -ge 38 ] && [ "$elapsed" -le 50 ] && echo in-time || echo "elapsed=$elapsed")" "in-time"
     check "KEV が failed に入る" "$(out 'join " ", map { $_->{source} } @{ $d->{failed} }')" "kev"
