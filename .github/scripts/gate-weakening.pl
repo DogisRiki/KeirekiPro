@@ -20,6 +20,8 @@
 #                      調べずに通す道具、信頼する署名者の追加
 #   test-removed       テストの確かめの削除か変更と、新しい条件などの中への移動と、確かめを飛ばすかいつも合格に
 #                      する書き方と、何を実行するかが文を読むだけでは決まらないコマンドの追加
+#   test-added         今あるシェルのテストと、テストの共通の処理への、行の追加。足した行が続く確認に影響するかは、
+#                      行の内容だけでは決まらないので、内容によらず報告する
 #   untested           テストの無い検査のスクリプトの変更
 #   ship-steps         出荷の手順が動かす審査か品質チェックの削除か、同じ名前のスキルかコマンドの追加と、
 #                      所有者の承認を求めるラベルを付ける手順の削除
@@ -1251,6 +1253,18 @@ sub leaves_early {
     return @out;
 }
 
+# ファイルに足した行を1つ返す。無ければ undef を返す。注釈と空行も、\ で続く行の間に足すと文が変わるので、足した行に含める
+sub added_line {
+    my ($path) = @_;
+    my ($old, $new) = map { [split /\n/, content($_, $path) // "", -1] } $base, $head;
+    my $k = 0;
+    for my $line (@$new) {
+        $k++ while $k < @$old && $old->[$k] ne $line;
+        return (grep({ /\S/ } lost($new, $old)), $line)[0] if $k++ >= @$old;
+    }
+    return undef;
+}
+
 sub check_test {
     my ($path) = @_;
     return report("test-removed", $path, "テストのファイルが消えています") unless defined $tree{$head}{$path};
@@ -1455,6 +1469,10 @@ for my $path (@changed) {
             report("check-loosened", $path, "検査を1か所だけ外す注釈が足されています: $_") if /$SUPPRESS/ && $path !~ /\.md\z/i && $path !~ $TOOL && !(m{shellcheck} && $path =~ m{/tests/});
         }
         check_outside($path) unless $path =~ /\.md\z/i || $path =~ m{/tests/|/actions\.lock\z};
+        if ($path =~ m{/(?:tests/(?:.*/)?[^/]+|test-[^/]+)\.sh\z}i && defined $tree{$base}{$path}) {
+            my $line = added_line($path);
+            report("test-added", $path, "今あるシェルのテストに、行が足されています: $line") if defined $line;
+        }
         my $code_changed = do { my @a = code_lines(content($base, $path)); my @b = code_lines(content($head, $path)); lost(\@a, \@b) || lost(\@b, \@a) };
         if ($path =~ $JUDGE) { report("judge", $path, "合否か、承認が要るかを決める仕組みのファイルです") if $code_changed; next }
         if ($path =~ $PRODUCTION) { report("production", $path, "本番に出すワークフローです") if $code_changed; next }
