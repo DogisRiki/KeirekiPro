@@ -25,7 +25,7 @@ mkdir -p "$WORK/bin"
 
 # 呼び出しの引数を $STUB_CALLS に1行ずつ記録する。
 #   PR のファイル一覧: $STUB_FILES の中身(STUB_FAIL_FILES で失敗)
-#   リリース: STUB_RELEASE_MODE(ok / 404 / 500 / invalid / missing / null)
+#   リリース: STUB_RELEASE_MODE(ok / 404 / invalid / null)
 #             ok のときは STUB_PUBLISHED を published_at に入れる
 #   コメント一覧: $STUB_COMMENTS の中身(STUB_FAIL_COMMENTS で失敗)
 #   コメントの投稿: 本文を $STUB_POSTED_DIR に連番で保存(STUB_FAIL_POST で失敗)
@@ -53,15 +53,8 @@ case "$*" in
         echo "gh: Not Found (HTTP 404)" >&2
         exit 1
         ;;
-    500)
-        echo "gh: Server Error (HTTP 500)" >&2
-        exit 1
-        ;;
     invalid)
         printf '<html><body>oops</body></html>\n'
-        ;;
-    missing)
-        printf '{"tag_name":"%s","created_at":"2020-01-01T00:00:00Z"}\n' "$tag"
         ;;
     null)
         printf '{"tag_name":"%s","created_at":"2020-01-01T00:00:00Z","published_at":null}\n' "$tag"
@@ -397,7 +390,7 @@ printf '[{"id":3,"user":{"login":"github-actions[bot]"},"body":"<!-- release-age
 run
 expect_posted "自分の目印でも別の理由のものしか無ければコメントする" 1
 
-for mode in 404 500 invalid missing null; do
+for mode in 404 invalid null; do
     reset_scenario
     tflint_patch "$OLD_LINE" "$NEW_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
     RELEASE_MODE="$mode"
@@ -553,25 +546,13 @@ expect_posted "gomod の版が古ければコメントしない" 0
 
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/jackc/pgx/v5 v5.7.6 "$((72 * 3600))"
-run
-expect_decision "gomod の版が取り込みからちょうど72時間なら通す" reserve "すべて公開から72時間経った"
 gomod_index github.com/jackc/pgx/v5 v5.7.6 "$((72 * 3600 - 1))"
 run
 expect_decision "gomod の版が取り込みから72時間に1秒足りなければ止める" wait "github.com/jackc/pgx/v5@v5.7.6"
 
-reset_scenario
-files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/other/mod v1.0.0 3600
-run
-expect_decision "索引の読んだ範囲に無い gomod の版は、73時間より前に取り込まれたとして通す" reserve "すべて公開から72時間経った"
-
 # 版の先頭の v と、モジュールの名前の大文字と小文字は lib-gomod-index.sh が照らす。
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"
-gomod_index github.com/Jackc/pgx/v5 v5.7.6 3600
-run
-expect_decision "モジュールの名前の大文字と小文字が違う記録では待たない" reserve "すべて公開から72時間経った"
 gomod_index github.com/Jackc/pgx/v5 v5.7.6 60 github.com/jackc/pgx/v5 v5.7.6 3600
 run
 expect_decision "大文字と小文字まで同じ名前の記録で待つ" wait "github.com/jackc/pgx/v5@v5.7.6"

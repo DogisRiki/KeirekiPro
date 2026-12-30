@@ -117,6 +117,12 @@ if want three-languages; then
     check_rc 0 "Go と TypeScript とワークフローのファイルから3つの言語を出す: 終了コード0で終わる"
     check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "Go と TypeScript とワークフローのファイルから3つの言語を出す: 言語の名前の順の JSON になる"
     check_out_lines 1 "Go と TypeScript とワークフローのファイルから3つの言語を出す: JSON を1行で出す"
+    check_github_output "matrix=[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT に matrix を書く: 標準出力と同じ JSON を1行で書く"
+
+    (cd "$REPO" && env -u GITHUB_OUTPUT bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err"
+    RC=$?
+    check_rc 0 "GITHUB_OUTPUT が無くても終了コード0で終わる"
+    check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT が無くても標準出力に JSON を出す"
 fi
 
 if want test-code-only; then
@@ -137,16 +143,6 @@ if want python-none; then
     check_out "[${GO_ROW},${PYTHON_ROW}]" ".py のファイルを足すと python を none で出す: python の組が none で出る"
 fi
 
-if want go-manual; then
-    new_repo
-    add_file backend/cmd/api/main.go
-    add_file backend/internal/server/server.go
-    run_real
-    check_rc 0 ".go のファイルを含む変更で go の行を manual で選ぶ: 終了コード0で終わる"
-    check_out "[${GO_ROW}]" ".go のファイルを含む変更で go の行を manual で選ぶ: go の組が manual と go build の命令で出る"
-    check_github_output "matrix=[${GO_ROW}]" ".go のファイルを含む変更で go の行を manual で選ぶ: GITHUB_OUTPUT に matrix を書く"
-fi
-
 # ビルドのしかたを決めていない言語の例には、このリポジトリに無い Rust を使う
 if want rust-undecided; then
     new_repo
@@ -161,21 +157,6 @@ if want rust-undecided; then
     check_err_lacks "CodeQL の言語 go " ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: ビルドのしかたがある言語は報告しない"
     check_out "" ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: 標準出力に JSON を出さない"
     check_github_output "" ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: GITHUB_OUTPUT に matrix を書かない"
-fi
-
-if want github-output; then
-    new_repo
-    add_file backend/cmd/api/main.go
-    add_file frontend/src/main.ts
-    add_file .github/workflows/ci.yaml
-    run_real
-    check_rc 0 "GITHUB_OUTPUT に matrix を書く: 終了コード0で終わる"
-    check_github_output "matrix=[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT に matrix を書く: 標準出力と同じ JSON を1行で書く"
-
-    (cd "$REPO" && env -u GITHUB_OUTPUT bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err"
-    RC=$?
-    check_rc 0 "GITHUB_OUTPUT が無くても終了コード0で終わる"
-    check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT が無くても標準出力に JSON を出す"
 fi
 
 finish_tests

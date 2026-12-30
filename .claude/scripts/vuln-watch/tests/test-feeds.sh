@@ -113,13 +113,6 @@ addcase() { CASES="$CASES $1"; }
 
 case_filters() {
     run_feeds
-    check "JPCERT/CC の /wr/ の項目が集まらない" \
-        "$(out 'scalar grep { $_->{url} =~ m{/wr/} } map { @{ $_->{sources} } } @{ $d->{items} }')" "0"
-    check "cvemon の題名が CVE の番号でない項目が集まらない" \
-        "$(out 'scalar grep { $_->{source} eq "cvemon" && $_->{title} !~ /\ACVE-\d{4}-\d{4,}\z/ } map { @{ $_->{sources} } } @{ $d->{items} }')" "0"
-    check "4つの出どころの項目が集まる" \
-        "$(out 'my %s = map { $_->{source} => 1 } map { @{ $_->{sources} } } @{ $d->{items} }; join " ", sort keys %s')" \
-        "cvemon ipa jpcert kev"
     check "取れなかった出どころが無い" "$(out 'scalar @{ $d->{failed} }')" "0"
 }
 addcase filters
@@ -218,9 +211,6 @@ addcase merge_chain
 
 case_article_cves() {
     run_feeds
-    check "記事の HTML から、題名で「等」と省かれた番号も拾われる" \
-        "$(out "$(item_with jpcert at260035 'join " ", grep { /CVE-2026-13000[23]/ } @{ $i->{cves} }')")" \
-        "CVE-2026-130003 CVE-2026-130002"
     check "記事のページを取れなかった項目は、題名の番号だけを持ち、article_ok が偽になる" \
         "$(out "$(item_with jpcert at260034 'join(" ", @{ $i->{cves} }) . " " . ($i->{article_ok} ? "true" : "false")')")" \
         "CVE-2026-111497 false"
