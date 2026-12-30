@@ -40,7 +40,6 @@ exec "$REAL_GIT" "\$@"
 STUB
 chmod +x "$WORK/bin/git"
 
-# seed がコピーする元のリポジトリを作る
 make_seed() {
     mkdir -p "$WORK/seed"
     cd "$WORK/seed" || exit 1
@@ -1216,7 +1215,7 @@ approve
 run_check 0 "FROM のほかの行の変更は所有者の承認があれば通る"
 
 echo "--- 7. 検査から一部を外す注釈 ---"
-# 使い方: <期待exit> <パス> <足す行>。期待exit が同じ行を、1つの変更にまとめて検査する
+# 使い方: <期待exit> <パス> <足す行>
 exempting=()
 harmless=()
 for c in \

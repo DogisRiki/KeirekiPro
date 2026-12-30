@@ -85,7 +85,6 @@ run_cases_in_parallel() {
         ng "場合ごとの出力を書くフォルダを作れません"
         return 1
     fi
-    # 引数は、テストのファイル、出力を書くフォルダ、場合の名前の順である
     # shellcheck disable=SC2016 # $1 から $3 は、xargs が起動する bash の引数である
     xargs -n 1 -P "$(nproc 2>/dev/null || echo 4)" bash -c '
         KP_TEST_CASE="$3" bash "$1" >"$2/$3.log" 2>&1 </dev/null
