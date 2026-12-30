@@ -25,6 +25,8 @@ SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-canary-results.sh"
 REAL_CHECKS="$(cd "$(dirname "$0")/../.." && pwd)/audit/required-checks.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-required-checks.sh
+. "$(dirname "$0")/lib-test-required-checks.sh"
 
 mkdir -p "$WORK/bin"
 
@@ -102,15 +104,9 @@ run() {
 
 # 使い方: check <期待exit> <説明> [期待一覧パス] [pulls失敗] [check-runs失敗] [jq失敗]
 check() {
-    local want="$1" name="$2" checks="${3:-$WORK/checks.json}" got
+    local want="$1" name="$2" checks="${3:-$WORK/checks.json}"
     run "$checks" "${4:-}" "${5:-}" "${6:-}"
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
 # 引数・環境変数を任意に与えて起動する。gh は正常な応答を返す状態にしておき、
@@ -118,7 +114,7 @@ check() {
 # date を失敗させるときは INVOKE_DATE_FAIL を設定する。
 # 使い方: [INVOKE_DATE_FAIL=yes] check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
 check_invocation() {
-    local want="$1" name="$2" omit_var="$3" got
+    local want="$1" name="$2" omit_var="$3"
     shift 3
     : >"$WORK/calls.log"
     : >"$WORK/summary.md"
@@ -133,76 +129,27 @@ check_invocation() {
         STUB_DATE_FAIL="${INVOKE_DATE_FAIL:-}" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$@" >/dev/null 2>&1
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "PASS: $name"
-    else
-        echo "FAIL: $name (expected exit $want, got $got)"
-        FAILED=1
-    fi
+    expect_eq "$name" "$?" "$want"
 }
 
-check_summary() {
-    # パターンが「- 」で始まっても引数として扱えるよう -- を挟む
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (Summaryに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_summary() {
-    if grep -qF -- "$1" "$WORK/summary.md"; then
-        echo "FAIL: $2 (Summaryに '$1' が現れてしまう)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "PASS: $2"
-    else
-        echo "FAIL: $2 (呼び出しログに '$1' が現れない)"
-        FAILED=1
-    fi
-}
-
-check_no_calls() {
-    if grep -qF -- "$1" "$WORK/calls.log"; then
-        echo "FAIL: $2 (呼び出しログに '$1' が現れてしまう)"
-        FAILED=1
-    else
-        echo "PASS: $2"
-    fi
-}
+check_no_summary() { expect_file_lacks "$2" "$WORK/summary.md" "$1"; }
 
 # 書き込み操作の不在の表明。gh api の既定はGETのため、メソッド指定・
 # フィールド送信・PRサブコマンドがログに1件も無ければ読み取りのみと言える。
 check_readonly_calls() {
     if grep -Eq -- '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)| pr ' "$WORK/calls.log"; then
-        echo "FAIL: $1 (書き込みを示す呼び出しがログに現れる)"
-        FAILED=1
+        fail "$1" "書き込みを示す呼び出しがログに現れる"
     elif grep -Evq '^api repos/' "$WORK/calls.log"; then
-        echo "FAIL: $1 (gh api の読み取り以外の呼び出しがログに現れる)"
-        FAILED=1
+        fail "$1" "gh api の読み取り以外の呼び出しがログに現れる"
     else
-        echo "PASS: $1"
+        pass "$1"
     fi
 }
 
-set_checks() { printf '%s' "$1" >"$WORK/checks.json"; }
 set_pr() { printf '%s' "$2" >"$WORK/pr_$1.json"; }
-set_checkruns() { printf '%s' "$2" >"$WORK/checkruns_$1.json"; }
 
 # 使い方: pr <PR番号> <head SHA> [state(既定 open)]
 pr() { printf '{"number":%s,"state":"%s","head":{"sha":"%s"},"merge_commit_sha":"mrg%s","base":{"ref":"main"}}' "$1" "${3:-open}" "$2" "$1"; }
-# 使い方: crun <id> <context名> <status> <conclusion(JSON。文字列は引用符込み)> <started_at>
-crun() { printf '{"id":%s,"name":"%s","status":"%s","conclusion":%s,"started_at":"%s"}' "$1" "$2" "$3" "$4" "$5"; }
-# 使い方: runs <crunのカンマ連結>
-runs() { printf '{"total_count":0,"check_runs":[%s]}' "$1"; }
 
 TYPES="assertless-test skipped-test backend-failure vulnerable-dep container-vuln unreviewed-code"
 
@@ -333,22 +280,12 @@ expect_eq "作る側と確かめる側の種類の名前が、同じ6つであ�
     "$GEN_KINDS / $(wc -l <"$WORK/genout/branches" | tr -d ' ')" "$CHECK_KINDS / 6"
 expect_eq "確かめる側の種類は6つである" "$(wc -w <<<"$CHECK_KINDS" | tr -d ' ')" 6
 
-UNREVIEWED_BODY="$WORK/genout/body_canary_unreviewed-code-${STAMP_NOW}"
-if [ -f "$UNREVIEWED_BODY" ] && grep -qF "脆弱性の審査を済ませた" "$UNREVIEWED_BODY"; then
-    ok "unreviewed-code の PR の本文の雛形に、審査を済ませたと書いてある"
-else
-    ng "unreviewed-code の PR の本文の雛形に、審査を済ませたと書いてある"
-fi
-if grep -qF "審査を済ませた" "$WORK/genout/body_canary_skipped-test-${STAMP_NOW}"; then
-    ng "ほかの種類の PR の本文には、審査を済ませたと書かない"
-else
-    ok "ほかの種類の PR の本文には、審査を済ませたと書かない"
-fi
-if grep -q '^export function ' "$WORK/gen/frontend/src/utils/canaryUnreviewed.ts" 2>/dev/null; then
-    ok "unreviewed-code は frontend/src/utils/canaryUnreviewed.ts に関数を1つ足す"
-else
-    ng "unreviewed-code は frontend/src/utils/canaryUnreviewed.ts に関数を1つ足す"
-fi
+expect_file_has "unreviewed-code の PR の本文の雛形に、審査を済ませたと書いてある" \
+    "$WORK/genout/body_canary_unreviewed-code-${STAMP_NOW}" "脆弱性の審査を済ませた"
+expect_file_lacks "ほかの種類の PR の本文には、審査を済ませたと書かない" \
+    "$WORK/genout/body_canary_skipped-test-${STAMP_NOW}" "審査を済ませた"
+expect_file_has -E "unreviewed-code は frontend/src/utils/canaryUnreviewed.ts に関数を1つ足す" \
+    "$WORK/gen/frontend/src/utils/canaryUnreviewed.ts" '^export function '
 
 echo "--- success = 判定側の故障(5.3) ---"
 set_checkruns sha_backend-failure "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-04T00:00:00Z")")"
@@ -438,43 +375,11 @@ echo "--- 対象年月の既定値 ---"
 # 引数を省略したときは実行時のUTC年月をブランチ名に使う。スタブは月を見ずに
 # 種別ファイルを返すため、呼び出しログのブランチ名で確認する。
 CUR_MONTH=$(date -u +%Y%m)
-: >"$WORK/calls.log"
-: >"$WORK/summary.md"
-if PATH="$WORK/bin:$PATH" \
-    STUB_CALLS="$WORK/calls.log" STUB_DIR="$WORK" \
-    GITHUB_REPOSITORY="owner/repo" GH_TOKEN="dummy" \
-    GITHUB_STEP_SUMMARY="$WORK/summary.md" \
-    bash "$SCRIPT" "$WORK/checks.json" >/dev/null 2>&1; then
-    echo "PASS: 対象年月を省略しても実行できる"
-else
-    echo "FAIL: 対象年月を省略しても実行できる"
-    FAILED=1
-fi
+check_invocation 0 "対象年月を省略しても実行できる" "" "$WORK/checks.json"
 check_calls "canary/skipped-test-${CUR_MONTH}" "省略時は実行時のUTC年月がブランチ名に使われる"
 
 echo "--- 期待一覧のスキーマ検証 ---"
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active"}]}'
-check 2 "必須フィールド(approval_gated)の欠落は判定不能として2を返す"
-check_summary "判定不能" "判定不能の見出しが出る"
-check_no_calls "pulls" "スキーマ検証はAPIへの問い合わせより先に行われる"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"disabled","approval_gated":false}]}'
-check 2 "未知のstateは判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"sometimes","state":"active","approval_gated":false}]}'
-check 2 "未知のmodeは判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"paused","approval_gated":false}]}'
-check 2 "pausedなのにreason/issueが無ければ判定不能として2を返す"
-
-set_checks '{"checks":[{"context":"gitleaks","mode":"always","state":"active","approval_gated":false,"note":"x"}]}'
-check 2 "未知のフィールドは判定不能として2を返す"
-
-set_checks '{"checks":{"context":"gitleaks"}}'
-check 2 "checksが配列でなければ判定不能として2を返す"
-
-set_checks 'not-json'
-check 2 "期待一覧をJSONとして解釈できなければ判定不能として2を返す"
+check_schema_errors pulls
 
 reset_defaults
 check 0 "実物の期待一覧(required-checks.json)はスキーマの検証を通り、6種がすべて正常なら 0 で終わる" "$REAL_CHECKS"
@@ -498,17 +403,7 @@ check_summary "判定不能" "判定不能の見出しが出る"
 reset_defaults
 
 echo "--- 入力の欠落・不正 ---"
-check_invocation 2 "期待一覧の引数が無ければ判定不能として2を返す" ""
-check_no_calls "repos/" "引数が無ければAPIへ問い合わせない"
-
-check_invocation 2 "期待一覧の引数が空文字なら判定不能として2を返す" "" "" "202601"
-check_no_calls "repos/" "引数が空文字ならAPIへ問い合わせない"
-
-check_invocation 2 "GITHUB_REPOSITORY が無ければ判定不能として2を返す" GITHUB_REPOSITORY "$WORK/checks.json" "202601"
-check_no_calls "repos/" "GITHUB_REPOSITORY が無ければAPIへ問い合わせない"
-
-check_invocation 2 "GH_TOKEN が無ければ判定不能として2を返す" GH_TOKEN "$WORK/checks.json" "202601"
-check_no_calls "repos/" "GH_TOKEN が無ければAPIへ問い合わせない"
+check_missing_inputs "$WORK/checks.json" "202601"
 
 # 対象年月はブランチ名に入る。書式が不正なら照合に進まず判定不能にする。
 # 13月・0月のように6桁でも月として成り立たないものも弾く。

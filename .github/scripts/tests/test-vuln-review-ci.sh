@@ -105,25 +105,8 @@ chmod +x "$WORK/bin/gh" "$WORK/bin/claude"
 export FAKE_DIR="$WORK"
 export PATH="$WORK/bin:$PATH"
 
-cd "$WORK" || exit 1
-git init -q --bare -b main origin.git || exit 1
-git init -q -b main dev || exit 1
-cd "$WORK/dev" || exit 1
-git config user.name test
-git config user.email test@example.invalid
-git config core.autocrlf false
-git config commit.gpgsign false
-git remote add origin ../origin.git
-mkdir -p backend/internal docs .github/vuln-review
-cat >backend/internal/user.go <<'EOF'
-package internal
-
-func showUser(id string) error {
-	user := find(id)
-	return render(user)
-}
-EOF
-echo '手順' >docs/guide.md
+init_review_repos || exit 1
+mkdir -p .github/vuln-review
 printf '# Claude\nDogisRiki-bot\n' >.github/vuln-review/claude-accounts
 git add -A && git commit -q -m '最初のコミット' || exit 1
 git push -q origin main || exit 1
