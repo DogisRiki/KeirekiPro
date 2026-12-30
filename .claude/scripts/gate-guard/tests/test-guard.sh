@@ -2154,7 +2154,6 @@ t_is_commit_remembers_only_found() {
     git -C "$seed" push -q "$ORIGIN" main || return 1
     c=$(git -C "$seed" rev-parse HEAD) || return 1
     git init -q --bare -b main "$CASE_DIR/other.git" || return 1
-    # 無かったコミットを、取ってきたあとは見つける。見つけたコミットを、ほかの clone にもあるとは扱わない
     IFS= read -r -d '' code <<'PL' || true
         my ($clone_git, $clone, $other, $c) = @ARGV;
         my $ctx = { clone => $clone_git };
@@ -2193,7 +2192,7 @@ PL
     [ "$bad" -eq 0 ]
 }
 
-# git の起動の回数を出す。git が自分で起動した子の git(sid に / が入る)は数えない
+# git が自分で起動した子の git(sid に / が入る)は数えない
 count_git_starts() { # <GIT_TRACE2_EVENT のファイル>
     grep '"event":"start"' "$1" | grep -c '"sid":"[^"/]*"'
 }

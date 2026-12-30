@@ -551,7 +551,6 @@ sub protected_stat {
     return Digest::SHA::sha1_hex(join("\n", sort @rows));
 }
 
-# 場所の HEAD と origin/main のコミットを、git の1回の起動で読む。
 # rev-parse は、片方の名前しか読めないときも、読めたほうを出力してから失敗するので、行の数と形も確認する
 sub head_and_main {
     my ($dir) = @_;
