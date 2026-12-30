@@ -158,7 +158,6 @@ reset_scenario() {
     P_ARMED='null'
     P_TIMELINE='[{"__typename":"PullRequestCommit"}]'
     RAW_PR=""
-    RAW_PR_FILE=""
     FAIL_QUERY=""
     MERGE_MODE="ok"
     MERGE_ERR=""
@@ -203,15 +202,11 @@ write_pr() {
             timelineItems: {nodes: $timeline}}}}}' >"$WORK/pr.json" || exit 1
 }
 
-# RAW_PR が空でなければ、その文字列をそのまま照会の応答にする(形の違う応答の場面)。
-# RAW_PR_FILE が空でなければ、そのファイルの中身をそのまま照会の応答にする
-# (0バイトや改行だけの応答の場面。文字列では表せないためファイルで渡す)
+# RAW_PR が空でなければ、その文字列をそのまま照会の応答にする(形の違う応答の場面)
 run() {
     : >"$WORK/calls.log"
     : >"$WORK/last-post.md"
-    if [ -n "$RAW_PR_FILE" ]; then
-        cat "$RAW_PR_FILE" >"$WORK/pr.json" || exit 1
-    elif [ -n "$RAW_PR" ]; then
+    if [ -n "$RAW_PR" ]; then
         printf '%s\n' "$RAW_PR" >"$WORK/pr.json"
     else
         write_pr
@@ -789,18 +784,13 @@ check_bad_shape "author の項目が無い"
 
 # 照会が成功して何も返さない応答を「開いていない PR」と読まない
 reset_scenario
-printf '\n' >"$WORK/raw-newline.txt"
-RAW_PR_FILE="$WORK/raw-newline.txt"
+RAW_PR=$'\n'
 check_bad_shape "照会の応答が改行だけ"
 
 # JSON が2つ並んだ応答は、どちらも正しい形でも読まない
 reset_scenario
 write_pr
-{
-    jq -c . "$WORK/pr.json"
-    jq -c . "$WORK/pr.json"
-} >"$WORK/raw-double.txt" || exit 1
-RAW_PR_FILE="$WORK/raw-double.txt"
+RAW_PR=$(jq -c '., .' "$WORK/pr.json") || exit 1
 check_bad_shape "照会の応答が JSON 2件"
 
 # 見直し(--sweep)の場面の作り方: reset_sweep のあと、P_* で PR の状態を決めて sweep_pr <番号> で
