@@ -2148,6 +2148,118 @@ t_flow_merge_main_after_merge_passes() {
     [ ! -s "$G_OUT" ] || { echo "取り込んだあとの場所の点検が理由を出した"; cat "$G_OUT"; return 1; }
 }
 
+t_same_dir_text() {
+    local code out bad=0
+    IFS= read -r -d '' code <<'PL' || true
+        print join(',', map { same_dir_text($_->[0], $_->[1]) } (
+            ['C:\\a\\b', 'c:/a/b'], ['C:/a/b', 'C:/a/b'], ['C:/a/B', 'C:/a/b'], ['C:/a/b', 'C:/a/b/c'],
+            ['/a\\b', '/a/b'], [undef, 'C:/a'], ['', ''],
+        ));
+PL
+    out=$(KP_GUARD_OS=cygwin guard_eval "$code") || return 1
+    [ "$out" = "1,1,0,0,1,0,1" ] || { echo "Windows の結果が違う: $out"; bad=1; }
+    out=$(KP_GUARD_OS=linux guard_eval "$code") || return 1
+    [ "$out" = "0,1,0,0,0,0,1" ] || { echo "Linux の結果が違う: $out"; bad=1; }
+    [ "$bad" -eq 0 ]
+}
+
+t_same_cwd_and_project_places() {
+    local wt code same alone two bad=0
+    setup_repo same-place || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    IFS= read -r -d '' code <<'PL' || true
+        my ($clone, $cwd, $project) = @ARGV;
+        my $ctx = load_context(clone => $clone, cwd => $cwd, project_dir => $project);
+        print join("\t", scalar @{ $ctx->{places} }, $ctx->{cwd_place} // '(無い)', @{ $ctx->{places} });
+PL
+    same=$(guard_eval "$code" "$CLONE_GIT" "$wt" "$wt") || return 1
+    alone=$(guard_eval "$code" "$CLONE_GIT" "$wt" "") || return 1
+    two=$(guard_eval "$code" "$CLONE_GIT" "$wt" "$CLONE") || return 1
+    case "$alone" in
+        "1	"*/wt"	"*/wt) ;;
+        *) echo "cwd だけのときの場所が、cwd の worktree の1つにならなかった: $alone"; bad=1 ;;
+    esac
+    [ "$same" = "$alone" ] || { echo "cwd と CLAUDE_PROJECT_DIR が同じときの場所が、cwd だけのときと違う: $same"; bad=1; }
+    case "$two" in
+        "2	"*) ;;
+        *) echo "cwd と CLAUDE_PROJECT_DIR が違うときに、場所が2つにならなかった: $two"; bad=1 ;;
+    esac
+    [ "$bad" -eq 0 ]
+}
+
+t_is_commit_remembers_only_found() {
+    local seed c code out
+    setup_repo commit-memo || return 1
+    seed="$CASE_DIR/seed"
+    printf 'x\n' >"$seed/note.txt"
+    git -C "$seed" add -A || return 1
+    git -C "$seed" commit -q -m later || return 1
+    git -C "$seed" push -q "$ORIGIN" main || return 1
+    c=$(git -C "$seed" rev-parse HEAD) || return 1
+    git init -q --bare -b main "$CASE_DIR/other.git" || return 1
+    IFS= read -r -d '' code <<'PL' || true
+        my ($clone_git, $clone, $other, $c) = @ARGV;
+        my $ctx = { clone => $clone_git };
+        my @r = (is_commit($ctx, $c) ? 1 : 0);
+        system('git', '-C', $clone, 'fetch', '-q', 'origin') == 0 or die "git fetch が失敗した\n";
+        push @r, (is_commit($ctx, $c) ? 1 : 0), (is_commit($ctx, $c) ? 1 : 0), (is_commit({ clone => $other }, $c) ? 1 : 0);
+        print join(',', @r);
+PL
+    out=$(guard_eval "$code" "$CLONE_GIT" "$CLONE" "$CASE_DIR/other.git" "$c") || return 1
+    [ "$out" = "0,1,1,0" ] || { echo "結果が違う: $out"; return 1; }
+}
+
+t_head_and_main() {
+    local wt code out want bad=0
+    setup_repo head-main || return 1
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt || return 1
+    printf 'x\n' >"$wt/note.txt"
+    git -C "$wt" add -A || return 1
+    git -C "$wt" commit -q -m ahead || return 1
+    IFS= read -r -d '' code <<'PL' || true
+        my @r = eval { head_and_main($ARGV[0]) };
+        print @r ? join(',', @r) : "失敗: $@";
+PL
+    want="$(git -C "$wt" rev-parse HEAD),$(git -C "$wt" rev-parse refs/remotes/origin/main)"
+    out=$(guard_eval "$code" "$wt") || return 1
+    [ "$out" = "$want" ] || { echo "HEAD と origin/main のコミットが違う: $out"; bad=1; }
+    # 片方しか読めないとき、git は読めたほうを出力してから失敗する
+    git -C "$wt" checkout -q --orphan lonely || return 1
+    out=$(guard_eval "$code" "$wt") || return 1
+    case "$out" in "失敗: "*) ;; *) echo "HEAD にコミットが無いのに失敗しなかった: $out"; bad=1 ;; esac
+    git -C "$wt" checkout -q -f wt || return 1
+    break_list || return 1
+    out=$(guard_eval "$code" "$wt") || return 1
+    case "$out" in "失敗: "*) ;; *) echo "origin/main が無いのに失敗しなかった: $out"; bad=1 ;; esac
+    [ "$bad" -eq 0 ]
+}
+
+# git が自分で起動した子の git(sid に / が入る)は数えない
+count_git_starts() { # <GIT_TRACE2_EVENT のファイル>
+    grep '"event":"start"' "$1" | grep -c '"sid":"[^"/]*"'
+}
+
+t_git_launch_count() {
+    local trace n
+    setup_repo launch-count || return 1
+    G_PROJECT="$CLONE"
+    run_guard PreToolUse "$(hook_input "$CLONE" Bash command 'echo hi')"
+    expect_rc 0 "控えを作る1回目" || return 1
+    trace="$CASE_DIR/trace.json"
+    GIT_TRACE2_EVENT="$trace" run_guard PreToolUse "$(hook_input "$CLONE" Bash command 'echo hi')"
+    expect_rc 0 "控えを使う2回目" || return 1
+    [ -s "$trace" ] || { echo "git の起動の記録が無い"; return 1; }
+    n=$(count_git_starts "$trace")
+    echo "info: 控えがあるときの git の起動: ${n}回"
+    if [ "$n" -lt 1 ] || [ "$n" -gt 6 ]; then
+        echo "控えがあるときの git の起動が、1回から6回の間でなかった: ${n}回"
+        grep -o '"argv":\[[^]]*\]' "$trace"
+        return 1
+    fi
+}
+
 perf() {
     local i start end avg
     setup_repo perf || return 1
@@ -2232,6 +2344,11 @@ run_test "外の作業フォルダの流れ: 外の作業フォルダの保護�
 run_test "外の作業フォルダの流れ: 保護のパスとほかのファイルの変更が、同じブランチに push される(要件1の3)" t_flow_one_branch
 run_test "外の作業フォルダの流れ: origin の main に取り込まれる前は、会話の場所でそのブランチを取り出す switch が止まる(要件2の1)" t_flow_switch_before_merge_denied
 run_test "外の作業フォルダの流れ: origin の main に取り込まれたあとは、会話の場所の git merge origin/main と場所の点検が通る(要件2の3)" t_flow_merge_main_after_merge_passes
+run_test "git の起動: 2つのフォルダの書き方が同じフォルダを指すかを、OS ごとに文字だけで見分ける" t_same_dir_text
+run_test "git の起動: cwd と CLAUDE_PROJECT_DIR が同じときの場所が、別々に求めたときと同じになる" t_same_cwd_and_project_places
+run_test "git の起動: 無かったコミットは、取ってきたあとに見つかり、見つけたコミットをほかの clone にあるとは扱わない" t_is_commit_remembers_only_found
+run_test "git の起動: HEAD と origin/main を1回で読み、片方でも読めないときは失敗する" t_head_and_main
+run_test "git の起動: 控えがあるとき、単純な Bash のコマンドの点検で起動する git が6回以下" t_git_launch_count
 run_test "性能: キャッシュがあるとき、保護のパスに触れない Edit の1回の時間の平均が1秒以内" perf
 
 echo
