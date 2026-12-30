@@ -4,9 +4,7 @@
 # 4つの出どころを取り、直近7日の項目に直すモジュール(feeds.pl)のテスト
 #
 # 実行: bash .claude/scripts/vuln-watch/tests/test-feeds.sh
-# テストの場合ごとに、一時フォルダに、偽の curl と偽の gh を curl と gh の名前で写して PATH の先頭に置き、
-# 出どころの見本(fixtures/test-feeds/)を偽の curl の見本の名前で置き、HOME を空の一時フォルダに替える。
-# 今の時刻は KP_VULN_WATCH_TEST_NOW で 2026-11-04T12:00:00Z に決める。本物のネットワークには出ない。
+# 本物のネットワークには出ない。
 # 前提: bash・perl(JSON::PP・Time::Local)
 #
 # 場合を選んで流す: KP_TEST_CASE='samples jpcert_503' bash .claude/scripts/vuln-watch/tests/test-feeds.sh
@@ -62,7 +60,7 @@ item_with() {
 # $i の key と、出どころの一覧を「<出どころ>=<id>」の形で並べ替えて出す式
 KEY_SOURCES='join " ", $i->{key}, sort map { "$_->{source}=$_->{id}" } @{ $i->{sources} }'
 
-# newcase が置くサンプルを変更しない確認。時間を短くするために、1回の実行の結果を続けて確認する
+# 時間を短くするために、1回の実行の結果を続けて確認する
 case_samples() {
     run_feeds
     check "取れなかった出どころが無い" "$(out 'scalar @{ $d->{failed} }')" "0"

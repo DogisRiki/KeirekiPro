@@ -59,7 +59,7 @@ add_worktree() { # <フォルダ> <ブランチ> [<始めるコミット>]
     git -C "$CLONE" worktree add -q "$1" -b "$2" ${3:+"$3"} || return 1
 }
 
-# setup_repo のあとに worktree を1つ作り、そのパスを wt に入れる。wt は、呼び出す関数が local で宣言しておく
+# wt は、呼び出す関数が local で宣言しておく
 setup_repo_wt() { # <場面の名前>
     setup_repo "$1" || return 1
     wt="$CLONE/.claude/worktrees/wt"
@@ -140,7 +140,6 @@ expect_rc() { # <期待する終了コード> <説明>
     fi
 }
 
-# ツールの呼び出しを PreToolUse で gate-guard のプログラムに渡し、終了コードを確認する。3つ目からの引数は hook_input と同じ。
 # セッションを変えるときは、G_SESSION=<session_id> を呼び出しの前に付ける
 tool_expect() { # <期待する終了コード> <説明> <cwd> <ツールの名前> [<鍵> <値>]...
     local rc="$1" what="$2"
@@ -785,8 +784,7 @@ t_enter_worktree_outside_denied() {
     [ "$bad" -eq 0 ]
 }
 
-# Bash か PowerShell のコマンドを gate-guard のプログラムに渡し、終了コードを確認する。
-# 止まるときは、止めた理由に <文字> が出ることも確認する(失敗したときの止め方と区別するため)
+# 止めた理由も確認するのは、gate-guard のプログラムが失敗したときの止め方と区別するためである
 cmd_expect_reason() { # <文字> <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
     tool_expect "$3" "$2: $5" "$4" "$2" command "$5" || return 1
     [ "$3" -ne 2 ] || expect_err_has "$1" "$2: $5 の止めた理由"
@@ -795,10 +793,8 @@ cmd_expect_reason() { # <文字> <Bash|PowerShell> <期待する終了コード>
 # 保護のパスへの書き込みとして止まるか
 cmd_expect() { cmd_expect_reason "書き先:" "$@"; } # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
 
-# git の決まりで止まるか
 git_expect() { cmd_expect_reason "git のコマンドを止めました" "$@"; } # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>
 
-# 標準入力の空でない行を1つずつ cmd_expect で確認する。失敗があっても残りをすべて確認してから、失敗を返す
 cmd_expect_lines() { # <Bash|PowerShell> <期待する終了コード> <cwd>
     local c failed=0
     while IFS= read -r c; do
@@ -808,7 +804,6 @@ cmd_expect_lines() { # <Bash|PowerShell> <期待する終了コード> <cwd>
     [ "$failed" -eq 0 ]
 }
 
-# 並べたコマンドを1つずつ git_expect で確認する。失敗があっても残りをすべて確認してから、失敗を返す
 git_expect_each() { # <Bash|PowerShell> <期待する終了コード> <cwd> <コマンド>...
     local tool="$1" rc="$2" cwd="$3" c failed=0
     shift 3
@@ -1896,7 +1891,6 @@ t_flow_push_until_merged() {
     expect_conv_old "push のあと" || return 1
     tool_expect 2 "会話の場所の .claude/settings.json への Edit" "$CONV" Edit file_path "$CONV/.claude/settings.json" old_string a new_string b || return 1
 
-    # 保護のパスとほかのファイルの変更が、同じブランチに入っている
     got=$(git -C "$ORIGIN" diff --name-only "$MAIN_C" feat/gate)
     [ "$got" = ".claude/hooks/added.sh
 .claude/settings.json

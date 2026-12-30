@@ -58,7 +58,6 @@ NOTICE='<task-notification>
 
 new_log() { : >"$LOG"; }
 
-# 記録を空にして、所有者の入力と Claude の返事を1つずつ書く
 new_exchange() { # <所有者の入力> <Claude の返事>
     new_log
     row owner "$1"

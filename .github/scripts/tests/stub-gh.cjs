@@ -16,7 +16,6 @@ const load = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"))
 const save = (name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
 const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 
-// 値を、--slurp と --jq の指定のとおりに出力する
 function say(value) {
     const v = args.includes("--slurp") ? [value] : value;
     const jq = after("--jq");
@@ -28,13 +27,12 @@ function fail(message) {
     process.exit(1);
 }
 
-// down のファイルがあれば GitHub が使えないときの動作をし、無ければ呼び方を log に書く
 function start() {
     if (exists("down")) fail("HTTP 403: secret detail");
     fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
 }
 
-// gh api -F body=@<ファイル>: 記録のコメントを作るか書き換える。norecord のファイルがあれば失敗する
+// gh api -F body=@<ファイル> の形の呼び出しに使う
 function writeComment() {
     if (exists("norecord")) fail("HTTP 502");
     const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
@@ -46,7 +44,7 @@ function writeComment() {
     say({ id });
 }
 
-// gh pr create と gh issue create。extra は、テストごとに追加する項目
+// extra は、テストごとに追加する項目
 function create(extra) {
     const file = args[0] === "pr" ? "prs" : "issues";
     const list = load(file);

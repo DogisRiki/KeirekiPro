@@ -275,7 +275,6 @@ t_missing_folder() {
 
 t_broken_folder() {
     setup_case broken || return 1
-    # 外の作業フォルダの中身を .git も含めて消し、空のフォルダと git の登録だけを残す
     remove_folder_only || return 1
     mkdir "$OUT_DIR" || return 1
     [ "$(git -C "$OUT_DIR" rev-parse --show-toplevel)" = "$TOP" ] ||
@@ -284,7 +283,7 @@ t_broken_folder() {
     expect_rc 1 ".git の消えた外の作業フォルダの open" || return 1
     expect_reason_has "close" ".git の消えた外の作業フォルダの open" || return 1
     [ ! -s "$G_OUT" ] || { echo "open が使えないフォルダのパスを出した: $(cat "$G_OUT")"; return 1; }
-    # 会話の作業フォルダの変更は、外の作業フォルダの変更として表示されず、外の作業フォルダの片付けも止めない
+    # 会話の作業フォルダの変更は、外の作業フォルダの片付けも止めない
     printf 'changed\n' >>"$CLONE/README.md"
     run_gw "$CLONE" status
     expect_rc 0 ".git の消えた外の作業フォルダの status" || return 1

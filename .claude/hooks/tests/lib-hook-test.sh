@@ -33,8 +33,6 @@ hook_matchers() { # <イベント> <スクリプトのファイル名> [<timeout
     ' -- "$SETTINGS" "$@"
 }
 
-# Stop フックの $HOOK を実行し、終了コードを CODE に、標準エラーを ERR に入れる。
-# セッションの記録のパスを省くと、$LOG を渡す
 run_stop_hook() { # <最後の返事> [<セッションの記録のパス>]
     local json
     json=$(MSG="$1" FILE="${2-$LOG}" perl -MJSON::PP -e '
@@ -51,7 +49,7 @@ run_stop_hook() { # <最後の返事> [<セッションの記録のパス>]
     CODE=$?
 }
 
-# $TMP_ROOT/bin に置いたスタブの gh を、PATH の先頭に置く。先頭にならなければ、本物の gh を呼ばないように終了する
+# 本物の gh を呼ばないように、スタブの gh を使えないときは終了する
 use_stub_gh() {
     chmod +x "$TMP_ROOT/bin/"*
     # PATH は : で区切るので、ドライブ文字の形(C:/...)ではなく mktemp が返した形で追加する
@@ -62,8 +60,7 @@ use_stub_gh() {
     }
 }
 
-# 承認か検査を待つスクリプトのテストの、一時フォルダと git のリポジトリを作る。
-# 設定する変数: TMP_ROOT WORK REPO BIN FIX BEAT と、スクリプトとスタブの gh が読む環境変数
+# 承認か検査を待つスクリプトのテストで使う。export する環境変数は、スクリプトとスタブの gh が読む
 setup_wait_repo() { # <心拍のファイルの名前>
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
     TMP_ROOT=$(mktemp -d)
@@ -78,8 +75,7 @@ setup_wait_repo() { # <心拍のファイルの名前>
     export FAKE_GH_DIR="$FIX" FAKE_BEAT="$BEAT" SHIP_WAIT_INTERVAL=0
 }
 
-# 待機のスクリプトの $SCRIPT を実行し、終了コードを RC に、標準出力を OUT に、標準エラーを ERR に入れる
-run_script() { # [<引数>...]
+run_script() {
     local errf="$WORK/err.txt"
     OUT=$(cd "$REPO" && timeout 30 bash "$SCRIPT" "$@" 2>"$errf")
     RC=$?
@@ -87,7 +83,7 @@ run_script() { # [<引数>...]
 }
 
 # 読み直しの間隔を指定せずに $SCRIPT を実行し、待った秒数を空白でつないで SLEEPS に入れる。実際には待たない
-run_script_default_interval() { # [<引数>...]
+run_script_default_interval() {
     mkdir -p "$TMP_ROOT/sleep-bin"
     cat >"$TMP_ROOT/sleep-bin/sleep" <<'SLEEP'
 #!/bin/bash

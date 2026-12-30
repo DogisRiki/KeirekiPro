@@ -4,9 +4,7 @@
 # 入口のスクリプト(vuln-watch.pl)の結合テスト
 #
 # 実行: bash .claude/scripts/vuln-watch/tests/test-vuln-watch.sh
-# テストの場合ごとに、一時フォルダに、偽の curl と偽の gh を置いて PATH の先頭にし、origin にする裸のリポジトリと、
-# それを origin に持つ git のリポジトリを作り、部品の見本(fixtures/test-vuln-watch/repo/)を main に置く。
-# HOME を空の一時フォルダに替え、git のシステムの設定を読ませない。今の時刻は KP_VULN_WATCH_TEST_NOW で決める。
+# HOME を空の一時フォルダに替え、git のシステムの設定を読ませない。
 # 本物のネットワークと GitHub には出ない。
 # 前提: bash・perl(JSON::PP)・git
 #
@@ -127,7 +125,7 @@ rejects() {
     check "$1(標準エラー)" "$(cat "$CASE/show.err")" "$3"
 }
 
-# newcase が置くサンプルを変更しない確認。時間を短くするために、1回の collect の結果を続けて確認する
+# 時間を短くするために、1回の collect の結果を続けて確認する
 case_samples() {
     newcase
     collect
