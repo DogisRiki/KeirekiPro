@@ -327,6 +327,16 @@ EOF
 done
 unset RUN_LABEL
 
+# Summary のファイルに書けないときは、判定不能の報告を書く共通の関数(lib-audit-check.sh)の中の
+# 書き込みの失敗が ERR の trap に当たり、逸脱(1)ではなく判定不能(2)で終わる
+: >"$WORK/calls.log"
+PATH="$WORK/bin:$PATH" STUB_RUNS="$WORK/runs.json" STUB_RUNS_MAIN="" STUB_CALLS="$WORK/calls.log" \
+    STUB_GH_FAIL=yes STUB_DATE_FAIL="" GITHUB_REPOSITORY="owner/repo" GH_TOKEN="dummy" NOW_EPOCH="$NOW" \
+    GITHUB_STEP_SUMMARY="$WORK/no-such-dir/summary.md" \
+    bash "$SCRIPT" container-scan-scheduled.yaml 8 >"$WORK/stdout.log" 2>"$WORK/stderr.log"
+expect_eq "判定不能の報告を Summary に書けなければ、判定不能として2を返す" "$?" 2
+expect_file_lacks "判定不能の報告を Summary に書けなければ、標準エラーにも報告を書かない" "$WORK/stderr.log" "判定不能"
+
 echo "--- 表示名の検査 ---"
 # 表示名は Summary と Issue の見出しの行にそのまま入る。改行が入ると見出しが
 # 切れて偽の行を足せ、Markdown の記号や @ が入ると強調・リンク・HTML・

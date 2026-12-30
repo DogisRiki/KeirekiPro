@@ -85,6 +85,21 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
     my %prefix = map { $_ => 1 }
         qw(env command builtin exec time nohup if then else elif do while until ! {);
 
+    # 環境変数の指定と、コマンドの前に置ける語とそのオプションを飛ばし、コマンドの名前の語の位置を返す
+    sub command_at {
+        my $i = 0;
+        while ($i < @_) {
+            if ($_[$i] =~ /\A[A-Za-z_][A-Za-z0-9_]*=/) { $i++; next; }
+            if ($prefix{$_[$i]}) {
+                $i++;
+                $i++ while $i < @_ && $_[$i] =~ /\A-/;
+                next;
+            }
+            last;
+        }
+        return $i;
+    }
+
     my %api_value = map { $_ => 1 }
         qw(-X --method -f --raw-field -F --field -H --header --input -q --jq -t --template
            --hostname --cache -p --preview);
@@ -163,16 +178,7 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
             push @w, $x;
             push @r, $t;
         }
-        my $i = 0;
-        while ($i < @w) {
-            if ($w[$i] =~ /\A[A-Za-z_][A-Za-z0-9_]*=/) { $i++; next; }
-            if ($prefix{$w[$i]}) {
-                $i++;
-                $i++ while $i < @w && $w[$i] =~ /\A-/;
-                next;
-            }
-            last;
-        }
+        my $i = command_at(@w);
         if ($i < @w && $w[$i] =~ /\A(?:popd|Pop-Location)\z/i) {
             $dir = pop @pushed if @pushed;
             return;
@@ -228,16 +234,7 @@ why=$(printf '%s' "$payload" | perl -MJSON::PP -MText::ParseWords -e '
         $s =~ s/\A.*(?:&&|\|\||(?<![<>])&(?!>)|[;|(`{]|\$\()//s;
         my @w = shellwords($s);
         @w = split " ", $s unless @w;
-        my $i = 0;
-        while ($i < @w) {
-            if ($w[$i] =~ /\A[A-Za-z_][A-Za-z0-9_]*=/) { $i++; next; }
-            if ($prefix{$w[$i]}) {
-                $i++;
-                $i++ while $i < @w && $w[$i] =~ /\A-/;
-                next;
-            }
-            last;
-        }
+        my $i = command_at(@w);
         return 0 if $i >= @w;
         my $b = base($w[$i]);
         return $b eq "sh" || $b eq "bash";

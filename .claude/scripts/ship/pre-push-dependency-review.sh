@@ -17,49 +17,11 @@
 # =====================================================================
 set -uo pipefail
 
-usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-review.sh [--base <コミット>]" >&2; exit 3; }
-fail_setup() { echo "準備ができませんでした: $*" >&2; exit 3; }
+# shellcheck source=.claude/scripts/ship/lib-pre-push-deps.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib-pre-push-deps.sh" || exit 3
 
-BASE_ARG=""
-while [ $# -gt 0 ]; do
-    case "$1" in
-    --base) [ $# -ge 2 ] || usage; BASE_ARG="$2"; shift 2 ;;
-    *) usage ;;
-    esac
-done
-
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-TOP=$(git rev-parse --show-toplevel 2>/dev/null) || fail_setup "git の作業フォルダの中で動かしてください"
-
-if [ -n "$BASE_ARG" ]; then
-    BASE=$(git -C "$TOP" rev-parse --verify --quiet "${BASE_ARG}^{commit}") || fail_setup "比べる元のコミット $BASE_ARG が無い"
-else
-    BASE=$(git -C "$TOP" merge-base origin/main HEAD) || fail_setup "origin/main との分かれ目を求められない"
-fi
-
-TMP=$(mktemp -d) || fail_setup "一時のフォルダを作れない"
-trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/base" "$TMP/head"
-
-for f in backend/go.mod frontend/pnpm-lock.yaml; do
-    name=$(basename "$f")
-    git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"
-    if [ -f "$TOP/$f" ]; then
-        cp "$TOP/$f" "$TMP/head/$name" || fail_setup "$f を読めない"
-    fi
-done
-
-echo "比べる元: ${BASE}"
-echo "調べる側: 作業フォルダのファイル(まだ commit していない変更を含む)"
-
-ADDED="$TMP/added.tsv"
-perl "$HERE/pre-push-deps.pl" "$TMP/base" "$TMP/head" >"$ADDED" || fail_setup "増えた部品を求められない"
-added_count=$(grep -c . "$ADDED" || true)
-echo "増えた部品: ${added_count} 組"
-if [ "$added_count" -eq 0 ]; then
-    echo "dependency-review: 通った(増えた部品が無い)"
-    exit 0
-fi
+read_deps_args "$@" || exit 3
+find_added_deps dependency-review || exit 3
 
 # 増えた部品を、種類ごとに30組ずつまとめて一覧に照らし、名前が出た組を候補にする。
 # 候補は1組ずつ照らし直す。まとめて照らした結果からは、どの組の版が当たったかを読めないためである。
@@ -68,7 +30,7 @@ fail_check() { echo "dependency-review: 調べられなかった"; echo "  GitHu
 hits=""
 notes=""
 for eco in gomod npm; do
-    awk -F'\t' -v e="$eco" '$1 == e { print $2 "@" $3 }' "$ADDED" >"$TMP/affects-$eco.txt"
+    awk -F'\t' -v e="$eco" '$1 == e { print $2 "@" $3 }' "$TMP/w/added.tsv" >"$TMP/affects-$eco.txt"
     [ -s "$TMP/affects-$eco.txt" ] || continue
     api_eco=$eco
     [ "$eco" = gomod ] && api_eco=go

@@ -108,6 +108,10 @@ out=$(run --bogus)
 check "知らない引数は使い方の誤り" "$?" 3
 out=$(run --base no-such-commit)
 check "無いコミットは準備の誤り" "$?" 3
+mkdir -p "$TMP_ROOT/alone"
+cp "$SCRIPT" "$TMP_ROOT/alone/"
+out=$(cd "$R" && bash "$TMP_ROOT/alone/${SCRIPT##*/}" --base "$BASE" 2>&1)
+check "共通のファイルが無ければ準備の誤り" "$?" 3
 
 D="$TMP_ROOT/deps"
 mkdir -p "$D/base" "$D/head"

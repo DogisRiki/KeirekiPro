@@ -106,24 +106,15 @@ for my $file (@files) {
         $mark->($start + $_) for option_offsets($options);
         $option_names{$file}{$_} = 1 for option_variables($options);
     }
-    for my $pattern ($CALLBACK, $UNPACK) {
-        while ($code =~ /$pattern/g) {
-            my $params = $+{params};
-            my $start = $+[0] - length $params;
-            pos($code) = $start + 1;
-            while ($params =~ /[{,]\s*($NAME)\s*(?=[:,=}])/g) {
-                $mark->($start + $-[1]);
-            }
-        }
-    }
     my %contexts;
     while ($code =~ /$CONTEXT_CALL/g) {
         my ($callee, $context) = ($+{callee}, $+{context});
         pos($code) = $-[0] + length $callee;
         $contexts{$context} = 1 if is_test($callee);
     }
-    for my $context (keys %contexts) {
-        while ($code =~ /(?<params>$BRACES)(?=\s*=\s*\Q$context\E\s*(?:[;,)\n]|\z))/g) {
+    my @context_unpacks = map { qr/(?<params>$BRACES)(?=\s*=\s*\Q$_\E\s*(?:[;,)\n]|\z))/ } keys %contexts;
+    for my $pattern ($CALLBACK, $UNPACK, @context_unpacks) {
+        while ($code =~ /$pattern/g) {
             my $params = $+{params};
             my $start = $+[0] - length $params;
             pos($code) = $start + 1;

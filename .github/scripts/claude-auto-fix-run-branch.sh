@@ -24,20 +24,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$HERE/lib-claude-auto-fix.sh" || exit 2
 
-fail() {
-    echo "::error::claude-auto-fix-run-branch: $1" >&2
-    exit 1
-}
-if [ "$#" -ne 0 ]; then
-    echo "::error::claude-auto-fix-run-branch: 引数は要りません" >&2
-    echo "使い方: claude-auto-fix-run-branch.sh(引数なし)" >&2
-    exit 2
-fi
+CAF_USAGE="claude-auto-fix-run-branch.sh(引数なし)"
+[ "$#" -eq 0 ] || caf_usage "引数は要りません"
 REPO=$(_caf_repo) || exit 2
 
-main_ref=$(gh api "repos/${REPO}/git/ref/heads/main" </dev/null) || fail "main の最新のコミットを読めません"
+main_ref=$(gh api "repos/${REPO}/git/ref/heads/main" </dev/null) || caf_die "main の最新のコミットを読めません"
 sha=$(jq -r '.object.sha? // empty' <<<"$main_ref" 2>/dev/null) || sha=""
-[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "main の参照の応答に、コミットの SHA がありません"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || caf_die "main の参照の応答に、コミットの SHA がありません"
 
 # gh は失敗したとき「gh: Not Found (HTTP 404)」の形の行を標準エラーに出す
 done_what=""
@@ -49,11 +42,11 @@ else
     case "$status" in
     404 | 422)
         gh api -X POST "repos/${REPO}/git/refs" -f ref="refs/heads/${CAF_RUN_BRANCH}" -f sha="$sha" \
-            </dev/null >/dev/null || fail "専用のブランチ ${CAF_RUN_BRANCH} を作れません"
+            </dev/null >/dev/null || caf_die "専用のブランチ ${CAF_RUN_BRANCH} を作れません"
         done_what="作りました"
         ;;
     *)
-        fail "専用のブランチ ${CAF_RUN_BRANCH} を main のコミットに合わせられません(HTTP ${status:-不明})"
+        caf_die "専用のブランチ ${CAF_RUN_BRANCH} を main のコミットに合わせられません(HTTP ${status:-不明})"
         ;;
     esac
 fi
@@ -61,6 +54,6 @@ fi
 echo "claude-auto-fix-run-branch: 専用のブランチ ${CAF_RUN_BRANCH} を main のコミット ${sha} で${done_what}"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf "専用のブランチ \`%s\` を、main の最新のコミット \`%s\` で%s。\n" "$CAF_RUN_BRANCH" "$sha" "$done_what" \
-        >>"$GITHUB_STEP_SUMMARY" || fail "GITHUB_STEP_SUMMARY に書けません"
+        >>"$GITHUB_STEP_SUMMARY" || caf_die "GITHUB_STEP_SUMMARY に書けません"
 fi
 exit 0

@@ -281,26 +281,27 @@ _ctr_list() {
     printf '%s' "$lines" | _ctr_sort
 }
 
-ctr_list() {
+# 使い方: _ctr_with_tmp <関数> <引数>...
+# <関数> <一時のフォルダ> <引数>... を呼び、フォルダを消してから、関数の戻り値を返す。
+_ctr_with_tmp() {
     local d rc
-    _ctr_check_tool "${1:-}" || return 2
-    _ctr_check_ver "${2:-}" || return 2
     d=$(mktemp -d) || return 1
-    _ctr_list "$d" "$1" "$2"
+    "$1" "$d" "${@:2}"
     rc=$?
     rm -rf "$d"
     return "$rc"
 }
 
-ctr_published() {
-    local d rc
+ctr_list() {
     _ctr_check_tool "${1:-}" || return 2
     _ctr_check_ver "${2:-}" || return 2
-    d=$(mktemp -d) || return 1
-    _ctr_published "$d" "$1" "$2"
-    rc=$?
-    rm -rf "$d"
-    return "$rc"
+    _ctr_with_tmp _ctr_list "$1" "$2"
+}
+
+ctr_published() {
+    _ctr_check_tool "${1:-}" || return 2
+    _ctr_check_ver "${2:-}" || return 2
+    _ctr_with_tmp _ctr_published "$1" "$2"
 }
 
 ctr_notes_url() {
@@ -314,11 +315,14 @@ ctr_notes_url() {
     esac
 }
 
-# 「YYYY-MM-DDTHH:MM:SSZ」の日時を、1970-01-01T00:00:00Z からの秒に直す。形が違えば 1 を返す。
+# 「YYYY-MM-DDTHH:MM:SSZ」の日時を、1970-01-01T00:00:00Z からの秒に直す。形が違えば、理由を出して 1 を返す。
 # date -d の読める形は GNU と busybox で違うため、暦の計算を自分で行う。
 _ctr_epoch() {
     local y m d era yoe doy doe
-    [[ "${1:-}" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$ ]] || return 1
+    if ! [[ "${1:-}" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$ ]]; then
+        echo "lib-ci-tool-releases: 日時の形が違います: ${1:-}" >&2
+        return 1
+    fi
     y=$((10#${BASH_REMATCH[1]}))
     m=$((10#${BASH_REMATCH[2]}))
     d=$((10#${BASH_REMATCH[3]}))
@@ -370,24 +374,16 @@ _ctr_image() {
 }
 
 ctr_image() {
-    local d rc
     if ! [[ "${1:-}" =~ ^[a-z0-9._-]+/[a-z0-9._-]+$ ]] || ! [[ "${2:-}" =~ ^[A-Za-z0-9._-]+$ ]]; then
         echo "lib-ci-tool-releases: イメージの名前かタグの形が違います: ${1:-}:${2:-}" >&2
         return 2
     fi
-    d=$(mktemp -d) || return 1
-    _ctr_image "$d" "$1" "$2"
-    rc=$?
-    rm -rf "$d"
-    return "$rc"
+    _ctr_with_tmp _ctr_image "$1" "$2"
 }
 
 ctr_age_ok() {
     local e now="${NOW_EPOCH:-}"
-    if ! e=$(_ctr_epoch "${1:-}"); then
-        echo "lib-ci-tool-releases: 日時の形が違います: ${1:-}" >&2
-        return 2
-    fi
+    e=$(_ctr_epoch "${1:-}") || return 2
     [ -n "$now" ] || now=$(date +%s)
     if ! [[ "$now" =~ ^[0-9]+$ ]]; then
         echo "lib-ci-tool-releases: 今の時刻の形が違います: ${now}" >&2
@@ -398,10 +394,7 @@ ctr_age_ok() {
 
 ctr_pass_at() {
     local e
-    if ! e=$(_ctr_epoch "${1:-}"); then
-        echo "lib-ci-tool-releases: 日時の形が違います: ${1:-}" >&2
-        return 2
-    fi
+    e=$(_ctr_epoch "${1:-}") || return 2
     _ctr_iso $((e + $(_ctr_wait)))
 }
 

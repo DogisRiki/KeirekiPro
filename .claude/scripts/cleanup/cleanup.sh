@@ -29,7 +29,7 @@
 set -u
 
 KP_CLEANUP_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-# イメージの名前を求める関数を使うために読み込む。lib.sh も一緒に読み込まれる
+# イメージの名前を求める関数と、使わなくなったイメージを選ぶ関数を使うために読み込む。lib.sh も一緒に読み込まれる
 # shellcheck source=.claude/scripts/parallel/run-check.sh
 . "$KP_CLEANUP_DIR/../parallel/run-check.sh"
 
@@ -206,20 +206,12 @@ _kp_cl_image_rm() {
 }
 
 _kp_cl_images() {
-    local live area folder _ ref created label project keep out
+    local area ref created label project out
     KP_CL_IMAGES=0
-    if live=$(kp_live_folders 2>/dev/null); then
+    # kp_live_folders は exit で終わることがあるので、サブシェルで呼ぶ
+    if (kp_live_folders) >/dev/null 2>&1; then
         for area in frontend backend terraform; do
-            keep=' '
-            while IFS=$'\t' read -r folder _; do
-                [ -z "$folder" ] || keep+="$(kp_image_ref "$folder" "$area" 2>/dev/null) "
-            done <<<"$live"
-            while IFS= read -r ref; do
-                ref=${ref%$'\r'}
-                case "$ref" in "keirekipro-$area:kp-"*) ;; *) continue ;; esac
-                case "$keep" in *" $ref "*) continue ;; esac
-                _kp_cl_image_rm "$ref"
-            done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' "keirekipro-$area" 2>/dev/null)
+            kp_image_prune "$area" _kp_cl_image_rm
         done
     else
         _kp_cl_fail "worktree の一覧を取得できないので、品質チェック用のイメージを削除しない"

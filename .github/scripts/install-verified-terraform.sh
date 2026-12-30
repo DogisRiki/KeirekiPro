@@ -28,16 +28,13 @@
 # =====================================================================
 set -euo pipefail
 
-fail() {
-    echo "::error::Terraform の署名を確かめられませんでした: $1" >&2
-    exit 1
-}
+INSTALL_NAME=Terraform
+# shellcheck source=.github/scripts/lib-install-verified.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-install-verified.sh" || exit 1
 
 [ "$#" -eq 1 ] || fail "使い方: install-verified-terraform.sh <版>"
 VERSION="$1"
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "版の形が違います: ${VERSION}"
-[ "$(uname -m)" = x86_64 ] || fail "x64 のランナーにだけ対応しています: $(uname -m)"
-[ -n "${GITHUB_PATH:-}" ] || fail "GITHUB_PATH がありません。"
+check_install_env "$VERSION"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SIGNERS="${TRUSTED_SIGNERS_FILE:-$ROOT/.claude/scripts/ci-tool-signature/trusted-signers.json}"
@@ -47,21 +44,8 @@ SUMS="terraform_${VERSION}_SHA256SUMS"
 ZIP="terraform_${VERSION}_linux_amd64.zip"
 DEST="${TERRAFORM_INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/verified-terraform}/${VERSION}"
 
-WORK=$(mktemp -d)
-GNUPGHOME="$WORK/gnupg"
-export GNUPGHOME
-trap 'gpgconf --kill all >/dev/null 2>&1 || true; rm -rf "$WORK"' EXIT
-mkdir -m 700 "$GNUPGHOME"
-
-get() {
-    curl -fsSL --retry 6 --retry-max-time 120 --max-time 300 -o "$2" "$1" || fail "取れませんでした: $1"
-}
-
-TRUSTED=$(jq -r '.terraform.fingerprints | if type == "array" and length > 0 then .[] else error("no fingerprints") end' \
-    "$SIGNERS" 2>/dev/null) || fail "信頼する署名者の指紋を読めませんでした: ${SIGNERS}"
-for fpr in $TRUSTED; do
-    [[ "$fpr" =~ ^[0-9A-F]{40}$ ]] || fail "信頼する署名者の指紋を読めませんでした: ${SIGNERS}"
-done
+make_work
+read_trusted "$SIGNERS" terraform
 
 get "$KEY_URL" "$WORK/key.asc"
 gpg --batch --quiet --import "$WORK/key.asc" >/dev/null 2>&1 || fail "公開鍵を取り込めませんでした: ${KEY_URL}"
@@ -70,13 +54,7 @@ get "${DIST}/${SUMS}" "$WORK/SHA256SUMS"
 get "${DIST}/${SUMS}.sig" "$WORK/SHA256SUMS.sig"
 gpg --batch --status-file "$WORK/status" --verify "$WORK/SHA256SUMS.sig" "$WORK/SHA256SUMS" >/dev/null 2>&1 ||
     fail "${SUMS} の署名が正しくありません。"
-grep -q '^\[GNUPG:\] GOODSIG ' "$WORK/status" ||
-    fail "${SUMS} に、期限内で失効していない鍵の署名がありません。"
-SIGNERS_FOUND=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' "$WORK/status")
-[ -n "$SIGNERS_FOUND" ] || fail "${SUMS} の署名した者を読めませんでした。"
-for signer in $SIGNERS_FOUND; do
-    grep -qx "$signer" <<<"$TRUSTED" || fail "署名した者(${signer})が、信頼する署名者の一覧にありません。"
-done
+check_signers "$SUMS"
 
 want=$(awk -v n="$ZIP" '$2 == n && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$WORK/SHA256SUMS")
 [ -n "$want" ] || fail "署名された ${SUMS} に、${ZIP} のハッシュがありません。"

@@ -92,16 +92,16 @@ if ! jq -s -e 'length > 0 and all(.[]; type == "array")' "$TMP/files.json" >/dev
 fi
 
 # 差分が大きすぎると patch が付かない。Dockerfile の patch が無ければ、
-# 対象のイメージの行が変わったかを確かめられない。
+# 対象のイメージの行が変わったかを確かめられない。go.mod の patch が無ければ、足された行を読めない。
 # ファイル名は大文字小文字を区別せず、Containerfile(Podman 等の呼び名)も含める。
 nopatch=$(jq -s -r '
     add | .[]
     | select((.patch | type) != "string")
     | .filename // ""
-    | select(test("(^|/)[^/]*(dockerfile|containerfile)[^/]*$"; "i"))' "$TMP/files.json") ||
+    | select(test("(^|/)([^/]*(dockerfile|containerfile)[^/]*|go[.]mod)$"; "i"))' "$TMP/files.json") ||
     undecided "PR #${PR} のファイル一覧を読めません"
 if [ -n "$nopatch" ]; then
-    undecided "差分が大きすぎて中身を読めない Dockerfile があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
+    undecided "差分が大きすぎて中身を読めない Dockerfile か go.mod があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
 fi
 
 # 結果は T_DECISION / T_REASON / T_KEY(知らせの目印)/ T_DETAIL(コメントの本文用)に入れる。
@@ -196,7 +196,7 @@ gomod_unquote() {
 }
 
 judge_gomod() {
-    local nopatch lines line body rhs young first ready block=""
+    local lines line body rhs young first ready block=""
     local re_pair='^(require[[:space:]]+)?([^[:space:]()]+)[[:space:]]+(v[0-9][^[:space:]]*)$'
     local re_rhs='^([^[:space:]]+)[[:space:]]+(v[0-9][^[:space:]]*)$'
     # 版を照らさない指示: Go の版の指定(go と toolchain)、モジュールの名前、道具の指定、
@@ -209,15 +209,6 @@ judge_gomod() {
     T_DETAIL=""
     T_GOMOD=""
 
-    nopatch=$(jq -s -r '
-        add | .[]
-        | select((.patch | type) != "string")
-        | .filename // ""
-        | select(test("(^|/)go[.]mod$"))' "$TMP/files.json") ||
-        undecided "PR #${PR} のファイル一覧を読めません"
-    if [ -n "$nopatch" ]; then
-        undecided "差分が大きすぎて中身を読めない go.mod があります: $(printf '%s' "$nopatch" | tr '\n' ' ')"
-    fi
     # 足された行(+)と、ブロックの中かを知るための前後の行(空白で始まる行)を読む。
     # 差分のまとまりの境(@@ の行)では、ブロックの中かが分からないので、ブロックの外として読む
     lines=$(jq -s -r '
