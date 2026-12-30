@@ -64,8 +64,7 @@
 #              欄には続けて、変異のカバー (KILLED + LIVED) / (KILLED + LIVED + NOT COVERED)
 #              (gremlins の "Mutator coverage")を書く。PR の make mutation-diff が
 #              この2つの割合で止めるためである。時間切れと NOT VIABLE は、gremlins の
-#              表示と同じく数えない。数は報告の最上位の mutants_killed /
-#              mutants_lived / mutants_not_covered から読む。
+#              表示と同じく数えない。
 #              ビルドに失敗した変異(NOT VIABLE)と、判定の途中で失敗した変異(ERRORED)と、
 #              ビルドの途中で時間切れになった変異(TIMED OUT)の合計が、全体の
 #              UNJUDGED_LIMIT_PERCENT %を超えた回は「取得できず」とする。割合は判定された変異
