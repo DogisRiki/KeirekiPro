@@ -999,7 +999,6 @@ check "別のリポジトリの子が開いていれば、この実行で閉じ�
     "issue=21 result=closed" "$(closing 21)"
 expect_queried "別のリポジトリの子がある親も照会して確かめる" "21 30"
 
-# 閉じている親より上の親も確かめる(定期の見直しで上の親を閉じる)。
 # 閉じている親の親が、閉じた直後の古い一覧で、閉じている親を開いたまま返す
 reset_scenario
 issue 21 CLOSED "$AFTER_MERGE"

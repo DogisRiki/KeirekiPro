@@ -501,7 +501,6 @@ if want two_calls_needs; then
     check_lines
 fi
 
-# 赤のジョブ A と B を2回の呼び出しで1つずつ動かし直す
 if want two_jobs; then
     echo "== two_jobs"
     reset

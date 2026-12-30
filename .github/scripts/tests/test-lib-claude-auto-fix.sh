@@ -516,7 +516,6 @@ if want recent_outcomes; then
     fx "$RUNS_PATH" "[{\"workflow_runs\": [$(wrun 108 'something else' completed cancelled "$(ago 2)")]}]"
     fx "repos/owner/repo/actions/runs/108/artifacts?name=outcome" '{"artifacts": []}'
     expect_rc1 "取り消された実行の表示名が形から外れていれば失敗する" recent_outcomes
-    # フォークの PR から動いた実行と、claude-auto-fix/run 以外や別のファイルから動いた実行は、結果のファイルがあってもなくても数えない。
     # 実行 111 のブランチを main にするのは、main で手で起動された実行が、仕組みが起動した実行ではなく、ref-check ジョブで止まるためである
     fx "$RUNS_PATH" "[{\"workflow_runs\": [$(fork_run 109 'claude-auto-fix codeql 46' failure "$(ago 2)"),$(fork_run 110 'claude-auto-fix codeql 47' success "$(ago 2)"),$(wrun 111 'claude-auto-fix codeql 48' completed cancelled "$(ago 2)" | jq -c '.head_branch = "main"'),$(wrun 112 'claude-auto-fix codeql 49' completed cancelled "$(ago 2)" | jq -c '.path = ".github/workflows/other.yaml@main"'),$(wrun 113 'claude-auto-fix codeql 50' completed cancelled "$(ago 1)" | jq -c '.path = ".github/workflows/claude-auto-fix-target.yaml@refs/heads/claude-auto-fix/run"')]}]"
     fx "repos/owner/repo/actions/runs/109/artifacts?name=outcome" '{"artifacts": []}'
