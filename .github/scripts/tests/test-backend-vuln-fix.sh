@@ -137,6 +137,9 @@ branches() { git --git-dir="$GO_ORIGIN" for-each-ref --format='%(refname:short)'
 changed() { git --git-dir="$GO_ORIGIN" diff --name-only main "$1" | tr '\n' ' '; }
 shown() { git --git-dir="$GO_ORIGIN" show "$1:$2"; }
 prs() { grep -c '^gh pr create' "$GO_LOG"; }
+unresolved_lines() { if [ -f "$GO_UNRESOLVED" ]; then wc -l <"$GO_UNRESOLVED" | tr -d ' '; else echo none; fi; }
+unresolved_of() { jq -r "$1" "$GO_UNRESOLVED" 2>/dev/null; }
+mod_group='{"module":"golang.org/x/net","osv":["GO-2026-0010"],"version":"v0.38.0"}'
 
 if want go_module_pr; then
 echo "go_run: Go の部品の脆弱性で go get の PR を作る"
@@ -196,6 +199,7 @@ go_setup go-not-called-json
 go_run
 expect_eq "make vuln が失敗したのに直すものが無ければ、失敗で終える" "$GO_RC" 1
 expect_eq "そのときも PR とブランチを作らない" "$(prs):$(branches)" '0:main '
+expect_eq "組を読む前に止まれば、1 で終わり、書かない" "$GO_RC:$(unresolved_lines)" 1:0
 fi
 
 if want go_unfixed; then
@@ -206,6 +210,9 @@ finding GO-2026-0001 stdlib v1.27.3 v1.27.4 net/http Serve >"$GO_FIX/stdlib.json
 STUB_GET_NOOP=1 go_run
 expect_eq "部品を直せなければ失敗で終える" "$GO_RC" 1
 expect_eq "直せなかった部品の PR は作らず、ほかの組(標準ライブラリ)の PR は作る" "$(prs):$(branches)" '1:chore/backend-vuln-fix-go-stdlib-1-27-4 main '
+expect_eq "部品を上げた変更を PR にできない: 1 で終わり、1行だけ書く" "$GO_RC:$(unresolved_lines)" 1:1
+expect_eq "部品を上げた変更を PR にできない: 種類と理由" "$(unresolved_of '[.kind, .reason] | join(":")')" "go-module:部品を上げた変更を PR にできなかった"
+expect_eq "部品を上げた変更を PR にできない: 組" "$(jq -cS .group "$GO_UNRESOLVED" 2>/dev/null)" "$mod_group"
 go_setup go-still-vulnerable
 finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Server.ServeConn >"$GO_FIX/net.json"
 STUB_KEEP_VULN=1 go_run # go.sum だけが変わり、部品の版は上がらない
@@ -216,13 +223,9 @@ go_run
 expect_eq "直した版の無い脆弱性だけなら、警告を出して 0 で終える" "$GO_RC:$(prs):$(grep -c 'GO-2026-0030' <<<"$GO_OUT")" 0:0:1
 fi
 
-unresolved_lines() { if [ -f "$GO_UNRESOLVED" ]; then wc -l <"$GO_UNRESOLVED" | tr -d ' '; else echo none; fi; }
-unresolved_of() { jq -r "$1" "$GO_UNRESOLVED" 2>/dev/null; }
-
 if want go_unresolved; then
 echo "go_run: PR を作れなかった組を結果のファイルに書く"
 std_group='{"osv":["GO-2026-0001","GO-2026-0002"],"version":"1.27.4"}'
-mod_group='{"module":"golang.org/x/net","osv":["GO-2026-0010"],"version":"v0.38.0"}'
 std_findings() {
     finding GO-2026-0001 stdlib v1.27.3 v1.27.4 net/http Serve
     finding GO-2026-0002 stdlib v1.27.3 v1.27.4 crypto/tls Conn.Read
@@ -245,21 +248,12 @@ STUB_GET_FAIL=1 go_run
 expect_eq "go get が失敗する: 1 で終わり、1行だけ書く" "$GO_RC:$(unresolved_lines)" 1:1
 expect_eq "go get が失敗する: 種類と理由" "$(unresolved_of '[.kind, .reason] | join(":")')" "go-module:go get か go mod tidy が失敗した"
 expect_eq "go get が失敗する: 組は go_plan の modules の組" "$(jq -cS .group "$GO_UNRESOLVED" 2>/dev/null)" "$mod_group"
-go_setup go-unresolved-mod-ship
-finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Server.ServeConn >"$GO_FIX/net.json"
-STUB_GET_NOOP=1 go_run
-expect_eq "部品を上げた変更を PR にできない: 1 で終わり、1行だけ書く" "$GO_RC:$(unresolved_lines)" 1:1
-expect_eq "部品を上げた変更を PR にできない: 種類と理由" "$(unresolved_of '[.kind, .reason] | join(":")')" "go-module:部品を上げた変更を PR にできなかった"
-expect_eq "部品を上げた変更を PR にできない: 組" "$(jq -cS .group "$GO_UNRESOLVED" 2>/dev/null)" "$mod_group"
 go_setup go-unresolved-ok
 finding GO-2026-0010 golang.org/x/net v0.37.0 v0.38.0 golang.org/x/net/http2 Server.ServeConn >"$GO_FIX/net.json"
 std_findings >"$GO_FIX/stdlib.json"
 printf 'stale\n' >"$GO_UNRESOLVED"
 go_run
 expect_eq "PR を作れた: 0 で終わり、結果のファイルを空にする" "$GO_RC:$(prs):$(unresolved_lines)" 0:2:0
-go_setup go-unresolved-noread
-go_run # make vuln が失敗したのに、呼ばれる箇所のある脆弱性を読めない(組を読む前に止まる)
-expect_eq "組を読む前に止まれば、1 で終わり、書かない" "$GO_RC:$(unresolved_lines)" 1:0
 fi
 
 if want go_leftover; then

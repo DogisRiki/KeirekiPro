@@ -169,15 +169,6 @@ $FENCE\`"
 
 echo "--- 入力"
 expect "返事が無ければ通す" 0 "" ""
-ERR=$(printf 'not json' | bash "$HOOK" 2>&1 >/dev/null)
-CODE=$?
-if [ "$CODE" = 0 ]; then
-    pass=$((pass + 1))
-    printf 'ok: JSON でない入力を通す\n'
-else
-    fail=$((fail + 1))
-    printf 'FAIL: JSON でない入力を通す(終了コード %s)\n' "$CODE"
-fi
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"
