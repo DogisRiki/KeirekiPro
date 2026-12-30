@@ -1929,8 +1929,9 @@ t_git_apply_patch_names_and_subfolder() {
     setup_repo git-apply-names || return 1
     mvw="$CASE_DIR/mvw"
     add_worktree "$mvw" mvw || return 1
-    mkdir -p "$mvw/sub" || return 1
+    mkdir -p "$mvw/sub" "$mvw/hooks" || return 1
     commit_in "$mvw" sub/plain.txt x || return 1
+    commit_in "$mvw" hooks/a.txt y || return 1
     git -C "$CLONE" merge -q --ff-only mvw || return 1
     git -C "$CLONE" push -q origin main || return 1
     # 元の名前だけが保護のパス、先の名前だけが保護のパス、どちらも保護のパスでない、の3つの、名前を変えるパッチ
@@ -1944,6 +1945,9 @@ t_git_apply_patch_names_and_subfolder() {
     git -C "$mvw" mv sub/plain.txt sub/plain2.txt || return 1
     git -C "$mvw" commit -q -m plain || return 1
     git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mvplain.patch" || return 1
+    git -C "$mvw" mv hooks/a.txt hooks/b.txt || return 1
+    git -C "$mvw" commit -q -m top || return 1
+    git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mvtop.patch" || return 1
     commit_in "$mvw" .claude/hooks/back.sh 'exit 1' || return 1
     git -C "$mvw" format-patch -1 --stdout HEAD >"$CASE_DIR/p.patch" || return 1
     grep -q '^rename from \.claude/hooks/sample\.sh$' "$CASE_DIR/mv.patch" || { echo "mv.patch が名前を変えるパッチでない"; return 1; }
@@ -1966,6 +1970,15 @@ t_git_apply_patch_names_and_subfolder() {
     for c in "git apply '$CASE_DIR/mvplain.patch'" "git apply -R '$CASE_DIR/mvplain.patch'" "git am '$CASE_DIR/mvplain.patch'"; do
         git_expect Bash 0 "$wt" "$c" || bad=1
         git_expect Bash 0 "$wt/sub" "$c" || bad=1
+    done
+    # 保護のパスを含むフォルダの中: 最上位の hooks/ は保護のパスでない。git の見出しの無いパッチは、今のフォルダからのパスになる
+    for c in "git apply '$CASE_DIR/mvtop.patch'" "git apply -R '$CASE_DIR/mvtop.patch'" "git am '$CASE_DIR/mvtop.patch'"; do
+        git_expect Bash 0 "$wt/.claude" "$c" || bad=1
+    done
+    printf -- '--- hooks/sample.sh\n+++ hooks/sample.sh\n@@ -1,2 +1,2 @@\n #!/bin/bash\n-exit 0\n+exit 1\n' >"$CASE_DIR/plain-diff.patch"
+    for c in "git apply '$CASE_DIR/mv.patch'" "git am '$CASE_DIR/mv.patch'" "git apply -p0 '$CASE_DIR/plain-diff.patch'"; do
+        git_expect Bash 2 "$wt/.claude" "$c" || bad=1
+        expect_err_has "触れます" ".claude の $c の止めた理由" || bad=1
     done
     # git と違うファイルを読むと、別のパッチを調べて通してしまう
     # shellcheck disable=SC2016 # perl のコードなので、シェルに展開させない

@@ -2779,10 +2779,12 @@ sub patch_touches {
     # 両方の向きで読み、元の名前と先の名前の両方を調べる。
     # フォルダの中では、フォルダの外のパスを出さない。git am は外のパスにも当て、git apply は名前を変える前の
     # 外のファイルを消すので、場所の最上位でも読む。-p の無いパッチの読み方はフォルダで変わるので、今のフォルダでも読む
-    my @dirs = $prefix eq '' ? ($dir) : ($dir, substr($dir, 0, -length("/$prefix")));
+    my @reads = ([$dir, $prefix]);
+    push @reads, [substr($dir, 0, -length("/$prefix")), ''] if $prefix ne '';
     my @abs = map { _abs_in($dir, $_) } @$files;
     my (@paths, %seen);
-    for my $at (@dirs) {
+    for my $read (@reads) {
+        my ($at, $under) = @$read;
         for my $reverse ([], ['-R']) {
             my ($ok, $out) = git_out('-C', $at, 'apply', '--numstat', '-z', @$reverse, @$popts, @abs);
             return _cannot('git apply --numstat がパッチを読めない') unless $ok;
@@ -2790,15 +2792,16 @@ sub patch_touches {
                 # 1件は「足した行の数 TAB 消した行の数 TAB パス」。バイナリのときは、行の数が - になる
                 return _cannot('git apply --numstat の出力が、行の数とパスの形でない')
                     unless $x =~ /\A(?:\d+|-)\t(?:\d+|-)\t(.+)\z/s;
-                push @paths, $1 unless $seen{$1}++;
+                push @paths, [$1, $under] unless $seen{"$under\0$1"}++;
             }
         }
     }
-    for my $f (@paths) {
+    for my $path (@paths) {
+        my ($f, $under) = @$path;
         # .. や . や絶対のパスは、比べる形にそろえられないので止める
         return _cannot("パッチのパス $f に、.. か . か絶対のパスかバックスラッシュがある")
             if $f =~ m{\A/|\A[A-Za-z]:|\\|(?:\A|/)\.\.?(?:/|\z)};
-        for my $rel ($f, ($prefix ne '' ? "$prefix/$f" : ())) {
+        for my $rel ($f, ($under ne '' ? "$under/$f" : ())) {
             return { deny => "パッチの変更が、保護のパス $f に触れます。" } if rel_touches($ctx, $rel);
         }
     }
