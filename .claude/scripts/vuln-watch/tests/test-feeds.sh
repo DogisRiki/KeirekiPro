@@ -250,7 +250,7 @@ addcase article_no_body
 case_no_other_site() {
     run_feeds
     check "偽の curl の記録が、ほかのサイトの URL を持たない" \
-        "$(grep '^KARG http' "$CASE/curl.log" | grep -cv '^KARG https://www\.\(cisa\.gov\|jpcert\.or\.jp\|ipa\.go\.jp\)/\|^KARG https://cvemon\.intruder\.io/')" "0"
+        "$(grep '^K\{0,1\}ARG http' "$CASE/curl.log" | grep -cv '^K\{0,1\}ARG https://www\.\(cisa\.gov\|jpcert\.or\.jp\|ipa\.go\.jp\)/\|^K\{0,1\}ARG https://cvemon\.intruder\.io/')" "0"
     check "2回目の curl の呼び出しが、直近7日の JPCERT/CC と IPA の記事のページを取る" \
         "$(awk '/^CALL$/ { n++ } n == 2 && /^KARG https?:/ { print $2 }' "$CASE/curl.log" | sort | tr '\n' ' ')" \
         "https://www.ipa.go.jp/security/security-alert/2026/1021-httpd.html https://www.ipa.go.jp/security/security-alert/2026/alert20261022.html https://www.jpcert.or.jp/at/2026/at260033.html https://www.jpcert.or.jp/at/2026/at260034.html https://www.jpcert.or.jp/at/2026/at260035.html "

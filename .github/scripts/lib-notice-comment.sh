@@ -2,7 +2,7 @@
 # =====================================================================
 # 目印つきの知らせのコメントを1回だけ付ける共通の関数
 # (reserve-auto-merge.sh / close-linked-issues.sh / record-cooldown-exception.sh /
-#  check-audit-cooldown-exceptions.sh / check-release-age.sh / claude-auto-fix-report.sh /
+#  check-audit-cooldown-exceptions.sh / claude-auto-fix-report.sh /
 #  claude-auto-fix-sweep.sh / lib-ledger-issue.sh から source して使う)
 #
 # 知らせ:
