@@ -52,10 +52,8 @@ sub feeds_collect {
         if ($src->{source} eq 'kev') {
             $kev = $body;
             push @items, _feeds_kev_items($body, $from);
-        } elsif ($src->{source} eq 'jpcert') {
-            push @items, _feeds_rdf_items($body, 'jpcert', $from);
-        } elsif ($src->{source} eq 'ipa') {
-            push @items, _feeds_rdf_items($body, 'ipa', $from);
+        } elsif ($src->{source} eq 'jpcert' || $src->{source} eq 'ipa') {
+            push @items, _feeds_rdf_items($body, $src->{source}, $from);
         } else {
             push @items, _feeds_cvemon_items($body);
         }
@@ -102,10 +100,9 @@ sub _feeds_article_body {
     return $html =~ m{<$tag(?=[\s>])[^>]*>(.*?)</$tag\s*>}is ? $1 : undef;
 }
 
-# 記事の HTML から、head と script と style とコメントとタグを外し、空白を1つにまとめた本文を返す
+# _feeds_article_body が返した、コメントを外したあとの HTML から、head と script と style とタグを外し、空白を1つにまとめた本文を返す
 sub _feeds_html_text {
     my ($html) = @_;
-    $html =~ s{<!--.*?-->}{ }gs;
     $html =~ s{<(head|script|style|noscript)\b[^>]*>.*?</\1\s*>}{ }gis;
     $html =~ s{<[^>]*>}{ }gs;
     my $text = _feeds_text($html) // '';

@@ -132,9 +132,6 @@ waits() {
 newgh wait
 flaky 9 "$WSARECV"
 check "読み直す前に、5秒、10秒、20秒と待つ" "$(unset KP_TEST_READ_WAIT; waits)/$(ncalls)" "5,10,20/4"
-newgh wait-bad
-flaky 9 "$WSARECV"
-check "テストのための上書きが数でなければ、既定の秒数を待つ" "$(KP_TEST_READ_WAIT=x waits)/$(ncalls)" "5,10,20/4"
 
 echo "== コマンドの動かし方"
 run

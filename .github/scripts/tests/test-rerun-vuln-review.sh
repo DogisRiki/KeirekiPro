@@ -3,7 +3,7 @@
 # rerun-vuln-review.sh の自動テスト
 #
 # gh と sleep は偽物に替える。偽の gh は、問い合わせの種類ごとに、$WORK/<種類>.seq の行を1回に1行ずつ返す
-# (行が尽きたら最後の行を返し続ける)。rerun の呼び出しは $WORK/gh.log に残す。
+# (行が尽きたら最後の行を返し続ける)。--jq があれば、返す行にその式を当てる。rerun の呼び出しは $WORK/gh.log に残す。
 # 多くの場合は、スクリプトの写しの横に偽の check-vuln-review.sh を置き、その終了コードを $WORK/check_rc で決める。
 # にせの記録の場合は、本物の check-vuln-review.sh と vuln-review-match.sh を横に置き、一時の origin で判定させる。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -41,11 +41,18 @@ next() {
     [ "$n" -le "$total" ] || n=$total
     sed -n "${n}p" "$FAKE_DIR/$1.seq"
 }
+jq_prog="" prev=""
+for a in "$@"; do
+    [ "$prev" != --jq ] || jq_prog="$a"
+    prev="$a"
+done
+# 本物の gh と同じに、--jq があれば、返す JSON にその式を当てる。式が error で終われば、0 でない終了コードで終わる
+filter() { if [ -n "$jq_prog" ]; then jq -r "$jq_prog"; else cat; fi; }
 case "$*" in
     *"-X POST "*/rerun) [ -e "$FAKE_DIR/rerun_fail" ] && exit 1; echo '{}' ;;
-    *pulls/*) [ -e "$FAKE_DIR/pr_fail" ] && exit 1; next pr ;;
-    *check-runs*) [ -e "$FAKE_DIR/checks_fail" ] && exit 1; next checks ;;
-    *"actions/runs?check_suite_id="*) cat "$FAKE_DIR/runs.json" ;;
+    *pulls/*) [ -e "$FAKE_DIR/pr_fail" ] && exit 1; next pr | filter ;;
+    *check-runs*) [ -e "$FAKE_DIR/checks_fail" ] && exit 1; next checks | filter ;;
+    *"actions/runs?check_suite_id="*) filter <"$FAKE_DIR/runs.json" ;;
     *issues/*/comments*) cat "$FAKE_DIR/pages" ;;
     *) exit 1 ;;
 esac
@@ -189,6 +196,25 @@ if want operated; then
     expect_run "${label}: 動いている検査" 0 0
 fi
 
+if want newest_check; then
+    label="検査が複数あれば、始まりがいちばん新しい検査で決める(始まりが同じなら ID の大きい検査)"
+    # check suite の ID を検査の ID と別の数にするのは、2つの取り違えを検出するためである
+    run_json() {
+        printf '{"id":%s,"status":"completed","conclusion":"%s","started_at":"%s","check_suite":{"id":%s}}' \
+            "$1" "$2" "$3" "$(($1 + 100))"
+    }
+    early=$(run_json 9 success 2026-12-15T00:00:00Z)
+    late=$(run_json 8 failure 2026-12-15T00:10:00Z)
+    for pair in "$early,$late" "$late,$early" "$(run_json 7 success 2026-12-15T00:10:00Z),$late"; do
+        reset_fakes
+        seq_of checks "{\"check_runs\":[$pair]}"
+        run_rerun
+        expect_run "$label" 0 1
+        expect_eq "${label}: その検査の check suite の実行を読む" \
+            "$(grep -c 'actions/runs?check_suite_id=108' "$WORK/gh.log")" 1
+    done
+fi
+
 if want fake_record; then
     label="にせの記録では動かし直さず、成功で終わる"
     reset_fakes
@@ -295,6 +321,10 @@ if want timeout_or_rerun_fail; then
     run_rerun
     expect_run "${label}: PR を読めない" nonzero 0
     reset_fakes
+    seq_of pr "$(pr_json open "${H%?}")"
+    run_rerun
+    expect_run "${label}: PR の head が40桁でない" nonzero 0
+    reset_fakes
     touch "$WORK/checks_fail"
     run_rerun
     expect_run "${label}: 検査の結果を読めない" nonzero 0
@@ -308,6 +338,14 @@ if want timeout_or_rerun_fail; then
     seq_of checks '{"check_runs":[{"id":9,"status":"completed","conclusion":"failure"}]}'
     run_rerun
     expect_run "${label}: 検査に check suite が無い" nonzero 0
+    reset_fakes
+    seq_of checks '{"check_runs":[{"id":9,"status":"completed","conclusion":"failure","check_suite":{"id":"x"}}]}'
+    run_rerun
+    expect_run "${label}: check suite の ID が数でない" nonzero 0
+    reset_fakes
+    echo '{"workflow_runs":[{"id":"x"}]}' >"$WORK/runs.json"
+    run_rerun
+    expect_run "${label}: 実行の ID が数でない" nonzero 0
 fi
 
 if want arguments; then

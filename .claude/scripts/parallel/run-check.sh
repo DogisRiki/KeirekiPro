@@ -208,9 +208,6 @@ _kp_rc_wait_slot() { # <待つなら1> <設定の数> <検査できないとき�
         rc=$?
         if [ "$rc" = 0 ]; then
             k=${out##*$'\n'}
-            case "$k" in
-                '' | *[!0-9]*) "$fail" "枠の番号を読めない: $out" ;;
-            esac
             return 0
         fi
         [ "$rc" = 69 ] && "$fail" "$out"

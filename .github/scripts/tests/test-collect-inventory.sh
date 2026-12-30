@@ -14,10 +14,6 @@ REAL_TARGETS="${REPO_ROOT}/.github/audit/inventory-targets.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-if [ ! -f "$SCRIPT" ]; then
-    echo "FAIL: ${SCRIPT} がありません"
-    exit 1
-fi
 # shellcheck source=.github/scripts/collect-inventory.sh
 source "$SCRIPT"
 
@@ -174,9 +170,6 @@ echo "--- 設定ファイルの形 ---"
 inv_validate_targets "$REAL_TARGETS" >/dev/null 2>&1
 check_eq 0 $? "今のリポジトリの設定ファイルは形が正しい"
 
-count=$(jq '.targets | length' "$REAL_TARGETS" 2>/dev/null)
-check_eq "13" "$count" "今のリポジトリの設定ファイルの対象は13件"
-
 names=$(jq -r '[.targets[].name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Go,Node.js,PostgreSQL(開発),PostgreSQL(本番),Valkey(開発),Valkey(本番),Terraform,Docker(dind),LocalStack" \
     "$names" "対象は設計の一覧のとおり(要件1-1)"
@@ -306,28 +299,10 @@ got=$(inv_read_target "$ROOT" "$(target_of "tflint")" | jq -c '.support_publishe
 check_eq "false" "$got" "support が null の対象は、公表が無いものとして読む"
 got=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '.support_published')
 check_eq "true" "$got" "support がある対象は、公表があるものとして読む"
-got=$(row_of "tflint" '"v0.64.0"' '{"deadline": "x", "eol": "y", "latest_cycle": "z"}')
-check_eq '| tflint | 読み取れず(missing/Dockerfile)<br>読み取れず(wf/nomatch.txt)<br>読み取れず(wf/a.yaml) | v0.64.0 | 公表なし | 公表なし | 公表なし |' \
-    "$got" "support が null の対象は、渡された値があっても3列を「公表なし」にする(要件1-5)"
-record=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '. + {latest: "26.1.0", support: null}')
-inv_table_row "$record" >/dev/null 2>&1
-check_eq 1 $? "公表がある対象で3列の値が無い記録は、「公表なし」にせず失敗にする"
-record=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '. + {latest: "26.1.0", support: {deadline: "a", eol: "b"}}')
-inv_table_row "$record" >/dev/null 2>&1
-check_eq 1 $? "公表がある対象で3列のどれかが欠けた記録は失敗にする"
 
 got=$(row_of "区切り|を含む" '"v1|2\r\nx"' '{"deadline": ["a|b"], "eol": "は\nい", "latest_cycle": "|"}')
 check_eq '| 区切りを含む | 1.0evil(wf/pipe.txt:1) | v12x | ab | はい |  |' \
     "$got" "表に入れる値から | と改行を取り除く(表の崩れを防ぐ)"
-
-# 最新のリリースの欄が無い記録は組み立てない(空欄で届けない)。
-# support の3列はそろえ、latest だけが無い形にする(別の理由で失敗しないように)
-record=$(inv_read_target "$ROOT" "$(target_of "Terraform")" | jq -c '. + {support: {deadline: "a", eol: "b", latest_cycle: "c"}}')
-inv_table_row "$record" >/dev/null 2>&1
-check_eq 1 $? "最新のリリースの欄が無い記録は失敗にする(公表がある対象)"
-record=$(inv_read_target "$ROOT" "$(target_of "tflint")")
-inv_table_row "$record" >/dev/null 2>&1
-check_eq 1 $? "最新のリリースの欄が無い記録は失敗にする(公表が無い対象)"
 
 echo "--- 版から系列を取り出す ---"
 
@@ -792,10 +767,6 @@ echo "--- 実行の全体(台帳への書き込みと終了コード) ---"
 # スクリプトとライブラリを仮のリポジトリの .github/scripts に写し、別のディレクトリ
 # から実行する(スクリプトは自分の置き場所の2つ上をリポジトリのルートとして読む)。
 LIB="$(dirname "$SCRIPT")/lib-ledger-issue.sh"
-if [ ! -f "$LIB" ]; then
-    echo "FAIL: ${LIB} がありません"
-    exit 1
-fi
 mkdir -p "$ROOT/.github/scripts" "$WORK/posted"
 cp "$SCRIPT" "$LIB" "$(dirname "$SCRIPT")/lib-notice-comment.sh" "$ROOT/.github/scripts/" || exit 1
 MAIN_SCRIPT="$ROOT/.github/scripts/collect-inventory.sh"

@@ -49,10 +49,6 @@ sub inventory_read {
     _inventory_aws($show, $add, \@files);
     _inventory_ci($show, $add, \@files);
     $inv->{sbom_ok} = _inventory_sbom($repo_root, $add) ? JSON::PP::true : JSON::PP::false;
-
-    for my $c (values %components) {
-        $c->{partial} = $c->{partial} ? JSON::PP::true : JSON::PP::false;
-    }
     return $inv;
 }
 
@@ -60,10 +56,10 @@ sub inventory_read {
 # 版が undef のときは、版を足さずに鍵とファイルだけを足す(版が分からない部品)
 sub _inventory_add {
     my ($components, $key, $version, $file, $partial) = @_;
-    my $c = $components->{$key} //= { versions => [], files => [], partial => 0 };
+    my $c = $components->{$key} //= { versions => [], files => [], partial => JSON::PP::false };
     push @{ $c->{versions} }, $version if defined $version && !grep { $_ eq $version } @{ $c->{versions} };
     push @{ $c->{files} }, $file unless grep { $_ eq $file } @{ $c->{files} };
-    $c->{partial} = 1 if $partial;
+    $c->{partial} = JSON::PP::true if $partial;
 }
 
 # frontend/pnpm-lock.yaml の packages: の下のキー。'<名前>@<版>': と <名前>@<版>: を読み、版のあとの ( 以降の付記を除く

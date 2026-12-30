@@ -76,7 +76,6 @@ finish() {
 make_patch() {
     local out="$1"
     : >"$out" || fail "差分の出力先に書けません: ${out}"
-    [ -f "$TARGET/frontend/package.json" ] || fail "frontend/package.json がありません"
     run_tool "pnpm install --frozen-lockfile" pnpm install --frozen-lockfile || fail "pnpm install が失敗しました"
     run_tool "pnpm run generate:api" pnpm run generate:api || fail "orval で API の呼び出しのコードを作り直せませんでした"
     # 新しくできたファイルも差分に入るよう、まだ追っていないファイルだけを intent-to-add で index に載せる。

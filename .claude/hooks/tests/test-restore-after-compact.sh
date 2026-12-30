@@ -367,55 +367,37 @@ settings_problems() { # <window|session_start|no_model>
     ' -- "$SETTINGS" "$1"
 }
 
-# 文書を読み、<確かめること> の問題を1行ずつ出す。問題が無ければ何も出さない
-#   model <ファイル> <model の値>: frontmatter の model の行が「model: <値>」である
-#   compact <ファイル> <項目>...: 「# Compact instructions」の節に、項目ごとに、| で区切った言葉をすべて含む
-#     「- 」の行がある。「- 」の行の数が項目の数と同じ。項目が「=」で始まるときは、節のどこかにその言葉がある
-doc_problems() { # <model|compact> <ファイル> <引数>...
+# 文書の「# Compact instructions」の節を読み、問題を1行ずつ出す。問題が無ければ何も出さない
+#   節に、項目ごとに、| で区切った言葉をすべて含む「- 」の行がある。「- 」の行の数が項目の数と同じ。
+#   項目が「=」で始まるときは、節のどこかにその言葉がある
+doc_problems() { # <ファイル> <項目>...
     perl -e '
-        my ($mode, $file, @args) = @ARGV;
+        my ($file, @args) = @ARGV;
         open my $fh, "<:raw", $file or do { print "読めない: $file\n"; exit 0 };
         my @lines = map { s/\r?\n\z//r } <$fh>;
         close $fh;
-        my (@front, @body);
-        if (@lines && $lines[0] eq "---") {
-            my $i = 1;
-            $i++ while $i < @lines && $lines[$i] ne "---";
-            @front = @lines[1 .. $i - 1];
-            @body = @lines[$i + 1 .. $#lines];
-        } else {
-            @body = @lines;
+        my ($in, @sec) = (0);
+        for (@lines) {
+            if ($_ eq "# Compact instructions") { $in = 1; next }
+            last if $in && /\A# /;
+            push @sec, $_ if $in;
         }
-        if ($mode eq "model") {
-            my @m = grep { /\Amodel:/ } @front;
-            print "frontmatter の model の行が「model: $args[0]」でない: @m\n"
-                unless @m == 1 && $m[0] eq "model: $args[0]";
-        } elsif ($mode eq "compact") {
-            my ($in, @sec) = (0);
-            for (@body) {
-                if ($_ eq "# Compact instructions") { $in = 1; next }
-                last if $in && /\A# /;
-                push @sec, $_ if $in;
+        unless ($in) { print "「# Compact instructions」の節が無い: $file\n"; exit 0 }
+        my @bullets = grep { /\A- / } @sec;
+        my $items = 0;
+        for my $item (@args) {
+            if ($item =~ /\A=(.*)\z/s) {
+                my $w = $1;
+                print "節に「$w」が無い\n" unless grep { index($_, $w) >= 0 } @sec;
+                next;
             }
-            unless ($in) { print "「# Compact instructions」の節が無い: $file\n"; exit 0 }
-            my @bullets = grep { /\A- / } @sec;
-            my $items = 0;
-            for my $item (@args) {
-                if ($item =~ /\A=(.*)\z/s) {
-                    my $w = $1;
-                    print "節に「$w」が無い\n" unless grep { index($_, $w) >= 0 } @sec;
-                    next;
-                }
-                $items++;
-                my @words = split /\|/, $item;
-                my $hit = grep { my $l = $_; !grep { index($l, $_) < 0 } @words } @bullets;
-                print "節に、「" . join("」「", @words) . "」をすべて含む「- 」の行が無い\n" unless $hit;
-            }
-            print "節の「- 」の行の数が " . scalar(@bullets) . " で、項目の数 $items と違う\n"
-                unless @bullets == $items;
-        } else {
-            print "確かめることの名前が違う: $mode\n";
+            $items++;
+            my @words = split /\|/, $item;
+            my $hit = grep { my $l = $_; !grep { index($l, $_) < 0 } @words } @bullets;
+            print "節に、「" . join("」「", @words) . "」をすべて含む「- 」の行が無い\n" unless $hit;
         }
+        print "節の「- 」の行の数が " . scalar(@bullets) . " で、項目の数 $items と違う\n"
+            unless @bullets == $items;
     ' -- "$@"
 }
 
@@ -433,11 +415,13 @@ t_settings_session_start() {
 
 t_settings_no_model_keys() {
     expect_no_problems "$(settings_problems no_model)"
-    expect_no_problems "$(doc_problems model "$ACCEPTANCE_REVIEWER" opus)"
+    # 最初の行の --- から次の --- までだけを読む。本文に model: で始まる行があっても数えない
+    [ "$(tr -d '\r' <"$ACCEPTANCE_REVIEWER" | awk '$0 == "---" { if (++n == 2) exit; next } NR == 1 { exit } /^model:/')" = "model: opus" ] ||
+        die "acceptance-reviewer.md の frontmatter の model の行が「model: opus」の1行でない"
 }
 
 t_claude_md_compact_instructions() {
-    expect_no_problems "$(doc_problems compact "$CLAUDE_MD" \
+    expect_no_problems "$(doc_problems "$CLAUDE_MD" \
         '実行中のスキルの名前|手順のどこにいるか|Step の番号' \
         'Issue の番号|作業のブランチ|PR の番号' \
         '/ship-it|同じ失敗が続いた回数' \

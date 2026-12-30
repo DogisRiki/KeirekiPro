@@ -2,7 +2,7 @@
 # =====================================================================
 # 更新PRの自動マージを予約してよいかの判定(dependabot-auto-merge から実行)
 #
-# 判定: PR の差分に、下の対象の表にあるイメージの FROM 行の更新があるかを見る。
+# 判定: PR の差分に、対象のイメージ(ghcr.io の tflint)の FROM 行の更新があるかを見る。
 #   無い                     → reserve(予約する)
 #   版(タグ)が変わった       → GitHub のリリースの公開日時から72時間経っていれば reserve、
 #                              経っていなければ wait(1日1回の見直しで確かめ直す)
@@ -51,12 +51,6 @@
 # =====================================================================
 set -euo pipefail
 
-# 対象の表: イメージ ⇔ 公開日時を読む GitHub のリポジトリ。
-# Dependabot の待ち期間が効かない置き場(Docker Hub 以外)から入れるイメージが
-# 増えたら、ここに足す。
-TARGETS=(
-    "ghcr.io/terraform-linters/tflint terraform-linters/tflint"
-)
 WAIT_SECONDS=259200 # 72時間
 
 undecided() {
@@ -290,11 +284,6 @@ judge_gomod() {
     done | sed 's/、$//') は公開から72時間経っていない(${ready} 以降の見直しで予約する)"
 }
 
-# 対象が複数あるときは、知らせる > 待つ > 予約する の順に強い方を採る。
-DECISION="reserve"
-REASON=""
-KEY=""
-DETAIL=""
 rank() {
     case "$1" in
     notify) echo 2 ;;
@@ -302,16 +291,13 @@ rank() {
     *) echo 0 ;;
     esac
 }
-for entry in "${TARGETS[@]}"; do
-    judge_target "${entry% *}" "${entry#* }"
-    if [ -z "$REASON" ] || [ "$(rank "$T_DECISION")" -gt "$(rank "$DECISION")" ]; then
-        DECISION="$T_DECISION"
-        REASON="$T_REASON"
-        KEY="$T_KEY"
-        DETAIL="$T_DETAIL"
-    fi
-done
-# Go のモジュールの更新も、同じ順で強い方を採る。どちらも予約するときは、理由を並べる。
+# 対象は、Dependabot の待ち期間が効かない置き場(Docker Hub 以外)から入れるイメージ。
+# 引数は、イメージと、公開日時を読む GitHub のリポジトリ。
+judge_target "ghcr.io/terraform-linters/tflint" "terraform-linters/tflint"
+DECISION="$T_DECISION"
+REASON="$T_REASON"
+KEY="$T_KEY"
+DETAIL="$T_DETAIL"
 judge_gomod
 if [ "$(rank "$T_DECISION")" -gt "$(rank "$DECISION")" ]; then
     DECISION="$T_DECISION"

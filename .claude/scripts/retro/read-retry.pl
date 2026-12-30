@@ -48,7 +48,7 @@ sub main {
     }
     my @waits = WAITS;
     my $test = $ENV{KP_TEST_READ_WAIT};
-    @waits = map { $test } @waits if defined $test && $test =~ /\A[0-9]+\z/;
+    @waits = map { $test } @waits if defined $test;
     my ($rc, $out, $err);
     while (1) {
         ($rc, $out, $err) = run_once(@cmd);

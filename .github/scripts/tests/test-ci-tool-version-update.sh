@@ -4,7 +4,8 @@
 #
 # 一時のフォルダに、bare のリモートと、今の main と同じ並びのファイルを置いた
 # リポジトリを作る。bare のリモートとは、作業フォルダを持たず、push を受けるため
-# だけに置く Git のリポジトリである。main を取った写しの中でスクリプトを流す。
+# だけに置く Git のリポジトリである。run は、main を取った写しの中で流す。
+# plan と body は git を使わないので、ファイルを置いたリポジトリの中で流す。
 # PATH の先頭に偽の gh と curl を置き、配布元の応答を場合ごとに返す。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
@@ -116,10 +117,6 @@ tf_tag() {
         "{\"name\":\"$1\",\"digest\":\"$2\",\"tag_last_pushed\":\"$3\"}"
 }
 
-# 作業のリポジトリ $G/work に今の main と同じ並びのファイルを置いてコミットし、
-# bare のリモート $G/remote.git に push して、main を $G/main に取る。
-# スクリプトは $G/main の中で流す。
-
 # 使い方: new_repo <Node.js の CI の版> <Node.js の開発環境の版> <Trivy の CI の版>
 #   <Terraform の CI の版> <Terraform の開発環境の版>
 new_repo() {
@@ -200,9 +197,9 @@ finish() {
     git clone -q -b main "$G/remote.git" "$G/main"
 }
 
-# 使い方: run_plan <道具> [今の時刻]。$G/main で plan を流し、$G/out と $G/err と RC に結果を入れる
+# 使い方: run_plan <道具> [今の時刻]。$G/work で plan を流し、$G/out と $G/err と RC に結果を入れる
 run_plan() {
-    (cd "$G/main" && NOW_EPOCH="${2:-$NOW}" bash "$SCRIPT" plan "$1" >"$G/out" 2>"$G/err")
+    (cd "$G/work" && NOW_EPOCH="${2:-$NOW}" bash "$SCRIPT" plan "$1" >"$G/out" 2>"$G/err")
     RC=$?
 }
 
@@ -234,7 +231,6 @@ T=$'\t'
 
 if want newest_old; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     trivy_list "0.62.0=$YOUNG" "0.61.1=$OLD" "0.61.0=$OLDER" "0.60.0=$OLDER"
     trivy_rel 0.61.1 "$OLD"
     run_plan trivy
@@ -243,7 +239,6 @@ fi
 
 if want only_young; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     trivy_list "0.61.0=$YOUNG" "0.60.0=$OLDER"
     run_plan trivy
     expect "72時間経っていない版しか無いと、書き換え先の版を出さない" 0 ""
@@ -251,7 +246,6 @@ fi
 
 if want other_major; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     trivy_list "1.0.0=$OLD" "0.60.0=$OLDER"
     run_plan trivy
     expect "メジャー版の違う版しか無いと、書き換え先の版を出さない" 0 ""
@@ -259,7 +253,6 @@ fi
 
 if want no_change; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.22.2 24.22.1
     run_plan node
     expect "上げる先の版が無く、開発環境と CI の版が同じなら、書き換え先の版を出さない" 0 ""
@@ -267,7 +260,6 @@ fi
 
 if want young_image; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.24.0 24.23.0 24.22.2
     node_rel 24.24.0 "$OLD"
     node_rel 24.23.0 "$OLD"
@@ -281,7 +273,6 @@ fi
 if want dev_newer; then
     # 開発環境の版 1.17.1 は、上げる先の版 1.16.2 より新しい
     new_repo 24.22.2 24.22.2 0.60.0 1.16.0 1.17.1
-    finish
     tf_rel 1.16.0 "$OLDER"
     tf_list "1.16.2=$OLD" "1.16.0=$OLDER"
     tf_tag 1.16.2 "$D3" "$OLD"
@@ -295,7 +286,6 @@ fi
 if want align; then
     # CI の版だけを先に 24.23.0 に上げてあり、24.23.0 より新しい版は無い
     new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     node_tag 24.23.0 "$D3" "$OLD"
@@ -308,7 +298,6 @@ if want align_young_image; then
     # CI の版を開発環境の版にそろえる。開発環境の行は変わらないので、公開からの時間の判定は
     # CI の版だけを調べる。イメージのタグは、この場合も確かめる
     new_repo 24.22.2 24.23.0 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     node_tag 24.23.0 "$D3" "$YOUNG"
@@ -319,7 +308,6 @@ if want align_young_image; then
     else
         # 開発環境の版を CI の版にそろえる
         new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-        finish
         node_list 24.23.0 24.22.2
         node_rel 24.23.0 "$OLD"
         node_tag 24.23.0 "$D3" "$YOUNG"
@@ -331,7 +319,6 @@ fi
 if want manual_ci; then
     # CI の版 24.23.0 は、72時間待たずに手で入れた版で、公開は YOUNG
     new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$YOUNG"
     node_tag 24.23.0 "$D3" "$OLD"
@@ -346,9 +333,9 @@ if want manual_ci; then
     fi
 fi
 
-# 使い方: run_body <plan の1行を空白で区切った引数>...。$G/main で body を流し、$G/out と $G/err と RC に結果を入れる
+# 使い方: run_body <plan の1行を空白で区切った引数>...。$G/work で body を流し、$G/out と $G/err と RC に結果を入れる
 run_body() {
-    (cd "$G/main" && NOW_EPOCH="$NOW" bash "$SCRIPT" body "$@" >"$G/out" 2>"$G/err")
+    (cd "$G/work" && NOW_EPOCH="$NOW" bash "$SCRIPT" body "$@" >"$G/out" 2>"$G/err")
     RC=$?
 }
 
@@ -372,7 +359,6 @@ body_has() {
 # Trivy の CI の版を 0.60.0 から 0.61.1 に上げる本文。0.62.0 は書き換え先の版より新しい
 if want body_trivy; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     trivy_list "0.62.0=$YOUNG" "0.61.1=$OLD" "0.61.0=$OLDER" "0.60.0=$OLDER"
     run_body trivy 0.61.1 0.60.0 - "$OLD" - -
     body_has "本文の版の表に今の CI の版と書き換え先の版が入る" \
@@ -393,7 +379,6 @@ fi
 # Node.js の CI と開発環境の版を 24.22.2 から 24.23.0 に上げる本文
 if want body_node; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     run_body node 24.23.0 24.22.2 24.22.2 "$OLD" "$D3" "$OLD"
@@ -410,7 +395,6 @@ fi
 # Terraform の CI と開発環境の版を 1.17.1 から 1.17.2 に上げる本文
 if want body_terraform; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     tf_rel 1.17.1 "$OLDER"
     tf_list "1.17.2=$OLD" "1.17.1=$OLDER"
     run_body terraform 1.17.2 1.17.1 1.17.1 "$OLD" "$D3" "$OLD"
@@ -429,7 +413,6 @@ fi
 if want dev_title; then
     # CI の版は 24.23.0 で、開発環境の版 24.22.2 だけを 24.23.0 にそろえる
     new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     run_body node 24.23.0 24.23.0 24.22.2 "$OLD" "$D3" "$OLD"
@@ -444,7 +427,6 @@ fi
 if want notes_links; then
     # 開発環境の版 24.22.2 が CI の版 24.23.0 より古いので、24.22.2 より新しい版から数える
     new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.3 24.22.2
     node_rel 24.23.0 "$OLD"
     node_rel 24.22.3 "$OLDER"
@@ -462,7 +444,6 @@ fi
 if want bad_values; then
     # 配布元が返した digest の形が違う
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
     node_list 24.23.0 24.22.2
     node_rel 24.23.0 "$OLD"
     node_tag 24.23.0 "sha256:\$(id)" "$OLD"
@@ -501,14 +482,12 @@ fi
 if want ci_differ; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     sed -i "s|node-version: '24.22.2'|node-version: '24.22.1'|" "$G/work/.github/workflows/ci.yaml"
-    finish
     run_plan node
     expect_err "CI の版が場所によって違えば、新しい版を調べられない" "CI の版が場所によって違います(24.22.1 24.22.2)"
 fi
 
 if want dev_major; then
     new_repo 24.22.2 22.20.0 0.60.0 1.17.1 1.17.1
-    finish
     run_plan node
     expect_err "開発環境の版のメジャー版が CI の版と違えば、新しい版を調べられない" \
         "開発環境の版 22.20.0 のメジャー版が CI の版 24.22.2 と違います"
@@ -517,7 +496,6 @@ fi
 if want no_hub; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
     sed -i 's|"hub_repository": "library/node", ||' "$G/work/.github/ci-tool-versions.json"
-    finish
     run_plan node
     expect_err "開発環境の hub_repository が無ければ、新しい版を調べられない" \
         "データのファイルの node の hub_repository か tag_suffix の形が違います"
@@ -525,8 +503,7 @@ fi
 
 if want bad_args; then
     new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    finish
-    (cd "$G/main" && bash "$SCRIPT" plan go >"$G/out" 2>"$G/err")
+    (cd "$G/work" && bash "$SCRIPT" plan go >"$G/out" 2>"$G/err")
     RC=$?
     if [ "$RC" != 2 ] || [ -s "$G/out" ]; then
         expect "知らない道具を渡すと終了コード 2 になる" 2 ""

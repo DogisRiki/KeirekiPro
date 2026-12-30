@@ -120,13 +120,11 @@ for type in $CANARY_TYPES; do
     # ブランチ名でPRを検索する。state=all はcloseされたカナリアPRでも照合
     # できるようにするため(照合のあとに canary-verify.yaml がcloseするので、
     # Re-run のときはcloseされたPRを照合する)。
-    prs_json=""
     if ! prs_json=$(gh api "repos/${REPO}/pulls?head=${OWNER}:${branch}&state=all&per_page=10" 2>/dev/null); then
         report_undecidable "カナリアPRの検索APIへの問い合わせに失敗しました(${branch})。"
     fi
 
     # 同一ブランチにPRが複数ある場合(作り直し等)は最新(番号最大)を採る。
-    pr_info=""
     if ! pr_info=$(printf '%s' "$prs_json" | jq -ce '
         if type == "array"
            and ([.[] | ((.number? | type) == "number") and ((.head.sha? | type) == "string")] | all)
@@ -158,12 +156,10 @@ for type in $CANARY_TYPES; do
         continue
     fi
 
-    runs_json=""
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
 
-    conclusion=""
     if ! conclusion=$(printf '%s' "$runs_json" | jq -cers --arg name "$expected" '
         if length > 0 and all(.[]; (.check_runs | type) == "array")
            and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")

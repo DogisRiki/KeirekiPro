@@ -53,7 +53,6 @@
 # テスト: .github/scripts/tests/test-lib-notice-comment.sh
 # =====================================================================
 
-# _notice_require と _notice_valid_number は、lib-ledger-issue.sh の関数も呼ぶ。
 _notice_require() {
     local v
     for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER; do
@@ -69,6 +68,7 @@ _notice_require() {
     return 0
 }
 
+# lib-ledger-issue.sh の関数も呼ぶ。
 _notice_valid_number() {
     if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
         return 0

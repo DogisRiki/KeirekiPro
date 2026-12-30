@@ -329,6 +329,23 @@ case_two_cves() {
 }
 addcase two_cves
 
+case_lookup_order() {
+    newcase
+    # この場合だけ、IPA の一覧に、KEV に載った CVE-2026-2003 と、ほかの番号2件を持つ記事の項目を足す。
+    # KEV の項目とこの記事の項目は、番号を3件持つ1つの項目にまとまり、番号の少ない項目から並べる順では最後になる
+    local f="$CASE/ipa.rdf"
+    perl -pe 's{^</rdf:RDF>}{ <item rdf:about="https://www.ipa.go.jp/security/security-alert/2026/1103-multi.html">\n  <title>複数の製品の脆弱性対策について(CVE-2026-2003、CVE-2026-2050、CVE-2026-2051)</title>\n  <link>https://www.ipa.go.jp/security/security-alert/2026/1103-multi.html</link>\n  <dc:date>2026-11-03T00:00:00+09:00</dc:date>\n </item>\n</rdf:RDF>}' "$VFIX/ipa.rdf" >"$f"
+    put "$IPA_URL" 200 "$f"
+    printf '<html><body><main class="container--col2__main"><p>複数の製品の脆弱性(CVE-2026-2003、CVE-2026-2050、CVE-2026-2051)</p></main></body></html>\n' >"$CASE/article-1103.html"
+    put https://www.ipa.go.jp/security/security-alert/2026/1103-multi.html 200 "$CASE/article-1103.html"
+    collect
+    # -K の設定ファイルの URL は、偽の curl の記録に、引く順に KARG の行で残る
+    check "KEV と cvemon の項目の番号を、ほかの番号より先に引く。KEV に載った番号は、番号を多く持つ記事の項目にまとまっても、番号を1件だけ持つ記事の番号より先に引く" \
+        "$(perl -ne 'push @c, $1 if m{\AKARG https://cveawg\.mitre\.org/api/cve/(\S+)}; END { print "@c" }' "$CASE/curl.log")" \
+        "CVE-2026-2001 CVE-2026-2002 CVE-2026-2040 CVE-2026-2041 CVE-2026-2003 CVE-2026-2010 CVE-2026-2011 CVE-2026-2020 CVE-2026-2030 CVE-2026-2060 CVE-2026-2051 CVE-2026-2050"
+}
+addcase lookup_order
+
 case_old_runs() {
     newcase
     local state="$CASE/repo/.claude/.state/vuln-watch"

@@ -46,14 +46,11 @@ MUTATE_REGEXES=(
 
 # 使い方: is_target <frontend/ からの相対パス>。変異テストの対象なら 0 を返す
 is_target() {
-    local path=$1 i included=1
+    local i included=1
     for i in "${!MUTATE_GLOBS[@]}"; do
-        if [[ $path =~ ${MUTATE_REGEXES[$i]} ]]; then
-            case ${MUTATE_GLOBS[$i]} in
-            '!'*) return 1 ;;
-            *) included=0 ;;
-            esac
-        fi
+        [[ $1 =~ ${MUTATE_REGEXES[$i]} ]] || continue
+        [[ ${MUTATE_GLOBS[$i]} != '!'* ]] || return 1
+        included=0
     done
     return "$included"
 }

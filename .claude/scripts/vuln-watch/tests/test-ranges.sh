@@ -86,17 +86,17 @@ pj() {
 
 # ranges_lookup を呼び、返した値と、かかった秒数を JSON で $CASE/out.json に書く。
 # 部品の一覧と KEV の名前のファイルを渡したときは、本物の aliases.json と合わせて渡す。渡さなければ、どれも空にする。
-# run_lookup <空白で区切った CVE の番号> <先に引く順の JSON> [<打ち切りまでの秒数> [<部品の一覧の JSON のファイル> <KEV の名前の JSON のファイル>]]
+# run_lookup <空白で区切った CVE の番号> [<打ち切りまでの秒数> [<部品の一覧の JSON のファイル> <KEV の名前の JSON のファイル>]]
 run_lookup() {
     (cd "$CASE/work" && perl -MJSON::PP -MTime::HiRes=time -e '
         require $ARGV[0];
         my @cves = split " ", $ARGV[1];
         my $read = sub { return {} unless length $_[0]; open my $h, "<", $_[0] or die "$_[0]: $!"; local $/; JSON::PP->new->utf8->decode(<$h>) };
-        my ($inventory, $aliases, $kev) = length $ARGV[5] ? map { $read->($_) } @ARGV[5 .. 7] : ({}, {}, {});
+        my ($inventory, $aliases, $kev) = length $ARGV[4] ? map { $read->($_) } @ARGV[4 .. 6] : ({}, {}, {});
         my $t0 = time;
-        my ($lookup, $ok) = ranges_lookup(\@cves, JSON::PP->new->decode($ARGV[2]), $inventory, $aliases, $kev, $ARGV[3], time + $ARGV[4]);
+        my ($lookup, $ok) = ranges_lookup(\@cves, $inventory, $aliases, $kev, $ARGV[2], time + $ARGV[3]);
         print JSON::PP->new->utf8->canonical->encode({ lookup => $lookup, advisories_ok => ($ok ? JSON::PP::true : JSON::PP::false), elapsed => time - $t0 });
-    ' "$RANGES" "$1" "$2" "$CASE/work" "${3:-60}" "${4:-}" "$ALIASES" "${5:-}" >"$CASE/out.json" 2>"$CASE/err.txt")
+    ' "$RANGES" "$1" "$CASE/work" "${2:-60}" "${3:-}" "$ALIASES" "${4:-}" >"$CASE/out.json" 2>"$CASE/err.txt")
 }
 
 out() { pj "$1" <"$CASE/out.json"; }
@@ -250,7 +250,7 @@ case_lookup() {
     put_cve CVE-2026-3816 200 "$FIX/test-ranges/cve-CVE-2026-3816.json" 200 "$FIX/test-ranges/ghsa-CVE-2026-3816.json"
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/empty.json"
-    run_lookup "CVE-2026-3816 CVE-2025-29927 CVE-2024-6387 CVE-2026-3816" '{}'
+    run_lookup "CVE-2026-3816 CVE-2025-29927 CVE-2024-6387 CVE-2026-3816"
     local name="CVE の記録の CNA と CISA-ADP の製品の範囲と、GitHub の勧告の範囲と、vendor-advisory の URL が読まれる"
     check "$name(CNA と CISA-ADP の製品)" \
         "$(out 'join ";", map { join "|", map { defined $_ ? $_ : "-" } @$_{qw(from vendor product packageName defaultStatus)} } @{ $d->{lookup}{"CVE-2026-3816"}{products} }')" \
@@ -282,7 +282,7 @@ case_token() {
     newcase
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/empty.json"
-    run_lookup "CVE-2025-29927 CVE-2024-6387" '{}'
+    run_lookup "CVE-2025-29927 CVE-2024-6387"
     local name="GitHub の勧告への要求で、トークンが curl の引数に入らず、-H で渡したファイルにだけ書かれ、呼び出しのあとにファイルが消える"
     # 組ごとに、URL と、-H @<ファイル> の数と、ほかのヘッダーを並べる
     check "$name(GitHub の勧告の組にだけ -H @<ファイル> を付ける)" \
@@ -309,14 +309,11 @@ case_token() {
 
 case_limit() {
     newcase
-    # 記事の項目の番号を303件、KEV の項目の番号を2件にし、KEV の番号を最後に渡す
-    local cves='' prio='' n
+    # collect が渡す並びと同じく、KEV の項目に当たる2件の番号を先頭に、記事の項目に当たる303件の番号をそのあとに渡す
+    local cves='CVE-2026-9001 CVE-2026-9002' n
     for n in $(seq 1000 1302); do
         cves="$cves CVE-2026-$n"
-        prio="$prio\"CVE-2026-$n\":303,"
     done
-    cves="$cves CVE-2026-9001 CVE-2026-9002"
-    prio="{$prio\"CVE-2026-9001\":0,\"CVE-2026-9002\":0}"
     local -a cve_list
     read -r -a cve_list <<<"$cves"
     # すべての番号に見本を置き、引いた番号はすべて looked_up が真になるようにする
@@ -332,12 +329,12 @@ case_limit() {
             }
         }
     ' "$KP_FAKE_CURL_DIR" "$FIX/test-ranges/cve-CVE-2025-29927.json" "$CASE/empty.json" "${cve_list[@]}"
-    run_lookup "$cves" "$prio"
-    local name="CVE の番号が300件を超えるとき、引かなかった番号の looked_up が偽になる。KEV の項目の番号が、CVE の番号を多く持つ記事の番号より先に引かれる"
+    run_lookup "$cves"
+    local name="CVE の番号が300件を超えるとき、渡した順に300件まで引き、引かなかった番号の looked_up が偽になる"
     check "$name(300件まで引く)" \
         "$(requested "$CVE_URL");$(requested "$GHSA_URL");$(out 'scalar keys %{ $d->{lookup} }');$(out 'scalar grep { $_->{looked_up} } values %{ $d->{lookup} }')" \
         "300;300;305;300"
-    check "$name(KEV の番号を先に引き、記事の番号を渡した順に引く)" \
+    check "$name(渡した順に引く)" \
         "$(out 'join ",", map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2026-9001 CVE-2026-9002 CVE-2026-1000 CVE-2026-1297 CVE-2026-1298 CVE-2026-1302)')" \
         "true,true,true,true,false,false"
     check "$name(引かなかった番号があれば advisories_ok が偽になる)" \
@@ -352,13 +349,13 @@ case_failures() {
     put_cve CVE-2026-3816 200 "$FIX/test-ranges/cve-CVE-2026-3816.json" 500 "$CASE/error.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/error.json"
     put_cve CVE-2024-21733 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 000 "$CASE/empty.json"
-    run_lookup "CVE-2025-29927 CVE-2026-3816 CVE-2024-6387 CVE-2024-21733" '{}'
+    run_lookup "CVE-2025-29927 CVE-2026-3816 CVE-2024-6387 CVE-2024-21733"
     check "$name(勧告が状態 500 と、配列でない本文と、つながらなかった番号)" \
         "$(out 'join ",", (map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2025-29927 CVE-2026-3816 CVE-2024-6387 CVE-2024-21733)), $d->{advisories_ok} ? "true" : "false", scalar @{ $d->{lookup}{"CVE-2026-3816"}{products} }')" \
         "true,false,false,false,false,4"
     newcase
     put_cve CVE-2099-0001 404 "$FIX/test-ranges/cve-none.json" 200 "$CASE/empty.json"
-    run_lookup "CVE-2099-0001" '{}'
+    run_lookup "CVE-2099-0001"
     check "CVE の記録だけが得られなかった番号の looked_up が偽になり、勧告はすべて引けたので advisories_ok は真のまま" \
         "$(out 'join ",", $d->{lookup}{"CVE-2099-0001"}{looked_up} ? "true" : "false", $d->{advisories_ok} ? "true" : "false"')" \
         "false,true"
@@ -366,7 +363,7 @@ case_failures() {
     export KP_FAKE_GH_FAIL=auth-token
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/empty.json"
-    run_lookup "CVE-2025-29927 CVE-2024-6387" '{}'
+    run_lookup "CVE-2025-29927 CVE-2024-6387"
     check "$name(gh が使えないとき、勧告を引かず、CVE の記録は引く)" \
         "$(out 'join ",", (map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2025-29927 CVE-2024-6387)), $d->{advisories_ok} ? "true" : "false", scalar @{ $d->{lookup}{"CVE-2025-29927"}{products} }');$(requested "$CVE_URL");$(requested "$GHSA_URL")" \
         "false,false,false,1;2;0"
@@ -378,7 +375,7 @@ case_deadline() {
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
     put_cve CVE-2024-6387 200 "$FIX/test-ranges/cve-CVE-2024-6387.json" 200 "$CASE/empty.json"
     export KP_FAKE_CURL_DELAY="${CVE_URL}CVE-2024-6387=60"
-    run_lookup "CVE-2025-29927 CVE-2024-6387" '{}' 5
+    run_lookup "CVE-2025-29927 CVE-2024-6387" 5
     check "$name" \
         "$(out 'join ",", ($d->{elapsed} >= 4.5 && $d->{elapsed} < 9 ? "in-time" : "elapsed=$d->{elapsed}"), map { $d->{lookup}{$_}{looked_up} ? "true" : "false" } qw(CVE-2025-29927 CVE-2024-6387)')" \
         "in-time,true,false"
@@ -386,7 +383,7 @@ case_deadline() {
         "$(grep -rlF "$FAKE_TOKEN" "$CASE/work" | wc -l | tr -d ' ')" "0"
     newcase
     put_cve CVE-2025-29927 200 "$FIX/test-ranges/cve-CVE-2025-29927.json" 200 "$FIX/test-ranges/ghsa-CVE-2025-29927.json"
-    run_lookup "CVE-2025-29927" '{}' 0
+    run_lookup "CVE-2025-29927" 0
     check "打ち切りの時刻を過ぎていれば curl を呼ばず、すべての番号の looked_up と advisories_ok が偽になる" \
         "$(out 'join ",", $d->{lookup}{"CVE-2025-29927"}{looked_up} ? "true" : "false", $d->{advisories_ok} ? "true" : "false"');$([ -e "$CASE/curl.log" ] && echo called)" \
         "false,false;"
@@ -631,7 +628,7 @@ case_fixed() {
 
     newcase
     put_cve CVE-2024-50302 200 "$FIX/test-ranges/cve-CVE-2024-50302.json" 200 "$CASE/empty.json"
-    run_lookup CVE-2024-50302 '{}'
+    run_lookup CVE-2024-50302
     check "$name(CVE-2024-50302 の CVE の記録の、範囲ごとの直った版)" \
         "$(rr 'my $d = JSON::PP->new->utf8->decode(do { open my $h, "<", $ARGV[2] or die "$ARGV[2]: $!"; local $/; <$h> }); join " / ", map { join " ", map { F("cve", $_) } @{ $_->{versions} } } @{ $d->{lookup}{"CVE-2024-50302"}{products} }' "$CASE/out.json")" \
         "null null null 3.11 3.12 / null null 4.19.324 5.4.286 5.10.230 5.15.172 6.1.117 6.6.61 6.11.8 6.12"
@@ -719,15 +716,15 @@ case_nvd() {
     newcase
     put_nvd_records
     # 6001 から 6006 は、範囲を当てられない golang.org/x/net の部品がある番号。6007 は範囲を当てられる番号、6008 は名前の合う部品が無い番号。
-    # 6007 と 6008 を先に引く順にし、NVD の要求の対象から外れることを確かめる
+    # 6007 と 6008 を先に渡し、NVD の要求の対象から外れることを確かめる
     local n cves=''
-    for n in 1 2 3 4 5 6 7 8; do cves="$cves CVE-2026-600$n"; done
+    for n in 7 8 1 2 3 4 5 6; do cves="$cves CVE-2026-600$n"; done
     for n in 1 2 3 4 5 6; do put_cve "CVE-2026-600$n" 200 "$CASE/norange.json" 200 "$CASE/empty.json"; done
     put_cve CVE-2026-6007 200 "$CASE/range.json" 200 "$CASE/empty.json"
     put_cve CVE-2026-6008 200 "$CASE/other.json" 200 "$CASE/empty.json"
     put "${NVD_URL}CVE-2026-6001" 200 "$FIX/test-ranges/nvd-CVE-2026-6001.json"
     export KP_VULN_WATCH_NVD_WAIT=0
-    run_lookup "$cves" '{"CVE-2026-6007": 0, "CVE-2026-6008": 1}' 60 "$CASE/inventory.json" "$CASE/kev.json"
+    run_lookup "$cves" 60 "$CASE/inventory.json" "$CASE/kev.json"
     local name="NVD への要求が、範囲の当て方の1から3のどれでも範囲を当てられなかった部品がある番号だけで行われ、5回で止まる"
     check "$name" \
         "$(requested "$NVD_URL");$(for n in 1 2 3 4 5 6 7 8; do printf '%s,' "$(requested "${NVD_URL}CVE-2026-600$n")"; done)" \
@@ -784,7 +781,7 @@ case_nvdwait() {
     local n
     for n in 1 2 3; do put_cve "CVE-2026-600$n" 200 "$CASE/norange.json" 200 "$CASE/empty.json"; done
     export KP_VULN_WATCH_NVD_WAIT=1
-    run_lookup "CVE-2026-6001 CVE-2026-6002 CVE-2026-6003" '{}' 60 "$CASE/inventory.json" "$CASE/kev.json"
+    run_lookup "CVE-2026-6001 CVE-2026-6002 CVE-2026-6003" 60 "$CASE/inventory.json" "$CASE/kev.json"
     check "$name(NVD への要求の間を、待つ秒数だけ空ける)" \
         "$(requested "$NVD_URL");$(out '$d->{elapsed} >= 2 ? "waited" : "not waited: $d->{elapsed}"')" "3;waited"
 
@@ -792,7 +789,7 @@ case_nvdwait() {
     put_nvd_records
     for n in 1 2; do put_cve "CVE-2026-600$n" 200 "$CASE/norange.json" 200 "$CASE/empty.json"; done
     export KP_VULN_WATCH_NVD_WAIT=5
-    run_lookup "CVE-2026-6001 CVE-2026-6002" '{}' 3 "$CASE/inventory.json" "$CASE/kev.json"
+    run_lookup "CVE-2026-6001 CVE-2026-6002" 3 "$CASE/inventory.json" "$CASE/kev.json"
     check "$name(待つと打ち切りの時刻を過ぎるときは、次の要求をしない)" \
         "$(requested "$NVD_URL");$(out '$d->{elapsed} < 3 ? "stopped" : "not stopped: $d->{elapsed}"')" "1;stopped"
 
@@ -801,24 +798,23 @@ case_nvdwait() {
     put_nvd_records
     put_cve CVE-2026-6001 200 "$CASE/norange.json" 200 "$CASE/empty.json"
     export KP_VULN_WATCH_NVD_WAIT=0 KP_FAKE_CURL_DELAY="${GHSA_URL}CVE-2026-6001=4"
-    run_lookup CVE-2026-6001 '{}' 2 "$CASE/inventory.json" "$CASE/kev.json"
+    run_lookup CVE-2026-6001 2 "$CASE/inventory.json" "$CASE/kev.json"
     check "$name(打ち切りの時刻を過ぎたあとは、NVD を引かない)" \
         "$(requested "$NVD_URL");$(out 'scalar @{ $d->{lookup}{"CVE-2026-6001"}{products} }')" "0;1"
 }
 
 # ranges_match と ranges_refs を呼び、返した値を JSON で $CASE/out.json に書く
 # run_refs <CVE の番号ごとの引いた値の JSON のファイル> <部品の一覧の JSON のファイル> <項目の JSON のファイル> [期限]
-# 期限は今の時刻からの秒数で、渡したときだけ ranges_refs に期限の時刻を渡す
+# 期限は今の時刻からの秒数で、渡さなければ60秒とする
 run_refs() {
     perl -MJSON::PP -e '
         require $ARGV[0];
         my $j = JSON::PP->new->utf8;
         my $read = sub { open my $h, "<", $_[0] or die "$_[0]: $!"; local $/; $j->decode(<$h>) };
         my $matches = ranges_match($read->($ARGV[2]), $read->($ARGV[3]), $read->($ARGV[1]), {});
-        my @deadline = length $ARGV[5] ? (time + $ARGV[5]) : ();
-        my ($refs, $ok) = ranges_refs($read->($ARGV[4]), $matches, @deadline);
+        my ($refs, $ok) = ranges_refs($read->($ARGV[4]), $matches, time + $ARGV[5]);
         print $j->canonical->encode({ refs => $refs, refs_ok => ($ok ? JSON::PP::true : JSON::PP::false) });
-    ' "$RANGES" "$ALIASES" "$1" "$2" "$3" "${4:-}" >"$CASE/out.json" 2>"$CASE/err.txt"
+    ' "$RANGES" "$ALIASES" "$1" "$2" "$3" "${4:-60}" >"$CASE/out.json" 2>"$CASE/err.txt"
 }
 
 # 項目ごとの PR と Issue の番号を、項目の鍵の順に「鍵:pr701,issue801」の形で空白で区切り、最後に「;refs_ok」を付けて出す
@@ -896,10 +892,6 @@ issue list --state open --label container-vuln --json number,title --limit 200"
             "CVE-2026-7001: CVE-2026-7002: CVE-2026-7005: JVNDB-2026-000001:;false"
     done
     unset KP_FAKE_GH_FAIL
-    newcase
-    KP_TEST_REFS_DEADLINE=60 put_refs
-    check "$name(collect の期限まで時間が残っていれば、期限を渡さないときと同じ PR と Issue を選ぶ)" "$(refs_of)" \
-        "CVE-2026-7001:pr701,pr705,pr706 CVE-2026-7002:pr703 CVE-2026-7005: JVNDB-2026-000001:issue801,issue803;true"
     newcase
     KP_TEST_REFS_DEADLINE=-1 put_refs
     check "$name(collect の期限を過ぎていると、gh を呼ばずに、どの項目の refs も空にして refs_ok を偽にする)" \

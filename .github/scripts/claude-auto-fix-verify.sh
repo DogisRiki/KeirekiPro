@@ -284,23 +284,16 @@ stdlib_step() {
 # 使い方: from_image <FROM の行>。digest を足すイメージ(タグがあり、digest も変数も無い)を出す。無ければ空
 from_image() {
     local -a words=()
-    local w first=1
+    local w
     read -r -a words <<<"$1"
-    for w in "${words[@]}"; do
-        if [ "$first" -eq 1 ]; then
-            first=0
-            continue
-        fi
+    for w in "${words[@]:1}"; do
         case "$w" in
         --*) continue ;;
-        esac
-        case "$w" in
         *@* | *'$'*) return 0 ;;
         esac
         [[ "${w##*/}" == *:* ]] && printf '%s' "$w"
         return 0
     done
-    return 0
 }
 
 digest_step() {

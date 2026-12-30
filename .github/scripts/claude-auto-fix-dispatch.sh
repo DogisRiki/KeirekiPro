@@ -560,33 +560,29 @@ consider_stuck() {
     consider dependabot "$n" "$checks" "" "$3" "$4"
 }
 
-# collect_stuck <reason> <決まりの2を掛けるか>
+# manual の集め方。止まった Dependabot の PR を、検査を動かし直さずに対象にする
 collect_stuck() {
-    local reason="$1" unfixed="$2" entries entry n red
-    probe_done && return 0
+    local entries entry n red
     stuck_list || return 0
     entries=$(jq -c 'if type == "array" then .[] else error("x") end' "$TMP/stuck.json" 2>/dev/null) || {
         err "止まった PR の一覧の形が違います"
         return 0
     }
     while IFS= read -r entry; do
-        probe_done && return 0
         [ -n "$entry" ] || continue
         if ! n=$(jq -r '.number | if type == "number" and . == floor and . > 0 then tostring else error("x") end' \
             <<<"$entry" 2>/dev/null) || ! red=$(jq -c '[.red[].name] | unique' <<<"$entry" 2>/dev/null); then
             err "止まった PR の一覧の要素の形が違います"
             continue
         fi
-        consider_stuck "$n" "$red" "$reason" "$unfixed"
+        consider_stuck "$n" "$red" manual no
     done <<<"$entries"
 }
 
-# pass_dependabot <reason> <決まりの2を掛けるか>
-#   止まった PR の一覧を作り、claude-auto-fix-dependabot-rerun.sh で PR ごとに赤の検査を1回だけ動かし直すかを
-#   判定し、PR ごとの結果をまとめに1行ずつ書く。結果が ready の PR についてだけ、直しても緑にならない
-#   検査を除いて consider を呼ぶ。鍵の Issue が開いていても、動かし直しとまとめの行までは行う
+# pass_dependabot <reason>
+#   鍵の Issue が開いていても、動かし直しとまとめの行までは行う
 pass_dependabot() {
-    local reason="$1" unfixed="$2" rc=0 line n sha action notes tail names red
+    local reason="$1" rc=0 line n sha action notes tail names red
     stuck_list || return 0
     if ! jq -e 'type == "array" and all(.[]; (.number | type) == "number")' "$TMP/stuck.json" >/dev/null 2>&1; then
         err "止まった PR の一覧の形が違います"
@@ -596,25 +592,6 @@ pass_dependabot() {
     : >"$TMP/rerun-seen.txt"
     while IFS= read -r line; do
         [ -n "$line" ] || continue
-        # 形を確かめてから使う。形が違う行は error と同じに扱う
-        if ! jq -e --slurpfile stuck "$TMP/stuck.json" '
-            (.number | type) == "number" and .number == (.number | floor) and .number > 0
-            and (.sha | type) == "string" and (.sha | test("^[0-9a-f]{40}$"))
-            and (.action | IN("wait", "rerun", "head-moved", "ready", "error"))
-            and (.notes | type) == "array" and all(.notes[]; type == "string")
-            and (.number as $n | .sha as $s | any($stuck[0][]; .number == $n and .sha == $s))' \
-            <<<"$line" >/dev/null 2>&1; then
-            n=$(jq -r '.number | if type == "number" and . == floor and . > 0 then tostring else empty end' \
-                <<<"$line" 2>/dev/null) || n=
-            if [ -n "$n" ]; then
-                printf '%s\n' "$n" >>"$TMP/rerun-seen.txt"
-                err "PR #${n} の動かし直しの判定の結果の形が違います"
-                summary "- 起動しなかった: dependabot ${n}(検査の記録を読めない)"
-            else
-                err "動かし直しの判定の結果の形が違います"
-            fi
-            continue
-        fi
         n=$(jq -r '.number' <<<"$line")
         sha=$(jq -r '.sha' <<<"$line")
         action=$(jq -r '.action' <<<"$line")
@@ -637,7 +614,7 @@ pass_dependabot() {
             summary "- 動かし直しを終えた: dependabot ${n}${tail}"
             red=$(jq -c --argjson n "$n" --arg sha "$sha" \
                 '[.[] | select(.number == $n and .sha == $sha) | .red[]?.name | strings] | unique' "$TMP/stuck.json")
-            consider_stuck "$n" "$red" "$reason" "$unfixed"
+            consider_stuck "$n" "$red" "$reason" yes
             ;;
         esac
     done <"$TMP/rerun.jsonl"
@@ -759,12 +736,10 @@ collect_container() {
     done <<<"$issues"
 }
 
-# retry_outcome <結果のファイルの JSON> <決まりの2を掛けるか>
-#   結果のファイルに残した入力で、対象ごとの実行を起動する。reason が空なら retry にする。
-#   vuln-fix の種類で detail が無ければ、2つの vuln-fix のワークフローの最新の成果物の組から作る。
-#   赤の検査を直す実行(pr を持つ実行)は、その PR が開いていれば、今の head の SHA で起動する
+# retry_outcome <結果のファイルの JSON>
+#   結果のファイルに残した入力で、対象ごとの実行を起動する
 retry_outcome() {
-    local rec="$1" unfixed="$2" kind key label reason checks detail pr names branch sha
+    local rec="$1" kind key label reason checks detail pr names branch sha
     if ! kind=$(jq -r .kind <<<"$rec") || ! key=$(jq -r .key <<<"$rec") ||
         ! reason=$(jq -r '(.reason // "") | if . == "" then "retry" else . end' <<<"$rec") ||
         ! checks=$(jq -c '.checks // empty' <<<"$rec") || ! detail=$(jq -c '.detail // empty' <<<"$rec") ||
@@ -790,7 +765,7 @@ retry_outcome() {
         ;;
     esac
     if [ -z "$pr" ]; then
-        consider "$kind" "$key" "$checks" "$detail" "$reason" "$unfixed"
+        consider "$kind" "$key" "$checks" "$detail" "$reason" no
         return 0
     fi
     [[ "$pr" =~ ^[1-9][0-9]*$ ]] || {
@@ -817,7 +792,7 @@ retry_outcome() {
         skip "$kind" "$key" "赤の検査を直す PR #${pr} が開いていない"
         return 0
     fi
-    consider "$kind" "$key" "$checks" "$detail" "$reason" "$unfixed" "$pr" "$sha"
+    consider "$kind" "$key" "$checks" "$detail" "$reason" no "$pr" "$sha"
 }
 
 # key_closed_recently
@@ -852,7 +827,7 @@ run_retry() {
     if [ "$KEY_OPEN" = yes ]; then
         if [ -s "$TMP/active.txt" ] || [ -s "$TMP/today.txt" ]; then
             summary "- 鍵の Issue が開いている間は UTC の1日に1つだけ起動する。待っているか動いているか、今日すでにある対象ごとの実行があるので、何も起動しない"
-            pass_dependabot retry yes
+            pass_dependabot retry
             return 0
         fi
         PROBE_SLOT=yes
@@ -860,16 +835,16 @@ run_retry() {
         if [ -n "$keys" ]; then
             while IFS= read -r rec; do
                 probe_done && break
-                retry_outcome "$rec" no
+                retry_outcome "$rec"
             done <<<"$keys"
             # 鍵を確かめる1つの起動の枠を閉じてから、止まった Dependabot の PR の検査の動かし直しだけを行う
             PROBE_SLOT=no
-            pass_dependabot retry yes
+            pass_dependabot retry
         else
             summary "- 鍵の Issue が開いていて、結果が key の対象が直近4日に無いので、鍵を確かめる1つを4つの集め方から1つだけ選ぶ"
             collect_vuln_latest retry yes
             collect_codeql retry yes
-            pass_dependabot retry yes
+            pass_dependabot retry
             collect_container not-unfixed retry yes
         fi
         return 0
@@ -884,9 +859,9 @@ run_retry() {
                 skip "$(jq -r .kind <<<"$rec")" "$(jq -r .key <<<"$rec")" "動けなかった実行が終わったのが今日"
                 continue
             fi
-            retry_outcome "$rec" no
+            retry_outcome "$rec"
             ;;
-        key) retry_outcome "$rec" no ;;
+        key) retry_outcome "$rec" ;;
         esac
     done <<<"$latest"
     # 止まった Dependabot の PR は、集め直しに入れず、下の pass_dependabot で毎回調べる
@@ -898,7 +873,7 @@ run_retry() {
         collect_codeql retry yes
         collect_container unhandled retry yes
     fi
-    pass_dependabot retry yes
+    pass_dependabot retry
 }
 
 case "$MODE" in
@@ -909,7 +884,7 @@ trigger)
     "Audit Weekly")
         if own_trigger_run "$TRIGGER_RUN_ID" "$TRIGGER_WORKFLOW" audit-weekly.yaml; then
             [ "$KEY_OPEN" = yes ] || collect_codeql trigger yes
-            pass_dependabot trigger yes
+            pass_dependabot trigger
         fi
         ;;
     "Scheduled Container Image Vulnerability Scan")
@@ -922,11 +897,11 @@ trigger)
 manual)
     collect_vuln_latest manual no
     collect_codeql manual no
-    collect_stuck manual no
+    collect_stuck
     collect_container all manual no
     ;;
 retry) run_retry ;;
-dependabot) pass_dependabot trigger yes ;;
+dependabot) pass_dependabot trigger ;;
 esac
 
 exit "$FAILED"

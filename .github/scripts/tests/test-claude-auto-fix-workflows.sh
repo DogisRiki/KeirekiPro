@@ -147,15 +147,8 @@ build_lines() {
 build_ctx() { build_lines "$1" | awk -F'\t' -v f="$2" '$1 == f { print $3 }'; }
 # ジョブの docker buildx build のうち、2つ目の引数の Dockerfile を使うものの、イメージの名前を出す
 build_tag() { build_lines "$1" | awk -F'\t' -v f="$2" '$1 == f { print $2 }'; }
-# ジョブの docker buildx build のうち、2つ目から先の引数のそれぞれの Dockerfile を使うものが、1つずつだけあり、
-# どれも --platform linux/arm64 か
-arm_builds() {
-    local j=$1 f
-    shift
-    for f in "$@"; do
-        [ "$(build_lines "$j" | awk -F'\t' -v f="$f" '$1 == f { print $4 }')" = linux/arm64 ] || return 1
-    done
-}
+# ジョブの docker buildx build のうち、2つ目の引数の Dockerfile を使うものが、1つだけあり、--platform linux/arm64 か
+arm_builds() { [ "$(build_lines "$1" | awk -F'\t' -v f="$2" '$1 == f { print $4 }')" = linux/arm64 ]; }
 # ジョブの、2つ目の引数の Dockerfile から作ったイメージを Trivy で調べた結果のファイルを、canon_path でそろえて出す
 trivy_out_of() {
     local t

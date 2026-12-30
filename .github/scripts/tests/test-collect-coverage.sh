@@ -34,10 +34,6 @@ REAL_TESTCOVERAGE="${REPO_ROOT}/backend/.testcoverage.yml"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-if [ ! -f "$SCRIPT" ]; then
-    echo "FAIL: ${SCRIPT} がありません"
-    exit 1
-fi
 for f in "$REAL_VITE" "$REAL_GO_MOD" "$REAL_TESTCOVERAGE"; do
     if [ ! -f "$f" ]; then
         echo "FAIL: ${f} がありません(REPO_ROOT を確かめる)"
@@ -170,10 +166,6 @@ put_backend_go() {
 
 # 今の go.mod のモジュールの名前(coverage.out の箇所の行の先頭に付く)
 MODULE=$(tr -d '\r' <"$REAL_GO_MOD" | awk '$1 == "module" { print $2; exit }')
-if [ -z "$MODULE" ]; then
-    echo "FAIL: ${REAL_GO_MOD} からモジュールの名前を読めません"
-    exit 1
-fi
 
 # 使い方: go_profile [計り方] <パス:行.列,行.列 文の数 回数>...
 # パスはモジュールの名前を除いた形で渡す(先頭にモジュールの名前を付けて書く)。

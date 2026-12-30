@@ -34,9 +34,8 @@
 #   CTR_DOCKER_HUB(既定 https://hub.docker.com)
 # テストは、環境変数 NOW_EPOCH で今の時刻を与える。
 #
-# source しても何もしない。関数を定義するだけで、シェルの設定(set -e など)と
-# trap を変えない。関数は exit せず、戻り値で成否を返す。版を比べる関数は
-# 同じフォルダの lib-ci-tool-versions.sh のものを使う。
+# source しても何もしない。関数と変数 _CTR_WAIT を定義するだけで、シェルの設定(set -e など)と
+# trap を変えない。関数は exit せず、戻り値で成否を返す。
 #
 # 関数と戻り値:
 #   ctr_list <道具> <今の版>
@@ -350,10 +349,8 @@ _ctr_iso() {
     printf '%04d-%02d-%02dT%02d:%02d:%02dZ\n' "$y" "$m" "$d" $((s % 86400 / 3600)) $((s % 3600 / 60)) $((s % 60))
 }
 
-# 72時間を秒で出す。
-_ctr_wait() {
-    echo 259200
-}
+# 72時間の秒数
+_CTR_WAIT=259200
 
 _ctr_image() {
     local d="$1" repo="$2" tag="$3" digest t
@@ -389,13 +386,13 @@ ctr_age_ok() {
         echo "lib-ci-tool-releases: 今の時刻の形が違います: ${now}" >&2
         return 2
     fi
-    [ $((now - e)) -ge "$(_ctr_wait)" ]
+    [ $((now - e)) -ge "$_CTR_WAIT" ]
 }
 
 ctr_pass_at() {
     local e
     e=$(_ctr_epoch "${1:-}") || return 2
-    _ctr_iso $((e + $(_ctr_wait)))
+    _ctr_iso $((e + _CTR_WAIT))
 }
 
 # 使い方: _ctr_row <場所> <版> <公開日時> <通る日時> <結果> <理由>

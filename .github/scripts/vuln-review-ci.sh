@@ -156,9 +156,8 @@ cmd_allow() {
         exit((grep { defined $_ && !ref $_ && $_ eq "canary" } @$labels) ? 0 : 1);
     ' "${LABELS:-[]}" || labeled=$?
     [ "$labeled" -le 1 ] || die "ラベルの一覧の形が違います"
-    if [[ "${HEAD_REF:-}" == canary/* ]] || [ "$labeled" -eq 0 ]; then
-        review=false
-    elif [ "${HEAD_REPO:-}" != "$BASE_REPO" ] || [ "${HAS_KEYS:-}" != true ]; then
+    if [[ "${HEAD_REF:-}" == canary/* ]] || [ "$labeled" -eq 0 ] ||
+        [ "${HEAD_REPO:-}" != "$BASE_REPO" ] || [ "${HAS_KEYS:-}" != true ]; then
         review=false
     fi
     echo "PR を審査するかを決めました"
@@ -364,9 +363,7 @@ cmd_prepare() {
         return 0
     fi
 
-    if (make_materials) 2>"$WORK/stderr-materials.txt"; then
-        action=review
-    else
+    if ! (make_materials) 2>"$WORK/stderr-materials.txt"; then
         write_meta "" 0
         write_unavailable "$(cat "$WORK/gave-up" 2>/dev/null || echo "審査の材料を作る途中で失敗しました")"
         action=settle
@@ -726,13 +723,11 @@ remove_records() {
 
 # 使い方: run_ops   作った操作の一覧のとおりに、非公開のリポジトリの Issue を書く。1つでも失敗したら 1 を返す
 run_ops() {
-    local request base method path label rc args
+    local request base method path label args
     set -- "$WORK"/ops/*.request
     [ -e "$1" ] || return 0
     for label in pr existing unknown; do
-        rc=0
-        GH_TOKEN="$FINDINGS_TOKEN" gh api "repos/$FINDINGS_REPO/labels/origin%2F$label" >/dev/null 2>"$WORK/label.err" || rc=$?
-        [ "$rc" -ne 0 ] || continue
+        GH_TOKEN="$FINDINGS_TOKEN" gh api "repos/$FINDINGS_REPO/labels/origin%2F$label" >/dev/null 2>"$WORK/label.err" && continue
         grep -q 'HTTP 404' "$WORK/label.err" || return 1
         GH_TOKEN="$FINDINGS_TOKEN" gh api --method POST "repos/$FINDINGS_REPO/labels" -f name="origin/$label" \
             >/dev/null 2>&1 || return 1

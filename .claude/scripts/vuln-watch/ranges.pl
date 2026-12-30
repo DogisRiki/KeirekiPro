@@ -20,7 +20,7 @@
 #       cve:  versionType が git の範囲からは取らない。status が affected の範囲では lessThan か、version の式の < の値。
 #             lessThanOrEqual だけを持つ範囲からは取らない。status が unaffected の範囲では、lessThan を持たず、
 #             version が 0 でも式でも境が無いことを示す値でもないときの version
-#   ranges_lookup(\@cves, \%priority, \%inventory, \%aliases, \%kev_names, $work_dir, $deadline) は、
+#   ranges_lookup(\@cves, \%inventory, \%aliases, \%kev_names, $work_dir, $deadline) は、
 #     (\%lookup, $advisories_ok) を返す。%lookup は CVE の番号ごとに
 #     {products, advisories, vendor_advisories, descriptions, nvd, looked_up} を持つ。
 #     products は CVE の記録の CNA と CISA-ADP の affected[] の製品で、
@@ -35,8 +35,7 @@
 #       秒数だけ空け、1回の実行で5回までにする。引かなかった番号と、引けなかった番号の nvd は空の一覧とする。
 #     looked_up は、CVE の記録と GitHub の勧告の両方を得られたときだけ真とする。
 #     $advisories_ok は、GitHub の勧告をすべての番号について得られたときだけ真とする。
-#     %priority は CVE の番号ごとの、先に引く順の値で、値の小さい番号から引く。値の無い番号は最後に引く。
-#     同じ値の番号は @cves の順に引く。引くのは300件の番号までとする。
+#     @cves の順に引く。引くのは300件の番号までとする。
 #     curl の出力と設定ファイルは $work_dir のフォルダに書く。$deadline の時刻を過ぎたら curl を止める。
 #     %inventory と %aliases と %kev_names は、NVD を引く番号を決めるために受け取る
 #   ranges_nvd_wait() は、NVD への要求の間に待つ秒数を返す。既定は6秒とし、テストのときだけ
@@ -62,7 +61,7 @@
 #     上げた先の版が当てた範囲に入らないものとする。Issue は、題名 コンテナ脆弱性: <ID> の ID が、
 #     項目の CVE の番号か GHSA の番号と同じものとする。
 #     PR と Issue の一覧を gh で1回ずつ取り、どちらかを取れなければ、どの項目の refs も空にし、$refs_ok を偽にする。
-#     $deadline を渡したときは、gh を待つ時間を $deadline の時刻までに抑え、$deadline の時刻を過ぎていれば gh を呼ばずに、
+#     gh を待つ時間を $deadline の時刻までに抑え、$deadline の時刻を過ぎていれば gh を呼ばずに、
 #     一覧を取れなかったときと同じく返す
 #   ranges_name_part($name) は、vendor か product の名前を、前後の空白を除き、空白を _ にし、小文字にした形で返す。
 #     名前が文字列でなければ空文字列を返す
@@ -409,20 +408,15 @@ sub _ranges_eval_nvd {
 }
 
 sub ranges_lookup {
-    my ($cves, $priority, $inventory, $aliases, $kev_names, $work_dir, $deadline) = @_;
-    $priority = {} unless ref $priority eq 'HASH';
-    my (%lookup, %seen, %index, @uniq);
+    my ($cves, $inventory, $aliases, $kev_names, $work_dir, $deadline) = @_;
+    my (%lookup, %seen, @uniq);
     for my $cve (ref $cves eq 'ARRAY' ? @$cves : ()) {
         next unless defined $cve && !ref $cve && $cve =~ /\ACVE-\d{4}-\d{4,}\z/ && !$seen{$cve}++;
-        $index{$cve} = scalar @uniq;
         push @uniq, $cve;
         $lookup{$cve} = { products => [], advisories => [], vendor_advisories => [], descriptions => {}, nvd => [], looked_up => JSON::PP::false };
     }
-    # KEV と cvemon の項目の番号(先に引く順の値が小さい番号)を先に引く。同じ値の番号は渡された順に引く
-    my $rank = sub { my $p = $priority->{ $_[0] }; defined $p && !ref $p && $p =~ /\A\d+(?:\.\d+)?\z/ ? $p : 9**9 };
-    my @order = sort { $rank->($a) <=> $rank->($b) || $index{$a} <=> $index{$b} } @uniq;
-    my @pick = @order > $RANGES_LOOKUP_LIMIT ? @order[0 .. $RANGES_LOOKUP_LIMIT - 1] : @order;
-    my $advisories_ok = @order <= $RANGES_LOOKUP_LIMIT;
+    my @pick = @uniq > $RANGES_LOOKUP_LIMIT ? @uniq[0 .. $RANGES_LOOKUP_LIMIT - 1] : @uniq;
+    my $advisories_ok = @uniq <= $RANGES_LOOKUP_LIMIT;
     return (\%lookup, JSON::PP::true) unless @uniq;
     return (\%lookup, JSON::PP::false) if time >= $deadline || !defined $work_dir || !-d $work_dir;
 
@@ -619,17 +613,14 @@ sub ranges_match {
     my ($lookup, $inventory, $aliases, $kev_names) = @_;
     my $components = ref $inventory eq 'HASH' && ref $inventory->{components} eq 'HASH' ? $inventory->{components} : {};
     my $table = ref $aliases eq 'HASH' && ref $aliases->{aliases} eq 'HASH' ? $aliases->{aliases} : {};
-    $kev_names = {} unless ref $kev_names eq 'HASH';
     # 製品の名前から、その名前を表に持つ部品の鍵を引く
     my %by_name;
     for my $key (sort keys %$table) {
-        next unless ref $table->{$key} eq 'ARRAY';
         push @{ $by_name{$_} }, $key for grep { defined && !ref } @{ $table->{$key} };
     }
     my %result;
     for my $cve (sort keys %{ ref $lookup eq 'HASH' ? $lookup : {} }) {
         my $l = $lookup->{$cve};
-        next unless ref $l eq 'HASH';
         my @products = grep { ref eq 'HASH' } @{ ref $l->{products} eq 'ARRAY' ? $l->{products} : [] };
         my @advisories = grep { ref eq 'HASH' } @{ ref $l->{advisories} eq 'ARRAY' ? $l->{advisories} : [] };
         # 名前が合った部品の鍵ごとに、名前が合った出どころの範囲 [出どころ, 範囲の形, 範囲] を集める
@@ -790,8 +781,6 @@ sub _ranges_package_key {
 
 sub ranges_refs {
     my ($items, $matches, $deadline) = @_;
-    $items = {} unless ref $items eq 'HASH';
-    $matches = {} unless ref $matches eq 'HASH';
     my %refs = map { $_ => [] } keys %$items;
     my $prs = _ranges_gh_list($deadline, @RANGES_PR_LIST);
     my $issues = $prs ? _ranges_gh_list($deadline, @RANGES_ISSUE_LIST) : undef;
@@ -848,11 +837,9 @@ sub ranges_refs {
     return (\%refs, 1);
 }
 
-# gh で一覧を取り、JSON の配列を返す。取れなければ undef を返す。
-# $deadline が定まっていれば、待つ時間を $deadline の時刻までに抑え、時刻を過ぎていれば gh を呼ばずに undef を返す
 sub _ranges_gh_list {
     my ($deadline, @cmd) = @_;
-    my $seconds = defined $deadline ? _ranges_min($RANGES_REFS_TIMEOUT, $deadline - time) : $RANGES_REFS_TIMEOUT;
+    my $seconds = _ranges_min($RANGES_REFS_TIMEOUT, $deadline - time);
     return undef if $seconds <= 0;
     my $out;
     my $rc = command_run_limited($seconds, { out => \$out }, @cmd);

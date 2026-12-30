@@ -65,9 +65,6 @@ newcase() {
 # メモリのディレクトリにファイルを書く: memfile <名前> <中身>
 memfile() { mkdir -p "$MEMDIR" && printf '%s' "$2" >"$MEMDIR/$1"; }
 
-CASES=''
-addcase() { CASES="$CASES $1"; }
-
 case_list_order() {
     memfile b.md 'b'
     memfile a.md 'a'
@@ -94,7 +91,6 @@ case_list_order() {
         "$(printf '%s' "$out" | pj 'join "|", $d->{memory_dir}, $d->{index_exists} ? 1 : 0, $d->{files}[1]{modified_on}, scalar @{$d->{dangling}}')" \
         "$MEMDIR|1|2026-10-20|0"
 }
-addcase list_order
 
 case_list_dangling() {
     memfile a.md 'a'
@@ -104,14 +100,12 @@ case_list_dangling() {
         "$?|$(printf '%s' "$out" | pj 'join ";", map { "$_->{no}:$_->{text}:" . join ",", @{$_->{files}} } @{$d->{dangling}}')" \
         "0|3:- [消えた](gone.md) — 説明:gone.md"
 }
-addcase list_dangling
 
 case_list_no_dir() {
     out=$(perl "$PL" list)
     check "list はメモリのディレクトリが無いとき、files と dangling を空にして 0 で終わる" \
         "$?|$(printf '%s' "$out" | pj 'join "|", scalar @{$d->{files}}, scalar @{$d->{dangling}}, $d->{index_exists} ? 1 : 0')" "0|0|0|0"
 }
-addcase list_no_dir
 
 case_worktree() {
     memfile a.md 'a'
@@ -122,7 +116,6 @@ case_worktree() {
     check "worktree の中で打っても、本体の作業フォルダの場所から求めたメモリのディレクトリを読む" \
         "$?|$(printf '%s' "$out" | pj '$d->{memory_dir} . "|" . join ",", map { $_->{name} } @{$d->{files}}')" "0|$MEMDIR|a.md"
 }
-addcase worktree
 
 case_show_basic() {
     memfile 'あ.md' "$(printf '一行目\r\n二行目')"
@@ -134,7 +127,6 @@ case_show_basic() {
         "$?|$(printf '%s' "$out" | pj 'join ";", map { join ",", map { defined $_ ? $_ : "-" } @$_{qw(name sha256 content result)}, exists $_->{decode_error} ? ($_->{decode_error} ? 1 : 0) : "-" } @{$d->{files}}')" \
         "0|あ.md,$(sha "$MEMDIR/あ.md"),$(printf '一行目\r\n二行目'),-,0;gone.md,-,-,missing,-;../x.md,-,-,invalid,-;MEMORY.md,-,-,invalid,-"
 }
-addcase show_basic
 
 case_show_decode() {
     mkdir -p "$MEMDIR"
@@ -144,7 +136,6 @@ case_show_decode() {
         "$?|$(printf '%s' "$out" | pj 'my $f = $d->{files}[0]; join ",", $f->{name}, $f->{sha256}, "[$f->{content}]", $f->{decode_error} ? 1 : 0')" \
         "0|bad.md,$(sha "$MEMDIR/bad.md"),[],1"
 }
-addcase show_decode
 
 case_show_too_many() {
     memfile a.md 'a'
@@ -153,7 +144,6 @@ case_show_too_many() {
     four=$(perl "$PL" show a.md a.md a.md a.md | pj 'scalar @{$d->{files}}')
     check "show は名前を5つ以上渡すと 2 で終わり、何も出さない" "$rc|[$out]|$four" "2|[]|4"
 }
-addcase show_too_many
 
 case_prune_index() {
     memfile a.md 'a'
@@ -163,7 +153,6 @@ case_prune_index() {
         "$?|$(printf '%s' "$out" | pj 'join ";", @{$d->{removed}}')|$(sha "$MEMDIR/MEMORY.md")" \
         "0|- [消えた](gone.md) — 消える|$(printf '%s\r\n' '# MEMORY' '' '- [A](a.md) — 残る' '- リンクの無い行' '- [どちらか](gone2.md) と [A](a.md)' '- [外](https://example.com/z.md)' >"$CASE/want" && sha "$CASE/want")"
 }
-addcase prune_index
 
 case_delete_same() {
     memfile a.md 'a'
@@ -175,7 +164,6 @@ case_delete_same() {
         "$?|$(printf '%s' "$out" | pj 'join ";", map { join ",", $_->{name}, $_->{result}, @{$_->{removed_index_lines}} } @{$d->{results}}')|$([ -e "$MEMDIR/a.md" ] && echo exists)|$(sha "$MEMDIR/MEMORY.md")" \
         "0|a.md,deleted,- [A](a.md) — 消える,- [A2](./a.md#x) — 消える||$({ printf '%s\r\n' '# MEMORY' '- [B](b.md) — 残る'; printf '%s' '- 最後の行は改行で終わらない'; } >"$CASE/want" && sha "$CASE/want")"
 }
-addcase delete_same
 
 # 消すメモリファイル a.md の項目と、残すメモリファイル b.md の項目が1行につながった目次で、a.md を消した結果を確かめる。
 # 改行が \n のときと \r\n のときの両方を確かめる: joined_check <場合の名前> <つながった行> <消したあとの行>
@@ -195,12 +183,10 @@ joined_check() {
 case_delete_joined_front() {
     joined_check '前' '- [A](a.md) — a の案内- [B](b.md) — b の案内' '- [B](b.md) — b の案内'
 }
-addcase delete_joined_front
 
 case_delete_joined_back() {
     joined_check '後ろ' '- [B](b.md) — b の案内- [A](a.md) — a の案内' '- [B](b.md) — b の案内'
 }
-addcase delete_joined_back
 
 case_delete_mixed_item() {
     memfile a.md 'a'
@@ -212,7 +198,6 @@ case_delete_mixed_item() {
         "$?|$(printf '%s' "$out" | pj 'my $r = $d->{results}[0]; join ";", $r->{result}, scalar @{$r->{removed_index_lines}}, @{$r->{kept_index_lines}}')|$([ -e "$MEMDIR/a.md" ] && echo exists)|$(sha "$MEMDIR/MEMORY.md")" \
         "0|deleted;0;- [A と B](./a.md#x) と [B](b.md)||$index_before"
 }
-addcase delete_mixed_item
 
 case_delete_changed_missing() {
     memfile a.md 'a'
@@ -224,7 +209,6 @@ case_delete_changed_missing() {
         "$?|$(printf '%s' "$out" | pj 'join ";", map { "$_->{name},$_->{result}" } @{$d->{results}}')|$(cat "$MEMDIR/a.md")|$(sha "$MEMDIR/MEMORY.md")" \
         "0|a.md,changed;gone.md,missing|a|$index_before"
 }
-addcase delete_changed_missing
 
 case_delete_invalid() {
     memfile MEMORY.md "$(printf '%s\n' '- [X](../x.md)' '- [B](a/b.md)')"
@@ -236,7 +220,6 @@ case_delete_invalid() {
         "$?|$(printf '%s' "$out" | pj 'join ";", map { "$_->{name},$_->{result}" } @{$d->{results}}')|$(cat "$MEMDIR/../x.md" "$MEMDIR/a/b.md")|$(grep -c . "$MEMDIR/MEMORY.md")" \
         "0|../x.md,invalid;MEMORY.md,invalid;a/b.md,invalid|xb|2"
 }
-addcase delete_invalid
 
 # 場所 <cwd> で動いた会話の記録のディレクトリを出す: logdir <cwd>
 logdir() { printf '%s/.claude/projects/%s' "$HOME" "$(encname "$1")"; }
@@ -292,7 +275,6 @@ case_origins_found() {
         "$?|$(printf '%s' "$out" | pj 'my $o = $d->{origins}[0]; join "|", $o->{name}, $o->{found} ? 1 : 0, $o->{session}, $o->{written_on}, $o->{truncated} ? 1 : 0, map { "$_->{at}=$_->{text}" } @{ $o->{utterances} }')" \
         "0|a.md|1|s1|2026-10-20|0|2026-10-20T10:00:00Z=前の文|2026-10-20T10:03:00Z=覚えて"
 }
-addcase origins_found
 
 case_origins_mention_only() {
     p="$MEMDIR/a.md"
@@ -310,7 +292,6 @@ case_origins_mention_only() {
         "$?|$(printf '%s' "$out" | pj 'join "|", map { my $o = $_; join ",", $o->{name}, $o->{found} ? $o->{written_on} : $o->{reason}, map { $_->{at} } @{ $o->{utterances} // [] } } @{ $d->{origins} }')" \
         "0|a.md,2026-10-20,2026-10-20T10:01:00Z,2026-10-20T10:02:00Z|b.md,no-write"
 }
-addcase origins_mention_only
 
 case_origins_windows_path() {
     # Git Bash の HOME は /c/… の形で、記録の file_path は C:\… の形である
@@ -326,7 +307,6 @@ case_origins_windows_path() {
         "$?|$(printf '%s' "$out" | pj 'my $o = $d->{origins}[0]; join "|", $o->{found} ? 1 : 0, map { $_->{text} } @{ $o->{utterances} }')" \
         "0|1|覚えて"
 }
-addcase origins_windows_path
 
 case_origins_truncate() {
     f="$(logdir "$REPO")/s1.jsonl"
@@ -341,7 +321,6 @@ case_origins_truncate() {
         "$?|$(printf '%s' "$out" | pj 'my $o = $d->{origins}[0]; my $u = $o->{utterances}; join "|", $o->{truncated} ? 1 : 0, scalar @$u, length(JSON::PP->new->utf8->canonical->encode($u)) <= 6000 ? "fits" : "over", substr($u->[0]{text}, 0, 3), substr($u->[-1]{text}, 0, 3)')" \
         "0|1|5|fits|文06|文10"
 }
-addcase origins_truncate
 
 case_origins_too_many() {
     out=$(perl "$PL" origins a.md b.md c.md d.md e.md 2>/dev/null)
@@ -349,7 +328,6 @@ case_origins_too_many() {
     four=$(perl "$PL" origins a.md b.md c.md d.md | pj 'scalar @{$d->{origins}}')
     check "origins は名前を5つ以上渡すと 2 で終わり、何も出さない" "$rc|[$out]|$four" "2|[]|4"
 }
-addcase origins_too_many
 
 case_origins_edit_nowrite() {
     f="$(logdir "$REPO")/s1.jsonl"
@@ -362,7 +340,6 @@ case_origins_edit_nowrite() {
         "$?|$(printf '%s' "$out" | pj 'join "|", map { join ",", $_->{name}, $_->{found} ? 1 : 0, $_->{reason} } @{ $d->{origins} }')" \
         "0|d.md,0,first-write-not-kept|e.md,0,no-write"
 }
-addcase origins_edit_nowrite
 
 case_origins_update() {
     f="$(logdir "$REPO")/s1.jsonl"
@@ -374,7 +351,6 @@ case_origins_update() {
         "$?|$(printf '%s' "$out" | pj 'my $o = $d->{origins}[0]; join ",", $o->{found} ? 1 : 0, $o->{reason}')" \
         "0|0,first-write-not-kept"
 }
-addcase origins_update
 
 case_origins_invalid() {
     # メモリのディレクトリの外の場所への書き込みがあっても、決まりに合わない名前は探さない
@@ -387,7 +363,6 @@ case_origins_invalid() {
         "$?|$(printf '%s' "$out" | pj 'join "|", map { join ",", $_->{name}, $_->{found} ? 1 : 0, $_->{reason} } @{ $d->{origins} }')" \
         "0|../x.md,0,invalid|MEMORY.md,0,invalid|a/b.md,0,invalid"
 }
-addcase origins_invalid
 
 case_config_dir() {
     memfile home.md 'home'
@@ -429,7 +404,6 @@ case_config_dir() {
         "$?|$(printf '%s' "$out" | pj 'join ",", map { $_->{name} } @{$d->{files}}')" "0|home.md"
     unset CLAUDE_CONFIG_DIR
 }
-addcase config_dir
 
 # 偽のホームの下のファイルを、場所と SHA-256 の組で名前の順に1行ずつ出す
 homefiles() {
@@ -445,6 +419,9 @@ homefiles() {
         print "$_\n" for sort @rows;
     ' "$HOME"
 }
+
+# declare -F は関数ごとに「declare -f <名前>」の行を名前の順に出す。case_ で始まる関数の、case_ のあとの名前を空白で区切って並べる
+CASES=$(declare -F | sed -n 's/^declare -f case_//p' | tr '\n' ' ')
 
 selected=$CASES
 if [ -n "${KP_TEST_CASE:-}" ]; then
