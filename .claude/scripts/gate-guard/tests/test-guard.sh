@@ -1924,6 +1924,71 @@ PL
     [ "$bad" -eq 0 ]
 }
 
+t_git_apply_patch_names_and_subfolder() {
+    local mvw wt c code got bad=0
+    setup_repo git-apply-names || return 1
+    mvw="$CASE_DIR/mvw"
+    add_worktree "$mvw" mvw || return 1
+    mkdir -p "$mvw/sub" "$mvw/hooks" || return 1
+    commit_in "$mvw" sub/plain.txt x || return 1
+    commit_in "$mvw" hooks/a.txt y || return 1
+    git -C "$CLONE" merge -q --ff-only mvw || return 1
+    git -C "$CLONE" push -q origin main || return 1
+    git -C "$mvw" mv .claude/hooks/sample.sh sub/moved.sh || return 1
+    git -C "$mvw" commit -q -m mv || return 1
+    git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mv.patch" || return 1
+    mkdir -p "$mvw/.claude/hooks" || return 1
+    git -C "$mvw" mv sub/moved.sh .claude/hooks/back.sh || return 1
+    git -C "$mvw" commit -q -m back || return 1
+    git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mvback.patch" || return 1
+    git -C "$mvw" mv sub/plain.txt sub/plain2.txt || return 1
+    git -C "$mvw" commit -q -m plain || return 1
+    git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mvplain.patch" || return 1
+    git -C "$mvw" mv hooks/a.txt hooks/b.txt || return 1
+    git -C "$mvw" commit -q -m top || return 1
+    git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mvtop.patch" || return 1
+    commit_in "$mvw" .claude/hooks/back.sh 'exit 1' || return 1
+    git -C "$mvw" format-patch -1 --stdout HEAD >"$CASE_DIR/p.patch" || return 1
+    grep -q '^rename from \.claude/hooks/sample\.sh$' "$CASE_DIR/mv.patch" || { echo "mv.patch が名前を変えるパッチでない"; return 1; }
+    grep -q '^rename to \.claude/hooks/back\.sh$' "$CASE_DIR/mvback.patch" || { echo "mvback.patch が名前を変えるパッチでない"; return 1; }
+    grep -q '^rename to sub/plain2\.txt$' "$CASE_DIR/mvplain.patch" || { echo "mvplain.patch が名前を変えるパッチでない"; return 1; }
+    wt="$CLONE/.claude/worktrees/wt"
+    add_worktree "$wt" wt origin/main || return 1
+    cp "$CASE_DIR/mv.patch" "$wt/sub/rel.patch" || return 1
+    for c in "git apply '$CASE_DIR/mv.patch'" "git apply -R '$CASE_DIR/mv.patch'" "git apply --index '$CASE_DIR/mv.patch'" \
+        "git am '$CASE_DIR/mv.patch'" "git apply '$CASE_DIR/mvback.patch'" "git apply -R '$CASE_DIR/mvback.patch'" \
+        "git am '$CASE_DIR/mvback.patch'" "git apply '$CASE_DIR/mvplain.patch' '$CASE_DIR/mv.patch'"; do
+        git_expect Bash 2 "$wt" "$c" || bad=1
+        expect_err_has "触れます" "$c の止めた理由" || bad=1
+    done
+    for c in "git apply '$CASE_DIR/mv.patch'" 'git apply rel.patch' "git apply -R '$CASE_DIR/mvback.patch'" \
+        "git am '$CASE_DIR/mv.patch'" "git am '$CASE_DIR/p.patch'"; do
+        git_expect Bash 2 "$wt/sub" "$c" || bad=1
+        expect_err_has "触れます" "sub の $c の止めた理由" || bad=1
+    done
+    for c in "git apply '$CASE_DIR/mvplain.patch'" "git apply -R '$CASE_DIR/mvplain.patch'" "git am '$CASE_DIR/mvplain.patch'"; do
+        git_expect Bash 0 "$wt" "$c" || bad=1
+        git_expect Bash 0 "$wt/sub" "$c" || bad=1
+    done
+    # 保護のパスを含むフォルダの中: 最上位の hooks/ は保護のパスでない。git の見出しの無いパッチは、今のフォルダからのパスになる
+    for c in "git apply '$CASE_DIR/mvtop.patch'" "git apply -R '$CASE_DIR/mvtop.patch'" "git am '$CASE_DIR/mvtop.patch'"; do
+        git_expect Bash 0 "$wt/.claude" "$c" || bad=1
+    done
+    printf -- '--- hooks/sample.sh\n+++ hooks/sample.sh\n@@ -1,2 +1,2 @@\n #!/bin/bash\n-exit 0\n+exit 1\n' >"$CASE_DIR/plain-diff.patch"
+    for c in "git apply '$CASE_DIR/mv.patch'" "git am '$CASE_DIR/mv.patch'" "git apply -p0 '$CASE_DIR/plain-diff.patch'"; do
+        git_expect Bash 2 "$wt/.claude" "$c" || bad=1
+        expect_err_has "触れます" ".claude の $c の止めた理由" || bad=1
+    done
+    # git と違うファイルを読むと、別のパッチを調べて通してしまう
+    # shellcheck disable=SC2016 # perl のコードなので、シェルに展開させない
+    code='print join "|", map { _abs_in("/d", $_) } "a.patch", "/a.patch", "C:/a.patch", "\\a\\b.patch"'
+    got=$(KP_GUARD_OS=msys guard_eval "$code")
+    [ "$got" = '/d/a.patch|/a.patch|C:/a.patch|\a\b.patch' ] || { echo "Windows のパスの読み方: $got"; bad=1; }
+    got=$(KP_GUARD_OS=linux guard_eval "$code")
+    [ "$got" = '/d/a.patch|/a.patch|/d/C:/a.patch|/d/\a\b.patch' ] || { echo "Linux のパスの読み方: $got"; bad=1; }
+    [ "$bad" -eq 0 ]
+}
+
 t_git_rm_clean_worktree() {
     local side c bad=0
     setup_repo git-rm || return 1
@@ -2182,6 +2247,7 @@ run_test "git の決まり: git pull と、守る ref を書く fetch が止ま�
 run_test "git の決まり: 作業ツリーを変えない git のコマンドは通り、update-index と保護のパスへの --output と知らない広域のオプションは止まる(要件3の1)" t_git_pass_commands
 run_test "git の決まり: 承認されていない場所でも、結果が承認された中身になる git のコマンドは通る(要件2の5)" t_git_restore_while_unapproved
 run_test "git の決まり: 保護のパスに触れる rebase と cherry-pick と revert と am と apply と stash apply と stash pop が止まり、触れないものは通る(要件3の1、要件3の2)" t_git_apply_changes_denied
+run_test "git の決まり: apply と am は、パッチの元の名前と先の名前の両方と、フォルダの中で実行したときのフォルダの外のパスを調べる(要件3の1、要件3の2)" t_git_apply_patch_names_and_subfolder
 run_test "git の決まり: 保護のパスの rm と mv と、見込みが保護のパスを出す clean と、承認されていない組の worktree add と worktree move が止まり、worktree remove と prune は通る(要件3の1、要件3の2)" t_git_rm_clean_worktree
 run_test "git の決まり: ref と設定を書くコマンドと、--work-tree と --git-dir の付いた呼び出しと、gh pr checkout と、知らない別名とサブコマンドが止まる(要件3の1)" t_git_refs_config_unknown_denied
 run_test "外の作業フォルダの流れ: 外の作業フォルダの保護のパスへの Edit と、gate-work.sh の commit と push が、見張りに止められずに通る(要件1の1、要件3の3)" t_flow_edit_commit_push_pass
