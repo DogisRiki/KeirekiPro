@@ -99,7 +99,7 @@ stryker() {
 }
 
 # 使い方: gremlins <KILLED数> <LIVED数> <NOT COVERED数> <TIMED OUT数> <NOT VIABLE数>
-# gremlins v0.6.0 の --output の形(internal/report/internal/structure.go)で置く。
+# gremlins の --output の形(internal/report/internal/structure.go)で置く。
 # 最上位の数と割合は、gremlins と同じ式で入れる(mutants_total は KILLED + LIVED + NOT VIABLE)
 gremlins() {
     jq -nc --argjson k "$1" --argjson l "$2" --argjson n "$3" --argjson t "$4" --argjson v "$5" '
@@ -631,19 +631,43 @@ check 0 "gremlins の JSON を解釈できなければ「取得できず」と�
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "解釈できない側は「取得できず」"
 
 reset
-jq -n '{mutants_killed: 17, mutants_lived: 3}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: 17, mutants_lived: 3, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が欠けていれば「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "NOT COVERED の数が無ければ「取得できず」"
 
 reset
-jq -n '{mutants_killed: "17", mutants_lived: 3, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: "17", mutants_lived: 3, mutants_not_covered: 2, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が数でなければ「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "文字列の数は読まない"
 
 reset
-jq -n '{mutants_killed: 1.5, mutants_lived: -1, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: 1.5, mutants_lived: -1, mutants_not_covered: 2, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が0以上の整数でなければ「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "小数と負の数は読まない"
+
+reset
+jq -n '{mutants_killed: 17, mutants_lived: 3, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+check 0 "NOT VIABLE の数が無ければ「取得できず」とする"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "判定されなかった数が分からない報告は使わない"
+
+reset
+gremlins 80 5 5 0 10
+check 0 "判定されない変異が、ちょうど10%の報告"
+check_file_has edited.md "$ROW_DATE 94.1%(80/85)、変異のカバー 94.4%(85/90) |" "上限の10%までは割合を記録する"
+check_count output "missing=none" 1 "上限の10%までは測れた側に数える"
+
+reset
+gremlins 79 5 5 0 11
+check 0 "判定されない変異が10%を超えた報告"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "割合を記録せず「取得できず」とする"
+check_count output "missing=backend" 1 "測れなかった側に数え、実行を失敗にする"
+check_file_has out.log "100 件のうち 11 件が、ビルドの失敗などで判定されませんでした" "判定されなかった数をログに書く"
+
+reset
+gremlins 79 5 5 0 5
+jq '.mutants_errored = 6' "$WORK/gremlins.json" >"$WORK/errored.json"
+check 0 "NOT VIABLE と ERRORED の合計が10%を超えた報告" "$WORK/mutation.json" "$WORK/errored.json"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "ERRORED も判定されなかった数に含める"
 
 fi
 if want create; then

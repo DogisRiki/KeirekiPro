@@ -65,7 +65,10 @@
 #              (gremlins の "Mutator coverage")を書く。PR の make mutation-diff が
 #              この2つの割合で止めるためである。TIMED OUT と NOT VIABLE は、gremlins の
 #              表示と同じく数えない。数は報告の最上位の mutants_killed /
-#              mutants_lived / mutants_not_covered から読む
+#              mutants_lived / mutants_not_covered から読む。
+#              ビルドに失敗した変異(NOT VIABLE)と、判定の途中で失敗した変異(ERRORED)の合計が、
+#              全体の UNJUDGED_LIMIT_PERCENT %を超えた回は「取得できず」とする。割合は判定された変異
+#              だけで計算するので、多くの変異が判定されなくても高いままになり、異常に気づけないためである
 # 差: 今回と前回の百分率の差(ポイント)。小数第1位、符号つき。0 は ±0.0。
 #     backend は、欄の先頭の test efficacy で比べる
 #
@@ -122,6 +125,8 @@ fi
 TITLE="メトリクス台帳: mutationスコア"
 UNAVAILABLE="取得できず"
 DROP_TENTHS=30
+# gremlins はコンパイルできない変異を作らないので、正常な回では、判定されない変異は0件に近い
+UNJUDGED_LIMIT_PERCENT=10
 ASK_TEXT="/audit メトリクス台帳の知らせを片付けて"
 HEADING="## 記録(Java 版の削除後)"
 TABLE_HEADER="| 実行日(UTC) | 測定方式 | backend(gremlins) | frontend(Stryker) | 実行 |"
@@ -219,17 +224,21 @@ if [ -r "$STRYKER_JSON" ]; then
     fi
 fi
 
-# gremlins v0.6.0 の --output の JSON。最上位の数を、0以上の整数のときだけ読む。
+# gremlins の --output の JSON。最上位の数を、0以上の整数のときだけ読む。
+# mutants_errored は、0.9 より前の gremlins の報告には無いので、無ければ0とする。
 # test efficacy の分母が0でも、変異のカバーが出せればそれだけを書く。
 backend="$UNAVAILABLE"
 if [ -r "$GREMLINS_JSON" ]; then
     if counts=$(jq -er '
-        [.mutants_killed, .mutants_lived, .mutants_not_covered]
-        | if all(type == "number" and . >= 0 and . == floor) then "\(.[0]) \(.[1]) \(.[2])" else empty end' \
+        [.mutants_killed, .mutants_lived, .mutants_not_covered, .mutants_not_viable, (.mutants_errored // 0)]
+        | if all(type == "number" and . >= 0 and . == floor) then "\(.[0]) \(.[1]) \(.[2]) \(.[3] + .[4])" else empty end' \
         "$GREMLINS_JSON" 2>/dev/null); then
-        read -r killed lived not_covered <<<"$counts"
+        read -r killed lived not_covered unjudged <<<"$counts"
         mcover=$(format_score "$((killed + lived))" "$((killed + lived + not_covered))")
-        if [ "$mcover" != "$UNAVAILABLE" ]; then
+        total=$((killed + lived + not_covered + unjudged))
+        if [ "$((unjudged * 100))" -gt "$((total * UNJUDGED_LIMIT_PERCENT))" ]; then
+            echo "::error::backend の変異 ${total} 件のうち ${unjudged} 件が、ビルドの失敗などで判定されませんでした。上限の ${UNJUDGED_LIMIT_PERCENT}% を超えたため「${UNAVAILABLE}」とします。"
+        elif [ "$mcover" != "$UNAVAILABLE" ]; then
             backend="$(format_score "$killed" "$((killed + lived))")、変異のカバー ${mcover}"
         fi
     fi
