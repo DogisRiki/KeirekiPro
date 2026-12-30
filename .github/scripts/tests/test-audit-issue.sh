@@ -580,6 +580,10 @@ else
 fi
 
 setup ""
+run weekly undecidable "$REPORT"
+check_assign_called "$ASSIGN_CALL" "判定不能の起票でも所有者を追加する"
+
+setup ""
 printf '{"number":100,"assignees":[]}' >"$ASSIGN_FIXTURE"
 run weekly deviation "$REPORT"
 check_exit 0 "割り当てが黙って無視された: exit 0"

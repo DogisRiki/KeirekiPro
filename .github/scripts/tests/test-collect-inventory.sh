@@ -519,6 +519,7 @@ resp products_terraform_releases_latest 200 "$(eol 1.16 false null false 1.16.4)
 got=$(collected_row "$(target_of "Terraform")")
 check_eq '| Terraform | 1.16.4(docker/terraform/Dockerfile:3)<br>1.9.0(wf/plan.yaml:2 ほか1か所) | 1.16.4 | 1.16: 未定<br>1.9: 2025-02-27 | 1.16: いいえ<br>1.9: はい | 1.16(LTS ではない) |' \
     "$got" "系列が複数できたときは系列ごとに問い合わせ、eolFrom が null の期限は「未定」にする(要件1-4)"
+check_eq "1" "$(calls_of "/products/terraform/releases/1.9")" "2つ目の系列(1.9)も問い合わせる"
 
 # newest_in_cycle: 主な版 8 から、8 で始まる系列のうち最も新しいもの(8.10)を選ぶ。
 # 8 と同じ名前の系列、80 で始まる系列、ほかの主な版の系列は、選び方を確かめるために混ぜる
@@ -534,6 +535,7 @@ check_eq '| Valkey(本番) | 8(tf/elasticache/main.tf:7) | 9.1.3 | 8.10: 2030-03
     "$got" "newest_in_cycle: 主な版で始まる系列のうち最も新しい系列の期限と期限切れを出す"
 check_eq "[]" "$(jq -c '.failures' <<<"$record")" "newest_in_cycle: 全て取得できたときは理由が無い"
 check_eq "1" "$(grep -c 'https://eol\.invalid/products/valkey$' "$WORK/calls.log")" "newest_in_cycle: 系列の一覧を1回だけ問い合わせる"
+check_eq "1" "$(calls_of "/products/valkey/releases/8.10")" "newest_in_cycle: 選んだ系列の期限を問い合わせる"
 check_eq "0" "$(grep -c '/products/valkey/releases/8$' "$WORK/calls.log")" "newest_in_cycle: 主な版のままでは問い合わせない"
 
 reset_stub
@@ -572,6 +574,7 @@ resp gh_repos_terraform-linters_tflint_releases_latest 200 '{"tag_name":"v0.64.0
 got=$(collected_row "$(target_of "tflint")")
 check_eq '| tflint | 読み取れず(missing/Dockerfile)<br>読み取れず(wf/nomatch.txt)<br>読み取れず(wf/a.yaml) | v0.64.0 | 公表なし | 公表なし | 公表なし |' \
     "$got" "GitHub のリリース: gh api の releases/latest の tag_name を最新のリリースにする(要件1-3)"
+check_eq "1" "$(grep -cxF 'gh api repos/terraform-linters/tflint/releases/latest' "$WORK/calls.log")" "GitHub のリリースは gh api で問い合わせる"
 check_eq "0" "$(grep -c '^curl' "$WORK/calls.log")" "サポート期限の公表が無い対象では endoflife.date に問い合わせない"
 
 reset_stub

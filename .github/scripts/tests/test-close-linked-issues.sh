@@ -206,6 +206,7 @@ STUB
 chmod +x "$WORK/bin/gh"
 : >"$WORK/unexpected.log"
 : >"$WORK/all-calls.log"
+: >"$WORK/all-out.log"
 
 MERGED_AT="2026-09-30T08:00:00Z"
 BEFORE_MERGE="2026-09-30T07:59:59Z"
@@ -317,6 +318,7 @@ run() {
         bash "$SCRIPT" "${@:-7}" >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
     cat "$WORK/calls.log" >>"$WORK/all-calls.log"
+    cat "$WORK/out.txt" >>"$WORK/all-out.log"
     WRITES=$(grep -Ev '^(graphql|list comments|pr list) ' "$WORK/calls.log" || true)
     QUERIED=$(sed -n 's/^graphql issue //p' "$WORK/calls.log" | tr '\n' ' ' | sed 's/ $//')
     QUERIED_PRS=$(sed -n 's/^graphql pr //p' "$WORK/calls.log" | tr '\n' ' ' | sed 's/ $//')
@@ -1601,6 +1603,15 @@ if [ "$(grep -c '^issue close ' "$WORK/all-calls.log")" -gt 0 ] && [ "$(grep -c 
     ok "gh の呼び出しが記録されている(上の確認が空振りしていない)"
 else
     echo "FAIL: gh の呼び出しが記録されている(上の確認が空振りしていない)"
+    FAILED=1
+fi
+# 見直し(--sweep)の行だけ、先頭に pr=<PR番号> が付く
+bad_lines=$(grep -Ev '^(pr=[1-9][0-9]* )?issue=[1-9][0-9]* result=(untouched|closed|close-failed|refs-only-noticed|not-an-issue|parent-closed|parent-close-failed)$' "$WORK/all-out.log" || true)
+if [ -z "$bad_lines" ] && [ -s "$WORK/all-out.log" ]; then
+    ok "標準出力は [pr=<PR番号> ]issue=<番号> result=<untouched|closed|close-failed|refs-only-noticed|not-an-issue|parent-closed|parent-close-failed> の行だけ"
+else
+    echo "FAIL: 標準出力は [pr=<PR番号> ]issue=<番号> result=<untouched|closed|close-failed|refs-only-noticed|not-an-issue|parent-closed|parent-close-failed> の行だけ"
+    printf '%s\n' "$bad_lines" | sed 's/^/  /'
     FAILED=1
 fi
 

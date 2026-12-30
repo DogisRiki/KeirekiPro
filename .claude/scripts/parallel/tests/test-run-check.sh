@@ -432,27 +432,29 @@ t_edit_during_check() {
 }
 
 t_image_rebuild_on_change() {
-    local file ref
-    for file in Dockerfile copied.txt; do
-        reset_state
-        rc "$WT_DIR" backend true
-        [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-        [ -z "$(build_lines)" ] || die "変わっていないのに組み立てた: $(build_lines)"
-        : >"$FAKE_DOCKER_LOG"
-        echo '# changed' >>"$WT_DIR/docker/backend/$file"
-        ref=$(image_of "$WT_DIR" backend)
-        rc "$WT_DIR" backend true
-        [ "$RC" = 0 ] || die "$file: 終了コード $RC: $OUT"
-        [ "$(build_lines)" = "$WT|compose -p keirekipro -f compose.yaml build backend" ] \
-            || die "$file が変わったのに、1回だけ組み立てていない: $(build_lines)"
-        awk '/ build / { b = 1 } / run / && !b { bad = 1 } END { exit bad }' "$FAKE_DOCKER_LOG" \
-            || die "組み立てる前に動かした: $(cat "$FAKE_DOCKER_LOG")"
-        grep -qxF -- "$ref" "$FAKE_IMAGES" || die "求めた名前 $ref で組み立てていない: $(cat "$FAKE_IMAGES")"
-        case "$OUT" in *"組み立てる: $ref"*) ;; *) die "組み立てる知らせが無い: $OUT" ;; esac
-        # 2回目と、元の中身のままの本体フォルダでは、あるイメージを使う
-        rc "$WT_DIR" backend true
-        rc "$MAIN_DIR" backend true
-        [ "$(build_lines | grep -c .)" = 1 ] || die "合うイメージがあるのに組み立て直した: $(build_lines)"
+    local area file ref
+    for area in frontend backend terraform; do
+        for file in Dockerfile copied.txt; do
+            reset_state
+            rc "$WT_DIR" "$area" true
+            [ "$RC" = 0 ] || die "$area: 終了コード $RC: $OUT"
+            [ -z "$(build_lines)" ] || die "$area: 変わっていないのに組み立てた: $(build_lines)"
+            : >"$FAKE_DOCKER_LOG"
+            echo '# changed' >>"$WT_DIR/docker/$area/$file"
+            ref=$(image_of "$WT_DIR" "$area")
+            rc "$WT_DIR" "$area" true
+            [ "$RC" = 0 ] || die "$area の $file: 終了コード $RC: $OUT"
+            [ "$(build_lines)" = "$WT|compose -p keirekipro -f compose.yaml build $area" ] \
+                || die "$area の $file が変わったのに、1回だけ組み立てていない: $(build_lines)"
+            awk '/ build / { b = 1 } / run / && !b { bad = 1 } END { exit bad }' "$FAKE_DOCKER_LOG" \
+                || die "組み立てる前に動かした: $(cat "$FAKE_DOCKER_LOG")"
+            grep -qxF -- "$ref" "$FAKE_IMAGES" || die "求めた名前 $ref で組み立てていない: $(cat "$FAKE_IMAGES")"
+            case "$OUT" in *"組み立てる: $ref"*) ;; *) die "組み立てる知らせが無い: $OUT" ;; esac
+            # 2回目と、元の中身のままの本体フォルダでは、あるイメージを使う
+            rc "$WT_DIR" "$area" true
+            rc "$MAIN_DIR" "$area" true
+            [ "$(build_lines | grep -c .)" = 1 ] || die "$area: 合うイメージがあるのに組み立て直した: $(build_lines)"
+        done
     done
 }
 

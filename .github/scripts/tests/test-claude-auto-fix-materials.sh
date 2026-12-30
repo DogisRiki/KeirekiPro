@@ -345,6 +345,11 @@ if want needs_log; then
             | select($c != "" or .name != "backend-go")]]' "$WORK/checkruns.orig" >"$FX/checkruns.json"
     }
 
+    run_mat npm lodash@4.17.21 red-check 77 '["frontend-test"]' "$NPM_DETAIL"
+    expect_ok "frontend-test だけが赤"
+    expect_eq "frontend-test だけが赤: backend-go の記録は渡さない" "$(names)" "target|claude-pr|red-checks|log frontend-test"
+    lacks "frontend-test だけが赤: backend-go の記録を読まない" "--job 202" "$FAKE_LOG"
+
     run_mat npm lodash@4.17.21 red-check 77 '["backend-test"]' "$NPM_DETAIL"
     expect_ok "red-check で backend-test が赤"
     expect_eq "red-check で backend-test が赤: 区切りの名前" "$(names)" "target|claude-pr|red-checks|log backend-test|log backend-go"

@@ -338,6 +338,11 @@ reset_scenario
 run
 expect_result "bot が作った対象の PR に予約が無ければ reserved" reserved
 expect_reserved_call "予約は --auto --squash --match-head-commit <照会した head> で、予約用のトークンで行う"
+if [ "$(wc -l <"$WORK/out.txt" | tr -d ' ')" -eq 1 ]; then
+    ok "標準出力は result= の1行だけ(gh の出力を混ぜない)"
+else
+    ng "標準出力は result= の1行だけ(gh の出力を混ぜない)"
+fi
 # 予約のあとに、未解消の知らせがあるかを読む(コメントの一覧。標準のトークン)
 if [ "$(grep -c "^${QUERY_TOKEN}${TAB}api graphql " "$WORK/calls.log")" -eq 1 ] &&
     grep -Fqx "${QUERY_TOKEN}${TAB}api --paginate repos/owner/repo/issues/7/comments" "$WORK/calls.log" &&

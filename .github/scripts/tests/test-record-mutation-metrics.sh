@@ -674,6 +674,9 @@ export STUB_GET_FAIL=1
 check 2 "台帳の本文を取得できなければ2を返す"
 check_no_file edited.md "本文を取得できなければ台帳を書き換えない"
 reset
+export STUB_EDIT_FAIL=1
+check 2 "追記に失敗したら2を返す"
+reset
 issues '[]'
 export STUB_CREATE_FAIL=1
 check 2 "作成に失敗したら2を返す"
@@ -716,6 +719,8 @@ check_args "GITHUB_RUN_ID が無ければ2を返す" env -u GITHUB_RUN_ID GITHUB
 check_args "GITHUB_REPOSITORY_OWNER が無ければ2を返す" env -u GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly bash "$SCRIPT" a b
 check_args "MUTATION_MODE が無ければ2を返す" env -u MUTATION_MODE GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x bash "$SCRIPT" a b
 check_args "MUTATION_MODE が3値以外なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full bash "$SCRIPT" a b
+check_args "MUTATION_MODE の大文字違いも2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=Full-weekly bash "$SCRIPT" a b
+check_args "使わなくなった値も2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=incremental bash "$SCRIPT" a b
 check_args "NOW_EPOCH の形が不正なら2を返す" env GITHUB_REPOSITORY=o/r GITHUB_REPOSITORY_OWNER=o GITHUB_RUN_ID=1 GH_TOKEN=x MUTATION_MODE=full-weekly NOW_EPOCH=abc bash "$SCRIPT" a b
 if [ -s "$WORK/calls.log" ]; then
     echo "FAIL: 引数・環境変数の不足では gh を呼ばない"

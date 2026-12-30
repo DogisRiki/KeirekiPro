@@ -694,6 +694,11 @@ check_summary "既存テストのアサーション変更・削除" "Go のア�
 check_summary "sample_test.go" "Go のアサーションを消したファイルの名前が報告される"
 
 seed
+go_drop_fatal
+justify
+run_check 0 "PR本文に理由があれば Go のアサーション削除を通す"
+
+seed
 go_change_condition
 run_check 1 "Go のテストの if の条件の変更を見つける"
 check_summary "if Add(1, 2) != 3 {" "変える前の条件が報告される"
@@ -812,6 +817,11 @@ run_check 1 "外部のアクションを別のコミットに変えると、所�
 check_summary "actions/checkout@$SHA_B" "足したアクションが報告される"
 
 seed
+sed -i "s/@$SHA_A/@$SHA_B/" .github/workflows/dummy.yaml
+approve
+run_check 0 "外部のアクションを別のコミットに変えても、所有者の承認があれば通す"
+
+seed
 mkdir -p .github/actions/x
 printf 'runs:\n  steps:\n    - {"uses": "other/tool@v1"}\n' >.github/actions/x/action.yml
 run_check 1 "共通の手順に今は使っていない外部のアクションを足すと、所有者の承認が無ければ落とす"
@@ -888,6 +898,11 @@ run_check 1 "アサーションを含むテストのリネームは、理由が�
 check_summary "frontend/src/plain.test.ts" "リネームの元の名前が報告される"
 
 seed
+rename_only
+justify
+run_check 0 "アサーションを含むテストのリネームは、理由があれば通る"
+
+seed
 rename_spec_out
 run_check 1 "テストをテストでない名前に変える変更を見つける"
 
@@ -900,6 +915,11 @@ seed
 rename_gate_out
 run_check 1 "ゲート設定ファイルを外へ動かす変更は、所有者の承認が無ければ失敗する"
 check_summary ".github/dependabot.yml" "動かす前のゲート設定ファイルの名前が報告される"
+
+seed
+rename_gate_out
+approve
+run_check 0 "ゲート設定ファイルを外へ動かす変更は、所有者の承認があれば通る"
 
 seed
 rename_gate_out
@@ -982,6 +1002,17 @@ go_testcoverage_in_base
 go_testcoverage_exclude
 run_check 1 ".testcoverage.yml の変更は所有者の承認が無ければ失敗する"
 check_summary "backend/.testcoverage.yml" ".testcoverage.yml がゲート設定ファイルとして報告される"
+
+seed
+go_testcoverage_in_base
+go_testcoverage_exclude
+approve
+run_check 0 ".testcoverage.yml の変更は所有者の承認があれば通る"
+
+seed
+go_testcoverage_new
+approve
+run_check 0 ".testcoverage.yml を新しく作る変更は所有者の承認があれば通る"
 
 seed
 go_testcoverage_new
@@ -1085,6 +1116,11 @@ run_check 1 "orval.config.ts の変更を見つける"
 check_summary "frontend/orval.config.ts" "orval.config.ts がゲート設定ファイルとして報告される"
 
 seed
+touch_path frontend/tsconfig.app.json
+approve
+run_check 0 "tsconfig.app.json の変更は所有者の承認があれば通る"
+
+seed
 not_settings=()
 for p in \
     frontend/src/stryker.config.json \
@@ -1135,6 +1171,11 @@ pkg_bump_versions
 run_check 1 "依存の版と一緒に scripts の欄を変えても失敗する"
 
 seed
+pkg_change_script
+approve
+run_check 0 "scripts の欄の変更は所有者の承認があれば通る"
+
+seed
 pkg_add_tool_config
 run_check 1 "道具の設定の欄を足す変更は所有者の承認が無ければ失敗する"
 
@@ -1167,6 +1208,11 @@ seed
 docker_change_run
 run_check 1 "FROM のほかの行の変更は所有者の承認が無ければ失敗する"
 check_summary "docker/terraform/Dockerfile(FROM の行のイメージの版のほかの行)" "Dockerfile がゲート設定ファイルとして報告される"
+
+seed
+docker_change_run
+approve
+run_check 0 "FROM のほかの行の変更は所有者の承認があれば通る"
 
 echo "--- 7. 検査から一部を外す注釈 ---"
 # 使い方: <期待exit> <パス> <足す行>
@@ -1307,6 +1353,11 @@ pkg_add_alias_dependency
 run_check 1 "npm: で別の名前を指す依存を足す変更は所有者の承認が無ければ失敗する"
 
 seed
+pkg_set_react "npm:evil-react@^19.0.0"
+approve
+run_check 0 "依存の差し替えは所有者の承認があれば通る"
+
+seed
 pkg_set_react "npm:preact-compat@3.0.0"
 commit_as_base
 pkg_alias_version_up
@@ -1386,6 +1437,11 @@ gomod_append 'replace example.com/lib => example.com/evil v1.0.0\n'
 run_check 1 "replace を足す変更は所有者の承認が無ければ失敗する"
 check_summary "backend/go.mod の依存を別の部品に差し替える書き方" "go.mod の差し替えの見出しが報告される"
 check_summary '["example.com/lib","","example.com/evil"]' "差し替えた部品と、差し替えた先の名前が報告される"
+
+seed
+gomod_append 'replace (\n\texample.com/lib => ../lib\n)\n'
+approve
+run_check 0 "replace を足す変更は所有者の承認があれば通る"
 
 seed
 gomod_edit 's#lib v1.0.0#lib v1.1.0#'

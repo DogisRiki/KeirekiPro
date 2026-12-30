@@ -616,6 +616,19 @@ if want cooldown_needed_files; then
     expect_rc1 "cooldown_needed: 引数が足りなければ失敗する" cooldown_needed "$FAKE_VERSIONS"
 fi
 
+if want cooldown_needed_go_parity; then
+    # shellcheck source=.github/scripts/lib-go-release.sh
+    . "$DIR/lib-go-release.sh"
+    for p in go.mod tools/go.mod backend/go.mod Dockerfile docker/backend/Dockerfile \
+        docker/backend/Dockerfile.prod docker/sample/Dockerfile.dev docker/sample/app.Dockerfile \
+        docker/sample/app.dockerfile docker/sample/dockerfile docker/sample/Dockerfile-old \
+        docker/sample/notDockerfile go.mod.bak go.modx; do
+        if go_release_is_target "$p"; then want=true; else want=false; fi
+        expect_eq "cooldown_needed: ${p} の答えが go_release_is_target(${want})と同じ" \
+            "$want" "$(needed_for "$p")"
+    done
+fi
+
 if want cooldown_outcome; then
     while read -r dep go ci want; do
         expect_eq "cooldown_outcome: (${dep},${go},${ci}) は ${want}" "$want" "$(cooldown_outcome "$dep" "$go" "$ci")"
