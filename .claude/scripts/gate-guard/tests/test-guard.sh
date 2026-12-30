@@ -2022,13 +2022,18 @@ t_git_output_paths() {
     for c in 'git format-patch --subject-prefix -- --output=.claude/settings.json -1' \
         'git blame -S -- --output=.claude/settings.json README.md' 'git log --grep --output --output=.claude/settings.json' \
         'git format-patch -no .claude/hooks -1' 'git format-patch -no.claude/hooks -1' \
-        'git diff --output=.claude/settings.{json,x}' 'git diff {--output=.claude/settings.json,HEAD}'; do
+        'git diff --output=.claude/settings.{json,x}' 'git diff {--output=.claude/settings.json,HEAD}' \
+        'git log --output .claude/set*{.json,.x}'; do
         cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    # format-patch は、書き先の指定が無ければ今のフォルダに書く。別のオプションの値の o と、-- のあとは、書き先の指定ではない
+    for c in 'git format-patch -1' 'git format-patch -Sfoo -1' 'git format-patch -1 -- --stdout'; do
+        cmd_expect Bash 2 "$CLONE/.claude/hooks" "$c" || bad=1
     done
     # 動くフォルダが変数で決まらないときも、どこにあっても守るファイルへの出力は止まる
     cmd_expect Bash 2 "$CLONE" "git -C \"\$X\" diff --output=.claude/settings.local.json" || bad=1
     for c in 'git ls-remote --upload-pack=x .' 'git ls-remote --upl x .' 'git ls-remote --exec=x .' \
-        'git archive --remote=. --exec=x HEAD'; do
+        'git ls-remote {--upload-pack=x,.}' 'git archive --remote=. --exec=x HEAD' 'git grep {-Ocat,foo}'; do
         git_expect Bash 2 "$CLONE" "$c" || bad=1
     done
     for c in 'git diff-tree HEAD' 'git reflog show' 'git stash list' 'git stash show' 'git rev-list --oneline HEAD' \

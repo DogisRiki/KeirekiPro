@@ -3203,6 +3203,17 @@ sub git_push {
     return { deny => "git push の送り先 $remote は、登録された送り先(origin など)ではありません。" };
 }
 
+# 字句の一覧の、波かっこを含む字句のうしろに、波かっこを展開した字句を足した一覧を返す。
+# 波かっこと * を両方含むパスは、check_word が動くフォルダから展開するので、元の字句も残す
+sub _brace_words {
+    my ($args) = @_;
+    my $flags = File::Glob::GLOB_NOCHECK() | File::Glob::GLOB_QUOTE() | File::Glob::GLOB_BRACE();
+    return map {
+        my $w = $_;
+        ($w, $w->{brace} ? map { _word_from($w, $_) } File::Glob::bsd_glob($w->{pat}, $flags) : ());
+    } @$args;
+}
+
 # git の出力の書き先(--output と、archive と format-patch の -o)を見る。
 # 差分と履歴を扱うサブコマンドの多くが --output を受け付けるので、数え上げの漏れが出ないように、知っているサブコマンドを
 # すべて見る。commit と tag と grep は、--output を受け付けず、メッセージや検索の文字が --output= で始まりうるので見ない
@@ -3216,28 +3227,22 @@ sub git_check_output {
             || $sub eq 'format-patch';
     }
     my $T = { %$S, cwd => $dir };
-    my @w;
-    for my $w (@$args) {
-        if (!$w->{brace}) { push @w, $w; next }
-        push @w, map { _word_from($w, $_) } File::Glob::bsd_glob($w->{pat},
-            File::Glob::GLOB_NOCHECK() | File::Glob::GLOB_QUOTE() | File::Glob::GLOB_BRACE());
-    }
+    my @w = _brace_words($args);
     my $short_o = $sub eq 'archive' || $sub eq 'format-patch';
-    my ($stdout, $out_dir) = (0, 0);
+    my ($elsewhere, $rest) = (0, 0);
     # git は、-- や --output を、前のオプションの値として読むことがある(--subject-prefix -- など)。
     # そのため、-- のあとも見て、--output の次の字句も、値と決めずにもう一度オプションとして見る
     for my $i (0 .. $#w) {
         my $l = $w[$i]{lit};
         my ($opt, $v) = $l =~ /\A(--output(?:-directory)?)(?:=(.*))?\z/s;
         ($opt, $v) = $l =~ /\A(-[^-o]*o)(.+)?\z/s if $short_o && !defined $opt;
-        if (defined $opt) {
-            check_word($T, defined $v ? _word_from($w[$i], $v) : $w[$i + 1]);
-            $out_dir = 1;
-        }
-        $stdout = 1 if $l eq '--stdout';
+        check_word($T, defined $v ? _word_from($w[$i], $v) : $w[$i + 1]) if defined $opt;
+        $rest = 1 if $l eq '--';
+        # -Sfoo のような別のオプションの値の o を、書き先の指定に数えない
+        $elsewhere = 1 if !$rest && ($l eq '--stdout' || (defined $opt && $opt =~ /\A(?:-o|--output)/));
     }
     # format-patch は、書き先のフォルダが無いときは、今のフォルダにパッチのファイルを書く
-    check_path($T, '.') if $sub eq 'format-patch' && !$stdout && !$out_dir;
+    check_path($T, '.') if $sub eq 'format-patch' && !$elsewhere;
 }
 
 # git のコマンドを判定する。$S は Bash と PowerShell の点検の状態
@@ -3284,13 +3289,14 @@ sub git_judge {
     return { deny => undef, msg => $S->{res}{msg} } if defined $S->{res}{msg};
 
     if ($GIT_PASS{$sub} || $GIT_READ{$sub} || $sub eq 'archive' || $sub eq 'format-patch') {
+        my @w = _brace_words($g->{args});
         # git grep -O は、見つけたファイルをほかのプログラムで開く
         return _cannot('git grep の -O が、ほかのプログラムを動かす')
-            if $sub eq 'grep' && grep { !$_->{undet} && $_->{lit} =~ /\A(?:-[^-efABCmO=]*O|--ope)/ } @{ $g->{args} };
+            if $sub eq 'grep' && grep { !$_->{undet} && $_->{lit} =~ /\A(?:-[^-efABCmO=]*O|--ope)/ } @w;
         # git は、ls-remote の長いオプションの縮めた書き方(--upl など)も受け付ける
         return _cannot("git $sub の --upload-pack か --exec が、ほかのプログラムを動かす")
-            if ($sub eq 'ls-remote' && grep { $_->{lit} =~ /\A--(?:u|exe)/ } @{ $g->{args} })
-            || ($sub eq 'archive' && grep { $_->{lit} =~ /\A--exec/ } @{ $g->{args} });
+            if ($sub eq 'ls-remote' && grep { $_->{lit} =~ /\A--(?:u|exe)/ } @w)
+            || ($sub eq 'archive' && grep { $_->{lit} =~ /\A--exec/ } @w);
         return { pass => 1 };
     }
     return { pass => 1 } if $GIT_KNOWN_PASS{$sub};
