@@ -344,15 +344,11 @@ fi
 
 if want node_old; then
     reset
-    node_put "2020-01-02T03:04:05Z"
+    node_put "$(at $((73 * 3600)))"
     run node "$V" "$INSTRUCTION"
     expect "公開から72時間経っていれば終了コード 0 になる" 0 verified
     expect_line "公開から72時間経っていれば、本文の文にそう出る" "- 公開から72時間: 経っている"
     if [ "$(markers)" -eq 0 ]; then pass "公開から72時間経っていれば記録の目印の行を出さない"; else fail "公開から72時間経っていれば記録の目印の行を出さない" "$(detail)"; fi
-    reset
-    node_put "$(at $((73 * 3600)))"
-    run node "$V" "$INSTRUCTION"
-    if [ "$RC" -eq 0 ] && [ "$(markers)" -eq 0 ]; then pass "公開から73時間なら記録の目印の行を出さない"; else fail "公開から73時間なら記録の目印の行を出さない" "$(detail)"; fi
     reset
     node_put "$(at $((71 * 3600)))"
     run node "$V" "$INSTRUCTION"
@@ -467,10 +463,6 @@ if want terraform_ok; then
     expect_calls "Terraform の署名を、ネットワークを外したコンテナの gpg で確かめる" \
         "^DOCKER run --rm --network none .* kp-ci-tool-gpg:local sh -c " 1
     expect_calls "Terraform の取得の打ち切りは300秒" "^GET https://.* max-time=300$" 5
-    reset
-    tf_put "2020-01-02T12:04:05+09:00"
-    run terraform "$TF" "$INSTRUCTION"
-    if [ "$RC" -eq 0 ] && [ "$(markers)" -eq 0 ]; then pass "Terraform の公開から72時間経っていれば記録の目印の行を出さない"; else fail "Terraform の公開から72時間経っていれば記録の目印の行を出さない" "$(detail)"; fi
     reset
     tf_put "$(perl -MPOSIX -e 'print strftime("%Y-%m-%dT%H:%M:%S+09:00", gmtime(time - 80 * 3600 + 9 * 3600))')"
     run terraform "$TF" "$INSTRUCTION"

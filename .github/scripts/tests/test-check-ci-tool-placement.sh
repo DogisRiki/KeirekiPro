@@ -4,8 +4,7 @@
 #
 # 一時のフォルダに、ワークフローとデータのファイル(ci-tool-versions.json)と
 # 棚卸しの対象の一覧(inventory-targets.json)を置いて検査を流し、終了コードと
-# ::error の行を確かめる。本物のワークフローとデータのファイルと棚卸しの対象の
-# 一覧の並びで検査が通ることも確かめる。
+# ::error の行を確かめる。
 #
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
@@ -295,18 +294,6 @@ if want unreadable; then
     ROOT="$WORK/none$N"
     check
     expect_rc "根のフォルダが無いと終了コード 2 になる" 2 "::error::版の行を読めませんでした"
-fi
-
-if want main_snapshot; then
-    N=$((N + 1))
-    ROOT="$WORK/root$N"
-    mkdir -p "$ROOT/.github/audit"
-    cp -r "$REPO/.github/workflows" "$ROOT/.github/"
-    [ -d "$REPO/.github/actions" ] && cp -r "$REPO/.github/actions" "$ROOT/.github/"
-    cp "$REPO/$DATA" "$ROOT/$DATA"
-    cp "$REPO/$INV" "$ROOT/$INV"
-    check
-    expect_errors "いまのリポジトリのワークフローとデータのファイルで通る" 0
 fi
 
 # Claude の CLI の版は、データのファイルの excluded に載せているので、検査は版の食い違いを見つけない

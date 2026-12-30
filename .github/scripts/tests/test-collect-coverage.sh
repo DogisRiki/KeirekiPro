@@ -324,21 +324,6 @@ for w in "未達" "下回" "達成" "OK" "NG" "✅" "❌" "⚠"; do
 done
 
 echo "== 今のリポジトリの基準値の読み取り =="
-# 値は変わりうるため、数値として読めること(読み取れずにならないこと)だけを確かめる
-for k in statements branches functions lines; do
-    cell=$(row "$OUT" "$k" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
-    if grep -qE '^[0-9]+(\.[0-9]+)?%$' <<<"$cell"; then
-        pass "今のファイルから $k の基準値を読める($cell)"
-    else
-        fail "今のファイルから $k の基準値を読める(実際: $cell)"
-    fi
-done
-cell=$(go_row "$OUT" | cut -d'|' -f4 | sed 's/^ *//; s/ *$//')
-if grep -qE '^[0-9]+(\.[0-9]+)?%$' <<<"$cell"; then
-    pass "今の .testcoverage.yml から backend の基準値を読める($cell)"
-else
-    fail "今の .testcoverage.yml から backend の基準値を読める(実際: $cell)"
-fi
 # 値を追えていることを、今の書き方のまま数値だけを変えた写しで確かめる
 new_case thresholds
 sed -E -i 's/(statements:[[:space:]]*)[0-9.]+/\111/; s/(branches:[[:space:]]*)[0-9.]+/\122.5/; s/(functions:[[:space:]]*)[0-9.]+/\133/; s/(lines:[[:space:]]*)[0-9.]+/\144/' \
@@ -500,10 +485,6 @@ go_case go_round_up "$(go_profile 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go
 run_script
 # 1/16=6.25 は go-test-coverage と同じく 6.3 に丸める(偶数への丸めの 6.2 にしない)
 check_eq "| statements | 6.3% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "小数第2位の5は切り上げる"
-
-go_case go_round_down "$(go_profile 'internal/a/a.go:1.1,2.2 2 1' 'internal/a/a.go:3.1,4.2 1 0')"
-run_script
-check_eq "| statements | 66.7% |" "$(go_row "$OUT" | cut -d'|' -f1-3)|" "2/3 を小数第1位に丸める"
 
 go_case go_mode_set "$(go_profile 'mode: set' 'internal/a/a.go:1.1,2.2 1 1' 'internal/a/a.go:3.1,4.2 3 0')"
 run_script

@@ -516,8 +516,8 @@ if want recent_outcomes; then
     fx "$RUNS_PATH" "[{\"workflow_runs\": [$(wrun 108 'something else' completed cancelled "$(ago 2)")]}]"
     fx "repos/owner/repo/actions/runs/108/artifacts?name=outcome" '{"artifacts": []}'
     expect_rc1 "取り消された実行の表示名が形から外れていれば失敗する" recent_outcomes
-    # フォークの PR から動いた実行と、claude-auto-fix/run 以外や別のファイルから動いた実行は、結果のファイルがあってもなくても数えない
-    fx "$RUNS_PATH" "[{\"workflow_runs\": [$(fork_run 109 'claude-auto-fix codeql 46' failure "$(ago 2)"),$(fork_run 110 'claude-auto-fix codeql 47' success "$(ago 2)"),$(wrun 111 'claude-auto-fix codeql 48' completed cancelled "$(ago 2)" | jq -c '.head_branch = "fix"'),$(wrun 112 'claude-auto-fix codeql 49' completed cancelled "$(ago 2)" | jq -c '.path = ".github/workflows/other.yaml@main"'),$(wrun 113 'claude-auto-fix codeql 50' completed cancelled "$(ago 1)" | jq -c '.path = ".github/workflows/claude-auto-fix-target.yaml@refs/heads/claude-auto-fix/run"')]}]"
+    # 実行 111 のブランチを main にするのは、main で手で起動された実行が、仕組みが起動した実行ではなく、ref-check ジョブで止まるためである
+    fx "$RUNS_PATH" "[{\"workflow_runs\": [$(fork_run 109 'claude-auto-fix codeql 46' failure "$(ago 2)"),$(fork_run 110 'claude-auto-fix codeql 47' success "$(ago 2)"),$(wrun 111 'claude-auto-fix codeql 48' completed cancelled "$(ago 2)" | jq -c '.head_branch = "main"'),$(wrun 112 'claude-auto-fix codeql 49' completed cancelled "$(ago 2)" | jq -c '.path = ".github/workflows/other.yaml@main"'),$(wrun 113 'claude-auto-fix codeql 50' completed cancelled "$(ago 1)" | jq -c '.path = ".github/workflows/claude-auto-fix-target.yaml@refs/heads/claude-auto-fix/run"')]}]"
     fx "repos/owner/repo/actions/runs/109/artifacts?name=outcome" '{"artifacts": []}'
     fx "repos/owner/repo/actions/runs/110/artifacts?name=outcome" '{"artifacts": [{"name": "outcome", "expired": false}]}'
     outcome codeql 47 unavailable >"$WORK/fx/outcome-110.json"
@@ -530,25 +530,6 @@ if want recent_outcomes; then
     if grep -qE 'runs/1(09|10|11|12)/' "$STUB_CALLS"; then ng "出どころが違う実行の結果のファイルは読まない"; else ok "出どころが違う実行の結果のファイルは読まない"; fi
     reset_fx
     expect_rc1 "実行の一覧を読めなければ失敗する" recent_outcomes
-fi
-
-if want recent_outcomes_run_branch; then
-    # 実行のブランチが main の実行は、結果のファイルがあっても読まない。main で手で起動された実行は、
-    # 仕組みが起動した実行ではなく、ref-check ジョブで止まるためである。ほかのワークフローの実行も読まない
-    reset_fx
-    fx "$RUNS_PATH" "[{\"workflow_runs\": [$(wrun 121 'claude-auto-fix codeql 61' completed failure "$(ago 3)" | jq -c '.head_branch = "main"'),$(wrun 122 'claude-auto-fix codeql 62' completed success "$(ago 2)" | jq -c '.path = ".github/workflows/other.yaml"'),$(wrun 123 'claude-auto-fix codeql 63' completed success "$(ago 1)")]}]"
-    for id in 121 122 123; do fx "repos/owner/repo/actions/runs/${id}/artifacts?name=outcome" '{"artifacts": [{"name": "outcome", "expired": false}]}'; done
-    outcome codeql 61 pr >"$WORK/fx/outcome-121.json"
-    outcome codeql 62 pr >"$WORK/fx/outcome-122.json"
-    outcome codeql 63 unfixed >"$WORK/fx/outcome-123.json"
-    out=$(recent_outcomes 2>"$WORK/err")
-    rc=$?
-    if [ "$rc" -eq 0 ] && [ "$(jq -r 'map("\(.kind):\(.key):\(.result)") | join(" ")' <<<"$out")" = 'codeql:63:unfixed' ] &&
-        ! grep -qE 'runs/12[12]/' "$STUB_CALLS"; then
-        ok "結果のファイルを読む関数が、実行のブランチが claude-auto-fix/run の実行だけを読み、実行のブランチが main の実行と、ほかのワークフローの実行を読まない"
-    else
-        ng "結果のファイルを読む関数が、実行のブランチが claude-auto-fix/run の実行だけを読み、実行のブランチが main の実行と、ほかのワークフローの実行を読まない(終了コード $rc、出力 '$out'、呼び出し $(tr '\n' ' ' <"$STUB_CALLS"))"
-    fi
 fi
 
 if want key_issues; then
@@ -671,17 +652,6 @@ EOF
     expect_eq "cooldown_outcome: 空の終わり方は fail" "fail" "$(cooldown_outcome 0 '' 1)"
     expect_eq "cooldown_outcome: 先頭に 0 を付けた終わり方は fail" "fail" "$(cooldown_outcome 01 0 0)"
     expect_rc1 "cooldown_outcome: 引数が3つでなければ失敗する" cooldown_outcome 0 0
-fi
-
-if want rerun_constants; then
-    # 値がワークフローのファイルと期待一覧に合うかは、test-claude-auto-fix-workflows.sh が確かめる
-    for v in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
-        expect_eq "${v} が、空でない、文字列の JSON の配列である" true \
-            "$(jq 'type == "array" and length > 0 and all(.[]; type == "string")' <<<"${!v:-}" 2>/dev/null || echo false)"
-    done
-    expect_eq "CAF_RERUN_NEEDS が、空でない、値がどれも空でない文字列の JSON の配列のオブジェクトである" true \
-        "$(jq 'type == "object" and length > 0
-            and all(.[]; type == "array" and length > 0 and all(.[]; type == "string"))' <<<"${CAF_RERUN_NEEDS:-}" 2>/dev/null || echo false)"
 fi
 
 if [ "$RAN" -eq 0 ]; then

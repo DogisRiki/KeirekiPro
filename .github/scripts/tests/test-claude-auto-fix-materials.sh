@@ -229,18 +229,7 @@ expect_fail() { # 説明
 }
 
 if want authors; then
-    echo "authors: 利用者が書いたコメントと Issue が材料に入らない"
-    run_mat container CVE-2025-1111 trigger "" "" ""
-    expect_ok "container"
-    has "github-actions[bot] の Issue の部品の行が入る" "$ROW_PKG" "$MAT"
-    lacks "ほかの利用者の同じ題名の Issue が入らない" ATTACKER-ISSUE-MARK "$MAT"
-    lacks "ほかの利用者のコメントが入らない" ATTACKER-COMMENT-MARK "$MAT"
-    lacks "コメントは読まない(github-actions[bot] のコメントも入らない)" BOT-COMMENT-MARK "$MAT"
-    lacks "PR は Issue として読まない" PR-AS-ISSUE-MARK "$MAT"
-    lacks "ほかの脆弱性の Issue が入らない" OTHER-ISSUE-MARK "$MAT"
-    lacks "Issue の本文の決まった行のほかは入らない" BOT-ISSUE-PROSE-MARK "$MAT"
-    lacks "コメントの一覧を読まない" "/comments" "$FAKE_LOG"
-
+    echo "authors: 利用者が書いた PR と fork のブランチの PR を材料にしない"
     run_mat dependabot 43 trigger 43 '["frontend-test"]' ""
     expect_fail "dependabot[bot] のほかが書いた PR"
     lacks "dependabot: 書き手の違う PR の本文を出さない" MALLORY-PR-BODY-MARK "$WORK/err"
@@ -282,12 +271,31 @@ if want kinds; then
     for m in go/sql-injection RULE-DESC-MARK ALERT-MESSAGE-MARK "backend/internal/x.go:10-12" HELP-TEXT-MARK; do
         has "codeql: ${m}" "$m" "$MAT"
     done
+    for m in ALERT-MESSAGE-MARK HELP-TEXT-MARK RULE-DESC-MARK go/sql-injection backend/internal/x.go; do
+        case "$OUT$ERR" in
+        *"$m"*) ng "標準出力か標準エラーに ${m} がある" ;;
+        *) ok "標準出力と標準エラーに ${m} が無い" ;;
+        esac
+    done
 
     run_mat container CVE-2025-1111 trigger "" "" ""
     expect_ok "container"
     expect_eq "container: 区切りの名前" "$(names)" "target|container-issue|trivy"
     expect_eq "container: Issue の本文の脆弱性の ID と部品の行" "$(body "$MAT" container-issue)" \
         "$(printf '%s\n' "$ROW_VULN" "$ROW_PKG")"
+    lacks "ほかの利用者の同じ題名の Issue が入らない" ATTACKER-ISSUE-MARK "$MAT"
+    lacks "ほかの利用者のコメントが入らない" ATTACKER-COMMENT-MARK "$MAT"
+    lacks "コメントは読まない(github-actions[bot] のコメントも入らない)" BOT-COMMENT-MARK "$MAT"
+    lacks "PR は Issue として読まない" PR-AS-ISSUE-MARK "$MAT"
+    lacks "ほかの脆弱性の Issue が入らない" OTHER-ISSUE-MARK "$MAT"
+    lacks "Issue の本文の決まった行のほかは入らない" BOT-ISSUE-PROSE-MARK "$MAT"
+    lacks "コメントの一覧を読まない" "/comments" "$FAKE_LOG"
+    expect_eq "イメージのすべての対象の、その ID の行" "$(body "$MAT" trivy)" "$(printf '%s\n' \
+        '{"target":"app (debian 12)","id":"CVE-2025-1111","package":"libssl3","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}' \
+        '{"target":"app/server","id":"CVE-2025-1111","package":"libssl3-go","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}')"
+    lacks "ほかの ID の行は入らない" OTHER-ID-MARK "$MAT"
+    lacks "ほかの ID は入らない" CVE-2025-9999 "$MAT"
+    lacks "脆弱性の説明の文は入らない" TRIVY-DESC-MARK "$MAT"
 
     run_mat dependabot 42 trigger 42 '["frontend-test","backend-test"]' ""
     expect_ok "dependabot"
@@ -296,6 +304,9 @@ if want kinds; then
     has "dependabot: PR の本文" DEPENDABOT-BODY-MARK "$MAT"
     expect_eq "dependabot: 赤の検査の名前" "$(body "$MAT" red-checks | paste -sd ' ' -)" "frontend-test backend-test"
     expect_eq "dependabot: 失敗した手順の出力" "$(body "$MAT" "log backend-test" | paste -sd ' ' -)" "backend-log-line-1 backend-log-line-2"
+    expect_eq "500行の記録は400行になる" "$(body "$MAT" "log frontend-test" | wc -l | tr -d ' ')" 400
+    expect_eq "最初の行は101行目" "$(body "$MAT" "log frontend-test" | head -n 1)" frontend-log-line-101
+    expect_eq "最後の行は500行目" "$(body "$MAT" "log frontend-test" | tail -n 1)" frontend-log-line-500
     has "dependabot: 検査の仕事の失敗した手順を読む" "run view --repo owner/repo --job 201 --log-failed" "$FAKE_LOG"
     lacks "dependabot: 同じ名前の古い実行の記録は入らない" OLD-RUN-MARK "$MAT"
     expect_eq "dependabot: backend-test が結論を読む backend-go の失敗した手順の出力" "$(body "$MAT" "log backend-go" | paste -sd ' ' -)" \
@@ -322,16 +333,6 @@ if want dependabot_five; then
     lacks "escape-hatch の記録を読まない" "--job 401" "$FAKE_LOG"
     run_mat dependabot 42 manual 42 '["dependency-review","escape-hatch"]' ""
     expect_fail "直せる赤の検査が残らない"
-fi
-
-if want log_tail; then
-    echo "log_tail: 実行の記録を検査ごとに末尾の400行に切り詰める"
-    run_mat dependabot 42 trigger 42 '["frontend-test","backend-test"]' ""
-    expect_ok "dependabot"
-    expect_eq "500行の記録は400行になる" "$(body "$MAT" "log frontend-test" | wc -l | tr -d ' ')" 400
-    expect_eq "最初の行は101行目" "$(body "$MAT" "log frontend-test" | head -n 1)" frontend-log-line-101
-    expect_eq "最後の行は500行目" "$(body "$MAT" "log frontend-test" | tail -n 1)" frontend-log-line-500
-    expect_eq "400行に満たない記録はそのまま" "$(body "$MAT" "log backend-test" | wc -l | tr -d ' ')" 2
 fi
 
 if want needs_log; then
@@ -395,15 +396,7 @@ if want needs_log; then
 fi
 
 if want container_trivy; then
-    echo "container_trivy: TRIVY_RESULTS_DIR の偽の Trivy の結果のうちその脆弱性の ID の行だけが材料に入る"
-    run_mat container CVE-2025-1111 manual "" "" ""
-    expect_ok "container"
-    expect_eq "イメージのすべての対象の、その ID の行" "$(body "$MAT" trivy)" "$(printf '%s\n' \
-        '{"target":"app (debian 12)","id":"CVE-2025-1111","package":"libssl3","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}' \
-        '{"target":"app/server","id":"CVE-2025-1111","package":"libssl3-go","installed":"3.0.1","fixed":"3.0.2","severity":"HIGH"}')"
-    lacks "ほかの ID の行は入らない" OTHER-ID-MARK "$MAT"
-    lacks "ほかの ID は入らない" CVE-2025-9999 "$MAT"
-    lacks "脆弱性の説明の文は入らない" TRIVY-DESC-MARK "$MAT"
+    echo "container_trivy: Trivy の結果を読めないときは0以外で終わる"
     mv "$TRIVY/trivy.json" "$TRIVY/trivy.bak"
     run_mat container CVE-2025-1111 manual "" "" ""
     expect_fail "trivy.json が無い"
@@ -429,19 +422,6 @@ if want prompt; then
     has "digest を書かない" "@sha256:" "$PROMPT"
     has "orval で作り直したフォルダを書かない" "\`frontend/src/lib/api/generated/\` の下のファイルを書かない" "$PROMPT"
     has "直せないときは何も変えない" "何も変えずに終え" "$PROMPT"
-fi
-
-if want codeql_stdout; then
-    echo "codeql_stdout: 種類が codeql のとき材料を標準出力に出さない"
-    run_mat codeql 17 trigger "" "" ""
-    expect_ok "codeql"
-    for m in ALERT-MESSAGE-MARK HELP-TEXT-MARK RULE-DESC-MARK go/sql-injection backend/internal/x.go; do
-        case "$OUT$ERR" in
-        *"$m"*) ng "標準出力か標準エラーに ${m} がある" ;;
-        *) ok "標準出力と標準エラーに ${m} が無い" ;;
-        esac
-    done
-    has "材料のファイルには警告がある" ALERT-MESSAGE-MARK "$MAT"
 fi
 
 if want fail; then

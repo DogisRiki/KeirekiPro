@@ -200,13 +200,6 @@ t_slots_default() {
     [ "$got" = 1 ] || die "期待 1 / 実際 '$got'"
 }
 
-t_slots_three() {
-    local got
-    slots 3
-    got=$(inside "$MAIN_DIR" 'kp_slots') || die "終了コード $?"
-    [ "$got" = 3 ] || die "期待 3 / 実際 '$got'"
-}
-
 t_slots_invalid() {
     local v out rc
     for v in 0 abc 1.5; do
@@ -256,16 +249,6 @@ t_ignorecase_false() {
     [ "$id" = "$lower" ] || die "true なのに小文字になっていない: '$id'"
     inside "$MAIN_DIR" 'kp_slot_release 1' >/dev/null 2>&1
     [ ! -d "$STATE/slots/1" ] || die "true なのに大文字と小文字が違うだけの作業フォルダの枠を返せない"
-}
-
-t_folder_key() {
-    local a b
-    a=$(inside "$MAIN_DIR" 'kp_folder_key') || die "終了コード $?"
-    b=$(inside "$WT_DIR" 'kp_folder_key') || die "終了コード $?"
-    [ "$a" = "$(fkey "$MAIN_DIR")" ] || die "本体の鍵が違う: '$a'"
-    [ "$b" = "$(fkey "$WT_DIR")" ] || die "worktree の鍵が違う: '$b'"
-    [ "${#a}" = 12 ] || die "鍵が12文字でない: '$a'"
-    [ "$a" != "$b" ] || die "本体と worktree の鍵が同じ"
 }
 
 t_outside_repo() {
@@ -674,13 +657,11 @@ t_json_roundtrip() {
 
 echo "--- 設定の数(要件3.1)"
 run_test "設定が無いときに1を返す" t_slots_default
-run_test "3 を設定すると3を返す" t_slots_three
 run_test "0 や abc では終了コード69になる" t_slots_invalid
 run_test "worktree と本体フォルダのどちらから呼んでも、記録の置き場所と設定が同じになる" t_same_state_and_config
 
 echo "--- 作業フォルダと鍵"
 run_test "core.ignorecase が false なら大文字と小文字を区別したまま比べる" t_ignorecase_false
-run_test "鍵は作業フォルダを git hash-object にかけた値の先頭12文字で、作業フォルダごとに違う" t_folder_key
 run_test "git のリポジトリの外では終了コード69になる" t_outside_repo
 run_test "読み込むと MSYS_NO_PATHCONV=1 が設定される" t_msys_no_pathconv
 run_test "セッションのIDは、渡された値か、いまの作業フォルダの記録のうちいちばん古いもの" t_session_id

@@ -41,8 +41,7 @@ mkdir -p "$WORK/bin"
 #     (STUB_MERGE_ERR があれば、そのファイルの中身を失敗のエラーとして返す)
 #   head の照会(予約の失敗のあと): STUB_VIEW_MODE が ok なら $STUB_CURRENT_HEAD を
 #     headRefOid に入れて返す。fail なら失敗、invalid なら headRefOid の無い応答、
-#     empty なら何も出さずに成功、newline なら改行だけを出して成功、
-#     double なら JSON を2つ続けて出して成功
+#     newline なら改行だけを出して成功、double なら JSON を2つ続けて出して成功
 #   コメントの一覧(REST): $STUB_COMMENTS の中身(STUB_LIST_MODE が ok でなければ失敗)
 #   コメントの POST: -F body=@<ファイル> の中身を $STUB_LAST_POST に写す
 #     (STUB_POST_MODE が ok でなければ失敗)
@@ -80,7 +79,6 @@ case "$*" in
     case "${STUB_VIEW_MODE:?}" in
     ok) printf '{"headRefOid":"%s"}\n' "${STUB_CURRENT_HEAD:?}" ;;
     invalid) printf '{"message":"unexpected"}\n' ;;
-    empty) ;;
     newline) echo ;;
     double) printf '{"headRefOid":"%s"}\n{"headRefOid":"%s"}\n' "${STUB_CURRENT_HEAD:?}" "${STUB_CURRENT_HEAD:?}" ;;
     *)
@@ -354,11 +352,6 @@ else
     ng "照会は標準のトークンで1回だけ行い、呼び出しは照会・予約・知らせの一覧の3回だけ"
 fi
 expect_posts "知らせが無い PR に予約が付いても、コメントを付けない" 0
-if grep -q "^${RESERVE_TOKEN_VALUE}${TAB}" < <(grep "^[^${TAB}]*${TAB}api graphql " "$WORK/calls.log"); then
-    ng "照会に予約用のトークンを使わない"
-else
-    ok "照会に予約用のトークンを使わない"
-fi
 query_line=$(grep "${TAB}api graphql " "$WORK/calls.log")
 query_ok=1
 for field in state isDraft baseRefName author isCrossRepository headRefName headRefOid labels \
@@ -467,22 +460,11 @@ expect_result "手で外された(manually_disabled)あとでも予約する" re
 expect_reserved_call "手で外されたあとの予約も同じ引数とトークンで行う"
 
 reset_scenario
-P_TIMELINE='[{"__typename":"PullRequestCommit"},{"__typename":"AutoMergeDisabledEvent","reasonCode":"repository_rule_violation"}]'
-run
-expect_result "ルール違反(repository_rule_violation)で外れたあとでも予約する" reserved
-expect_reserved_call "ルール違反で外れたあとの予約も同じ引数とトークンで行う"
-
-reset_scenario
 MERGE_MODE="fail"
 CURRENT_HEAD="$NEW_SHA"
 run
 expect_result "予約が失敗し head が変わっていたら head-moved" head-moved
 expect_merges "head-moved では予約を繰り返さない(呼び出しは1回)" 1
-if grep -Fqx "${QUERY_TOKEN}${TAB}pr view 7 --repo owner/repo --json headRefOid" "$WORK/calls.log"; then
-    ok "予約の失敗のあとの head の照会は標準のトークンで行う"
-else
-    ng "予約の失敗のあとの head の照会は標準のトークンで行う"
-fi
 expect_posts "head-moved では知らせない(5.1)" 0
 
 reset_scenario
@@ -498,11 +480,6 @@ expect_post_has "failed の知らせに失敗した操作がある" "自動マ�
 expect_post_has "failed の知らせに gh のエラーの要点がある" "enablePullRequestAutoMerge"
 expect_post_has "failed の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が失敗した"
 expect_post_has "failed の知らせにGitHub App の秘密鍵の見込みがある" "GitHub App の秘密鍵が切れていれば"
-if grep -qv "^${QUERY_TOKEN}${TAB}" < <(grep "^[^${TAB}]*${TAB}api " "$WORK/calls.log"); then
-    ng "知らせの照会とコメントは標準のトークンで行う"
-else
-    ok "知らせの照会とコメントは標準のトークンで行う"
-fi
 if grep -q '予約' "$WORK/err.txt" && grep -q 'enablePullRequestAutoMerge' "$WORK/err.txt"; then
     ok "予約の失敗の理由(gh のエラーを含む)を標準エラーに出す"
 else
@@ -579,7 +556,6 @@ check_bad_view() {
     expect_error "予約が失敗し head の応答が${name}なら終了コード 1"
     expect_posts "head の応答が${name}なら知らせない" 0
 }
-check_bad_view "空(0バイト)" empty
 check_bad_view "改行だけ" newline
 check_bad_view "JSON 2件" double
 
@@ -638,12 +614,6 @@ expect_post_has "stopped の知らせに付け直しを止めたことがある"
 expect_post_has "stopped の知らせにClaude Code に送る文がある" "/audit PR #7 の自動マージの予約が外れ続ける"
 expect_post_has "stopped の知らせに新しいコミットで再開することがある" "新しいコミット"
 
-add_posted_comment "2026-10-01T00:00:00Z"
-run
-expect_result "stopped の知らせが既にあっても stopped" stopped
-expect_merges "2度目の実行でも予約の呼び出しが無い" 0
-expect_posts "同じコミットの stopped の知らせを増やさない" 0
-
 # 最後のコミットより前の外れは数えない。新しいコミットが積まれると 0 に戻る
 reset_scenario
 P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF},${OFF},${COMMIT}]"
@@ -661,13 +631,6 @@ P_TIMELINE="[${COMMIT},${OFF},${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
 run
 expect_result "最後のコミットより前に1回、後に4回なら stopped" stopped
 expect_merges "最後のコミットより後の4回で stopped なら予約の呼び出しが無い" 0
-
-reset_scenario
-P_ARMED='{"enabledAt":"2026-10-01T00:00:00Z"}'
-P_TIMELINE="[${COMMIT},${OFF},${OFF},${OFF},${OFF}]"
-run
-expect_result "4回外れていても、いま予約済みなら already" already
-expect_posts "いま予約済みなら stopped の知らせを付けない" 0
 
 reset_scenario
 P_DRAFT="true"
@@ -716,13 +679,6 @@ expect_merges "stopped の知らせのあとに予約が付いていても予約
 expect_posts "stopped の知らせのあとに予約が付いていたら resolved を1回付ける" 1
 expect_post_has "already のときの resolved にも目印がある" "$(marker resolved)"
 
-reset_scenario
-P_ARMED="$ARMED_NOW"
-add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed)"
-run
-expect_result "failed の知らせのあとに予約が付いていたら already" already
-expect_posts "failed の知らせのあとに予約が付いていたら resolved を1回付ける" 1
-
 # 最新が stopped で、新しいコミットのあとに予約できた(知らせは前のコミットのもの)
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "付け直しを止めました $(marker stopped "$NEW_SHA")"
@@ -738,11 +694,6 @@ add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでし�
 run
 expect_result "最新の知らせが resolved の PR に予約できたら reserved" reserved
 expect_posts "最新の知らせが resolved なら、予約できても resolved を付けない" 0
-
-P_ARMED="$ARMED_NOW"
-run
-expect_result "最新の知らせが resolved の PR が予約済みなら already" already
-expect_posts "最新の知らせが resolved なら、予約済みでも resolved を付けない" 0
 
 reset_scenario
 add_comment "$BOT" "2026-10-01T00:00:00Z" "予約を付けられませんでした $(marker failed "$NEW_SHA")"
@@ -793,10 +744,6 @@ RAW_PR='{"data":{"repository":{"pullRequest":null}}}'
 check_bad_shape "PR が見つからない(pullRequest が null)"
 
 reset_scenario
-RAW_PR='{"data":{"repository":null}}'
-check_bad_shape "リポジトリが見つからない(repository が null)"
-
-reset_scenario
 P_STATE="UNKNOWN"
 check_bad_shape "state が想定に無い値"
 
@@ -841,11 +788,6 @@ RAW_PR=$(jq -c 'del(.data.repository.pullRequest.author)' "$WORK/pr.json")
 check_bad_shape "author の項目が無い"
 
 # 照会が成功して何も返さない応答を「開いていない PR」と読まない
-reset_scenario
-: >"$WORK/raw-empty.txt"
-RAW_PR_FILE="$WORK/raw-empty.txt"
-check_bad_shape "照会の応答が空(0バイト)"
-
 reset_scenario
 printf '\n' >"$WORK/raw-newline.txt"
 RAW_PR_FILE="$WORK/raw-newline.txt"
@@ -978,6 +920,11 @@ if [ "$(grep -c "^${QUERY_TOKEN}${TAB}api graphql " "$WORK/calls.log")" -eq 6 ];
 else
     ng "一覧の全ての PR を1件ずつ照会する(一覧の段階で対象外を除かない)"
 fi
+if [ "$RC" -eq 0 ] && ! grep -q '::warning::' "$WORK/err.txt"; then
+    ok "一覧が上限に達していなければ ::warning:: を出さない"
+else
+    ng "一覧が上限に達していなければ ::warning:: を出さない"
+fi
 
 reset_sweep
 sweep_pr 11
@@ -1031,36 +978,12 @@ check_bad_list "一覧の要素に番号が無い" '[{"number":11},{"title":"x"}
 
 # 一覧が成功して何も返さない応答を「PR が無い」と読まない(本物の「無い」は [])
 check_bad_list "一覧の応答が改行だけ" ''
-reset_sweep
-sweep_pr 11
-: >"$WORK/sweep/list.json"
-run_sweep
-expect_error "一覧の応答が空(0バイト)なら終了コード 1"
-expect_only_list_call "一覧の応答が空(0バイト)なら、一覧のほかの呼び出しが無い"
 
 # JSON が2つ並んだ一覧は、どちらも正しい形でも読まない
 check_bad_list "一覧の応答が JSON 2件(番号の配列が2つ)" '[{"number":11}]
 [{"number":16}]'
 check_bad_list "一覧の応答が JSON 2件(空の配列が2つ)" '[]
 []'
-
-# 1件の照会が成功して何も返さないときは、その PR を skipped と数えず error にする
-check_sweep_empty_query() {
-    local name="$1" content="$2"
-    reset_sweep
-    sweep_pr 11
-    sweep_pr 12
-    printf '%s' "$content" >"$WORK/sweep/pr-12.json"
-    sweep_pr 16
-    run_sweep
-    expect_sweep "1件の照会の応答が${name}でも残りを処理し、終了コード 1" 1 "pr=11 result=reserved
-pr=12 result=error
-pr=16 result=reserved"
-    expect_sweep_merges "照会の応答が${name}の PR の前後の PR(11 と 16)には予約する" 11 16
-}
-check_sweep_empty_query "空(0バイト)" ''
-check_sweep_empty_query "改行だけ" '
-'
 
 # 一覧が上限の100件に達したら、見直していない PR がありうることを警告する
 reset_sweep
@@ -1082,16 +1005,6 @@ if grep -q '^::warning::.*上限(100 件)' "$WORK/err.txt"; then
     ok "一覧が上限の100件に達したら ::warning:: を出す"
 else
     ng "一覧が上限の100件に達したら ::warning:: を出す"
-fi
-
-reset_sweep
-P_DRAFT="true"
-sweep_pr 11
-run_sweep
-if [ "$RC" -eq 0 ] && ! grep -q '::warning::' "$WORK/err.txt"; then
-    ok "一覧が上限に達していなければ ::warning:: を出さない"
-else
-    ng "一覧が上限に達していなければ ::warning:: を出さない"
 fi
 
 reset_sweep

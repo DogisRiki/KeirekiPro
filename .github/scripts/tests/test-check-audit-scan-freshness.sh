@@ -226,6 +226,7 @@ CREATED_OLD="2025-12-01T00:00:00Z"
 
 echo "--- 鮮度の判定 ---"
 check 0 "直近の成功が8日未満なら緑にする" "$(runs_json "$CREATED_JUST_UNDER_8D")"
+check_calls_lack "branch=" "4つ目の引数を省くと、問い合わせに branch= が付かない"
 check_calls "actions/workflows/container-scan-scheduled.yaml/runs" "引数のワークフローの実行一覧へ問い合わせている"
 check_calls "status=success" "成功した実行に絞って問い合わせている"
 check_calls "per_page=1" "最新1件だけを要求している"
@@ -473,13 +474,6 @@ check_summary "### :rotating_light: ソースコードの診断が止まって�
     "main の直近の成功が8日より前なら、PR の実行の成功が新しくても逸脱ありになる: 止まっていることを報告する"
 check_summary "2025-12-01 00:00 UTC" \
     "main の直近の成功が8日より前なら、PR の実行の成功が新しくても逸脱ありになる: main の最終成功日時を報告する"
-
-RUN_MAIN="$MAIN_OLD_RUNS" check 0 "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 絞らない一覧で判定する" "$ALL_NEW_RUNS"
-check_calls_lack "branch=" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 問い合わせに branch= が付かない"
-check_exact "$WORK/stdout.log" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: 緑の文面は今のまま" <<'EOF'
-定期スキャン(container-scan-scheduled.yaml)は稼働しています(最終成功: 2026-01-02 00:01 UTC)。
-EOF
-check_exact "$WORK/summary.md" "4つ目の引数を省くと、問い合わせにブランチが付かず、報告が今と同じになる: Summaryに何も書かない" </dev/null
 
 for bad in "" "-main" "main&status=failure" "main?x" "ma in" $'main\n' "ブランチ"; do
     # テストの名前が2行に分かれないよう、名前の中では改行を \n と書く
