@@ -3378,13 +3378,30 @@ my %GIT_NO_VALUE = map { $_ => 1 } qw(
     --walk-reflogs --word-diff --zero-commit -B -C -D -E -F -M -N -P -R -W -a -b -c -e -f -g -h -i -k -m -n -p -q -r
     -s -t -u -v -w -z);
 
-# うしろの字句を値として読みうるオプションか。知らないオプションは、値を取るとみなす
 sub _takes_value {
     my ($sub, $l) = @_;
-    return 0 if $l !~ /\A-./ || $l =~ /\A(?:-\d+|--[^=]+=.*|--no-[a-z-]+)\z/s;
-    return 1 if $sub eq 'format-patch' && ($l eq '--cc' || $l eq '-v');
+    return 0 if $l !~ /\A-./ || $l =~ /\A(?:--[^=]+=.*|--no-[a-z-]+)\z/s;
+    return 1 if $sub eq 'format-patch' && $l =~ /\A(?:--cc|-[^-]*v)\z/;
     return 0 if $sub eq 'shortlog' && $l eq '--committer';
-    return !$GIT_NO_VALUE{$l};
+    return !$GIT_NO_VALUE{$l} if $l =~ /\A--/;
+    # -sn のようにまとめて書いた短いオプションを、1文字ずつ見る。-Sfoo と -U3 のように、値が同じ字句に続くものは、次の字句を読まない
+    for my $i (1 .. length($l) - 1) {
+        my $c = substr $l, $i, 1;
+        next if $c =~ /[\d%,]/ || $GIT_NO_VALUE{"-$c"};
+        return !($c =~ /[SGOUIlL]/ && $i < length($l) - 1);
+    }
+    return 0;
+}
+
+# 引用符で囲んでも、値が1つも無ければシェルが字句ごと消す書き方("$@" と "${E[@]}" など)だけの字句か、
+# 引用符の無い変数だけの字句か
+sub _may_vanish {
+    my ($w) = @_;
+    return 0 unless $w->{undet} && $w->{lit} ne '';
+    my @fixed = grep { $_->[0] != \&_add_x } @{ $w->{segs} };
+    return 1 unless @fixed;
+    return !grep({ $_->[1] ne '' } @fixed)
+        && !!grep { $_->[0] == \&_add_x && $_->[1] =~ /\A\$(?:\@|\{\@|\{![A-Za-z_]\w*\@|\{!?[A-Za-z_]\w*\[\@\])/ } @{ $w->{segs} };
 }
 
 # 検索の文字を値に取るオプションと、そのうしろの字句を書き先と読まないサブコマンド
@@ -3412,7 +3429,6 @@ sub git_check_output {
         my @shell = shell_glob($S, $w);
         check_path($T, $_) for @shell;
         return if defined $dir && !$w->{undet};
-        # 動くフォルダか書き先が決まらないときは、-C のフォルダとつないだパスの終わりを見る
         my $base = join '', map { "$_->{pat}/" } @{ $g->{dirs} };
         suffix_glob_check($S, $base . $_, $w->{lit}) for $w->{pat}, map { _glob_escape($_) } @shell;
     };
@@ -3420,21 +3436,24 @@ sub git_check_output {
     my ($elsewhere, $rest) = (0, 0);
     # git は、-- や --output を、前のオプションの値として読むことがある(--subject-prefix -- など)。
     # そのため、-- のあとも見て、--output の次の字句も、値と決めずにもう一度オプションとして見る
+    my @prev;
     for my $i (0 .. $#w) {
         my $l = $w[$i]{lit};
-        my $before = $i > 0 && !$w[$i - 1]{undet} ? $w[$i - 1]{lit} : '';
+        my ($p2, $p1) = (undef, @prev)[-2, -1];
+        my $before = $p1 && !$p1->{undet} ? $p1->{lit} : '';
+        # git stash show は、- で始まらない引数を先に抜き出してから、残りのオプションを続けて読む
+        push @prev, $w[$i] unless $sub eq 'stash' && $w[0]{lit} eq 'show' && $l !~ /\A-/ && !$w[$i]{undet} && !$w[$i]{glob};
         # 検索のオプションのうしろの字句は、そのオプションが別のオプションの値でないと分かるときだけ、検索の文字として読む
         next if $GIT_SEARCH_SUB{$sub} && $GIT_SEARCH{$before} && _takes_value($sub, $before)
-            && !($i > 1 && ($w[$i - 2]{undet} || $w[$i - 2]{glob} || _takes_value($sub, $w[$i - 2]{lit})));
+            && !($p2 && ($p2->{undet} || $p2->{glob} || _takes_value($sub, $p2->{lit})));
         my ($opt, $v) = $l =~ /\A(--output(?:-directory)?)(?:=(.*))?\z/s;
         ($opt, $v) = $l =~ /\A(-[^-o]*o)(.+)?\z/s if $short_o && !defined $opt;
         if (defined $v) {
             $see->(_word_from($w[$i], $v));
         } elsif (defined $opt) {
-            # 引用符の無い変数だけの字句は、値が空だとシェルが消すので、そのうしろの字句も書き先として見る
             for my $j ($i + 1 .. $#w) {
                 $see->($w[$j]);
-                last if !$w[$j]{undet} || grep { $_->[0] != \&_add_x } @{ $w[$j]{segs} };
+                last unless _may_vanish($w[$j]);
             }
         }
         $rest = 1 if $l eq '--';

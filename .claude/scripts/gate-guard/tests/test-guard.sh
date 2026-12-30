@@ -2091,7 +2091,11 @@ t_git_output_paths() {
         'git log --output .claude/set*{.json,.x}' "git diff --output \$Y .claude/settings.local.json" \
         "X=.; git -C \"\$X\" diff --output .claude/{settings.local.json,settings.json}" \
         'git rev-list -S --grep --output=.claude/settings.json HEAD' \
-        'git shortlog --committer --output=.claude/settings.json HEAD'; do
+        'git shortlog --committer --output=.claude/settings.json HEAD' \
+        'git shortlog -nsS --grep --output=.claude/settings.json HEAD' \
+        'git stash show -G 0 -S --output=.claude/settings.json' "git diff --output \"\$@\" .claude/settings.json" \
+        "git diff --output \"\${E[@]}\" .claude/settings.json" "git format-patch -no \"\$@\" .claude/hooks -1" \
+        "X=.; git -C \"\$X\" diff --output \"\$@\" .claude/settings.local.json"; do
         cmd_expect Bash 2 "$CLONE" "$c" || bad=1
     done
     # format-patch は、書き先の指定が無ければ今のフォルダに書く。別のオプションの値の o と、-- のあとは、書き先の指定ではない
@@ -2126,7 +2130,10 @@ t_git_output_paths() {
         'git stash list --grep --output=.claude/settings.json' 'git format-patch -k --stdout -1' \
         'git log HEAD@{1} --stat' 'git rev-list --all --grep --output=.claude/settings.json' \
         "TMP=/tmp; git diff --output \"\$TMP/d.txt\" .claude/settings.json" 'git -C .claud? status' \
-        "git diff --output \"\$TMP\" .claude/settings.json"; do
+        "git diff --output \"\$TMP\" .claude/settings.json" "git diff --output \"\$TMP/\$@\" .claude/settings.json" \
+        'git shortlog -sn --grep --output=.claude/settings.json HEAD' 'git rev-list -n5 --grep --output=.claude/settings.json HEAD' \
+        'git rev-list -Sfoo --grep --output=.claude/settings.json HEAD' 'git stash show -S --output=.claude/settings.json' \
+        'git diff-tree -M90% --grep --output=.claude/settings.json HEAD'; do
         git_expect Bash 0 "$CLONE" "$c" || bad=1
     done
     git_expect Bash 0 "$CLONE/.claude/hooks" 'git format-patch --signoff --output=/tmp/out.patch -1' || bad=1
