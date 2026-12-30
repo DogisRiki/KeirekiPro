@@ -66,6 +66,7 @@ if want three-languages; then
     run_real
     check_rc 0 "Go と TypeScript とワークフローのファイルから3つの言語を出す: 終了コード0で終わる"
     check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "Go と TypeScript とワークフローのファイルから3つの言語を出す: 言語の名前の順の JSON になる"
+    expect_eq "Go と TypeScript とワークフローのファイルから3つの言語を出す: JSON を1行で出す" "$(wc -l <"$WORK/out" | tr -d ' ')" 1
 fi
 
 if want test-code-only; then
