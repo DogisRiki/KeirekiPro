@@ -123,15 +123,6 @@ sub git_out_in {
     return @r;
 }
 
-# git を呼び、標準出力の最後の改行を除いて返す。失敗したら止める
-sub git_line {
-    my @args = @_;
-    my ($ok, $out) = git_out(@args);
-    die "git のコマンドが失敗した: git @args\n" unless $ok;
-    $out =~ s/\s+\z//;
-    return $out;
-}
-
 # JSON::PP が返す文字の値を、UTF-8 のバイトの値に直す(git の出力と同じ形で比べるため)
 sub to_bytes {
     my ($v) = @_;
@@ -203,6 +194,18 @@ sub toplevel_of {
     return $out eq '' ? undef : norm_path($out);
 }
 
+# 2つのフォルダの書き方が、文字を比べるだけで同じフォルダと言えるか。Windows では、区切りの \ と / の違いと、
+# ドライブ文字の大文字と小文字の違いも同じに扱う。フォルダの名前の大文字と小文字の違いは、
+# 区別するファイルシステムがあるので、同じに扱わない
+sub same_dir_text {
+    my ($x, $y) = @_;
+    return 0 unless defined $x && defined $y && !ref $x && !ref $y;
+    if (is_windows()) {
+        for ($x, $y) { tr{\\}{/}; s{\A([A-Za-z]):}{\l$1:} }
+    }
+    return $x eq $y ? 1 : 0;
+}
+
 # 外の作業フォルダの記録を読む。読めない記録は無いものとして扱う
 sub load_gate_work_records {
     my ($clone) = @_;
@@ -236,7 +239,8 @@ sub load_context {
     # 正規化したパスから、git worktree list の元の書き方へ。git とファイルを読む処理には元の書き方を渡す
     $ctx->{raw_of} = { map { $_->{norm} => $_->{raw} } @{ $ctx->{worktrees} } };
     my $project_top = toplevel_of($o{project_dir});
-    my $cwd_top     = toplevel_of($o{cwd});
+    # cwd と CLAUDE_PROJECT_DIR が同じフォルダのときは、同じ結果になる git を2回起動しない
+    my $cwd_top = same_dir_text($o{cwd}, $o{project_dir}) ? $project_top : toplevel_of($o{cwd});
     my %seen;
     my @places;
     for my $top ($project_top, $cwd_top) {
@@ -461,10 +465,16 @@ sub session_file {
     return record_dir($ctx) . "/sessions/$name.json";
 }
 
+# あると確認したコミット。会話の記録と場所の記録と控えは、たいてい同じコミットを指すので、
+# 同じコミットのために git を何度も起動しない。無かったコミットは、あとから取ってこられることがあるので覚えない
+my %KNOWN_COMMIT;
+
 sub is_commit {
     my ($ctx, $c) = @_;
     return 0 unless defined $c && !ref $c && $c =~ /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/;
+    return 1 if $KNOWN_COMMIT{"$ctx->{clone}\0$c"};
     my ($ok) = git_out("--git-dir=$ctx->{clone}", 'cat-file', '-e', "$c^{commit}");
+    $KNOWN_COMMIT{"$ctx->{clone}\0$c"} = 1 if $ok;
     return $ok;
 }
 
@@ -541,15 +551,26 @@ sub protected_stat {
     return Digest::SHA::sha1_hex(join("\n", sort @rows));
 }
 
+# rev-parse は、片方の名前しか読めないときも、読めたほうを出力してから失敗するので、行の数と形も確認する
+sub head_and_main {
+    my ($dir) = @_;
+    my ($ok, $out) = git_out('-C', $dir, 'rev-parse', 'HEAD', $ORIGIN_MAIN);
+    my @ids = split /\r?\n/, $out;
+    die "git のコマンドが失敗した: git -C $dir rev-parse HEAD $ORIGIN_MAIN\n"
+        unless $ok && @ids == 2 && !grep { !/\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/ } @ids;
+    return @ids;
+}
+
 # 場所の作業ツリーの保護のパスの組を、基準のコミットと、基準から origin/main までの保護のパスに触れたコミットと比べる。
 # 返す値: {place, base, approved, matched(一致した候補), stamp(控えに書く値), diffs(承認されていないときの違ったパス)}
 sub evaluate_place {
     my ($ctx, $place, $base) = @_;
     my @paths = protected_paths($ctx);
     my $dir = place_dir($ctx, $place);
+    my ($head, $origin_main) = head_and_main($dir);
     my %now = (
-        head        => git_line('-C', $dir, 'rev-parse', 'HEAD'),
-        origin_main => git_line('-C', $dir, 'rev-parse', $ORIGIN_MAIN),
+        head        => $head,
+        origin_main => $origin_main,
         base        => $base,
         stat        => protected_stat($dir, \@paths),
     );
