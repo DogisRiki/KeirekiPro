@@ -1925,7 +1925,7 @@ PL
 }
 
 t_git_apply_patch_names_and_subfolder() {
-    local mvw wt c bad=0
+    local mvw wt c code got bad=0
     setup_repo git-apply-names || return 1
     mvw="$CASE_DIR/mvw"
     add_worktree "$mvw" mvw || return 1
@@ -1967,6 +1967,13 @@ t_git_apply_patch_names_and_subfolder() {
         git_expect Bash 0 "$wt" "$c" || bad=1
         git_expect Bash 0 "$wt/sub" "$c" || bad=1
     done
+    # git と違うファイルを読むと、別のパッチを調べて通してしまう
+    # shellcheck disable=SC2016 # perl のコードなので、シェルに展開させない
+    code='print join "|", map { _abs_in("/d", $_) } "a.patch", "/a.patch", "C:/a.patch", "\\a\\b.patch"'
+    got=$(KP_GUARD_OS=msys guard_eval "$code")
+    [ "$got" = '/d/a.patch|/a.patch|C:/a.patch|\a\b.patch' ] || { echo "Windows のパスの読み方: $got"; bad=1; }
+    got=$(KP_GUARD_OS=linux guard_eval "$code")
+    [ "$got" = '/d/a.patch|/a.patch|/d/C:/a.patch|/d/\a\b.patch' ] || { echo "Linux のパスの読み方: $got"; bad=1; }
     [ "$bad" -eq 0 ]
 }
 

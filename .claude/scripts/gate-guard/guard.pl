@@ -2765,9 +2765,11 @@ sub git_pick {
     return pick_chain($ctx, $dir, $start, \@steps, "git $o->{sub}");
 }
 
+# git と同じ読み方で、フォルダからの相対のパスを絶対のパスにする。Windows では、\ で始まるパスも絶対のパスになる
 sub _abs_in {
     my ($dir, $file) = @_;
-    return $file =~ m{\A(?:/|[A-Za-z]:[/\\])} ? $file : "$dir/$file";
+    my $abs = is_windows() ? qr{\A(?:[/\\]|[A-Za-z]:[/\\])} : qr{\A/};
+    return $file =~ $abs ? $file : "$dir/$file";
 }
 
 # パッチのファイルの変更が保護のパスに触れれば止める。パスは、場所の最上位からと、今のフォルダからの両方で見る
