@@ -194,15 +194,7 @@ caf_areas() {
           (if $d then "dockerfile" else empty end) ]'
 }
 
-usage() {
-    echo "::error::claude-auto-fix-verify: $1" >&2
-    echo "使い方: claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>" >&2
-    exit 2
-}
-fail() {
-    echo "::error::claude-auto-fix-verify: $1" >&2
-    exit 1
-}
+CAF_USAGE="claude-auto-fix-verify.sh <apply|check|confirm> <kind> <key> <detail> <起点のコミット>"
 # 使い方: say <文>。説明の文を、種類に合った出力先(標準エラーか記録のファイル)に書く
 say() {
     printf 'claude-auto-fix-verify: %s\n' "$1" >&3
@@ -217,8 +209,8 @@ stop() {
 # 使い方: staged_paths <出力のファイル>
 # 作業のフォルダの変更をすべて index に入れ、起点のコミットから変わったパスを NUL で区切って書く
 staged_paths() {
-    git -C "$TARGET" add -A || fail "変更を index に入れられません"
-    git -C "$TARGET" diff --cached --name-only --no-renames -z "$BASE" >"$1" || fail "変えたパスを読めません"
+    git -C "$TARGET" add -A || caf_die "変更を index に入れられません"
+    git -C "$TARGET" diff --cached --name-only --no-renames -z "$BASE" >"$1" || caf_die "変えたパスを読めません"
 }
 
 # 使い方: path_changed <パス>。起点のコミットからそのパスが変わったなら 0
@@ -245,16 +237,16 @@ npm_step() {
     urgent=$(jq -r '.urgent' <<<"$DETAIL")
     published=$(curl -fsS "https://registry.npmjs.org/${name/\//%2F}" | jq -r --arg v "$ver" '.time[$v] // ""') || published=""
     [[ "$published" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]] || stop unfixed "${name} ${ver} の公開日時を読めませんでした"
-    how=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || fail "decide が失敗しました"
+    how=$(cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" decide "$published" "$(date +%s)" "$urgent") || caf_die "decide が失敗しました"
     case "$how" in
     go) ;;
     exclude)
         (cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$FVF" exclude frontend/pnpm-workspace.yaml "${name}@${ver}") ||
-            fail "除外の欄に足せません"
+            caf_die "除外の欄に足せません"
         say "${name}@${ver} を除外の欄に足しました"
         ;;
     wait) stop blocked "${name} ${ver} は公開から72時間経っていません" ;;
-    *) fail "decide の結果を読めません: ${how}" ;;
+    *) caf_die "decide の結果を読めません: ${how}" ;;
     esac
 }
 
@@ -279,7 +271,7 @@ go_step() {
 codegen_step() {
     staged_paths "$W/changed"
     base_patch_paths "$W/codegen-paths"
-    tr '\0' '\n' <"$W/changed" >>"$W/codegen-paths" || fail "変えたパスの一覧を作れません"
+    tr '\0' '\n' <"$W/changed" >>"$W/codegen-paths" || caf_die "変えたパスの一覧を作れません"
     grep -qE -- "$CAF_CODEGEN_INPUTS" "$W/codegen-paths" || return 0
     run_tool "make generate" "$TARGET/backend" env GOTOOLCHAIN=auto make generate || stop unfixed "make generate が失敗しました"
 }
@@ -315,7 +307,7 @@ digest_step() {
         git -C "$TARGET" diff --cached --no-ext-diff --no-textconv --no-color --no-renames --unified=0 "$BASE" -- ":(literal)$f" |
             awk '/^@@/ { h = 1; next } /^diff --git / { h = 0; next }
                  h && /^\+/ { l = substr($0, 2); if (tolower(substr(l, 1, 5)) == "from " || tolower(substr(l, 1, 5)) == "from\t") print l }' \
-                >"$W/from" || fail "Dockerfile の差分を読めません: ${f}"
+                >"$W/from" || caf_die "Dockerfile の差分を読めません: ${f}"
         while IFS= read -r line; do
             image=$(from_image "$line")
             [ -n "$image" ] || continue
@@ -324,8 +316,8 @@ digest_step() {
             new="${line/" $image"/" $image@$d"}"
             [ "$new" != "$line" ] || stop unfixed "イメージ ${image} の行に digest を書けませんでした"
             OLD="$line" NEW="$new" awk '$0 == ENVIRON["OLD"] { print ENVIRON["NEW"]; next } { print }' \
-                "$TARGET/$f" >"$W/dockerfile" || fail "Dockerfile を書き直せません: ${f}"
-            cat "$W/dockerfile" >"$TARGET/$f" || fail "Dockerfile を書き直せません: ${f}"
+                "$TARGET/$f" >"$W/dockerfile" || caf_die "Dockerfile を書き直せません: ${f}"
+            cat "$W/dockerfile" >"$TARGET/$f" || caf_die "Dockerfile を書き直せません: ${f}"
             say "${f} の ${image} に digest を足しました"
         done <"$W/from"
     done
@@ -338,17 +330,17 @@ base_patch_paths() {
     : >"$1"
     [ -s "$BASE_PATCH" ] || return 0
     local before
-    GIT_INDEX_FILE="$W/base-index" git -C "$TARGET" read-tree "$BASE" || fail "起点のコミットの木を読めません"
+    GIT_INDEX_FILE="$W/base-index" git -C "$TARGET" read-tree "$BASE" || caf_die "起点のコミットの木を読めません"
     GIT_INDEX_FILE="$W/base-index" git -C "$TARGET" apply --cached --binary -R "$BASE_PATCH" 2>&3 ||
-        fail "base.patch を起点のコミットに逆向きに当てられません"
-    before=$(GIT_INDEX_FILE="$W/base-index" git -C "$TARGET" write-tree) || fail "base.patch の前の木を作れません"
+        caf_die "base.patch を起点のコミットに逆向きに当てられません"
+    before=$(GIT_INDEX_FILE="$W/base-index" git -C "$TARGET" write-tree) || caf_die "base.patch の前の木を作れません"
     git -C "$TARGET" diff --name-only --no-renames -z "$before" "$BASE" | tr '\0' '\n' >"$1" ||
-        fail "base.patch が変えたパスを読めません"
+        caf_die "base.patch が変えたパスを読めません"
 }
 
 # 一時のフォルダ W を作り、終わるときに消す
 make_work() {
-    W=$(mktemp -d "$RT/caf-verify.XXXXXX") || fail "一時のフォルダを作れません"
+    W=$(mktemp -d "$RT/caf-verify.XXXXXX") || caf_die "一時のフォルダを作れません"
     trap 'rm -rf -- "$W"' EXIT
 }
 
@@ -361,10 +353,10 @@ run_guard() {
 # HEAD を動かさないように、コミットは commit-tree で作る
 guard_claude_patch() {
     local tree commit
-    tree=$(git -C "$TARGET" write-tree) || fail "Claude の変更を当てた木を作れません"
+    tree=$(git -C "$TARGET" write-tree) || caf_die "Claude の変更を当てた木を作れません"
     commit=$(git -C "$TARGET" -c user.name=claude-auto-fix -c user.email=claude-auto-fix@users.noreply.github.com \
         -c commit.gpgsign=false commit-tree -p "$BASE" -m "claude-auto-fix: claude.patch" "$tree") ||
-        fail "Claude の変更を当てたコミットを作れません"
+        caf_die "Claude の変更を当てたコミットを作れません"
     run_guard "$commit"
 }
 
@@ -393,40 +385,40 @@ apply_mode() {
     [ -s "$W/changed" ] || stop unfixed "起点のコードからの変更がありません"
     git -C "$TARGET" -c user.name=claude-auto-fix -c user.email=claude-auto-fix@users.noreply.github.com \
         -c commit.gpgsign=false commit -q --no-verify -m "claude-auto-fix: verify" >&3 2>&3 ||
-        fail "作り直したあとのコードをコミットできません"
+        caf_die "作り直したあとのコードをコミットできません"
     local head
-    head=$(git -C "$TARGET" rev-parse HEAD) || fail "作り直したあとのコミットを読めません"
+    head=$(git -C "$TARGET" rev-parse HEAD) || caf_die "作り直したあとのコミットを読めません"
 
     run_guard "$head"
 
     git -C "$TARGET" diff --binary --no-ext-diff --no-textconv --no-color "$BASE" "$head" >"$W/final.patch" ||
-        fail "最後の差分を書けません"
+        caf_die "最後の差分を書けません"
     git -C "$TARGET" diff --name-only --no-renames -z "$BASE" "$head" >"$W/final-paths" ||
-        fail "最後の差分の変えたパスを読めません"
+        caf_die "最後の差分の変えたパスを読めません"
 
     local areas sum cooldown
-    areas=$(caf_areas "$W/final-paths") || fail "変わった領域を決められません"
+    areas=$(caf_areas "$W/final-paths") || caf_die "変わった領域を決められません"
     base_patch_paths "$W/cooldown-paths"
-    tr '\0' '\n' <"$W/final-paths" >>"$W/cooldown-paths" || fail "変えたパスの一覧を作れません"
+    tr '\0' '\n' <"$W/final-paths" >>"$W/cooldown-paths" || caf_die "変えたパスの一覧を作れません"
     cooldown=$(cooldown_needed "$TARGET/.github/ci-tool-versions.json" "$W/cooldown-paths") ||
-        fail "dependency-cooldown の判定が要るかを決められません"
-    sum=$(sha256sum <"$W/final.patch" | cut -d' ' -f1) || fail "最後の差分の SHA-256 を計算できません"
-    mv -- "$W/final.patch" "$FINAL_PATCH" || fail "最後の差分を書き出し先に置けません: ${FINAL_PATCH}"
+        caf_die "dependency-cooldown の判定が要るかを決められません"
+    sum=$(sha256sum <"$W/final.patch" | cut -d' ' -f1) || caf_die "最後の差分の SHA-256 を計算できません"
+    mv -- "$W/final.patch" "$FINAL_PATCH" || caf_die "最後の差分を書き出し先に置けません: ${FINAL_PATCH}"
     printf 'areas=%s\nsha256=%s\ncooldown=%s\n' "$areas" "$sum" "$cooldown"
 }
 
 # 起点のコミットに final.patch を当てた木(最後の差分の木)を一時の index で作り、TREE に入れる
 final_tree() {
-    GIT_INDEX_FILE="$W/final-index" git -C "$TARGET" read-tree "$BASE" || fail "起点のコミットの木を読めません"
+    GIT_INDEX_FILE="$W/final-index" git -C "$TARGET" read-tree "$BASE" || caf_die "起点のコミットの木を読めません"
     GIT_INDEX_FILE="$W/final-index" git -C "$TARGET" apply --cached --binary "$FINAL_PATCH" 2>&3 ||
-        usage "final.patch を起点のコミットに当てられません"
-    TREE=$(GIT_INDEX_FILE="$W/final-index" git -C "$TARGET" write-tree) || fail "最後の差分の木を作れません"
+        caf_usage "final.patch を起点のコミットに当てられません"
+    TREE=$(GIT_INDEX_FILE="$W/final-index" git -C "$TARGET" write-tree) || caf_die "最後の差分の木を作れません"
 }
 
 # 作業のフォルダの追跡するファイルを最後の差分の木に戻し、追跡しないファイルと無視するファイルを消す
 restore_tree() {
-    git -C "$TARGET" read-tree -u --reset "$TREE" >&3 2>&3 || fail "作業のフォルダを最後の差分の木に戻せません"
-    git -C "$TARGET" clean -ffdxq >&3 2>&3 || fail "作業のフォルダの追跡しないファイルを消せません"
+    git -C "$TARGET" read-tree -u --reset "$TREE" >&3 2>&3 || caf_die "作業のフォルダを最後の差分の木に戻せません"
+    git -C "$TARGET" clean -ffdxq >&3 2>&3 || caf_die "作業のフォルダの追跡しないファイルを消せません"
 }
 
 # 使い方: run_check <説明> <フォルダ> <コマンド>...
@@ -452,7 +444,7 @@ dockerfile_checks() {
     for entry in "${CAF_AREA_FILTERS[@]}"; do
         [ "${entry%% *}" = dockerfile ] && re=$(caf_glob_regex "${entry#* }")
     done
-    [ -n "$re" ] || fail "dockerfile の領域の形がありません"
+    [ -n "$re" ] || caf_die "dockerfile の領域の形がありません"
     mapfile -d '' -t files <"$W/paths"
     for f in "${files[@]}"; do
         [[ "$f" =~ $re ]] || continue
@@ -473,8 +465,8 @@ check_mode() {
     final_tree
     restore_tree
     git -C "$TARGET" diff --name-only --no-renames -z "$BASE" "$TREE" >"$W/paths" ||
-        fail "最後の差分の変えたパスを読めません"
-    AREAS=$(caf_areas "$W/paths") || fail "変わった領域を決められません"
+        caf_die "最後の差分の変えたパスを読めません"
+    AREAS=$(caf_areas "$W/paths") || caf_die "変わった領域を決められません"
     say "変わった領域: ${AREAS}"
     if has_area frontend; then
         run_check "frontend の品質チェック" "$TARGET" bash "$FVF" frontend_test
@@ -494,7 +486,7 @@ check_mode() {
 ranges_of() {
     jq -e '(.ranges | type) == "array" and (.ranges | length) > 0
         and all(.ranges[]; type == "string" and . != "" and (test("\n") | not))' >/dev/null 2>&1 <<<"$1" ||
-        usage "組の JSON の範囲の形が違います"
+        caf_usage "組の JSON の範囲の形が違います"
     jq -r '.ranges[]' <<<"$1"
 }
 
@@ -521,31 +513,18 @@ confirm_npm() {
     done
 }
 
-# 使い方: go_plan_file。govulncheck の結果から go_plan の結果を $W/plan.json に書く
-go_plan_file() {
+# 使い方: confirm_go <対象の説明> <jq の引数>...
+# govulncheck の結果を go_plan でまとめ、jq の式が真でなければ(対象の脆弱性が残っていれば)unfixed で止まる
+confirm_go() {
+    local what="$1" rc=0
+    shift
     (cd "$TARGET" && "${CAF_CLEAN_ENV[@]}" bash "$BVF" vulncheck "$W/vulncheck.json") 2>&3 >&3 || stop unfixed "govulncheck が失敗しました"
     (cd "$TARGET" && bash "$BVF" go_plan "$W/vulncheck.json") >"$W/plan.json" 2>&3 ||
         stop unfixed "govulncheck の結果をまとめられませんでした"
-}
-
-confirm_stdlib() {
-    local rc=0
-    go_plan_file
-    jq -e '.stdlib == null' >/dev/null 2>&3 <"$W/plan.json" || rc=$?
+    jq -e "$@" >/dev/null 2>&3 <"$W/plan.json" || rc=$?
     case "$rc" in
     0) ;;
-    1) stop unfixed "Go の標準ライブラリの脆弱性が残っています" ;;
-    *) stop unfixed "govulncheck の結果を読めません" ;;
-    esac
-}
-
-confirm_module() {
-    local module="${KEY%@*}" rc=0
-    go_plan_file
-    jq -e --arg m "$module" '[.modules[] | select(.module == $m)] | length == 0' >/dev/null 2>&3 <"$W/plan.json" || rc=$?
-    case "$rc" in
-    0) ;;
-    1) stop unfixed "Go の部品 ${module} の脆弱性が残っています" ;;
+    1) stop unfixed "${what}の脆弱性が残っています" ;;
     *) stop unfixed "govulncheck の結果を読めません" ;;
     esac
 }
@@ -553,9 +532,9 @@ confirm_module() {
 confirm_codeql() {
     local alert="$RT/codeql-alert.json" rule path s rc
     local -a sarifs=()
-    [ -n "${CODEQL_SARIF_DIR:-}" ] && [ -d "$CODEQL_SARIF_DIR" ] || usage "CODEQL_SARIF_DIR のフォルダがありません"
+    [ -n "${CODEQL_SARIF_DIR:-}" ] && [ -d "$CODEQL_SARIF_DIR" ] || caf_usage "CODEQL_SARIF_DIR のフォルダがありません"
     jq -e '(.rule_id | type) == "string" and .rule_id != "" and (.path | type) == "string" and .path != ""' \
-        >/dev/null 2>&1 <"$alert" || usage "警告のファイルを読めません: ${alert}"
+        >/dev/null 2>&1 <"$alert" || caf_usage "警告のファイルを読めません: ${alert}"
     rule=$(jq -r '.rule_id' <"$alert")
     path=$(jq -r '.path' <"$alert")
     shopt -s nullglob
@@ -588,8 +567,8 @@ confirm_mode() {
     fi
     case "$KIND" in
     npm) confirm_npm ;;
-    go-stdlib) confirm_stdlib ;;
-    go-module) confirm_module ;;
+    go-stdlib) confirm_go "Go の標準ライブラリ" '.stdlib == null' ;;
+    go-module) confirm_go "Go の部品 ${KEY%@*} " --arg m "${KEY%@*}" "[.modules[] | select(.module == \$m)] | length == 0" ;;
     codeql) confirm_codeql ;;
     dependabot) say "dependabot は、変えた領域の品質チェックが通ったことで確かめます" ;;
     container) say "container は、verify-image ジョブで確かめます" ;;
@@ -598,7 +577,7 @@ confirm_mode() {
 }
 
 main() {
-    [ $# -eq 5 ] || usage "引数は5つです(${#}個でした)"
+    [ $# -eq 5 ] || caf_usage "引数は5つです(${#}個でした)"
     MODE="$1"
     KIND="$2"
     KEY="$3"
@@ -606,46 +585,46 @@ main() {
     BASE="$5"
     case "$MODE" in
     apply | check | confirm) ;;
-    *) usage "知らない形です: ${MODE}" ;;
+    *) caf_usage "知らない形です: ${MODE}" ;;
     esac
     case "$KIND" in
     npm | go-stdlib | go-module | codeql | container | dependabot) ;;
-    *) usage "知らない種類です: ${KIND}" ;;
+    *) caf_usage "知らない種類です: ${KIND}" ;;
     esac
-    [ -n "$KEY" ] || usage "key が空です"
+    [ -n "$KEY" ] || caf_usage "key が空です"
     if [ "$KIND" = npm ]; then
         jq -e '(.name | type) == "string" and .name != "" and (.version | type) == "string" and .version != ""
             and (.urgent | type) == "boolean"' >/dev/null 2>&1 <<<"$DETAIL" ||
-            usage "npm の組の JSON の形が違います"
+            caf_usage "npm の組の JSON の形が違います"
     fi
     if [ "$KIND" = go-stdlib ]; then
-        [[ "$KEY" =~ ^[0-9]+(\.[0-9]+)+$ ]] || usage "go-stdlib の key の版の形が違います: ${KEY}"
+        [[ "$KEY" =~ ^[0-9]+(\.[0-9]+)+$ ]] || caf_usage "go-stdlib の key の版の形が違います: ${KEY}"
     fi
     if [ "$KIND" = go-module ]; then
-        [[ "$KEY" == ?*@?* ]] || usage "go-module の key の形が違います: ${KEY}"
+        [[ "$KEY" == ?*@?* ]] || caf_usage "go-module の key の形が違います: ${KEY}"
     fi
-    [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || usage "RUNNER_TEMP のフォルダがありません"
+    [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ] || caf_usage "RUNNER_TEMP のフォルダがありません"
     RT=$(cd "$RUNNER_TEMP" && pwd)
     TARGET="${CAF_TARGET_DIR:-target}"
-    [ -d "$TARGET" ] || usage "作業のフォルダがありません: ${TARGET}"
+    [ -d "$TARGET" ] || caf_usage "作業のフォルダがありません: ${TARGET}"
     TARGET=$(cd "$TARGET" && pwd)
-    git -C "$TARGET" rev-parse --is-inside-work-tree >/dev/null 2>&1 || usage "作業のフォルダが Git のリポジトリではありません: ${TARGET}"
-    BASE=$(git -C "$TARGET" rev-parse --verify --quiet "${BASE}^{commit}") || usage "起点のコミットを読めません: $5"
+    git -C "$TARGET" rev-parse --is-inside-work-tree >/dev/null 2>&1 || caf_usage "作業のフォルダが Git のリポジトリではありません: ${TARGET}"
+    BASE=$(git -C "$TARGET" rev-parse --verify --quiet "${BASE}^{commit}") || caf_usage "起点のコミットを読めません: $5"
     FINAL_PATCH="$RT/claude-auto-fix-final.patch"
     if [ "$MODE" = apply ]; then
-        [ "$(git -C "$TARGET" rev-parse HEAD)" = "$BASE" ] || usage "作業のフォルダの HEAD が起点のコミットではありません"
-        [ -z "$(git -C "$TARGET" status --porcelain)" ] || usage "作業のフォルダに起点のコミットからの変更があります"
+        [ "$(git -C "$TARGET" rev-parse HEAD)" = "$BASE" ] || caf_usage "作業のフォルダの HEAD が起点のコミットではありません"
+        [ -z "$(git -C "$TARGET" status --porcelain)" ] || caf_usage "作業のフォルダに起点のコミットからの変更があります"
         CLAUDE_PATCH="$RT/claude-auto-fix-claude.patch"
         BASE_PATCH="$RT/claude-auto-fix-base.patch"
-        [ -f "$CLAUDE_PATCH" ] && [ -r "$CLAUDE_PATCH" ] || usage "Claude の変更の差分を読めません: ${CLAUDE_PATCH}"
-        [ -f "$BASE_PATCH" ] && [ -r "$BASE_PATCH" ] || usage "base.patch を読めません: ${BASE_PATCH}"
+        [ -f "$CLAUDE_PATCH" ] && [ -r "$CLAUDE_PATCH" ] || caf_usage "Claude の変更の差分を読めません: ${CLAUDE_PATCH}"
+        [ -f "$BASE_PATCH" ] && [ -r "$BASE_PATCH" ] || caf_usage "base.patch を読めません: ${BASE_PATCH}"
     else
-        [ -f "$FINAL_PATCH" ] && [ -r "$FINAL_PATCH" ] || usage "final.patch を読めません: ${FINAL_PATCH}"
+        [ -f "$FINAL_PATCH" ] && [ -r "$FINAL_PATCH" ] || caf_usage "final.patch を読めません: ${FINAL_PATCH}"
     fi
     FVF="${CAF_FRONTEND_VULN_FIX:-$CAF_VERIFY_DIR/frontend-vuln-fix.sh}"
     BVF="${CAF_BACKEND_VULN_FIX:-$CAF_VERIFY_DIR/backend-vuln-fix.sh}"
-    [ -f "$FVF" ] || usage "frontend-vuln-fix.sh がありません: ${FVF}"
-    [ -f "$BVF" ] || usage "backend-vuln-fix.sh がありません: ${BVF}"
+    [ -f "$FVF" ] || caf_usage "frontend-vuln-fix.sh がありません: ${FVF}"
+    [ -f "$BVF" ] || caf_usage "backend-vuln-fix.sh がありません: ${BVF}"
     if [ "$KIND" = codeql ]; then
         exec 3>>"$RT/claude-auto-fix-verify.log"
     else

@@ -83,6 +83,8 @@ set -Eeuo pipefail
 # ガードしていないコマンドの失敗は、逸脱(1)ではなく判定不能(2)にする。
 # -E で関数・コマンド置換の中の失敗にも適用する。
 trap 'exit 2' ERR
+# shellcheck source=.github/scripts/lib-audit-check.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
 # 引数・環境変数の欠落を ${n:?} に任せると終了コード1(逸脱あり)になるため、
 # 明示的に検査して判定不能(2)に倒す。
@@ -90,14 +92,7 @@ if [ "$#" -lt 1 ] || [ -z "$1" ]; then
     echo "::error::引数は1個必要です: <期待一覧(required-checks.json)のパス>"
     exit 2
 fi
-if [ -z "${GITHUB_REPOSITORY:-}" ]; then
-    echo "::error::環境変数 GITHUB_REPOSITORY が必要です"
-    exit 2
-fi
-if [ -z "${GH_TOKEN:-}" ]; then
-    echo "::error::環境変数 GH_TOKEN が必要です"
-    exit 2
-fi
+audit_require_env GITHUB_REPOSITORY GH_TOKEN
 
 CHECKS_FILE="$1"
 REPO="$GITHUB_REPOSITORY"
@@ -109,40 +104,13 @@ STUCK_JSON_OUT="${STUCK_JSON_OUT:-}"
 
 # 判定不能の報告と終了。API障害等の外部要因は同じrunの再実行で解消しうる。
 report_undecidable() {
-    local reason="$1"
-    {
-        echo "### :warning: Dependabot PRの滞留状況を確認できませんでした(判定不能)"
-        echo ""
-        echo "$reason"
-        echo ""
-        echo "**成功に倒さず赤にしています。**"
-        echo "失敗したこのrunをre-run(同じrunの再実行)してください。"
-        echo "新規の手動実行でも再判定できます。"
-        echo "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
-        echo ""
-    } >>"$SUMMARY"
-    echo "Dependabot PRの滞留状況を確認できませんでした(判定不能): ${reason}" >&2
-    exit 2
+    audit_undecidable "Dependabot PRの滞留状況を確認できませんでした" "$1" \
+        "失敗したこのrunをre-run(同じrunの再実行)してください。" \
+        "新規の手動実行でも再判定できます。" \
+        "繰り返し失敗する場合は期待一覧とAPIの応答を調べる必要があります。"
 }
 
-# 判定の基準となるデータが壊れていたら、集計に進まず判定不能で止める。
-# 欠落や未知の値を黙って読み飛ばすと、期待一覧の書き誤りが「検査されない
-# context」として静かに素通りするため、fail closed にする。
-if ! jq -e '
-    (.checks | type) == "array"
-    and ([.checks[]
-        | (type == "object")
-          and ((keys - ["approval_gated", "context", "issue", "mode", "reason", "state"]) == [])
-          and has("context") and has("mode") and has("state") and has("approval_gated")
-          and ((.context | type) == "string")
-          and (.mode == "always" or .mode == "conditional")
-          and (.state == "active" or .state == "paused")
-          and ((.approval_gated | type) == "boolean")
-          and (if .state == "paused" then has("reason") and has("issue") else true end)
-    ] | all)
-' "$CHECKS_FILE" >/dev/null 2>&1; then
-    report_undecidable "期待一覧(${CHECKS_FILE})がスキーマに適合しません(必須フィールドの欠落・未知の値・未知のフィールド)。"
-fi
+audit_check_expected_list "$CHECKS_FILE"
 
 # context → approval_gated の対応表。以降の集計はこの表に載るcontextだけを見る
 # (期待一覧に載らないチェックの結論は、必須チェックの滞留判定に使わない)。

@@ -466,6 +466,13 @@ run
 expect_undecided "既存のコメントを読めなければ判定できない"
 expect_posted "既存のコメントを読めなければコメントしない" 0
 
+reset_scenario
+tflint_patch "$OLD_LINE" "$SAME_TAG_NEW_DIGEST_LINE" | { p=$(cat); files_json "docker/terraform/Dockerfile" "$p"; } >"$WORK/files.json"
+: >"$WORK/comments.json"
+run
+expect_decision "既存のコメントの一覧の応答が空なら、コメントが無いものとして扱う" notify ""
+expect_posted "既存のコメントの一覧の応答が空ならコメントを1件付ける" 1
+
 # Dependabot の gomod の更新の差分(require のブロックの1行を入れ替える)
 gomod_patch() {
     printf '@@ -5,7 +5,7 @@ go 1.25.0\n require (\n \tgithub.com/labstack/echo/v4 v4.13.4\n-\tgithub.com/jackc/pgx/v5 v5.7.5\n+\tgithub.com/jackc/pgx/v5 %s\n \tgolang.org/x/text v0.28.0 // indirect\n )\n' "$1"
@@ -644,12 +651,17 @@ reset_scenario
 files_json "backend/go.mod" "-" >"$WORK/files.json"
 run
 expect_undecided "差分が大きすぎて patch の無い go.mod があれば判定できない"
-if grep -q '差分が大きすぎて中身を読めない go.mod があります: backend/go.mod' "$WORK/err.txt"; then
+if grep -q '差分が大きすぎて中身を読めない Dockerfile か go.mod があります: backend/go.mod' "$WORK/err.txt"; then
     ok "patch の無い go.mod の名前を理由に書く"
 else
     ng "patch の無い go.mod の名前を理由に書く"
 fi
 expect_gomod_calls "patch の無い go.mod では索引を読まない" 0
+
+reset_scenario
+files_json "backend/GO.MOD" "-" >"$WORK/files.json"
+run
+expect_undecided "名前が大文字の go.mod の差分に patch が無いときも判定できない"
 
 reset_scenario
 files_json "backend/go.mod" "$(printf '@@ -5,3 +5,3 @@\n require (\n-\tgithub.com/jackc/pgx/v5 v5.7.5\n+\tgithub.com/jackc/pgx/v5 latest\n )\n')" >"$WORK/files.json"

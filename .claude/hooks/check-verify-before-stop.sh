@@ -73,19 +73,7 @@ check_running() {
 
 check_running && exit 0
 
-# 与えたディレクトリの git の最上位を出す。決まらなければ終了コード1
-toplevel_of() {
-    local dir="${1//\\//}" top
-    [ -n "$dir" ] && [ -d "$dir" ] || return 1
-    top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 1
-    top=${top//\\//}
-    [ -n "$top" ] || return 1
-    printf '%s' "$top"
-}
-
-project_dir=$(toplevel_of "$(extract_bool cwd)") \
-    || project_dir=$(toplevel_of "${CLAUDE_PROJECT_DIR:-}") \
-    || exit 0
+project_dir=$(kp_toplevel_of "$(extract_bool cwd)" "${CLAUDE_PROJECT_DIR:-}") || exit 0
 
 # 作業フォルダの、品質ゲートを済ませていない変更のある領域を「, 」で区切って出す。無ければ何も出さない
 pending_areas_of() { # <作業フォルダ>

@@ -137,6 +137,34 @@ _kp_ss_issue_name() {
     esac
 }
 
+# サブコマンドの引数を読み、呼び出し元の local に入れる: --session --branch --from の値は session branch from に、
+# Issueの番号は n に入れる。呼び方の誤りは、理由を出して終了コード64で終わる。
+# <受け付けるオプション> は、空白で挟んで並べる(例 " --session --branch ")。
+# Issueの番号を受け付けないサブコマンドは <使い方> を渡す。受け付けるオプションのほかの引数があれば、<使い方> を出して終わる
+_kp_ss_args() { # <受け付けるオプション> <使い方。Issueの番号を受け付けるなら空> <引数>...
+    local allowed="$1" only="$2" opt
+    shift 2
+    while [ $# -gt 0 ]; do
+        opt=
+        case "$1" in
+            --session | --branch | --from) case "$allowed" in *" $1 "*) opt=${1#--} ;; esac ;;
+        esac
+        if [ -n "$opt" ]; then
+            [ $# -ge 2 ] || _kp_ss_usage "$1 の値が無い"
+            printf -v "$opt" '%s' "$2"
+            shift 2
+            continue
+        fi
+        [ -z "$only" ] || _kp_ss_usage "$only"
+        case "$1" in
+            -*) _kp_ss_usage "知らないオプション $1" ;;
+        esac
+        [ -z "$n" ] || _kp_ss_usage "引数が多い: $1"
+        n=$(_kp_ss_issue_number "$1") || exit $?
+        shift
+    done
+}
+
 _kp_ss_issue_json() {
     case "$1" in
         vuln-*) printf '"%s"\n' "$1" ;;
@@ -183,10 +211,13 @@ _kp_ss_gone_sessions() { # <記録の置き場所>
     return 0
 }
 
-# 記録の読み方と、作業中のセッションの見分け(check-start の perl が使う処理)。
+# 記録の読み方と、作業中のセッションの見分け(check-start と prune と _kp_ss_handed_json の perl が使う処理)。
 # perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '<本体>' の形で、本体の前に置く。
-# 本体は、our の $KP_IC(core.ignorecase の値)・$KP_ME_ID(norm したいまの作業フォルダ)・
-# $KP_ME_KEY(いまの作業フォルダの鍵)を決めてから使う。
+# norm を呼ぶ処理を使う本体は、our の $KP_IC(core.ignorecase の値)を決めてから使う。
+# in_folder を使う本体は、$KP_ME_ID(norm したいまの作業フォルダ)・$KP_ME_KEY(いまの作業フォルダの鍵)も決める。
+#   norm(<パス>)      パスを比べる形にする($KP_IC が true のときだけ小文字にする)
+#   str(<値>)         文字列か数ならその値、無いか配列か表なら空
+#   load(<ファイル>)  記録を読む。読めないか表でなければ undef
 #   load_sessions(<記録の置き場所>, <作業フォルダが無くなったセッションの記録のファイル名(改行区切り)>)
 #       sessions/ の記録のうち、作業フォルダが無くなったものを除いたもの
 #   active_index(<issues/ の記録>...)
@@ -455,17 +486,9 @@ kp_session_prune() {
     # 記録を1行ずつ出す(perl は記録を読むだけ。欄は \x1f で区切る)
     #   S <ファイル> <folder> <folder_key>
     #   I <ファイル> <folder> <branch> <session_id>
-    records=$(perl -MJSON::PP -e '
+    records=$(perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
         use strict; use warnings;
         my ($state) = @ARGV;
-        my $json = JSON::PP->new->utf8;
-        sub str { my $v = $_[0]; defined $v && !ref $v ? $v : "" }
-        sub load {
-            open my $fh, "<:raw", $_[0] or return undef;
-            local $/; my $text = <$fh>; close $fh;
-            my $d = eval { $json->decode($text) };
-            return ref $d eq "HASH" ? $d : undef;
-        }
         sub out { my $line = join("\x1f", @_) . "\n"; utf8::encode($line) if utf8::is_utf8($line); print $line }
         sub files {
             my $dir = shift;
@@ -547,21 +570,7 @@ _kp_ss_merged_branch() { # <Issueの記録>
 
 kp_session_check_start() {
     local n="" session="" state sid limit me key ic merged gone_sessions out mode f now
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --session)
-                [ $# -ge 2 ] || _kp_ss_usage "--session の値が無い"
-                session=$2
-                shift 2
-                ;;
-            -*) _kp_ss_usage "知らないオプション $1" ;;
-            *)
-                [ -z "$n" ] || _kp_ss_usage "引数が多い: $1"
-                n=$(_kp_ss_issue_number "$1") || exit $?
-                shift
-                ;;
-        esac
-    done
+    _kp_ss_args " --session " "" "$@"
     [ -n "$n" ] || _kp_ss_usage "check-start <N> [--session <ID>]"
 
     kp_session_prune >/dev/null || exit $?
@@ -742,30 +751,9 @@ kp_session_check_start() {
 }
 
 kp_session_claim() {
-    local n="" branch="" session="" have_branch=0 state folder sid f now rec_folder rec_sid
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --branch)
-                [ $# -ge 2 ] || _kp_ss_usage "--branch の値が無い"
-                branch=$2
-                have_branch=1
-                shift 2
-                ;;
-            --session)
-                [ $# -ge 2 ] || _kp_ss_usage "--session の値が無い"
-                session=$2
-                shift 2
-                ;;
-            -*) _kp_ss_usage "知らないオプション $1" ;;
-            *)
-                [ -z "$n" ] || _kp_ss_usage "引数が多い: $1"
-                n=$(_kp_ss_issue_number "$1") || exit $?
-                shift
-                ;;
-        esac
-    done
-    [ -n "$n" ] && [ "$have_branch" = 1 ] && [ -n "$branch" ] \
-        || _kp_ss_usage "claim <N> --branch <ブランチ> [--session <ID>]"
+    local n="" branch="" session="" state folder sid f now rec_folder rec_sid
+    _kp_ss_args " --session --branch " "" "$@"
+    [ -n "$n" ] && [ -n "$branch" ] || _kp_ss_usage "claim <N> --branch <ブランチ> [--session <ID>]"
 
     state=$(kp_state_dir) || exit $?
     folder=$(kp_folder) || exit $?
@@ -823,18 +811,14 @@ _kp_ss_branch() { # <作業フォルダ>
 # 引き継いだあとの handed_over_from を JSON で出す。
 # いまの作業フォルダを除き、前の作業フォルダ(空でなければ)を足す。比べるときは core.ignorecase に従う
 _kp_ss_handed_json() { # <Issueの記録> <いまの作業フォルダ> <前の作業フォルダ>
-    perl -MJSON::PP -e '
+    perl -MJSON::PP -e "$_KP_SS_PL_ACTIVE" -e '
         use strict; use warnings;
-        my ($file, $me, $prev, $ic) = @ARGV;
+        my ($file, $me, $prev);
+        ($file, $me, $prev, $KP_IC) = @ARGV;
         utf8::decode($_) for ($me, $prev);
-        sub norm { my $p = $_[0] // ""; $p =~ tr/A-Z/a-z/ if $ic eq "true"; $p }
-        my @old;
-        if (open my $fh, "<:raw", $file) {
-            local $/; my $text = <$fh>; close $fh;
-            my $d = eval { JSON::PP->new->utf8->decode($text) };
-            @old = grep { defined $_ && !ref $_ && length $_ } @{ $d->{handed_over_from} }
-                if ref $d eq "HASH" && ref $d->{handed_over_from} eq "ARRAY";
-        }
+        my $d = load($file);
+        my @old = $d && ref $d->{handed_over_from} eq "ARRAY"
+            ? grep { defined $_ && !ref $_ && length $_ } @{ $d->{handed_over_from} } : ();
         my @out = grep { norm($_) ne norm($me) } @old;
         push @out, $prev if length $prev && norm($prev) ne norm($me) && !grep { norm($_) eq norm($prev) } @out;
         print JSON::PP->new->utf8->encode(\@out);
@@ -845,23 +829,19 @@ _kp_ss_handed_json() { # <Issueの記録> <いまの作業フォルダ> <前の�
 # <ブランチ> が空でなければ branch も書き直す。<前の作業フォルダ> が空でなければ handed_over_from に足す。
 _kp_ss_write_takeover() { # <Issueの記録> <N> <いまの作業フォルダ> <セッションのID> <ブランチ> <前の作業フォルダ>
     local f="$1" n="$2" me="$3" sid="$4" branch="$5" prev="$6" handed now
+    local -a fields
     # Issueの記録は <記録の置き場所>/issues/<N>.json
     _kp_ss_lock "${f%/issues/*}"
     handed=$(_kp_ss_handed_json "$f" "$me" "$prev") || _kp_ss_die69 "[parallel] Issueの記録 $f を読めない"
     now=$(date +%s)
-    if [ -f "$f" ]; then
-        if [ -n "$branch" ]; then
-            kp_json_write "$f" folder="$me" branch="$branch" session_id="$sid" updated_at:="$now" \
-                "handed_over_from:=$handed" || _kp_ss_die69 "[parallel] Issueの記録 $f を書けない"
-        else
-            kp_json_write "$f" folder="$me" session_id="$sid" updated_at:="$now" \
-                "handed_over_from:=$handed" || _kp_ss_die69 "[parallel] Issueの記録 $f を書けない"
-        fi
-    else
+    fields=("folder=$me" "session_id=$sid" "updated_at:=$now" "handed_over_from:=$handed")
+    if [ ! -f "$f" ]; then
         mkdir -p "${f%/*}" 2>/dev/null || _kp_ss_die69 "[parallel] 記録の置き場所 ${f%/*} を作れない"
-        kp_json_write "$f" issue:="$(_kp_ss_issue_json "$n")" folder="$me" branch="$branch" session_id="$sid" updated_at:="$now" \
-            "handed_over_from:=$handed" || _kp_ss_die69 "[parallel] Issueの記録 $f を書けない"
+        fields+=("issue:=$(_kp_ss_issue_json "$n")" "branch=$branch")
+    elif [ -n "$branch" ]; then
+        fields+=("branch=$branch")
     fi
+    kp_json_write "$f" "${fields[@]}" || _kp_ss_die69 "[parallel] Issueの記録 $f を書けない"
     _kp_ss_unlock
 }
 
@@ -1024,37 +1004,12 @@ _kp_ss_takeover_branch() { # <N> <Issueの記録> <いまの作業フォルダ> 
 }
 
 kp_session_takeover() {
-    local n="" from="" branch="" session="" have_from=0 have_branch=0
+    # from と branch は、値を入れずに宣言する。空の値を渡されたときも、渡されたことを ${from+x} で見分けるためである
+    local n="" session="" from branch
     local usage="takeover <N> (--from <作業フォルダ> | --branch <ブランチ>) [--session <ID>]"
     local state me sid f b="" prev prev_branch gate_dir common mine
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --from)
-                [ $# -ge 2 ] || _kp_ss_usage "--from の値が無い"
-                from=$2
-                have_from=1
-                shift 2
-                ;;
-            --branch)
-                [ $# -ge 2 ] || _kp_ss_usage "--branch の値が無い"
-                branch=$2
-                have_branch=1
-                shift 2
-                ;;
-            --session)
-                [ $# -ge 2 ] || _kp_ss_usage "--session の値が無い"
-                session=$2
-                shift 2
-                ;;
-            -*) _kp_ss_usage "知らないオプション $1" ;;
-            *)
-                [ -z "$n" ] || _kp_ss_usage "引数が多い: $1"
-                n=$(_kp_ss_issue_number "$1") || exit $?
-                shift
-                ;;
-        esac
-    done
-    [ -n "$n" ] && [ $((have_from + have_branch)) = 1 ] && [ -n "$from$branch" ] || _kp_ss_usage "$usage"
+    _kp_ss_args " --session --branch --from " "" "$@"
+    [ -n "$n" ] && [ "${from+x}${branch+x}" = x ] && [ -n "${from:-}${branch:-}" ] || _kp_ss_usage "$usage"
 
     state=$(kp_state_dir) || exit $?
     me=$(kp_folder) || exit $?
@@ -1065,7 +1020,7 @@ kp_session_takeover() {
         b=$(kp_json_get "$f" branch) || _kp_die69 "[parallel] Issueの記録 $f を読めない"
     fi
 
-    if [ "$have_branch" = 1 ]; then
+    if [ -n "${branch:-}" ]; then
         _kp_ss_takeover_branch "$n" "$f" "$me" "$sid" "$branch"
         return 0
     fi
@@ -1107,16 +1062,7 @@ kp_session_folder_kind() {
 
 kp_session_entered_worktree() {
     local session="" kind main folder state sid key rec p failed=0 copied=""
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --session)
-                [ $# -ge 2 ] || _kp_ss_usage "--session の値が無い"
-                session=$2
-                shift 2
-                ;;
-            *) _kp_ss_usage "entered-worktree [--session <ID>]" ;;
-        esac
-    done
+    _kp_ss_args " --session " "entered-worktree [--session <ID>]" "$@"
     kind=$(kp_session_folder_kind) || exit $?
     [ "$kind" = worktree ] \
         || _kp_die69 "[parallel] 写せない: いまの作業フォルダは本体のフォルダで、worktree ではない"

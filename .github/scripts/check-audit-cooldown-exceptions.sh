@@ -51,13 +51,10 @@ set -Eeuo pipefail
 # ガードしていないコマンドの失敗は、一覧あり(1)ではなく判定不能(2)にする。
 # -E で関数・コマンド置換の中の失敗にも当てる。
 trap 'exit 2' ERR
+# shellcheck source=.github/scripts/lib-audit-check.sh
+source "$(cd "$(dirname "$0")" && pwd)/lib-audit-check.sh"
 
-for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_RUN_ID; do
-    if [ -z "${!v:-}" ]; then
-        echo "::error::環境変数 ${v} が必要です"
-        exit 2
-    fi
-done
+audit_require_env GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_RUN_ID
 
 # shellcheck source=.github/scripts/lib-notice-comment.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib-notice-comment.sh"
@@ -66,7 +63,7 @@ source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
 
 REPO="$GITHUB_REPOSITORY"
 RUN_ID="$GITHUB_RUN_ID"
-NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
+audit_now_epoch
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # 検索の API が返す結果の上限。超えた分は読めない
 SEARCH_LIMIT=1000
@@ -78,18 +75,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 # 窓を決める前の失敗の報告と終了。同じ実行の再実行で解消しうる。
 report_undecidable() {
-    {
-        echo "### :warning: 72時間待たずに入れた版の記録を読めませんでした(判定不能)"
-        echo ""
-        echo "$1"
-        echo ""
-        echo "**成功に倒さず赤にしています。**"
-        echo "失敗したこの実行を re-run(同じ実行の再実行)してください。"
-        echo "新しく手動で実行(workflow_dispatch)しても、読めなかった期間の版を一覧に載せられます。"
-        echo ""
-    } >>"$SUMMARY"
-    echo "72時間待たずに入れた版の記録を読めませんでした(判定不能): $1" >&2
-    exit 2
+    audit_undecidable "72時間待たずに入れた版の記録を読めませんでした" "$1" \
+        "失敗したこの実行を re-run(同じ実行の再実行)してください。" \
+        "新しく手動で実行(workflow_dispatch)しても、読めなかった期間の版を一覧に載せられます。"
 }
 
 # 使い方: unreadable <PR番号> <理由>。読めなかった PR を控え、ほかの PR を読み続ける

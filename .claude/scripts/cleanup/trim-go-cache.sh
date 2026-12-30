@@ -20,14 +20,10 @@ size() { du -s -B1 "$dir" | cut -f1; }
 before=$(size)
 [ -n "$before" ] || exit 1
 over=$((before - limit))
-if [ "$over" -le 0 ]; then
+if [ "$over" -le 0 ] || [ ! -d "$dir/build" ]; then
     echo 0
     exit 0
 fi
-[ -d "$dir/build" ] || {
-    echo 0
-    exit 0
-}
 
 # Go は、キャッシュを使うとファイルの更新日時を書き直すので、更新日時で最後に使われた日が決まる。
 # 一覧を作ってから削除するまでに使われたファイルを残すため、削除の直前に更新日時をもう一度確認する

@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================
-# work-folder.sh(会話の作業フォルダから開いた外の作業フォルダを決める部品)のテスト
+# work-folder.sh(会話の作業フォルダと、そこから開いた外の作業フォルダを決める部品)のテスト
 #
 # 実行: bash .claude/hooks/tests/test-work-folder.sh
 # 場合を選んで流す: KP_TEST_CASE='t_prints_own_folder' bash .claude/hooks/tests/test-work-folder.sh
@@ -77,6 +77,35 @@ call() { # <会話の作業フォルダ>
 
 expect() { # <期待する出力> <説明>
     [ "$OUT" = "$1" ] || die "$2: 期待 '$1' / 実際 '$OUT'"
+}
+
+top_of() { # <ディレクトリ>...
+    # shellcheck source=.claude/hooks/work-folder.sh
+    OUT=$(. "$LIB" && kp_toplevel_of "$@")
+    RC=$?
+}
+
+t_toplevel_of() {
+    setup top
+    local main
+    main=$(git -C "$WORK/top/main" rev-parse --show-toplevel)
+    mkdir -p "$CONV/sub/dir" "$WORK/top/outside"
+    top_of "$CONV/sub/dir"
+    [ "$RC" = 0 ] || die "下のディレクトリを渡したのに終了コードが0でない: $RC"
+    expect "$CONV" "下のディレクトリを渡した"
+    top_of "${CONV//\//\\}\\sub"
+    expect "$CONV" "\\ 区切りで渡した"
+    top_of "" "$WORK/top/no-such-dir" "$WORK/top/outside" "$main" "$CONV"
+    [ "$RC" = 0 ] || die "決まる引数があるのに終了コードが0でない: $RC"
+    expect "$main" "決まらない引数のあとに、決まる引数が2つある"
+    top_of "$CONV" "$main"
+    expect "$CONV" "決まる引数が2つある"
+    top_of "" "$WORK/top/no-such-dir" "$WORK/top/outside"
+    [ "$RC" = 1 ] || die "どの引数からも決まらないのに終了コードが1でない: $RC"
+    expect "" "どの引数からも決まらない"
+    top_of
+    [ "$RC" = 1 ] || die "引数が無いのに終了コードが1でない: $RC"
+    expect "" "引数が無い"
 }
 
 t_prints_own_folder() {
@@ -161,6 +190,7 @@ for want in ${KP_TEST_CASE:-}; do
     exit 2
 done
 
+run_test "渡したディレクトリを左から順に調べ、最初に決まった git の最上位を出す。どれからも決まらなければ終了コード1" t_toplevel_of
 run_test "記録の origin_folder が会話の作業フォルダと同じで folder があるときだけ、外の作業フォルダの絶対のパスを1行出す" t_prints_own_folder
 run_test "ほかの会話の作業フォルダの記録は出さない" t_ignores_other_conversation
 run_test "記録が無いか読めなければ何も出さない" t_nothing_without_record

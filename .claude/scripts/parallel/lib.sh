@@ -128,11 +128,7 @@ kp_folder() {
 
 # パスを、記録の中で比べるための形にする(core.ignorecase が true のときだけ小文字にする)
 _kp_norm_path() {
-    if [ "$(git config --get core.ignorecase 2>/dev/null)" = true ]; then
-        printf '%s' "$1" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz'
-    else
-        printf '%s' "$1"
-    fi
+    _kp_norm_with "$(git config --get core.ignorecase 2>/dev/null)" "$1"
 }
 
 kp_folder_id() {

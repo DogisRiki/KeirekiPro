@@ -14,8 +14,10 @@ use strict;
 use warnings;
 use utf8;
 use JSON::PP ();
+use File::Basename ();
 use File::Spec ();
-use POSIX qw(WNOHANG);
+use POSIX ();
+require(File::Basename::dirname(File::Spec->rel2abs(__FILE__)) . '/command.pl');
 
 my $INVENTORY_FETCH_TIMEOUT = 20; # git fetch origin main を打ち切る秒数
 my $INVENTORY_SBOM_TIMEOUT = 20;  # gh api の依存の一覧の呼び出しを打ち切る秒数
@@ -23,7 +25,7 @@ my $INVENTORY_SBOM_FILE = 'dependency-graph/sbom'; # 依存の一覧から足し
 
 sub inventory_read {
     my ($repo_root) = @_;
-    my $fetched = _inventory_run_limited($INVENTORY_FETCH_TIMEOUT, {}, 'git', '-C', $repo_root, 'fetch', '--quiet', 'origin', 'main') == 0;
+    my $fetched = command_run_limited($INVENTORY_FETCH_TIMEOUT, {}, 'git', '-C', $repo_root, 'fetch', '--quiet', 'origin', 'main') == 0;
     my $ref = 'origin/main';
     my $commit = _inventory_git($repo_root, 'rev-parse', '--verify', '--quiet', 'origin/main^{commit}');
     if (!defined $commit) {
@@ -226,7 +228,7 @@ sub _inventory_ci {
 sub _inventory_sbom {
     my ($repo_root, $add) = @_;
     my $out;
-    my $rc = _inventory_run_limited($INVENTORY_SBOM_TIMEOUT, { dir => $repo_root, out => \$out },
+    my $rc = command_run_limited($INVENTORY_SBOM_TIMEOUT, { dir => $repo_root, out => \$out },
         'gh', 'api', 'repos/{owner}/{repo}/dependency-graph/sbom');
     return 0 unless $rc == 0;
     my $json = eval { JSON::PP->new->utf8->decode($out) };
@@ -275,71 +277,6 @@ sub _inventory_git {
     my $out = do { local $/; <$fh> };
     close $fh;
     return $? == 0 ? ($out // '') : undef;
-}
-
-# コマンドを動かし、決めた秒数で打ち切る: _inventory_run_limited(<秒数>, {dir => <フォルダ>, out => \$出力}, <コマンド...>)
-# 終了コードを返す。シグナルで終わったときと、打ち切ったときと、動かせなかったときは -1 を返す。
-# dir があれば、そのフォルダでコマンドを動かす。out があれば、標準出力をそこに入れる。無ければ標準出力を捨てる。
-# 標準入力と標準エラーは捨て、git と gh が認証を尋ねて止まらないようにする
-sub _inventory_run_limited {
-    my ($seconds, $opt, @cmd) = @_;
-    my ($r, $w);
-    if ($opt->{out}) {
-        pipe($r, $w) or return -1;
-    }
-    my $pid = fork;
-    if (!defined $pid) {
-        close $r if $r;
-        close $w if $w;
-        return -1;
-    }
-    if (!$pid) {
-        my $null = File::Spec->devnull;
-        open STDIN, '<', $null;
-        if ($w) {
-            close $r;
-            open STDOUT, '>&', $w;
-        } else {
-            open STDOUT, '>', $null;
-        }
-        open STDERR, '>', $null;
-        $ENV{GIT_TERMINAL_PROMPT} = '0';
-        $ENV{GH_PROMPT_DISABLED} = '1';
-        POSIX::_exit(127) if defined $opt->{dir} && !chdir $opt->{dir};
-        exec(@cmd) or POSIX::_exit(127);
-    }
-    close $w if $w;
-    my $buf = '';
-    my $deadline = time + $seconds;
-    while (time < $deadline) {
-        if ($r) {
-            # 子が標準出力を閉じるまで読む。パイプが詰まって子が止まらないよう、終わりを待つ前に読み切る
-            my $rin = '';
-            vec($rin, fileno($r), 1) = 1;
-            next unless select(my $rout = $rin, undef, undef, 0.1) > 0;
-            my $n = sysread($r, $buf, 65536, length $buf);
-            next if !defined $n && $! == POSIX::EINTR();
-            if (!$n) {
-                close $r;
-                undef $r;
-            }
-            next;
-        }
-        if (waitpid($pid, WNOHANG) == $pid) {
-            ${ $opt->{out} } = $buf if $opt->{out};
-            return $? == 0 ? 0 : (($? >> 8) || -1);
-        }
-        select(undef, undef, undef, 0.1);
-    }
-    close $r if $r;
-    kill 'TERM', $pid;
-    for (1 .. 20) {
-        return -1 if waitpid($pid, WNOHANG) == $pid;
-        select(undef, undef, undef, 0.1);
-    }
-    kill 'KILL', $pid;
-    waitpid($pid, 0);
-    return -1;
 }
 
 1;

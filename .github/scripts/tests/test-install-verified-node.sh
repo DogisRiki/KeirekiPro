@@ -120,6 +120,12 @@ build badver
 run badver "1.2.3;rm"
 expect_fail badver "版の形が違えば失敗する" "版の形が違います"
 
+build nolib
+mkdir "$WORK/nolib/scripts"
+cp "$SCRIPT" "$WORK/nolib/scripts/"
+SCRIPT="$WORK/nolib/scripts/$(basename "$SCRIPT")" run nolib
+expect_fail nolib "共通のファイルを読み込めなければ失敗する" "lib-install-verified.sh"
+
 # 終了コード 22 は、curl が HTTP 503 を受けたときと同じ失敗である。
 # 鍵をすべて読めれば、次に取る SHASUMS256.txt.asc で止まる
 REAL_CURL=$(command -v curl)

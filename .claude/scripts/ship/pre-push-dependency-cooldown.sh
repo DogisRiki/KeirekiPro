@@ -25,54 +25,12 @@ ALPINE_IMAGE='docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241
 COOLDOWN_HOURS=72
 LABEL="dependency-cooldown(公開から${COOLDOWN_HOURS}時間)"
 
-usage() { echo "使い方: bash .claude/scripts/ship/pre-push-dependency-cooldown.sh [--base <コミット>]" >&2; exit 3; }
-fail_setup() { echo "準備ができませんでした: $*" >&2; exit 3; }
+# shellcheck source=.claude/scripts/ship/lib-pre-push-deps.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib-pre-push-deps.sh" || exit 3
 
-BASE_ARG=""
-while [ $# -gt 0 ]; do
-    case "$1" in
-    --base) [ $# -ge 2 ] || usage; BASE_ARG="$2"; shift 2 ;;
-    *) usage ;;
-    esac
-done
-
-# Windows では、docker(Windows のプログラム)に C:/ の形のパスを渡す
-host_path() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
-
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-TOP=$(git rev-parse --show-toplevel 2>/dev/null) || fail_setup "git の作業フォルダの中で動かしてください"
-TOP=$(host_path "$TOP")
+read_deps_args "$@" || exit 3
 [ -f "$TOP/.github/scripts/lib-gomod-index.sh" ] || fail_setup ".github/scripts/lib-gomod-index.sh が無い"
-
-if [ -n "$BASE_ARG" ]; then
-    BASE=$(git -C "$TOP" rev-parse --verify --quiet "${BASE_ARG}^{commit}") || fail_setup "比べる元のコミット $BASE_ARG が無い"
-else
-    BASE=$(git -C "$TOP" merge-base origin/main HEAD) || fail_setup "origin/main との分かれ目を求められない"
-fi
-
-TMP_RAW=$(mktemp -d) || fail_setup "一時のフォルダを作れない"
-trap 'rm -rf "$TMP_RAW"' EXIT
-TMP=$(host_path "$TMP_RAW")
-mkdir -p "$TMP/base" "$TMP/head" "$TMP/w"
-
-for f in backend/go.mod frontend/pnpm-lock.yaml; do
-    name=$(basename "$f")
-    git -C "$TOP" show "${BASE}:${f}" >"$TMP/base/$name" 2>/dev/null || rm -f "$TMP/base/$name"
-    if [ -f "$TOP/$f" ]; then
-        cp "$TOP/$f" "$TMP/head/$name" || fail_setup "$f を読めない"
-    fi
-done
-
-echo "比べる元: ${BASE}"
-echo "調べる側: 作業フォルダのファイル(まだ commit していない変更を含む)"
-
-perl "$HERE/pre-push-deps.pl" "$TMP/base" "$TMP/head" >"$TMP/w/added.tsv" || fail_setup "増えた部品を求められない"
-added_count=$(grep -c . "$TMP/w/added.tsv" || true)
-echo "増えた部品: ${added_count} 組"
-if [ "$added_count" -eq 0 ]; then
-    echo "${LABEL}: 通った(増えた部品が無い)"
-    exit 0
-fi
+find_added_deps "$LABEL" || exit 3
 
 if ! docker run --rm -v "$TOP:/r:ro" -v "$TMP/w:/w" \
     -e COOLDOWN_HOURS="$COOLDOWN_HOURS" "$ALPINE_IMAGE" sh -c '

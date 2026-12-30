@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # =====================================================================
 # 目印つきの知らせのコメントを1回だけ付ける共通の関数
-# (reserve-auto-merge.sh / close-linked-issues.sh から source して使う)
+# (reserve-auto-merge.sh / close-linked-issues.sh / record-cooldown-exception.sh /
+#  check-audit-cooldown-exceptions.sh / claude-auto-fix-report.sh /
+#  claude-auto-fix-sweep.sh / lib-ledger-issue.sh から source して使う)
 #
 # 知らせ:
 #   仕組みが所有者に対処を求めるときに、PR または Issue に付けるコメント。
@@ -51,7 +53,6 @@
 # テスト: .github/scripts/tests/test-lib-notice-comment.sh
 # =====================================================================
 
-# 環境変数と jq を確かめる。足りなければ gh を1度も呼ばずに 1 を返す。
 _notice_require() {
     local v
     for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER; do
@@ -67,6 +68,7 @@ _notice_require() {
     return 0
 }
 
+# lib-ledger-issue.sh の関数も呼ぶ。
 _notice_valid_number() {
     if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
         return 0

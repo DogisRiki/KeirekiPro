@@ -25,32 +25,17 @@
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
-pr="${1:-}"
-case "$pr" in
-    '' | *[!0-9]*)
-        echo "使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号> [--vuln]" >&2
-        exit 64
-        ;;
-esac
-vuln="${2:-}"
-if [ "$#" -gt 2 ] || { [ -n "$vuln" ] && [ "$vuln" != --vuln ]; }; then
-    echo "使い方: bash .claude/scripts/ship/wait-approval.sh <PR番号> [--vuln]" >&2
-    exit 64
-fi
 dir="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=.claude/scripts/ship/lib-ship-wait.sh
+. "$dir/lib-ship-wait.sh" || exit 1
+
+read_pr_number "<PR番号> [--vuln]" "$@"
+vuln="${2:-}"
+if [ "$#" -gt 2 ] || { [ -n "$vuln" ] && [ "$vuln" != --vuln ]; }; then usage; fi
 # 読み直しの間隔(秒)。テストが短くするために変えられる
 interval="${SHIP_WAIT_INTERVAL:-60}"
 max_fail=5
-
-top=$(git rev-parse --show-toplevel 2>/dev/null) || {
-    echo "git のリポジトリの外で動かした。作業フォルダの最上位で動かしてください。" >&2
-    exit 64
-}
-state_dir="${top//\\//}/.claude/.state/ship-watch"
-beat="$state_dir/approval-wait-$pr"
-mkdir -p "$state_dir" || exit 1
-trap 'rm -f "$beat" "$beat.tmp"' EXIT
-trap 'exit 143' TERM INT HUP
+start_beat approval-wait
 
 # PR の「状態 head レビューの数 承認のレビューの数 コメントの数」をタブ区切りの1行で出す。読めなければ 1 で終わる
 read_pr() {

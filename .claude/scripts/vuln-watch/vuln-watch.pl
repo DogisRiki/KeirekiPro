@@ -86,14 +86,13 @@ sub collect {
     my @items = @{ $feeds->{items} };
     my $inventory = inventory_read($root);
     my $aliases = _vw_load("$VW_DIR/aliases.json") // {};
-    my $kev_names = _vw_kev_names($feeds->{kev});
+    my ($kev_info, $kev_names) = _vw_kev_tables($feeds->{kev});
     my $cves = _vw_lookup_order(\@items);
     my ($lookup, $advisories_ok) = ranges_lookup($cves, $inventory, $aliases, $kev_names, $work, $deadline);
     my $matches = ranges_match($lookup, $inventory, $aliases, $kev_names);
     my ($refs, $refs_ok) = ranges_refs({ map { $_->{key} => { cves => $_->{cves} } } @items }, $matches, $deadline);
 
     my $components = $inventory->{components} // {};
-    my $kev_info = _vw_kev_info($feeds->{kev});
     my $names = _vw_component_names($components);
     my @entries = map { _vw_entry($_, $lookup, $matches, $refs, $kev_info, $names, $kev_names) } @items;
     my @parts = _vw_parts(\@entries);
@@ -358,7 +357,7 @@ sub _vw_products {
     }
     $nvd{$_}{fixed} = _vw_fixed('nvd', $nvd{$_}{ranges}) for @nvd_order;
     push @products, map { $nvd{$_} } @nvd_order;
-    $_->{_kev} = $kev_vendors->{ _vw_norm($_->{vendor}) } ? 1 : 0 for @products;
+    $_->{_kev} = $kev_vendors->{ ranges_name_part($_->{vendor}) } ? 1 : 0 for @products;
     return @products;
 }
 
@@ -381,19 +380,10 @@ sub _vw_kev_vendors {
     my %vendors;
     for my $k (ref $pairs eq 'ARRAY' ? @$pairs : ()) {
         my $vendor = ref $k eq 'ARRAY' ? $k->[0] : ref $k eq 'HASH' ? $k->{vendor} : undef;
-        my $n = _vw_norm($vendor);
+        my $n = ranges_name_part($vendor);
         $vendors{$n} = 1 if length $n;
     }
     return \%vendors;
-}
-
-# 名前を、大文字と小文字を区別せず、空白を _ にした形に直す
-sub _vw_norm {
-    my ($s) = @_;
-    return '' unless defined $s && !ref $s;
-    $s =~ s/\A\s+|\s+\z//g;
-    $s =~ s/\s+/_/g;
-    return lc $s;
 }
 
 # 製品を、部品に当てた範囲を持つ製品、KEV に載った製品、そのほかの製品の順に並べ(同じ順位の中では元の順)、
@@ -443,11 +433,11 @@ sub _vw_fixed {
     return @fixed ? join(', ', @fixed) : undef;
 }
 
-# KEV の本文から、CVE の番号ごとの、載った日(dateAdded)と notes の URL を作る。
+# KEV の本文から、CVE の番号ごとの、載った日(dateAdded)と notes の URL の一覧と、[vendorProject, product] の組の一覧の、2つの値を作る。
 # notes の URL のうち、CISA が連邦機関に向けて出した指令の URL は、元の発表ではないので除く
-sub _vw_kev_info {
+sub _vw_kev_tables {
     my ($kev) = @_;
-    my %info;
+    my (%info, %names);
     for my $v (ref $kev eq 'HASH' && ref $kev->{vulnerabilities} eq 'ARRAY' ? @{ $kev->{vulnerabilities} } : ()) {
         next unless ref $v eq 'HASH' && defined $v->{cveID} && !ref $v->{cveID};
         my $i = $info{ $v->{cveID} } //= { date => undef, notes => [] };
@@ -455,8 +445,9 @@ sub _vw_kev_info {
         $i->{date} = $date if defined $date && (!defined $i->{date} || $date lt $i->{date});
         my $notes = defined $v->{notes} && !ref $v->{notes} ? $v->{notes} : '';
         push @{ $i->{notes} }, grep { !m{\Ahttps?://(?:www\.)?cisa\.gov/news-events/directives/} } $notes =~ m{(https?://[^\s;]+)}g;
+        push @{ $names{ $v->{cveID} } }, [ $v->{vendorProject}, $v->{product} ];
     }
-    return \%info;
+    return (\%info, \%names);
 }
 
 # 元の発表の URL を、KEV の notes の URL、JPCERT/CC と IPA の記事の URL、CVE の記録の vendor-advisory の URL の順に、
@@ -508,17 +499,6 @@ sub _vw_name_hits {
     my @hits = grep { $text =~ $names->{$_} } sort keys %$names;
     splice @hits, $VW_NAME_HITS_MAX if @hits > $VW_NAME_HITS_MAX;
     return @hits;
-}
-
-# KEV の本文から、CVE の番号ごとの [vendorProject, product] の組の一覧を作る
-sub _vw_kev_names {
-    my ($kev) = @_;
-    my %names;
-    for my $v (ref $kev eq 'HASH' && ref $kev->{vulnerabilities} eq 'ARRAY' ? @{ $kev->{vulnerabilities} } : ()) {
-        next unless ref $v eq 'HASH' && defined $v->{cveID} && !ref $v->{cveID};
-        push @{ $names{ $v->{cveID} } }, [ $v->{vendorProject}, $v->{product} ];
-    }
-    return \%names;
 }
 
 # ranges_lookup は先頭の300件までしか引かない。悪用が確認された番号と、番号を1件だけ持つ記事の番号が、

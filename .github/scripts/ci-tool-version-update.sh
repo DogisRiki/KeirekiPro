@@ -109,9 +109,26 @@ ci_ver() {
     printf '%s\n' "$vals"
 }
 
+# 使い方: image_age_ok <イメージの名前> <タグ>
+# イメージのタグの digest と公開日時を、plan の local の idig と ipub に入れる。
+# 0 = 公開から72時間経っている / 1 = まだ経っていない / 2 = 調べられなかった(理由を標準エラーに1行出す)
+image_age_ok() {
+    local img rc err="$ERRF"
+    if ! img=$(ctr_image "$1" "$2" 2>"$err"); then
+        why "イメージのタグ $1:$2 を取れませんでした($(head -n 1 "$err"))"
+        return 2
+    fi
+    idig=$(cut -f1 <<<"$img")
+    ipub=$(cut -f2 <<<"$img")
+    ctr_age_ok "$ipub" 2>"$err"
+    rc=$?
+    [ "$rc" -le 1 ] || why "イメージのタグ $1:$2 の公開日時を読めませんでした($(head -n 1 "$err"))"
+    return "$rc"
+}
+
 plan() {
-    local tool="$1" data C dline D="" hub="" suffix="" list v pub V="" vpub="" vdig="" vipub=""
-    local T tpub idig="-" ipub="-" img rc cv dv want out err="$ERRF"
+    local tool="$1" data C dline D="" hub="" suffix="" list v pub V="" vpub=""
+    local T tpub idig="-" ipub="-" rc cv dv want out err="$ERRF"
     if ! data=$(_civ_data . 2>"$err"); then
         why "データのファイルを読めませんでした($(head -n 1 "$err"))"
         return 1
@@ -160,19 +177,10 @@ plan() {
         fi
         if [ -n "$hub" ]; then
             # 版が72時間経っていても、イメージのタグが72時間経っていなければ、1つ前の版を確かめる
-            if ! img=$(ctr_image "$hub" "${v}${suffix}" 2>"$err"); then
-                why "イメージのタグ ${hub}:${v}${suffix} を取れませんでした($(head -n 1 "$err"))"
-                return 1
-            fi
-            ctr_age_ok "$(printf '%s\n' "$img" | cut -f2)" 2>"$err"
+            image_age_ok "$hub" "${v}${suffix}"
             rc=$?
             [ "$rc" -eq 1 ] && continue
-            if [ "$rc" -ne 0 ]; then
-                why "イメージのタグ ${hub}:${v}${suffix} の公開日時を読めませんでした($(head -n 1 "$err"))"
-                return 1
-            fi
-            vdig=$(printf '%s\n' "$img" | cut -f1)
-            vipub=$(printf '%s\n' "$img" | cut -f2)
+            [ "$rc" -eq 0 ] || return 1
         fi
         V="$v"
         vpub="$pub"
@@ -187,26 +195,13 @@ plan() {
         return 0
     fi
 
-    # T のイメージのタグは、開発環境の行が変わるかどうかによらず、72時間経っているかを確かめる
-    if [ -n "$hub" ]; then
-        if [ "$T" = "$V" ]; then
-            idig="$vdig"
-            ipub="$vipub"
-        else
-            if ! img=$(ctr_image "$hub" "${T}${suffix}" 2>"$err"); then
-                why "イメージのタグ ${hub}:${T}${suffix} を取れませんでした($(head -n 1 "$err"))"
-                return 1
-            fi
-            idig=$(printf '%s\n' "$img" | cut -f1)
-            ipub=$(printf '%s\n' "$img" | cut -f2)
-            ctr_age_ok "$ipub" 2>"$err"
-            rc=$?
-            [ "$rc" -eq 1 ] && return 0
-            if [ "$rc" -ne 0 ]; then
-                why "イメージのタグ ${hub}:${T}${suffix} の公開日時を読めませんでした($(head -n 1 "$err"))"
-                return 1
-            fi
-        fi
+    # T のイメージのタグは、開発環境の行が変わるかどうかによらず、72時間経っているかを確かめる。
+    # V のイメージのタグは、V を選んだときに確かめてある
+    if [ -n "$hub" ] && [ "$T" != "$V" ]; then
+        image_age_ok "$hub" "${T}${suffix}"
+        rc=$?
+        [ "$rc" -eq 1 ] && return 0
+        [ "$rc" -eq 0 ] || return 1
     fi
 
     cv=-
@@ -387,9 +382,11 @@ first() {
     printf '%s\n' "${l:-理由を読めませんでした}"
 }
 
-# 使い方: report <道具> <何に失敗したか> <理由>。報告のファイルに、失敗した道具の1行を書く
+# 使い方: report <道具> <何に失敗したか> <理由>。報告のファイルに、失敗した道具の1行を書き、
+# run の local の failed を 1 にする。サブシェルかパイプの中で呼ぶと、failed は変わらない
 report() {
     local name="" data
+    failed=1
     if data=$(_civ_data . 2>/dev/null); then
         name=$(jq -r --arg t "$1" '.tools[$t].name // empty' "$data" 2>/dev/null)
     fi
@@ -493,19 +490,16 @@ run() {
     for tool in node trivy terraform; do
         if ! git switch -q -f --detach origin/main 2>"$e"; then
             report "$tool" "新しい版を調べられなかった" "main に戻れませんでした($(first "$e"))"
-            failed=1
             continue
         fi
         if ! line=$(plan "$tool" 2>"$e"); then
             report "$tool" "新しい版を調べられなかった" "$(first "$e")"
-            failed=1
             continue
         fi
         [ -n "$line" ] || continue
         IFS=$'\t' read -r T C D tpub idig ipub <<<"$line"
         if ! text=$(body "$tool" "$T" "$C" "$D" "$tpub" "$idig" "$ipub" 2>"$e"); then
             report "$tool" "新しい版を調べられなかった" "$(first "$e")"
-            failed=1
             continue
         fi
         branch="chore/ci-tool-version-update-${tool}"
@@ -513,7 +507,6 @@ run() {
             --json number,headRefOid,mergeable,body 2>"$e" </dev/null) ||
             ! n=$(jq 'length' <<<"$prs" 2>/dev/null) || ! [[ "$n" =~ ^[0-9]+$ ]]; then
             report "$tool" "更新の PR を作れなかった" "開いている PR を調べられませんでした($(first "$e"))"
-            failed=1
             continue
         fi
         # 開いている PR があれば、新しい PR を作らず、書き換えが要るときだけ書き換える
@@ -522,25 +515,21 @@ run() {
                 "$(jq -r '.[0].headRefOid' <<<"$prs")" "$(jq -r '.[0].mergeable' <<<"$prs")" \
                 "$(jq -r '.[0].body // ""' <<<"$prs")" 2>"$e"; then
                 report "$tool" "更新の PR を書き換えられなかった" "$(first "$e")"
-                failed=1
             fi
             continue
         fi
         # 所有者が閉じた PR のブランチが残っていても、main から作り直して push する
         if ! rewrite "$tool" "$T" "$C" "$D" "$idig" 2>"$e"; then
             report "$tool" "更新の PR を作れなかった" "$(first "$e")"
-            failed=1
             continue
         fi
         if ! git push -q --force origin "HEAD:refs/heads/${branch}" 2>"$e" </dev/null; then
             report "$tool" "更新の PR を作れなかった" "ブランチを push できませんでした($(first "$e"))"
-            failed=1
             continue
         fi
         if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "$(head -n 1 <<<"$text")" --body "$(tail -n +2 <<<"$text")" 2>"$e" </dev/null; then
             report "$tool" "更新の PR を作れなかった" "PR を作る操作が失敗しました($(first "$e"))"
-            failed=1
         fi
     done
     return "$failed"
@@ -549,26 +538,17 @@ run() {
 case "${1:-}" in
 plan)
     [ "$#" -eq 2 ] || usage
-    case "$2" in
-    node | trivy | terraform) ;;
-    *) usage ;;
-    esac
+    _ctr_check_tool "$2" || usage
     plan "$2"
     ;;
 body)
     [ "$#" -eq 8 ] || usage
-    case "$2" in
-    node | trivy | terraform) ;;
-    *) usage ;;
-    esac
+    _ctr_check_tool "$2" || usage
     body "${@:2}"
     ;;
 rewrite)
     [ "$#" -eq 6 ] || usage
-    case "$2" in
-    node | trivy | terraform) ;;
-    *) usage ;;
-    esac
+    _ctr_check_tool "$2" || usage
     rewrite "${@:2}"
     ;;
 run)

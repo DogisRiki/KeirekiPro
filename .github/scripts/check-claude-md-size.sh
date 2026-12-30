@@ -318,22 +318,12 @@ ADVICE="Claude へ: どの会話の始めにも読み込まれる文書の合計
 - 上限の値 CLAUDE_MD_SIZE_LIMIT を上げる変更を、自分の判断で入れないでください。上げる必要があると判断したときは、理由を添えて所有者に提案してください。
 - 文中で @ で始まる語を読み込みにしたくないときは、その語をバッククォートで囲んでください。"
 
-if [ "$TOTAL" -le "$LIMIT" ]; then
-    {
-        echo "### :white_check_mark: 読み込まれる文書の量は上限以下です"
-        echo ""
-        echo "| バイト | 文書 |"
-        echo "|---:|---|"
-        printf '%s' "$ROWS"
-        echo ""
-        echo "$TOTAL_LINE"
-        echo ""
-    } >>"$SUMMARY"
-    exit 0
+HEADING="### :white_check_mark: 読み込まれる文書の量は上限以下です"
+if [ "$TOTAL" -gt "$LIMIT" ]; then
+    HEADING="### :no_entry: 読み込まれる文書の量が上限を超えています"
 fi
-
 {
-    echo "### :no_entry: 読み込まれる文書の量が上限を超えています"
+    echo "$HEADING"
     echo ""
     echo "| バイト | 文書 |"
     echo "|---:|---|"
@@ -341,9 +331,14 @@ fi
     echo ""
     echo "$TOTAL_LINE"
     echo ""
-    echo "$ADVICE"
-    echo ""
+    if [ "$TOTAL" -gt "$LIMIT" ]; then
+        echo "$ADVICE"
+        echo ""
+    fi
 } >>"$SUMMARY"
+if [ "$TOTAL" -le "$LIMIT" ]; then
+    exit 0
+fi
 echo "::error::[読み込まれる文書の量] ${TOTAL_LINE}。どの会話の始めにも読み込まれる文書の合計が上限を超えています。"
 echo "$ADVICE"
 exit 1

@@ -323,25 +323,15 @@ _inv_github_release() {
     _inv_pick "$out" '.tag_name'
 }
 
-# _inv_pypi_latest <パッケージ>  PyPI の info.version を出す
-_inv_pypi_latest() {
+# _inv_fetch_pick <url> <jq のパス>
+# GET した応答から、パスの値を出す。0 = 出した / 1 = 失敗(標準出力に理由を出す)
+_inv_fetch_pick() {
     local body
-    body=$(_inv_fetch "${PYPI_BASE:-$_INV_PYPI_DEFAULT}/$1/json") || {
+    body=$(_inv_fetch "$1") || {
         printf '%s' "$body"
         return 1
     }
-    _inv_pick "$body" '.info.version'
-}
-
-# _inv_npm_latest <パッケージ>  npm の registry の latest の version を出す。
-# スコープ付きの名前(@scope/name)の / は %2f にして URL に入れる
-_inv_npm_latest() {
-    local body
-    body=$(_inv_fetch "${NPM_BASE:-$_INV_NPM_DEFAULT}/${1//\//%2f}/latest") || {
-        printf '%s' "$body"
-        return 1
-    }
-    _inv_pick "$body" '.version'
+    _inv_pick "$body" "$2"
 }
 
 # _inv_dockerhub_latest <namespace/repository> <tag_pattern>
@@ -450,10 +440,13 @@ inv_collect_external() {
         latest=$(_inv_github_release "$(jq -r '.latest.repo' <<<"$target")") || lrc=1
         ;;
     pypi)
-        latest=$(_inv_pypi_latest "$(jq -r '.latest.package' <<<"$target")") || lrc=1
+        latest=$(_inv_fetch_pick "${PYPI_BASE:-$_INV_PYPI_DEFAULT}/$(jq -r '.latest.package' <<<"$target")/json" \
+            '.info.version') || lrc=1
         ;;
     npm)
-        latest=$(_inv_npm_latest "$(jq -r '.latest.package' <<<"$target")") || lrc=1
+        # スコープ付きの名前(@scope/name)の / は %2f にして URL に入れる
+        latest=$(_inv_fetch_pick "${NPM_BASE:-$_INV_NPM_DEFAULT}/$(jq -r '.latest.package | gsub("/"; "%2f")' <<<"$target")/latest" \
+            '.version') || lrc=1
         ;;
     dockerhub-tags)
         latest=$(_inv_dockerhub_latest "$(jq -r '.latest.repository' <<<"$target")" \
@@ -491,6 +484,7 @@ inv_collect_external() {
                 continue
             fi
             # 系列の頭から、その頭で始まる最も新しい系列を選ぶ(一覧は対象ごとに1回だけ取る)
+            reason=""
             if [ "$newest" = "true" ]; then
                 if [ "$pl_loaded" -eq 0 ]; then
                     pl_loaded=1
@@ -501,21 +495,14 @@ inv_collect_external() {
                 elif ! picked=$(_inv_eol_newest_in "$pl_body" "$c"); then
                     reason="系列の一覧: ${picked}"
                 else
-                    reason=""
+                    c="$picked"
                 fi
-                if [ -n "$reason" ]; then
-                    [ -z "${seen[$c]:-}" ] || continue
-                    seen[$c]=1
-                    deadlines+=("${c}: 取得できず")
-                    eols+=("${c}: 取得できず")
-                    failures+=("${name} の ${c} 系列のサポート期限と期限切れ: ${reason}")
-                    continue
-                fi
-                c="$picked"
             fi
             [ -z "${seen[$c]:-}" ] || continue
             seen[$c]=1
-            if ! body=$(_inv_fetch "$(_inv_eol_url "$sproduct" "$c")"); then
+            if [ -n "$reason" ]; then
+                : # 系列を選べなかったので、期限を問い合わせない
+            elif ! body=$(_inv_fetch "$(_inv_eol_url "$sproduct" "$c")"); then
                 reason="$body"
             elif ! vals=$(_inv_eol_cycle_values "$body"); then
                 reason="$vals"

@@ -71,9 +71,12 @@ is_number() {
     grep -qE '^[0-9]+(\.[0-9]+)?$' <<<"$1"
 }
 
-# 使い方: pct1 <百分率の数> → 小数第1位の「NN.N%」
-pct1() {
-    awk -v v="$1" 'BEGIN { printf "%.1f%%", v }'
+percent_or() {
+    if is_number "$1"; then
+        printf '%s%%' "$1"
+    else
+        printf '%s' "$2"
+    fi
 }
 
 # 使い方: frontend_threshold <vite.config.ts> <種別> → 「NN%」または「読み取れず」
@@ -87,22 +90,16 @@ frontend_threshold() {
             grep -oE "(^|[^A-Za-z0-9_])${kind}[[:space:]]*:[[:space:]]*[0-9]+(\.[0-9]+)?" |
             head -n 1 | grep -oE '[0-9]+(\.[0-9]+)?$')
     fi
-    if is_number "$v"; then
-        printf '%s%%' "$v"
-    else
-        printf '%s' "$UNREADABLE"
-    fi
+    percent_or "$v" "$UNREADABLE"
 }
 
 # 使い方: frontend_value <coverage-summary.json> <種別> → 「NN.N%」または「取得できず」
 frontend_value() {
     local v
     v=$(jq -r --arg k "$2" '.total[$k].pct | if type == "number" then tostring else empty end' "$1" 2>/dev/null)
-    if is_number "$v"; then
-        pct1 "$v"
-    else
-        printf '%s' "$NOT_FOUND"
-    fi
+    # 空の値を awk に渡すと 0.0 になるので、数のときだけ丸める
+    is_number "$v" && v=$(awk -v v="$v" 'BEGIN { printf "%.1f", v }')
+    percent_or "$v" "$NOT_FOUND"
 }
 
 # 使い方: go_threshold <.testcoverage.yml> → 「NN%」または「読み取れず」
@@ -119,11 +116,7 @@ go_threshold() {
                 exit
             }')
     fi
-    if is_number "$v"; then
-        printf '%s%%' "$v"
-    else
-        printf '%s' "$UNREADABLE"
-    fi
+    percent_or "$v" "$UNREADABLE"
 }
 
 # 使い方: go_module <go.mod> → モジュールの名前(読めなければ空)
@@ -198,11 +191,7 @@ go_value() {
             if (total == 0) exit
             printf "%.1f\n", int(covered * 1000 / total + 0.5) / 10
         }')
-    if is_number "$v"; then
-        printf '%s%%' "$v"
-    else
-        printf '%s' "$NOT_FOUND"
-    fi
+    percent_or "$v" "$NOT_FOUND"
 }
 
 # 使い方: latest_main_artifact <成果物の名前> → 「run_id<TAB>head_sha<TAB>created_at」

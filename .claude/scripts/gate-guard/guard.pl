@@ -369,20 +369,13 @@ sub on_failure {
     $recovery = $RECOVERY unless defined $recovery;
     my $msg = "見張りのプログラムが点検できなかったので止めました。理由: $err$recovery";
     $event = '' unless defined $event;
-    if ($event eq 'PreToolUse') {
-        return 0 if is_fetch_origin_only($input);
-        print STDERR $msg;
-        return 2;
-    }
+    return 0 if $event eq 'PreToolUse' && is_fetch_origin_only($input);
     if ($event eq 'UserPromptSubmit') {
         user_prompt_context($msg);
         return 0;
     }
-    if ($event eq 'ConfigChange') {
-        return 0 if ref $input eq 'HASH' && defined $input->{source} && $input->{source} eq 'local_settings';
-        print STDERR $msg;
-        return 2;
-    }
+    return 0 if $event eq 'ConfigChange'
+        && ref $input eq 'HASH' && defined $input->{source} && $input->{source} eq 'local_settings';
     print STDERR $msg;
     return 2;
 }
@@ -2065,19 +2058,30 @@ sub place_candidates {
     return ((grep { $_ ne '' } split /\r?\n/, $log), $base);
 }
 
-# 保護のパスに当たる、場所の最上位からの相対のパスか
+# 場所の最上位からの相対のパスが保護のパスに当たれば、保護の一覧の項目を返す。当たらなければ undef
 sub is_protected_rel {
     my ($ctx, $rel) = @_;
     $rel = list_path($rel);
     for my $e (@{ $ctx->{list}{protected} }) {
         my $p = list_path($e->{path});
         if ($p =~ s{/+\z}{}) {
-            return 1 if $rel eq $p || index($rel, "$p/") == 0;
+            return $e if $rel eq $p || index($rel, "$p/") == 0;
         } elsif ($rel eq $p) {
-            return 1;
+            return $e;
         }
     }
-    return 0;
+    return undef;
+}
+
+# NUL で区切った git ls-tree -z か git ls-files -s -z の出力を {パス => blob} にする。
+# $re は、1つ目の括弧で blob、2つ目の括弧でパスを取り出す正規表現
+sub _blob_map {
+    my ($out, $re) = @_;
+    my %m;
+    for my $rec (grep { $_ ne '' } split /\0/, $out) {
+        $m{$2} = $1 if $rec =~ $re;
+    }
+    return \%m;
 }
 
 # コミットか木の、保護のパスのファイルを {パス => blob} で返す
@@ -2085,11 +2089,7 @@ sub tree_blobs {
     my ($ctx, $dir, $tree) = @_;
     my ($ok, $out) = git_out('-C', $dir, 'ls-tree', '-r', '-z', '--full-tree', $tree, '--', protected_paths($ctx));
     die "git ls-tree が失敗した: $tree\n" unless $ok;
-    my %m;
-    for my $rec (grep { $_ ne '' } split /\0/, $out) {
-        $m{$2} = $1 if $rec =~ /\A\S+ blob (\S+)\t(.*)\z/s;
-    }
-    return \%m;
+    return _blob_map($out, qr/\A\S+ blob (\S+)\t(.*)\z/s);
 }
 
 # 索引の、保護のパスのファイルを {パス => blob} で返す
@@ -2097,11 +2097,7 @@ sub index_blobs {
     my ($ctx, $dir) = @_;
     my ($ok, $out) = git_out('-C', $dir, 'ls-files', '-s', '-z', '--', protected_paths($ctx));
     die "git ls-files が失敗した: $dir\n" unless $ok;
-    my %m;
-    for my $rec (grep { $_ ne '' } split /\0/, $out) {
-        $m{$2} = $1 if $rec =~ /\A\S+ (\S+) \d+\t(.*)\z/s;
-    }
-    return \%m;
+    return _blob_map($out, qr/\A\S+ (\S+) \d+\t(.*)\z/s);
 }
 
 # 作業ツリーの、保護のパスのファイル(git で追われていないものも含む)を {パス => blob} で返す
@@ -2187,15 +2183,11 @@ sub predict_paths {
     if (defined $src) {
         my ($ok, $out) = git_out('-C', $cwd, 'ls-tree', '-r', '-z', '--full-name', $src, '--', @$paths);
         die "git ls-tree が失敗した: $src\n" unless $ok;
-        for my $rec (grep { $_ ne '' } split /\0/, $out) {
-            $from{$2} = $1 if $rec =~ /\A\S+ blob (\S+)\t(.*)\z/s;
-        }
+        %from = %{ _blob_map($out, qr/\A\S+ blob (\S+)\t(.*)\z/s) };
     } else {
         my ($ok, $out) = git_out('-C', $cwd, 'ls-files', '-s', '-z', '--full-name', '--', @$paths);
         die "git ls-files が失敗した: $cwd\n" unless $ok;
-        for my $rec (grep { $_ ne '' } split /\0/, $out) {
-            $from{$2} = $1 if $rec =~ /\A\S+ (\S+) \d+\t(.*)\z/s;
-        }
+        %from = %{ _blob_map($out, qr/\A\S+ (\S+) \d+\t(.*)\z/s) };
     }
     my %over = map { $_ => $from{$_} } grep { is_protected_rel($ctx, $_) } keys %from;
     if ($no_overlay) {
@@ -2879,10 +2871,7 @@ sub git_am {
                 unless defined $line && $line =~ /\AFrom(?: |: )/;
         }
     }
-    unless (defined $keep_cr) {
-        my ($ok, $out) = git_out('-C', $dir, 'config', '--type=bool', '--get', 'am.keepcr');
-        $keep_cr = $ok && $out =~ /\Atrue/ ? 1 : 0;
-    }
+    $keep_cr = _git_bool($dir, 'am.keepcr', 0) unless defined $keep_cr;
     my $tmp = record_dir($ctx) . "/am.$$";
     mkdir $tmp or return _cannot('メールを分ける一時的なフォルダを作れない');
     my $r = eval { _am_patches($ctx, $dir, $o, $tmp, \@files, \@popts, \@mi, $keep_cr, $format) };
@@ -3426,19 +3415,26 @@ sub check_command {
     return $r->{msg};
 }
 
+# Bash か PowerShell の command を区切りで分け、(字句の読み方, 分けたコマンドの並び, 最初の状態) を返す。
+# ほかのツールと、command を分けられないときは、空のリストを返す
+sub _shell_items {
+    my ($ctx, $input) = @_;
+    my $tool = $input->{tool_name};
+    return unless $tool eq 'Bash' || $tool eq 'PowerShell';
+    my $ti  = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
+    my $cmd = $ti->{command};
+    return unless defined $cmd && !ref $cmd;
+    my $mode  = $tool eq 'PowerShell' ? 'ps' : 'bash';
+    my $items = eval { parse_cmds(lex_text($cmd, $mode), $mode) } or return;
+    return ($mode, $items, new_state($ctx, $mode, norm_path($input->{cwd})));
+}
+
 # 承認された中身の場所への cd だけのコマンドか。cd と pushd と popd(PowerShell は Set-Location なども)だけを
 # 区切りでつないだコマンドで、移った先がどれも承認された中身の worktree のときだけ 1 を返す。
 # | でつないだものと、括弧とリダイレクトと置き換えを含むものは通さない。移った先は、今の cwd の場所の基準と比べる
 sub is_cd_to_approved {
     my ($ctx, $input) = @_;
-    my $tool = $input->{tool_name};
-    return 0 unless $tool eq 'Bash' || $tool eq 'PowerShell';
-    my $ti  = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
-    my $cmd = $ti->{command};
-    return 0 unless defined $cmd && !ref $cmd;
-    my $mode  = $tool eq 'PowerShell' ? 'ps' : 'bash';
-    my $items = eval { parse_cmds(lex_text($cmd, $mode), $mode) } or return 0;
-    my $S = new_state($ctx, $mode, norm_path($input->{cwd}));
+    my ($mode, $items, $S) = _shell_items($ctx, $input) or return 0;
     my $moves = 0;
     for my $it (@$items) {
         return 0 if @{ $it->{elems} } != 1;
@@ -3497,14 +3493,7 @@ sub allowed_while_unapproved {
 # fetch があるときは、取り出しが git merge origin/main のときだけ通す
 sub is_git_restore {
     my ($ctx, $input) = @_;
-    my $tool = $input->{tool_name};
-    return 0 unless $tool eq 'Bash' || $tool eq 'PowerShell';
-    my $ti  = ref $input->{tool_input} eq 'HASH' ? $input->{tool_input} : {};
-    my $cmd = $ti->{command};
-    return 0 unless defined $cmd && !ref $cmd;
-    my $mode  = $tool eq 'PowerShell' ? 'ps' : 'bash';
-    my $items = eval { parse_cmds(lex_text($cmd, $mode), $mode) } or return 0;
-    my $S = new_state($ctx, $mode, norm_path($input->{cwd}));
+    my ($mode, $items, $S) = _shell_items($ctx, $input) or return 0;
     my ($restores, $fetches) = (0, 0);
     for my $it (@$items) {
         return 0 if @{ $it->{elems} } != 1 || $it->{sep} eq '||' || $it->{sep} eq '&';
@@ -3584,16 +3573,7 @@ sub protected_entry_of {
     my ($ctx, $path) = @_;
     my $wt = worktree_of($ctx, $path);
     return undef unless defined $wt && $path ne $wt && !is_outside_folder($ctx, $wt);
-    my $rel = substr($path, length($wt) + ($wt =~ m{/\z} ? 0 : 1));
-    for my $e (@{ $ctx->{list}{protected} }) {
-        my $p = list_path($e->{path});
-        if ($p =~ s{/+\z}{}) {
-            return $e if $rel eq $p || index($rel, "$p/") == 0;
-        } elsif ($rel eq $p) {
-            return $e;
-        }
-    }
-    return undef;
+    return is_protected_rel($ctx, substr($path, length($wt) + ($wt =~ m{/\z} ? 0 : 1)));
 }
 
 # 正規化したパスを書き換えてはいけない理由を返す。書き換えてよければ undef

@@ -40,19 +40,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 # shellcheck source=.claude/hooks/work-folder.sh
 . "$(dirname "$0")/work-folder.sh"
 
-# 与えたディレクトリの git の最上位を出す。決まらなければ終了コード1
-toplevel_of() {
-    local dir="${1//\\//}" top
-    [ -n "$dir" ] && [ -d "$dir" ] || return 1
-    top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 1
-    top=${top//\\//}
-    [ -n "$top" ] || return 1
-    printf '%s' "$top"
-}
-
-project_dir=$(toplevel_of "$(extract_bool cwd)") \
-    || project_dir=$(toplevel_of "${CLAUDE_PROJECT_DIR:-}") \
-    || exit 0
+project_dir=$(kp_toplevel_of "$(extract_bool cwd)" "${CLAUDE_PROJECT_DIR:-}") || exit 0
 cd "$project_dir" || exit 0
 
 # PR のブランチを取り出している作業フォルダと、見届けのスクリプトの動かし方

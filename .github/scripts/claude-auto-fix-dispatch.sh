@@ -93,11 +93,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$HERE/lib-claude-auto-fix.sh"
 
-usage() {
-    echo "::error::claude-auto-fix-dispatch: $1" >&2
-    echo "使い方: claude-auto-fix-dispatch.sh <trigger|manual|retry|dependabot>" >&2
-    exit 2
-}
+CAF_USAGE="claude-auto-fix-dispatch.sh <trigger|manual|retry|dependabot>"
 FAILED=0
 err() {
     echo "::error::claude-auto-fix-dispatch: $1" >&2
@@ -107,18 +103,18 @@ summary() {
     printf '%s\n' "$1" >>"$SUMMARY" || err "GITHUB_STEP_SUMMARY に書けません"
 }
 
-[ $# -eq 1 ] || usage "引数は1つです(${#}個でした)"
+[ $# -eq 1 ] || caf_usage "引数は1つです(${#}個でした)"
 MODE="$1"
 case "$MODE" in
 trigger | manual | retry | dependabot) ;;
-*) usage "知らない形です: ${MODE}" ;;
+*) caf_usage "知らない形です: ${MODE}" ;;
 esac
-REPO=$(_caf_repo) || usage "GITHUB_REPOSITORY がありません"
-[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || usage "GITHUB_REPOSITORY の形が違います"
+REPO=$(_caf_repo) || caf_usage "GITHUB_REPOSITORY がありません"
+[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || caf_usage "GITHUB_REPOSITORY の形が違います"
 OWNER="${REPO%%/*}"
-[ -n "${GH_TOKEN:-}" ] || usage "GH_TOKEN がありません"
+[ -n "${GH_TOKEN:-}" ] || caf_usage "GH_TOKEN がありません"
 REQUIRED="${CAF_REQUIRED_CHECKS:-$HERE/../audit/required-checks.json}"
-[ -f "$REQUIRED" ] || usage "期待一覧がありません: ${REQUIRED}"
+[ -f "$REQUIRED" ] || caf_usage "期待一覧がありません: ${REQUIRED}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 TRIGGER_WORKFLOW="${TRIGGER_WORKFLOW:-}"
 TRIGGER_RUN_ID="${TRIGGER_RUN_ID:-}"
@@ -126,14 +122,14 @@ if [ "$MODE" = trigger ]; then
     case "$TRIGGER_WORKFLOW" in
     "Frontend Transitive Vulnerability Fix" | "Backend Vulnerability Fix" | "Audit Weekly" | \
         "Scheduled Container Image Vulnerability Scan") ;;
-    *) usage "TRIGGER_WORKFLOW が、きっかけの4つのワークフローのどれでもありません: ${TRIGGER_WORKFLOW}" ;;
+    *) caf_usage "TRIGGER_WORKFLOW が、きっかけの4つのワークフローのどれでもありません: ${TRIGGER_WORKFLOW}" ;;
     esac
-    [[ "$TRIGGER_RUN_ID" =~ ^[1-9][0-9]*$ ]] || usage "TRIGGER_RUN_ID の形が違います"
+    [[ "$TRIGGER_RUN_ID" =~ ^[1-9][0-9]*$ ]] || caf_usage "TRIGGER_RUN_ID の形が違います"
 fi
 FW_NAME="Frontend Transitive Vulnerability Fix"
 BW_NAME="Backend Vulnerability Fix"
 
-TMP=$(mktemp -d) || usage "一時のフォルダを作れません"
+TMP=$(mktemp -d) || caf_usage "一時のフォルダを作れません"
 trap 'rm -rf -- "$TMP"' EXIT
 TODAY=$(date -u +%Y-%m-%d)
 
@@ -216,38 +212,6 @@ skip() {
     summary "- 起動しなかった: $(label_of "$1" "$2")($3)"
 }
 
-# unfixed_issue <種類> <key>
-#   状態が unfixed の知らせの Issue が開いていて、起動しないときは yes、起動してよいときは no を出す。
-#   種類 dependabot では、yes の代わりに、起動しない理由(dependabot_retry の unchanged・limit・unknown)を出す。
-#   読めなければ1を返す
-unfixed_issue() {
-    local kind="$1" key="$2" numbers n comments list state retry
-    numbers=$(jq -r --arg bot "$CAF_BOT_LOGIN" --arg mark "claude-auto-fix-issue key=${kind}:${key} " "$_CAF_JQ_PAGES"'
-        pages
-        | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot
-            and ((.body // "") | type) == "string" and ((.body // "") | contains($mark)))
-        | .number | tostring' "$TMP/issues-caf.json" 2>/dev/null) || return 1
-    while IFS= read -r n; do
-        [ -n "$n" ] || continue
-        [[ "$n" =~ ^[1-9][0-9]*$ ]] || return 1
-        comments=$(gh api --paginate --slurp "repos/${REPO}/issues/${n}/comments?per_page=100") || return 1
-        # latest_marker は created_at が同じ項目を渡した順に並べるので、本文を先に、コメントを後ろに並べる
-        list=$(jq -c --argjson n "$n" --slurpfile issues "$TMP/issues-caf.json" "$_CAF_JQ_PAGES"'
-            ($issues[0] | pages | map(select(.number == $n))[0:1]) + pages' <<<"$comments" 2>/dev/null) || return 1
-        state=$(issue_state "$kind" "$key" <<<"$list") || return 1
-        [ "$state" = unfixed ] || continue
-        if [ "$kind" = dependabot ]; then
-            retry=$(dependabot_retry "$key" <<<"$list") || return 1
-            [ "$retry" != retry ] || continue
-            echo "$retry"
-        else
-            echo yes
-        fi
-        return 0
-    done <<<"$numbers"
-    echo no
-}
-
 # branch_exists <ブランチ名>
 #   origin にそのブランチがあれば yes、無ければ no を出す。読めなければ1を返す
 branch_exists() {
@@ -319,7 +283,7 @@ consider() {
         esac
     fi
     if [ "$unfixed" = yes ]; then
-        st=$(unfixed_issue "$kind" "$key") || {
+        st=$(unfixed_issue "$kind" "$key" "$TMP/issues-caf.json") || {
             err "${label}: 直せなかったことを知らせる Issue を読めません"
             return 0
         }
@@ -569,18 +533,37 @@ collect_codeql() {
     done <<<"$numbers"
 }
 
-# manual の集め方。止まった Dependabot の PR を、検査を動かし直さずに対象にする
-collect_stuck() {
-    local rc=0 entries entry n red checks
+stuck_list() {
+    local rc=0
     STUCK_JSON_OUT="$TMP/stuck.json" GITHUB_STEP_SUMMARY=/dev/null \
         bash "$HERE/check-audit-dependabot-stuck.sh" "$REQUIRED" >&2 || rc=$?
     case "$rc" in
     0 | 1) ;;
     *)
         err "止まった Dependabot の PR を判定できません(終わり方 ${rc})"
-        return 0
+        return 1
         ;;
     esac
+}
+
+# consider_stuck <PR の番号> <赤の検査の名前の JSON の配列> <reason> <決まりの2を掛けるか>
+consider_stuck() {
+    local n="$1" checks
+    checks=$(fixable_red_checks "$REQUIRED" "$2") || {
+        err "PR #${n} の赤の検査から直しても緑にならない検査を除けません"
+        return 0
+    }
+    if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
+        skip dependabot "$n" "赤の検査が、直しても緑にならない検査だけ"
+        return 0
+    fi
+    consider dependabot "$n" "$checks" "" "$3" "$4"
+}
+
+# manual の集め方。止まった Dependabot の PR を、検査を動かし直さずに対象にする
+collect_stuck() {
+    local entries entry n red
+    stuck_list || return 0
     entries=$(jq -c 'if type == "array" then .[] else error("x") end' "$TMP/stuck.json" 2>/dev/null) || {
         err "止まった PR の一覧の形が違います"
         return 0
@@ -592,36 +575,19 @@ collect_stuck() {
             err "止まった PR の一覧の要素の形が違います"
             continue
         fi
-        checks=$(fixable_red_checks "$REQUIRED" "$red") || {
-            err "PR #${n} の赤の検査から直しても緑にならない検査を除けません"
-            continue
-        }
-        if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
-            skip dependabot "$n" "赤の検査が、直しても緑にならない検査だけ"
-            continue
-        fi
-        consider dependabot "$n" "$checks" "" manual no
+        consider_stuck "$n" "$red" manual no
     done <<<"$entries"
 }
 
 # pass_dependabot <reason>
 #   鍵の Issue が開いていても、動かし直しとまとめの行までは行う
 pass_dependabot() {
-    local reason="$1" rc=0 line n sha action notes tail names red checks
-    STUCK_JSON_OUT="$TMP/stuck.json" GITHUB_STEP_SUMMARY=/dev/null \
-        bash "$HERE/check-audit-dependabot-stuck.sh" "$REQUIRED" >&2 || rc=$?
-    case "$rc" in
-    0 | 1) ;;
-    *)
-        err "止まった Dependabot の PR を判定できません(終わり方 ${rc})"
-        return 0
-        ;;
-    esac
+    local reason="$1" rc=0 line n sha action notes tail names red
+    stuck_list || return 0
     if ! jq -e 'type == "array" and all(.[]; (.number | type) == "number")' "$TMP/stuck.json" >/dev/null 2>&1; then
         err "止まった PR の一覧の形が違います"
         return 0
     fi
-    rc=0
     bash "$HERE/claude-auto-fix-dependabot-rerun.sh" "$REQUIRED" "$TMP/stuck.json" >"$TMP/rerun.jsonl" || rc=$?
     : >"$TMP/rerun-seen.txt"
     while IFS= read -r line; do
@@ -648,15 +614,7 @@ pass_dependabot() {
             summary "- 動かし直しを終えた: dependabot ${n}${tail}"
             red=$(jq -c --argjson n "$n" --arg sha "$sha" \
                 '[.[] | select(.number == $n and .sha == $sha) | .red[]?.name | strings] | unique' "$TMP/stuck.json")
-            checks=$(fixable_red_checks "$REQUIRED" "$red") || {
-                err "PR #${n} の赤の検査から直しても緑にならない検査を除けません"
-                continue
-            }
-            if [ "$(jq 'length' <<<"$checks")" -eq 0 ]; then
-                skip dependabot "$n" "赤の検査が、直しても緑にならない検査だけ"
-                continue
-            fi
-            consider dependabot "$n" "$checks" "" "$reason" yes
+            consider_stuck "$n" "$red" "$reason" yes
             ;;
         esac
     done <"$TMP/rerun.jsonl"

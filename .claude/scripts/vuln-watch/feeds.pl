@@ -7,15 +7,16 @@
 # vuln-watch.pl が require で読み込む。呼び出し方は feeds_collect($now, $work_dir) だけで、
 # {items => [...], failed => [{source, name, error}], kev => <KEV の本文を読んだ値か undef>} を返す。
 # このモジュールはファイルを書かない。ただし、curl が書くファイルだけを $work_dir に置く。
-# 前提: perl(JSON::PP・Time::Local・POSIX)と curl 7.66 以上
+# 前提: perl(JSON::PP・Time::Local)と curl 7.66 以上
 # =====================================================================
 use strict;
 use warnings;
 use utf8;
 use JSON::PP ();
+use File::Basename ();
 use File::Spec ();
 use Time::Local qw(timegm);
-use POSIX qw(WNOHANG);
+require(File::Basename::dirname(File::Spec->rel2abs(__FILE__)) . '/command.pl');
 
 # 出どころの順と、名前と URL
 my @FEEDS_SOURCES = (
@@ -39,7 +40,7 @@ sub feeds_collect {
     my (@items, @failed, $kev);
 
     my @reqs = map { { url => $_->{url}, out => "$_->{source}.body" } } @FEEDS_SOURCES;
-    my $res = _feeds_curl($work_dir, \@reqs, [ '--parallel', '--parallel-max', '4' ], [ '--max-time', '20' ], $deadline, 'feeds');
+    my $res = command_curl($work_dir, \@reqs, { name => 'feeds', parallel => 4, max_time => 20, deadline => $deadline });
 
     for my $src (@FEEDS_SOURCES) {
         my $r = $res->{ $src->{url} };
@@ -73,7 +74,7 @@ sub _feeds_articles {
     splice @targets, $FEEDS_ARTICLES if @targets > $FEEDS_ARTICLES;
     return unless @targets && time < $deadline;
     my @reqs = map { { url => $targets[$_]{sources}[0]{url}, out => "article-$_.body" } } 0 .. $#targets;
-    my $res = _feeds_curl($work_dir, \@reqs, ['--parallel'], [ '--max-time', '15' ], $deadline, 'articles');
+    my $res = command_curl($work_dir, \@reqs, { name => 'articles', max_time => 15, deadline => $deadline });
     for my $n (0 .. $#targets) {
         my $r = $res->{ $reqs[$n]{url} };
         next unless defined $r && $r->{code} eq '200';
@@ -178,62 +179,6 @@ sub _feeds_body {
     my $ok = $raw =~ /\A<rdf:RDF\b/ ? $raw =~ m{</rdf:RDF>\s*\z} : $raw =~ /\A<rss\b/ ? $raw =~ m{</rss>\s*\z} : 0;
     return (undef, 'XML として読めない') unless $ok;
     return ($raw, undef);
-}
-
-# curl を1回動かす。$reqs は [{url, out}]。$common は呼び出しの頭に、$per は URL ごとに付けるオプション。
-# $deadline の時刻を過ぎたら、curl を止める。止めたあとも、それまでに出た -w の行を読む。
-# {<URL> => {code}, _exit => 終了コード, _timed_out => 真偽} を返す
-sub _feeds_curl {
-    my ($work_dir, $reqs, $common, $per, $deadline, $tag) = @_;
-    my @args = @$common;
-    for my $i (0 .. $#$reqs) {
-        push @args, '--next' if $i > 0;
-        push @args, @$per, '--compressed', '-s', '-A', 'KeirekiPro-vuln-watch', '-o', $reqs->[$i]{out},
-            '-w', '%{url_effective} %{http_code}\n', $reqs->[$i]{url};
-    }
-    my $out = "$tag.curl-out";
-    my %res = (_exit => -1, _timed_out => 0);
-    my $pid = fork;
-    return \%res unless defined $pid;
-    if ($pid == 0) {
-        chdir $work_dir or POSIX::_exit(126);
-        open STDIN, '<', File::Spec->devnull;
-        open STDOUT, '>', $out or POSIX::_exit(126);
-        open STDERR, '>', "$tag.curl-err";
-        exec('curl', @args) or POSIX::_exit(127);
-    }
-    my $done = 0;
-    while (1) {
-        my $w = waitpid($pid, WNOHANG);
-        if ($w == $pid) {
-            $res{_exit} = $? >> 8;
-            $done = 1;
-            last;
-        }
-        last if time >= $deadline;
-        select(undef, undef, undef, 0.1);
-    }
-    unless ($done) {
-        $res{_timed_out} = 1;
-        kill 'TERM', $pid;
-        for (1 .. 20) {
-            last if waitpid($pid, WNOHANG) == $pid;
-            select(undef, undef, undef, 0.1);
-        }
-        if (kill 0, $pid) {
-            kill 'KILL', $pid;
-            waitpid($pid, 0);
-        }
-    }
-    if (open my $f, '<', "$work_dir/$out") {
-        while (my $line = <$f>) {
-            $line =~ s/\r?\n\z//;
-            my ($url, $code) = $line =~ /\A(\S+) (\d{3})\z/ or next;
-            $res{$url} = { code => $code };
-        }
-        close $f;
-    }
-    return \%res;
 }
 
 # 日付の文字列を、時刻(UTC の秒)に直す。時刻を持たない日付と、読めない文字列には undef を返す

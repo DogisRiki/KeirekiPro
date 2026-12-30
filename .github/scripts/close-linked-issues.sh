@@ -618,14 +618,6 @@ close_ancestors() {
         already-closed)
             echo "親の Issue #${parent} は閉じています。この Issue には書き込まず、その親を確かめます。" >&2
             KNOWN_CLOSED+=("$parent")
-            [ "$grandparent" != "-" ] || return 0
-            if [ "$grandparent" = "other-repo" ]; then
-                echo "親の Issue #${parent} の親は別のリポジトリにあります。それより上を照会も書き込みもしません。" >&2
-                return 0
-            fi
-            child="$parent"
-            parent="$grandparent"
-            continue
             ;;
         reopened)
             echo "親の Issue #${parent} は PR #${PR} のマージの後に一度閉じられ、開き直されています。何も書き込みません。" >&2
@@ -635,20 +627,22 @@ close_ancestors() {
             echo "親の Issue #${parent} には閉じていない子があります(または子がありません)。何も書き込みません。" >&2
             return
             ;;
+        close)
+            if ! gh issue close "$parent" --repo "$REPO" >&2; then
+                parent_failed "$parent" "$child" all-closed "親の Issue #${parent} を閉じられません"
+                return
+            fi
+            KNOWN_CLOSED+=("$parent")
+            echo "この Issue から分けた Issue がすべて閉じたため閉じました(最後に閉じたのは #${child}、PR #${PR} のマージによる)。" >"$TMP/parent-record.md"
+            if gh issue comment "$parent" --repo "$REPO" --body-file "$TMP/parent-record.md" >&2; then
+                printf 'issue=%s result=parent-closed\n' "$parent"
+            else
+                # 親は閉じたので、親の親の判定は続ける(次の見直しを待たずに、親の親を閉じるため)。
+                echo "親の Issue #${parent} に記録のコメントを付けられません(親の Issue は閉じました)。" >&2
+                RC=1
+            fi
+            ;;
         esac
-        if ! gh issue close "$parent" --repo "$REPO" >&2; then
-            parent_failed "$parent" "$child" all-closed "親の Issue #${parent} を閉じられません"
-            return
-        fi
-        KNOWN_CLOSED+=("$parent")
-        echo "この Issue から分けた Issue がすべて閉じたため閉じました(最後に閉じたのは #${child}、PR #${PR} のマージによる)。" >"$TMP/parent-record.md"
-        if gh issue comment "$parent" --repo "$REPO" --body-file "$TMP/parent-record.md" >&2; then
-            printf 'issue=%s result=parent-closed\n' "$parent"
-        else
-            # 親は閉じたので、親の親の判定は続ける(次の見直しを待たずに、親の親を閉じるため)。
-            echo "親の Issue #${parent} に記録のコメントを付けられません(親の Issue は閉じました)。" >&2
-            RC=1
-        fi
         [ "$grandparent" != "-" ] || return 0
         if [ "$grandparent" = "other-repo" ]; then
             echo "親の Issue #${parent} の親は別のリポジトリにあります。それより上を照会も書き込みもしません。" >&2

@@ -20,8 +20,7 @@
 # 待ちの上限と取り直しの間隔(秒)は、環境変数 KP_WAIT_LIMIT_SECONDS(既定1800)と
 # KP_WAIT_INTERVAL_SECONDS(既定5)で変えられる。
 #
-# 読み込んだ(source した)だけのときは本体の処理を動かさず、frontend の準備の関数
-# kp_frontend_prepare と、枠のボリュームを用意する関数 kp_node_volume だけを使えるようにする(ui.sh が使う)。
+# 読み込んだ(source した)だけのときは本体の処理を動かさず、関数だけを使えるようにする(ui.sh と cleanup.sh が使う)。
 # 前提: bash・perl(JSON::PP)・git・docker(Compose 2.24.0 以上)。jq には依存しない。
 # =====================================================================
 
@@ -140,17 +139,20 @@ kp_image_ref() { # <作業フォルダ> <領域>
 }
 
 # どの作業フォルダでも使わなくなった、領域の品質チェックのイメージを消す。
-# 消せなくても検査の合否は変わらず、次に組み立てたときにまた消すので、何も出さない
-kp_image_prune() { # <領域>
+# <1つを消す関数> を渡すと、消すイメージの名前を渡してその関数を呼ぶ(cleanup.sh が、消した数と失敗を数える)。
+# 渡さないときは、消せなくても検査の合否は変わらず、次に組み立てたときにまた消すので、何も出さない。
+# 作業フォルダの一覧を取れないときは、何も消さずに終了コード0
+kp_image_prune() { # <領域> [<1つを消す関数>]
     local live folder _ ref keep=' '
     live=$(kp_live_folders 2>/dev/null) || return 0
     while IFS=$'\t' read -r folder _; do
         keep+="$(kp_image_ref "$folder" "$1" 2>/dev/null) "
     done <<<"$live"
     while IFS= read -r ref; do
+        ref=${ref%$'\r'}
         case "$ref" in "keirekipro-$1:kp-"*) ;; *) continue ;; esac
         case "$keep" in *" $ref "*) continue ;; esac
-        docker image rm "$ref" >/dev/null 2>&1
+        if [ -n "${2:-}" ]; then "$2" "$ref"; else docker image rm "$ref" >/dev/null 2>&1; fi
     done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' "keirekipro-$1" 2>/dev/null)
     return 0
 }
@@ -192,6 +194,37 @@ _kp_rc_seconds() { # <値> <既定の値>
     esac
 }
 
+# 枠を取れるまで待ち、取れた枠の番号を、呼び出し元の local の k に入れる。
+# 番号を標準出力で返すと、呼び出し元が $(...) で受けることになり、この関数の exit がサブシェルだけを終わらせるので、変数で返す。
+# 待たないときは終了コード10で、待ちの上限に達したら75で終わる
+_kp_rc_wait_slot() { # <待つなら1> <設定の数> <検査できないときに理由を渡して呼ぶ関数> <kp_slot_acquire の引数>...
+    local wait="$1" n="$2" fail="$3" out rc limit interval waited_from told=0
+    shift 3
+    limit=$(_kp_rc_seconds "${KP_WAIT_LIMIT_SECONDS:-}" 1800)
+    interval=$(_kp_rc_seconds "${KP_WAIT_INTERVAL_SECONDS:-}" 5)
+    waited_from=$(date +%s)
+    while :; do
+        out=$(kp_slot_acquire "$@" 2>&1)
+        rc=$?
+        if [ "$rc" = 0 ]; then
+            k=${out##*$'\n'}
+            return 0
+        fi
+        [ "$rc" = 69 ] && "$fail" "$out"
+        if [ "$told" = 0 ]; then
+            _kp_rc_print_holders "$n"
+            told=1
+        fi
+        [ "$wait" = 1 ] || exit 10
+        if [ $(($(date +%s) - waited_from)) -ge "$limit" ]; then
+            printf '[parallel] 待ちの上限(%s秒)に達した。待っていた枠:\n' "$limit"
+            _kp_rc_print_holders "$n"
+            exit 75
+        fi
+        sleep "$interval"
+    done
+}
+
 _kp_rc_release() {
     if [ -n "${KP_RC_SLOT:-}" ]; then
         (kp_slot_release "$KP_RC_SLOT") >/dev/null 2>&1
@@ -201,7 +234,7 @@ _kp_rc_release() {
 
 kp_run_check_main() {
     set -u
-    local wait=0 area service folder key n out rc main limit interval waited_from k
+    local wait=0 area service folder key n out rc main k
     local -a args
     local pre script record='' content='' commit=''
 
@@ -233,30 +266,7 @@ kp_run_check_main() {
         fi
     fi
 
-    limit=$(_kp_rc_seconds "${KP_WAIT_LIMIT_SECONDS:-}" 1800)
-    interval=$(_kp_rc_seconds "${KP_WAIT_INTERVAL_SECONDS:-}" 5)
-    waited_from=$(date +%s)
-    local told=0
-    while :; do
-        out=$(kp_slot_acquire check "$area $*" 2>&1)
-        rc=$?
-        if [ "$rc" = 0 ]; then
-            k=${out##*$'\n'}
-            break
-        fi
-        [ "$rc" = 69 ] && _kp_rc_fail69 "$out"
-        if [ "$told" = 0 ]; then
-            _kp_rc_print_holders "$n"
-            told=1
-        fi
-        [ "$wait" = 1 ] || exit 10
-        if [ $(($(date +%s) - waited_from)) -ge "$limit" ]; then
-            printf '[parallel] 待ちの上限(%s秒)に達した。待っていた枠:\n' "$limit"
-            _kp_rc_print_holders "$n"
-            exit 75
-        fi
-        sleep "$interval"
-    done
+    _kp_rc_wait_slot "$wait" "$n" _kp_rc_fail69 check "$area $*"
     KP_RC_SLOT=$k
     # 途中で止められても枠を返す
     trap '_kp_rc_release' EXIT

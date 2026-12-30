@@ -377,6 +377,24 @@ if want no_merge_base; then
         has-out "merge_base_commit.sha がありません" no-log "curl "
 fi
 
+if want fetch_fail; then
+    new_repo
+    base_commit
+    branch_head
+    put README.md "readme の変更"
+    finish
+    git -C "$G/head" remote set-url origin "file://$G/gone.git"
+    run
+    expect "分かれ目のコミットがローカルに無く、git fetch が失敗したら止める" 2 \
+        has-out "::error::分かれ目のコミット ${MB} を取れませんでした(git fetch が失敗しました"
+    git -C "$G/head" remote set-url origin "file://$G/remote.git"
+    git -C "$G/head" fetch -q --no-tags --depth=1 origin "$MB" 2>/dev/null
+    git -C "$G/head" remote set-url origin "file://$G/gone.git"
+    run
+    expect "分かれ目のコミットがローカルにあれば、git fetch を省いて判定する" 0 \
+        out "Go の版の公開からの時間の検査: Go の版の変更はありません。"
+fi
+
 if want bad_args; then
     new_repo
     base_commit

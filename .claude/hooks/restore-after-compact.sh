@@ -32,14 +32,8 @@ export GIT_OPTIONAL_LOCKS=0
 [ -z "$(extract agent_id)" ] || exit 0
 [ "$(extract source)" = compact ] || exit 0
 
-cwd=$(extract cwd)
-[ -n "$cwd" ] || exit 0
-cwd=${cwd//\\//}
-[ -d "$cwd" ] || exit 0
-top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) || exit 0
-[ -n "$top" ] || exit 0
+top=$(kp_toplevel_of "$(extract cwd)") || exit 0
 cd "$top" 2>/dev/null || exit 0
-top=${top//\\//}
 
 lines=()
 add() { lines+=("$1"); }

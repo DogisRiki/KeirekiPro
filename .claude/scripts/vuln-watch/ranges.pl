@@ -63,6 +63,8 @@
 #     PR と Issue の一覧を gh で1回ずつ取り、どちらかを取れなければ、どの項目の refs も空にし、$refs_ok を偽にする。
 #     gh を待つ時間を $deadline の時刻までに抑え、$deadline の時刻を過ぎていれば gh を呼ばずに、
 #     一覧を取れなかったときと同じく返す
+#   ranges_name_part($name) は、vendor か product の名前を、前後の空白を除き、空白を _ にし、小文字にした形で返す。
+#     名前が文字列でなければ空文字列を返す
 #
 # 版の比べ方: 先頭の v を除き、. と - と + で区切った数の並びとして比べる。足りない桁は 0 とする。
 # 英字で始まる部分(.Final や -alpine や -M1 や .x)は末尾にあるときだけ除く。途中にあるとき(1.0.0-rc.1)や、
@@ -71,10 +73,11 @@ use strict;
 use warnings;
 use utf8;
 use JSON::PP ();
+use File::Basename ();
 use File::Spec ();
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
-use POSIX qw(WNOHANG);
 use Time::HiRes qw(time);
+require(File::Basename::dirname(File::Spec->rel2abs(__FILE__)) . '/command.pl');
 
 # 範囲の下の境が、境が無いことを示す値
 my %RANGES_NO_LOWER = map { $_ => 1 } ('*', 'unspecified', 'n/a', '-');
@@ -432,6 +435,7 @@ sub ranges_lookup {
     }
     $advisories_ok = 0 unless defined $header;
 
+    my %curl = (name => 'ranges', parallel => $RANGES_CURL_PARALLEL, max_time => $RANGES_CURL_MAX_TIME, deadline => $deadline);
     my (@reqs, %file);
     my $n = 0;
     for my $cve (@pick) {
@@ -439,10 +443,11 @@ sub ranges_lookup {
         push @reqs, { url => "$RANGES_CVE_URL$cve", out => "ranges-cve-$n.json" };
         $file{$cve}{cve} = $reqs[-1];
         next unless defined $header;
-        push @reqs, { url => "$RANGES_GHSA_URL$cve", out => "ranges-ghsa-$n.json", github => 1 };
+        push @reqs, { url => "$RANGES_GHSA_URL$cve", out => "ranges-ghsa-$n.json",
+            headers => [ "\@$header", 'Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28' ] };
         $file{$cve}{ghsa} = $reqs[-1];
     }
-    my $res = _ranges_curl($work_dir, \@reqs, $header, $deadline);
+    my $res = command_curl($work_dir, \@reqs, \%curl);
     unlink "$work_dir/$header" if defined $header;
 
     for my $cve (@pick) {
@@ -470,7 +475,7 @@ sub ranges_lookup {
         select(undef, undef, undef, $wait) if $count;
         $count++;
         my $req = { url => "$RANGES_NVD_URL$cve", out => "ranges-nvd-$count.json" };
-        my $json = _ranges_response($work_dir, _ranges_curl($work_dir, [$req], undef, $deadline), $req, 'HASH');
+        my $json = _ranges_response($work_dir, command_curl($work_dir, [$req], \%curl), $req, 'HASH');
         $lookup{$cve}{nvd} = _ranges_read_nvd($json) if $json;
     }
     return (\%lookup, $advisories_ok ? JSON::PP::true : JSON::PP::false);
@@ -596,131 +601,12 @@ sub _ranges_gh_token {
     my ($seconds) = @_;
     return undef unless $seconds > 0;
     my $out;
-    my $rc = _ranges_run_limited($seconds, \$out, 'gh', 'auth', 'token');
+    my $rc = command_run_limited($seconds, { out => \$out }, 'gh', 'auth', 'token');
     return undef unless $rc == 0 && defined $out;
     $out =~ s/\A\s+//;
     $out =~ s/\s+\z//;
     # ヘッダーの1行を壊す文字を持つ値は使わない
     return $out =~ /\A[\x21-\x7e]+\z/ ? $out : undef;
-}
-
-# コマンドを動かし、決めた秒数で打ち切る。標準出力を $$out に入れ、終了コードを返す。
-# シグナルで終わったときと、打ち切ったときと、動かせなかったときは -1 を返す。
-# 標準入力と標準エラーは捨て、gh が認証を尋ねて止まらないようにする
-sub _ranges_run_limited {
-    my ($seconds, $out, @cmd) = @_;
-    pipe(my $r, my $w) or return -1;
-    my $pid = fork;
-    if (!defined $pid) {
-        close $r;
-        close $w;
-        return -1;
-    }
-    if (!$pid) {
-        my $null = File::Spec->devnull;
-        close $r;
-        open STDIN, '<', $null;
-        open STDOUT, '>&', $w;
-        open STDERR, '>', $null;
-        $ENV{GH_PROMPT_DISABLED} = '1';
-        exec(@cmd) or POSIX::_exit(127);
-    }
-    close $w;
-    my $buf = '';
-    my $until = time + $seconds;
-    while (time < $until) {
-        if ($r) {
-            # 子が標準出力を閉じるまで読む。パイプが詰まって子が止まらないよう、終わりを待つ前に読み切る
-            my $rin = '';
-            vec($rin, fileno($r), 1) = 1;
-            next unless select(my $rout = $rin, undef, undef, 0.1) > 0;
-            my $n = sysread($r, $buf, 65536, length $buf);
-            next if !defined $n && $! == POSIX::EINTR();
-            if (!$n) {
-                close $r;
-                undef $r;
-            }
-            next;
-        }
-        if (waitpid($pid, WNOHANG) == $pid) {
-            $$out = $buf;
-            return $? == 0 ? 0 : (($? >> 8) || -1);
-        }
-        select(undef, undef, undef, 0.1);
-    }
-    close $r if $r;
-    kill 'TERM', $pid;
-    for (1 .. 20) {
-        return -1 if waitpid($pid, WNOHANG) == $pid;
-        select(undef, undef, undef, 0.1);
-    }
-    kill 'KILL', $pid;
-    waitpid($pid, 0);
-    return -1;
-}
-
-# curl を1回動かし、要求を並列に取る。$reqs は [{url, out, github}]。
-# 引数は設定ファイルで渡す(URL が数百あると、Windows のコマンドの行の長さの上限を超えるため)。
-# github が真の要求にだけ、$header のファイルを -H @<ファイル> で付ける。
-# $deadline の時刻を過ぎたら curl を止め、それまでに出た -w の行を読む。{<URL> => {code}} を返す
-sub _ranges_curl {
-    my ($work_dir, $reqs, $header, $deadline) = @_;
-    my %res;
-    return \%res unless @$reqs;
-    my $q = sub { (my $s = $_[0]) =~ s/([\\"])/\\$1/g; "\"$s\"" };
-    my @lines;
-    for my $i (0 .. $#$reqs) {
-        my $req = $reqs->[$i];
-        unlink "$work_dir/$req->{out}";
-        push @lines, '--next' if $i > 0;
-        push @lines, "--max-time $RANGES_CURL_MAX_TIME", '-s', '--compressed', '-A KeirekiPro-vuln-watch';
-        if ($req->{github}) {
-            push @lines, '-H ' . $q->("\@$header"), '-H ' . $q->('Accept: application/vnd.github+json'),
-                '-H ' . $q->('X-GitHub-Api-Version: 2022-11-28');
-        }
-        push @lines, '-o ' . $q->($req->{out}), '-w "%{url_effective} %{http_code}\n"', 'url = ' . $q->($req->{url});
-    }
-    my $config = 'ranges-curl.cfg';
-    my $out = 'ranges-curl.out';
-    unlink "$work_dir/$out";
-    open my $c, '>', "$work_dir/$config" or return \%res;
-    print {$c} map { "$_\n" } @lines;
-    close $c or return \%res;
-    my $pid = fork;
-    return \%res unless defined $pid;
-    if ($pid == 0) {
-        chdir $work_dir or POSIX::_exit(126);
-        open STDIN, '<', File::Spec->devnull;
-        open STDOUT, '>', $out or POSIX::_exit(126);
-        open STDERR, '>', 'ranges-curl.err';
-        exec('curl', '-s', '--parallel', '--parallel-max', $RANGES_CURL_PARALLEL, '-K', $config) or POSIX::_exit(127);
-    }
-    my $reaped = 0;
-    while (!$reaped && time < $deadline) {
-        $reaped = waitpid($pid, WNOHANG) == $pid;
-        select(undef, undef, undef, 0.1) unless $reaped;
-    }
-    if (!$reaped) {
-        kill 'TERM', $pid;
-        for (1 .. 20) {
-            $reaped = waitpid($pid, WNOHANG) == $pid;
-            last if $reaped;
-            select(undef, undef, undef, 0.1);
-        }
-    }
-    if (!$reaped) {
-        kill 'KILL', $pid;
-        waitpid($pid, 0);
-    }
-    if (open my $f, '<', "$work_dir/$out") {
-        while (my $line = <$f>) {
-            $line =~ s/\r?\n\z//;
-            my ($url, $code) = $line =~ /\A(\S+) (\d{3})\z/ or next;
-            $res{$url} = { code => $code };
-        }
-        close $f;
-    }
-    return \%res;
 }
 
 sub ranges_match {
@@ -853,16 +739,18 @@ sub _ranges_found_fixed {
     return $best;
 }
 
-# CVE の記録の製品の名前を、aliases.json の表の形(小文字にし、空白を _ にした <vendor>:<product>)に直す
+# CVE の記録の製品の名前を、aliases.json の表の形の <vendor>:<product> に直す
 sub _ranges_name {
-    my @parts = map { _ranges_str($_) } @_[0, 1];
-    return undef if grep { !defined } @parts;
-    for (@parts) {
-        s/\A\s+|\s+\z//g;
-        s/\s+/_/g;
-    }
+    my @parts = map { ranges_name_part($_) } @_[0, 1];
     return undef if grep { !length } @parts;
-    return lc join ':', @parts;
+    return join ':', @parts;
+}
+
+sub ranges_name_part {
+    my $s = _ranges_str($_[0]) // '';
+    $s =~ s/\A\s+|\s+\z//g;
+    $s =~ s/\s+/_/g;
+    return lc $s;
 }
 
 # NVD の CPE の名前(cpe:2.3:<種類>:<vendor>:<product>:...)を、aliases.json の表の形の <vendor>:<product> に直す。
@@ -954,7 +842,7 @@ sub _ranges_gh_list {
     my $seconds = _ranges_min($RANGES_REFS_TIMEOUT, $deadline - time);
     return undef if $seconds <= 0;
     my $out;
-    my $rc = _ranges_run_limited($seconds, \$out, @cmd);
+    my $rc = command_run_limited($seconds, { out => \$out }, @cmd);
     return undef unless $rc == 0 && defined $out;
     my $list = eval { JSON::PP->new->utf8->decode($out) };
     return ref $list eq 'ARRAY' ? [grep { ref eq 'HASH' } @$list] : undef;

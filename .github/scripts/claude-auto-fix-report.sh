@@ -95,51 +95,7 @@ CAF_REPORT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CAF_KEY_ASK="/audit Claude を動かす鍵を取り替えたい"
 
-usage() {
-    echo "::error::claude-auto-fix-report: $1" >&2
-    echo "使い方: claude-auto-fix-report.sh <record|notify> <outcome> <kind> <key> <reason> <pr> <checks> <detail> <理由の種類> <PR の URL>" >&2
-    exit 2
-}
-fail() {
-    echo "::error::claude-auto-fix-report: $1" >&2
-    exit 1
-}
-
-# 対象を表す決まった文。使い方: subject <plain|md>。md のときは key をコードの形にする
-# (npm の key の @ が、本文で人への呼びかけにならないようにするため)。claude-auto-fix-ship.sh と同じ文
-subject() {
-    local k="$KEY"
-    [ "$1" != md ] || k="\`${KEY}\`"
-    case "$KIND" in
-    npm) printf 'npm の部品 %s の脆弱性' "$k" ;;
-    go-stdlib) printf 'Go の標準ライブラリの脆弱性(Go %s で直る)' "$k" ;;
-    go-module) printf 'Go の部品 %s の脆弱性' "$k" ;;
-    codeql) printf 'CodeQL の警告 #%s' "$KEY" ;;
-    container) printf 'コンテナの脆弱性 %s' "$k" ;;
-    dependabot) printf 'Dependabot の PR #%s の赤の検査' "$KEY" ;;
-    esac
-}
-
-# 対象の URL を1行に1つ書く。このリポジトリの URL と、Go の脆弱性の公開の URL だけを書く。
-# claude-auto-fix-ship.sh と同じ作り方(種類が container のときは呼ばない)
-target_urls() {
-    local base="${SERVER}/${REPO}"
-    case "$KIND" in
-    npm)
-        jq -r --arg prefix "${base}/security/dependabot/" '
-            [.alerts[]?.html_url? | select(type == "string" and startswith($prefix)
-                and (ltrimstr($prefix) | test("^[1-9][0-9]*$")))] | unique | .[]' <<<"$DETAIL" ||
-            fail "detail の警告の URL を読めません"
-        ;;
-    go-stdlib | go-module)
-        jq -r '.osv | if type == "array" and length > 0 and all(type == "string" and test("^GO-[0-9]{4}-[0-9]{4,}$"))
-            then unique | .[] | "https://pkg.go.dev/vuln/" + . else error("x") end' <<<"$DETAIL" 2>/dev/null ||
-            fail "detail の Go の脆弱性の ID の形が違います"
-        ;;
-    codeql) printf '%s/security/code-scanning/%s\n' "$base" "$KEY" ;;
-    dependabot) printf '%s/pull/%s\n' "$base" "$KEY" ;;
-    esac
-}
+CAF_USAGE="claude-auto-fix-report.sh <record|notify> <outcome> <kind> <key> <reason> <pr> <checks> <detail> <理由の種類> <PR の URL>"
 
 # JOB_RESULTS で failure か cancelled の、順で最も前のジョブから、「<結果> <理由の種類>」を書く。
 # 止まったジョブが無ければ何も書かない
@@ -155,10 +111,10 @@ job_outcome() {
 }
 
 record() {
-    [ -n "${RUNNER_TEMP:-}" ] || usage "RUNNER_TEMP がありません"
+    [ -n "${RUNNER_TEMP:-}" ] || caf_usage "RUNNER_TEMP がありません"
     local dir="${RUNNER_TEMP}/outcome" now line derived
     if [ -z "$OUTCOME" ]; then
-        derived=$(job_outcome) || fail "JOB_RESULTS から結果を決められません"
+        derived=$(job_outcome) || caf_die "JOB_RESULTS から結果を決められません"
         if [ -n "$derived" ]; then
             OUTCOME="${derived%% *}"
             case "${derived#* }" in
@@ -170,8 +126,8 @@ record() {
             [ -n "$CAUSE" ] || CAUSE=no-outcome
         fi
     fi
-    now=$(date -u +%Y-%m-%dT%H:%M:%SZ) || fail "今の日時を読めません"
-    mkdir -p "$dir" || fail "結果のファイルのフォルダを作れません"
+    now=$(date -u +%Y-%m-%dT%H:%M:%SZ) || caf_die "今の日時を読めません"
+    mkdir -p "$dir" || caf_die "結果のファイルのフォルダを作れません"
     jq -n --arg kind "$KIND" --arg key "$KEY" --arg reason "$REASON" --arg pr "$PR" --arg checks "$CHECKS" \
         --arg detail "$DETAIL" --arg result "$OUTCOME" --arg cause "$CAUSE" --arg pr_url "$PR_URL" \
         --arg run_url "${SERVER}/${REPO}/actions/runs/${RUN_ID}" --arg head_sha "$HEAD_SHA" --arg at "$now" '
@@ -182,7 +138,7 @@ record() {
          detail: (if $detail == "" then null else ($detail | fromjson) end),
          result: $result, cause: ($cause | opt), pr_url: ($pr_url | opt),
          run_url: $run_url, head_sha: ($head_sha | opt), finished_at: $at}' >"$dir/outcome.json" ||
-        fail "結果のファイルを書けません"
+        caf_die "結果のファイルを書けません"
     printf 'result=%s\ncause=%s\n' "$OUTCOME" "$CAUSE"
 
     [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
@@ -193,19 +149,19 @@ record() {
         [ -z "$CAUSE" ] || line="${line}(理由の種類: \`${CAUSE}\`)"
         [ -z "$PR_URL" ] || line="${line} ${PR_URL}"
     fi
-    printf '%s\n' "$line" >>"$GITHUB_STEP_SUMMARY" || fail "GITHUB_STEP_SUMMARY に書けません"
+    printf '%s\n' "$line" >>"$GITHUB_STEP_SUMMARY" || caf_die "GITHUB_STEP_SUMMARY に書けません"
 }
 
 # 使い方: read_issues <open|closed>
 read_issues() {
     local raw
     raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=${CAF_LABEL}&state=${1}&per_page=100") ||
-        fail "ラベル ${CAF_LABEL} の Issue を読めません"
+        caf_die "ラベル ${CAF_LABEL} の Issue を読めません"
     jq -c --arg bot "$CAF_BOT_LOGIN" "$_CAF_JQ_PAGES"'
         [pages | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot
             and (.number | type) == "number" and ((.body // "") | type) == "string")
             | {number, title, body: (.body // ""), user: {login: .user.login}, created_at}]' <<<"$raw" 2>/dev/null ||
-        fail "ラベル ${CAF_LABEL} の Issue の形が違います"
+        caf_die "ラベル ${CAF_LABEL} の Issue の形が違います"
 }
 
 # 番号の Issue の本文とコメントを、本文を先にした1つの配列にする。使い方: thread <番号>
@@ -214,11 +170,11 @@ read_issues() {
 thread() {
     local raw
     raw=$(gh api --paginate --slurp "repos/${REPO}/issues/${1}/comments?per_page=100") ||
-        fail "Issue #${1} のコメントを読めません"
+        caf_die "Issue #${1} のコメントを読めません"
     jq -c --argjson n "$1" 'map(select(.number == $n))[0:1]' <<<"$ISSUES" >"$W/one" ||
-        fail "Issue #${1} を一覧から読めません"
+        caf_die "Issue #${1} を一覧から読めません"
     jq -c --slurpfile one "$W/one" "$_CAF_JQ_PAGES"'$one[0] + pages' <<<"$raw" 2>/dev/null ||
-        fail "Issue #${1} のコメントの形が違います"
+        caf_die "Issue #${1} のコメントの形が違います"
 }
 
 # 同じ key の開いている知らせの Issue の番号を、小さい順に書く
@@ -227,25 +183,19 @@ notice_numbers() {
         '.[] | select((.body // "") | contains($mark)) | .number' <<<"$1" | sort -n
 }
 
-# 開いている鍵の Issue の番号を、小さい順に書く
-key_numbers() {
-    jq -r --arg title "$CAF_KEY_TITLE" --arg mark "$CAF_KEY_MARKER" \
-        '.[] | select(.title == $title and ((.body // "") | contains($mark))) | .number' <<<"$1" | sort -n
-}
-
 # 使い方: create_issue <題名> <本文のファイル>。起票し、所有者を担当者にする
 create_issue() {
     local out n
     out=$(gh issue create --repo "$REPO" --title "$1" --label "$CAF_LABEL" --body-file "$2") ||
-        fail "Issue を起票できません: $1"
+        caf_die "Issue を起票できません: $1"
     n=$(printf '%s\n' "$out" | sed -n 's#^.*/issues/\([1-9][0-9]*\)[[:space:]]*$#\1#p' | tail -n 1)
-    [ -n "$n" ] || fail "起票した Issue の番号を読めません"
+    [ -n "$n" ] || caf_die "起票した Issue の番号を読めません"
     ledger_assign_owner "$n" >&2
     echo "claude-auto-fix-report: Issue #${n} を起票しました" >&2
 }
 
 close_issue() {
-    gh issue close "$1" --repo "$REPO" >&2 || fail "Issue #${1} を閉じられません"
+    gh issue close "$1" --repo "$REPO" >&2 || caf_die "Issue #${1} を閉じられません"
 }
 
 # Claude が動けた実行で、開いている鍵の Issue を閉じる
@@ -259,15 +209,15 @@ close_key_issues() {
         [ -n "$n" ] || continue
         printf '%s\n' "claude-auto-fix の仕組みで、Claude が動けたので、この Issue を閉じます。" >"$W/key-ok"
         notice_post "$n" "<!-- claude-auto-fix-notice kind=key-ok run=${RUN_ID} -->" "$W/key-ok" no >&2 ||
-            fail "鍵の Issue #${n} にコメントできません"
+            caf_die "鍵の Issue #${n} にコメントできません"
         close_issue "$n"
-    done < <(key_numbers "$ISSUES")
+    done < <(key_issues <<<"[$ISSUES]" | sort -n)
 }
 
 # 直せなかったことを知らせる文を書く。使い方: unfixed_text <ファイル>
 unfixed_text() {
     {
-        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。' "$(subject md)"
+        printf 'claude-auto-fix の仕組みで、Claude が、%sを直せませんでした。' "$(target_subject md "$KIND" "$KEY")"
         if [ "$KIND" = dependabot ]; then
             printf 'この仕組みのファイルか、PR が変えるファイルと最上位のフォルダが同じファイルが main で変わると、仕組みが次の日からもう一度 Claude を動かします。直せなかった回数が%s回に達したあとは、所有者が手で仕組みを動かしたときだけ、Claude を動かします。\n' "$CAF_UNFIXED_LIMIT"
         else
@@ -284,30 +234,17 @@ unfixed_text() {
     } >"$1"
 }
 
-# 種類が container の key の、github-actions[bot] が起票した開いているラベル container-vuln の Issue のうち、
-# 最も小さい番号を書く。無ければ失敗する
-container_issue() {
-    local raw n
-    raw=$(gh api --paginate --slurp "repos/${REPO}/issues?labels=container-vuln&state=open&per_page=100") ||
-        fail "ラベル container-vuln の Issue を読めません"
-    n=$(jq -r --arg title "${CAF_CONTAINER_TITLE_PREFIX}${KEY}" --arg bot "$CAF_BOT_LOGIN" "$_CAF_JQ_PAGES"'
-        [pages | .[] | select((has("pull_request") | not) and (.user.login? // "") == $bot and .title? == $title)
-            | .number | select(type == "number")] | min // empty' <<<"$raw" 2>/dev/null) ||
-        fail "ラベル container-vuln の Issue の形が違います"
-    [ -n "$n" ] || fail "github-actions[bot] が起票した ${KEY} の Issue がありません"
+need_container_issue() {
+    local n
+    n=$(container_issue "$KEY") || caf_die "ラベル container-vuln の Issue を読めません"
+    [ -n "$n" ] || caf_die "github-actions[bot] が起票した ${KEY} の Issue がありません"
     printf '%s\n' "$n"
 }
 
 # 知らせの Issue の本文を書く。使い方: notice_body <文のファイル> <目印> <出力のファイル>
 notice_body() {
-    local n
-    if [ "$KIND" = container ]; then
-        n=$(container_issue)
-        printf '%s/%s/issues/%s\n' "$SERVER" "$REPO" "$n" >"$W/urls"
-    else
-        target_urls >"$W/urls"
-    fi
-    [ -s "$W/urls" ] || fail "対象の URL がありません"
+    target_urls "$KIND" "$KEY" "$DETAIL" "${SERVER}/${REPO}" >"$W/urls" || caf_die "対象の URL を作れません"
+    [ -s "$W/urls" ] || caf_die "対象の URL がありません"
     {
         cat "$1"
         printf '\n## 対象\n\n'
@@ -325,7 +262,7 @@ told_in_closed() {
     while IFS= read -r n; do
         [ -n "$n" ] || continue
         list=$(thread "$n") || return 1
-        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$1" <<<"$list") || fail "Issue #${n} の目印を読めません"
+        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$1" <<<"$list") || caf_die "Issue #${n} の目印を読めません"
         [ -z "$told" ] || { echo yes && return 0; }
     done < <(notice_numbers "$ISSUES")
     echo no
@@ -337,9 +274,9 @@ notify_unfixed() {
     [ -z "$PR_URL" ] || once="pr=${PR}"
     unfixed_text "$W/text"
     if [ "$KIND" = container ]; then
-        n=$(container_issue)
+        n=$(need_container_issue)
         notice_post "$n" "<!-- claude-auto-fix-notice kind=unfixed ${once} -->" "$W/text" yes >&2 ||
-            fail "ラベル container-vuln の Issue #${n} にコメントできません"
+            caf_die "ラベル container-vuln の Issue #${n} にコメントできません"
         return 0
     fi
 
@@ -348,11 +285,11 @@ notify_unfixed() {
         fields+=("main=${GITHUB_SHA}")
     fi
     [ -z "$PR_URL" ] || fields+=("$once")
-    marker=$(marker_line issue "${fields[@]}") || fail "目印を作れません"
+    marker=$(marker_line issue "${fields[@]}") || caf_die "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
 
     if [ -n "$PR_URL" ]; then
-        closed=$(told_in_closed "$once") || fail "閉じた知らせの Issue を読めません"
+        closed=$(told_in_closed "$once") || caf_die "閉じた知らせの Issue を読めません"
         if [ "$closed" = yes ]; then
             echo "claude-auto-fix-report: 閉じた知らせの Issue に、同じ知らせが既にあります" >&2
             return 0
@@ -364,15 +301,15 @@ notify_unfixed() {
     n="${n%%$'\n'*}"
     if [ -n "$n" ]; then
         list=$(thread "$n")
-        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$once" <<<"$list") || fail "Issue #${n} の目印を読めません"
+        told=$(latest_marker issue "key=${KIND}:${KEY}" kind=unfixed "$once" <<<"$list") || caf_die "Issue #${n} の目印を読めません"
         if [ -n "$told" ]; then
             echo "claude-auto-fix-report: Issue #${n} には、同じ知らせが既にあります" >&2
             return 0
         fi
-        ledger_comment "$n" "$W/body" >&2 || fail "知らせの Issue #${n} にコメントできません"
+        ledger_comment "$n" "$W/body" >&2 || caf_die "知らせの Issue #${n} にコメントできません"
         return 0
     fi
-    title="Claude が直せなかった $(subject plain)"
+    title="Claude が直せなかった $(target_subject plain "$KIND" "$KEY")"
     create_issue "$title" "$W/body"
 }
 
@@ -381,18 +318,18 @@ notify_pr() {
     while IFS= read -r n; do
         [ -n "$n" ] || continue
         list=$(thread "$n")
-        state=$(issue_state "$KIND" "$KEY" <<<"$list") || fail "Issue #${n} の状態を読めません"
+        state=$(issue_state "$KIND" "$KEY" <<<"$list") || caf_die "Issue #${n} の状態を読めません"
         [ "$state" = unavailable ] || continue
         printf 'claude-auto-fix の仕組みで、Claude が%sを直す PR を作ったので、この Issue を閉じます。\n\n- %s\n' \
-            "$(subject md)" "$PR_URL" >"$W/pr"
+            "$(target_subject md "$KIND" "$KEY")" "$PR_URL" >"$W/pr"
         notice_post "$n" "<!-- claude-auto-fix-notice kind=pr run=${RUN_ID} -->" "$W/pr" no >&2 ||
-            fail "知らせの Issue #${n} にコメントできません"
+            caf_die "知らせの Issue #${n} にコメントできません"
         close_issue "$n"
     done < <(notice_numbers "$ISSUES")
 }
 
 notify_key() {
-    if [ -n "$(key_numbers "$ISSUES")" ]; then
+    if [ -n "$(key_issues <<<"[$ISSUES]")" ]; then
         echo "claude-auto-fix-report: 鍵の Issue が既に開いています" >&2
         return 0
     fi
@@ -414,15 +351,15 @@ notify_unavailable() {
         echo "claude-auto-fix-report: 同じ key の知らせの Issue が開いているので、起票しません" >&2
         return 0
     fi
-    runs=$(recent_outcomes) || fail "直近4日の実行の結果を読めません"
+    runs=$(recent_outcomes) || caf_die "直近4日の実行の結果を読めません"
     printf '%s\n' "$runs" >"$W/runs"
-    now=$(date -u +%Y-%m-%dT%H:%M:%SZ) || fail "今の日時を読めません"
+    now=$(date -u +%Y-%m-%dT%H:%M:%SZ) || caf_die "今の日時を読めません"
     jq -c -n --slurpfile runs "$W/runs" --arg kind "$KIND" --arg key "$KEY" \
         --arg url "${SERVER}/${REPO}/actions/runs/${RUN_ID}" --arg result "$OUTCOME" --arg cause "$CAUSE" --arg at "$now" '
         ($runs[0] | if type == "array" then . else error("x") end
             | map(select(.kind == $kind and .key == $key and .run_url != $url)))
         + [{result: $result, cause: (if $cause == "" then null else $cause end), finished_at: $at}]
-        | .[-3:]' >"$W/last" 2>/dev/null || fail "直近4日の実行の結果の形が違います"
+        | .[-3:]' >"$W/last" 2>/dev/null || caf_die "直近4日の実行の結果の形が違います"
     if ! jq -e 'length == 3
         and all(.[]; (.result == "unavailable" or .result == "blocked")
             and ((.finished_at | type) == "string") and (.finished_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")))
@@ -433,7 +370,7 @@ notify_unavailable() {
 
     [ "$KIND" != codeql ] || codeql=yes
     {
-        printf 'claude-auto-fix の仕組みで、3つの違う日に続けて、Claude が%sを直すところまで進めませんでした。' "$(subject md)"
+        printf 'claude-auto-fix の仕組みで、3つの違う日に続けて、Claude が%sを直すところまで進めませんでした。' "$(target_subject md "$KIND" "$KEY")"
         printf '仕組みは、次の日からも Claude を動かします。Claude の変更の PR ができたら、仕組みがこの Issue を閉じます。\n'
         printf '\n## 動けなかった理由\n\n'
         jq -r --arg codeql "$codeql" --arg bq "$(printf '\140')" '.[]
@@ -443,26 +380,26 @@ notify_unavailable() {
                else "Claude を動かせませんでした" end)
             + (if $codeql == "" and (.cause | type) == "string" and (.cause | test("^[a-z0-9]+(-[a-z0-9]+)*$"))
                then "(理由の種類: " + $bq + .cause + $bq + ")" else "" end)' "$W/last"
-    } >"$W/text" || fail "動けなかった理由を書けません"
-    marker=$(marker_line issue "key=${KIND}:${KEY}" kind=unavailable "run=${RUN_ID}") || fail "目印を作れません"
+    } >"$W/text" || caf_die "動けなかった理由を書けません"
+    marker=$(marker_line issue "key=${KIND}:${KEY}" kind=unavailable "run=${RUN_ID}") || caf_die "目印を作れません"
     notice_body "$W/text" "$marker" "$W/body"
-    create_issue "Claude が3日続けて動けなかった $(subject plain)" "$W/body"
+    create_issue "Claude が3日続けて動けなかった $(target_subject plain "$KIND" "$KEY")" "$W/body"
 }
 
 notify_gone() {
     [ "$KIND" = container ] && [ "$CAUSE" = gone-on-main ] || return 0
     local n
-    n=$(container_issue)
+    n=$(need_container_issue)
     printf 'claude-auto-fix の仕組みで、main から作ったイメージを調べたところ、脆弱性 \140%s\140 は見つかりませんでした。main では消えています。Claude の変更の PR は作りません。所有者がリリースすれば、本番でも消えます。\n' \
         "$KEY" >"$W/gone"
     notice_post "$n" "<!-- claude-auto-fix-notice kind=gone-on-main -->" "$W/gone" yes >&2 ||
-        fail "ラベル container-vuln の Issue #${n} にコメントできません"
+        caf_die "ラベル container-vuln の Issue #${n} にコメントできません"
 }
 
 notify() {
-    [ -n "${GH_TOKEN:-}" ] || usage "GH_TOKEN がありません"
-    [[ "${GITHUB_REPOSITORY_OWNER:-}" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || usage "GITHUB_REPOSITORY_OWNER の形が違います"
-    W=$(mktemp -d) || fail "一時のフォルダを作れません"
+    [ -n "${GH_TOKEN:-}" ] || caf_usage "GH_TOKEN がありません"
+    [[ "${GITHUB_REPOSITORY_OWNER:-}" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || caf_usage "GITHUB_REPOSITORY_OWNER の形が違います"
+    W=$(mktemp -d) || caf_die "一時のフォルダを作れません"
     trap 'rm -rf "$W"' EXIT
     ISSUES=$(read_issues open)
     close_key_issues
@@ -477,7 +414,7 @@ notify() {
 }
 
 main() {
-    [ "$#" -eq 10 ] || usage "引数の数が違います"
+    [ "$#" -eq 10 ] || caf_usage "引数の数が違います"
     MODE="$1"
     OUTCOME="$2"
     KIND="$3"
@@ -490,53 +427,53 @@ main() {
     PR_URL="${10}"
     case "$MODE" in
     record | notify) ;;
-    *) usage "知らない形です: ${MODE}" ;;
+    *) caf_usage "知らない形です: ${MODE}" ;;
     esac
     case "$OUTCOME" in
     pr | unfixed | unavailable | key | blocked | gone | skipped) ;;
-    "") [ "$MODE" = record ] || usage "notify の形では結果が要ります" ;;
-    *) usage "知らない結果です: ${OUTCOME}" ;;
+    "") [ "$MODE" = record ] || caf_usage "notify の形では結果が要ります" ;;
+    *) caf_usage "知らない結果です: ${OUTCOME}" ;;
     esac
     case "$KIND" in
     npm | go-stdlib | go-module | codeql | container | dependabot) ;;
-    *) usage "知らない種類です: ${KIND}" ;;
+    *) caf_usage "知らない種類です: ${KIND}" ;;
     esac
-    _caf_valid_key "$KEY" || usage "key の形が違います"
+    _caf_valid_key "$KEY" || caf_usage "key の形が違います"
     case "$KIND" in
-    codeql | dependabot) [[ "$KEY" =~ ^[1-9][0-9]*$ ]] || usage "key の番号の形が違います" ;;
+    codeql | dependabot) [[ "$KEY" =~ ^[1-9][0-9]*$ ]] || caf_usage "key の番号の形が違います" ;;
     esac
     case "$REASON" in
     trigger | manual | retry) ;;
-    red-check) [ -n "$PR" ] || usage "red-check の PR の番号がありません" ;;
-    *) usage "知らない reason です: ${REASON}" ;;
+    red-check) [ -n "$PR" ] || caf_usage "red-check の PR の番号がありません" ;;
+    *) caf_usage "知らない reason です: ${REASON}" ;;
     esac
-    [ -z "$PR" ] || [[ "$PR" =~ ^[1-9][0-9]*$ ]] || usage "PR の番号の形が違います"
+    [ -z "$PR" ] || [[ "$PR" =~ ^[1-9][0-9]*$ ]] || caf_usage "PR の番号の形が違います"
     if [ -n "$CHECKS" ]; then
         jq -e 'type == "array" and all(type == "string")' >/dev/null 2>&1 <<<"$CHECKS" ||
-            usage "checks が文字列の JSON の配列ではありません"
+            caf_usage "checks が文字列の JSON の配列ではありません"
     fi
     if [ -n "$DETAIL" ]; then
-        jq -e 'type == "object"' >/dev/null 2>&1 <<<"$DETAIL" || usage "detail が JSON のオブジェクトではありません"
+        jq -e 'type == "object"' >/dev/null 2>&1 <<<"$DETAIL" || caf_usage "detail が JSON のオブジェクトではありません"
     fi
-    [ -z "$CAUSE" ] || [[ "$CAUSE" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || usage "理由の種類の形が違います"
+    [ -z "$CAUSE" ] || [[ "$CAUSE" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || caf_usage "理由の種類の形が違います"
     REPO="${GITHUB_REPOSITORY:-}"
-    [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || usage "GITHUB_REPOSITORY の形が違います"
+    [[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || caf_usage "GITHUB_REPOSITORY の形が違います"
     SERVER="${GITHUB_SERVER_URL:-https://github.com}"
-    [[ "$SERVER" =~ ^https://[A-Za-z0-9.-]+$ ]] || usage "GITHUB_SERVER_URL の形が違います"
+    [[ "$SERVER" =~ ^https://[A-Za-z0-9.-]+$ ]] || caf_usage "GITHUB_SERVER_URL の形が違います"
     if [ -n "$PR_URL" ]; then
         [[ "$PR_URL" == "${SERVER}/${REPO}/pull/"* ]] && [[ "${PR_URL#"${SERVER}/${REPO}/pull/"}" =~ ^[1-9][0-9]*$ ]] ||
-            usage "PR の URL がこのリポジトリの PR の URL ではありません"
+            caf_usage "PR の URL がこのリポジトリの PR の URL ではありません"
     fi
-    [ "$OUTCOME" != pr ] || [ -n "$PR_URL" ] || usage "結果が pr なのに PR の URL がありません"
+    [ "$OUTCOME" != pr ] || [ -n "$PR_URL" ] || caf_usage "結果が pr なのに PR の URL がありません"
     RUN_ID="${GITHUB_RUN_ID:-}"
-    [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]] || usage "GITHUB_RUN_ID の形が違います"
+    [[ "$RUN_ID" =~ ^[1-9][0-9]*$ ]] || caf_usage "GITHUB_RUN_ID の形が違います"
     HEAD_SHA="${CAF_HEAD_SHA:-}"
-    [ -z "$HEAD_SHA" ] || [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || usage "CAF_HEAD_SHA の形が違います"
+    [ -z "$HEAD_SHA" ] || [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || caf_usage "CAF_HEAD_SHA の形が違います"
     JOBS="${JOB_RESULTS:-}"
     [ -n "$JOBS" ] || JOBS='{}'
     if [ "$MODE" = record ]; then
         jq -e 'type == "object" and all(.[]; type == "string")' >/dev/null 2>&1 <<<"$JOBS" ||
-            usage "JOB_RESULTS が、値が文字列の JSON のオブジェクトではありません"
+            caf_usage "JOB_RESULTS が、値が文字列の JSON のオブジェクトではありません"
     fi
 
     case "$MODE" in

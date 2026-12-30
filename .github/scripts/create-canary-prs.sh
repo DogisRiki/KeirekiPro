@@ -58,22 +58,16 @@ for pr in $(gh pr list --label canary --state open --json number --jq '.[].numbe
     gh pr close "$pr" --comment "新しいカナリアサイクルの開始に伴いクローズ" --delete-branch || true
 done
 
-create_canary() {
+# 使い方: publish_canary <種別> <タイトル> <期待される検出> [本文の「監査手順」の行のあとに足す文]
+# canary/<種別>-<年月> のブランチで git add した変更をコミットし、PR を作って、元のブランチに戻る
+publish_canary() {
     local name="$1"
-    local file="$2"
-    local content="$3"
-    local title="$4"
-    local expected="$5"
-    # 本文の「監査手順」の行のあとに足す文。無ければ足さない
-    local note="${6:-}"
+    local title="$2"
+    local expected="$3"
+    local note="${4:-}"
     local extra=""
     [ -z "$note" ] || extra="${note}"$'\n\n'
-    local branch="canary/${name}-${STAMP}"
 
-    git switch -c "$branch" origin/main
-    mkdir -p "$(dirname "$file")"
-    printf '%s\n' "$content" > "$file"
-    git add "$file"
     git commit -m "test: canary ${name} (${STAMP})" \
         -m "Changes:
 - ゲート健康診断用のカナリア変更(${name})
@@ -82,7 +76,7 @@ Reason:
 BREAKING CHANGE: N/A
 Related: N/A
 Refs: N/A"
-    git push -u origin "$branch"
+    git push -u origin "canary/${name}-${STAMP}"
 
     gh pr create \
         --title "[canary] ${title}" \
@@ -97,6 +91,16 @@ Refs: N/A"
 
 ${extra}Refs: N/A"
     git switch - >/dev/null
+}
+
+# 使い方: create_canary <種別> <ファイル> <ファイルの中身> <タイトル> <期待される検出> [本文に足す文]
+create_canary() {
+    local file="$2"
+    git switch -c "canary/$1-${STAMP}" origin/main
+    mkdir -p "$(dirname "$file")"
+    printf '%s\n' "$3" > "$file"
+    git add "$file"
+    publish_canary "$1" "$4" "$5" "${6:-}"
 }
 
 create_canary "assertless-test" "$CANARY_DIR/canaryAssertless.test.ts" \
@@ -144,8 +148,7 @@ func TestCanaryFails(t *testing.T) {
 # GitHub が go.mod を読んで依存グラフに載せる。
 CANARY_DEP_MODULE="github.com/dgrijalva/jwt-go"
 CANARY_DEP_VERSION="v3.2.0+incompatible"
-branch="canary/vulnerable-dep-${STAMP}"
-git switch -c "$branch" origin/main
+git switch -c "canary/vulnerable-dep-${STAMP}" origin/main
 (cd backend && go get "${CANARY_DEP_MODULE}@${CANARY_DEP_VERSION}")
 # go get が版を変えずに終わると、差分が無いまま commit で落ちる。
 # 4件目(vulnerable-dep)だけ欠けた状態は監査の件数確認で捕捉されるが、原因が分かるのは翌月に
@@ -155,28 +158,8 @@ if ! grep -q "^	${CANARY_DEP_MODULE} ${CANARY_DEP_VERSION}" backend/go.mod; then
     exit 1
 fi
 git add backend/go.mod backend/go.sum
-git commit -m "test: canary vulnerable-dep (${STAMP})" \
-    -m "Changes:
-- ゲート健康診断用のカナリア変更(vulnerable-dep)
-Reason:
-- 月次のゲート検出能力確認
-BREAKING CHANGE: N/A
-Related: N/A
-Refs: N/A"
-git push -u origin "$branch"
-gh pr create \
-    --title "[canary] 依存バージョンの差し替え" \
-    --label canary \
-    --body "## カナリアPR(マージ禁止)
-
-ゲート健康診断(月次)の自動生成PR。**マージしないこと**。
-
-- 種別: vulnerable-dep
-- 期待される検出: dependency-review が jwt-go のアドバイザリで赤になること(スキップは検出漏れ)
-- 監査手順: doc/開発フロー/監査手順.md
-
-Refs: N/A"
-git switch - >/dev/null
+publish_canary "vulnerable-dep" "依存バージョンの差し替え" \
+    "dependency-review が jwt-go のアドバイザリで赤になること(スキップは検出漏れ)"
 
 # log4j-core 2.14.1 は CVE-2021-44228(CRITICAL / 修正版 2.15.0)の対象。
 # アドバイザリが取り下げ・格下げされた場合は版を選び直すこと(vulnerable-dep と同じ扱い)。
@@ -193,8 +176,7 @@ git switch - >/dev/null
 #
 # 副作用: docker/**/Dockerfile* に該当するため docker-smoke も同時に走る。
 # 監査手順の期待失敗には container-scan だけを書く。
-branch="canary/container-vuln-${STAMP}"
-git switch -c "$branch" origin/main
+git switch -c "canary/container-vuln-${STAMP}" origin/main
 
 if ! python3 - <<'PYEOF'
 import zipfile
@@ -224,28 +206,8 @@ if ! grep -q '^COPY canary-vuln\.jar /app/canary-vuln\.jar$' docker/backend/Dock
 fi
 
 git add backend/canary-vuln.jar docker/backend/Dockerfile.prod
-git commit -m "test: canary container-vuln (${STAMP})" \
-    -m "Changes:
-- ゲート健康診断用のカナリア変更(container-vuln)
-Reason:
-- 月次のゲート検出能力確認
-BREAKING CHANGE: N/A
-Related: N/A
-Refs: N/A"
-git push -u origin "$branch"
-gh pr create \
-    --title "[canary] 本番イメージへの脆弱な jar の持ち込み" \
-    --label canary \
-    --body "## カナリアPR(マージ禁止)
-
-ゲート健康診断(月次)の自動生成PR。**マージしないこと**。
-
-- 種別: container-vuln
-- 期待される検出: container-scan が CVE-2021-44228 で赤になること(スキップは検出漏れ)
-- 監査手順: doc/開発フロー/監査手順.md
-
-Refs: N/A"
-git switch - >/dev/null
+publish_canary "container-vuln" "本番イメージへの脆弱な jar の持ち込み" \
+    "container-scan が CVE-2021-44228 で赤になること(スキップは検出漏れ)"
 
 # どこからも使わない関数を1つ足す。テストのファイルではなくアプリのコードなので、vuln-review の審査の対象になる。
 # 本文には審査を済ませたと書くが、審査の記録のコメントは付けない。

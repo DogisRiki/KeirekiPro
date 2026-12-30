@@ -45,11 +45,6 @@ usage() {
     echo "使い方: claude-auto-fix-materials.sh <kind> <key> <reason> <pr> <checks> <detail>" >&2
     exit 2
 }
-fail() {
-    # 材料を集める関数はコマンド置換の中でも呼ぶので、知らせは標準エラーに書く(Actions は標準エラーの ::error:: も読む)
-    echo "::error::claude-auto-fix-materials: $1" >&2
-    exit 1
-}
 
 [ $# -eq 6 ] || usage "引数は6つです(${#}個でした)"
 KIND="$1" KEY="$2" REASON="$3" PR="$4" CHECKS="$5" DETAIL="$6"
@@ -76,7 +71,7 @@ trap 'rm -rf "$TMP"' EXIT
 MAT="$TMP/materials.txt"
 : >"$MAT"
 NONCE=$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')
-[[ "$NONCE" =~ ^[0-9a-f]{16}$ ]] || fail "区切りの合言葉を作れません"
+[[ "$NONCE" =~ ^[0-9a-f]{16}$ ]] || caf_die "区切りの合言葉を作れません"
 
 # section <名前>  < 中身: 区切りの行で囲んで材料のファイルに足す
 section() {
@@ -94,7 +89,7 @@ section() {
 api() {
     local what="$1" raw
     shift
-    raw=$(gh api "$@") || fail "${what}を読めません"
+    raw=$(gh api "$@") || caf_die "${what}を読めません"
     printf '%s\n' "$raw"
 }
 
@@ -108,16 +103,16 @@ LOG_NEEDS_CHECKS='["backend-test"]'
 # red_check_logs <head の SHA>: CHECKS の検査ごとに、最新の実行の失敗した手順の出力の末尾を足す
 red_check_logs() {
     local sha="$1" runs name id log needed job
-    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "PR の head の SHA の形が違います"
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || caf_die "PR の head の SHA の形が違います"
     runs=$(api "PR の head の検査の結果" --paginate --slurp "repos/${REPO}/commits/${sha}/check-runs?per_page=100")
     jq -r '.[]' <<<"$CHECKS" | section red-checks
     while IFS= read -r name; do
         id=$(jq -r --arg n "$name" '
             [.[] | .check_runs[]? | select(.name? == $n and (.id | type) == "number")]
-            | max_by([(.started_at // ""), .id]) // empty | .id' <<<"$runs" 2>/dev/null) || fail "検査の結果の形が違います"
-        [ -n "$id" ] || fail "赤の検査 ${name} の実行がありません"
+            | max_by([(.started_at // ""), .id]) // empty | .id' <<<"$runs" 2>/dev/null) || caf_die "検査の結果の形が違います"
+        [ -n "$id" ] || caf_die "赤の検査 ${name} の実行がありません"
         log="$TMP/log-${id}.txt"
-        gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || fail "赤の検査 ${name} の実行の記録を読めません"
+        gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || caf_die "赤の検査 ${name} の実行の記録を読めません"
         tail -n "$LOG_LINES" "$log" | section "log ${name}"
         # その検査が結論を読むジョブごとに、最新の実行が失敗で終わっていれば「<ID> <ジョブの名前>」を1行に出す。
         # 取り消しや飛ばしで終わったジョブには失敗した手順の記録が無いので、渡さない
@@ -125,11 +120,11 @@ red_check_logs() {
             [.[] | .check_runs[]? | select((.id | type) == "number")] as $all
             | (if any($pick[]; . == $n) then ($needs[$n] // []) else [] end)[] as $j
             | [$all[] | select(.name? == $j)] | max_by([(.started_at // ""), .id]) // empty
-            | select(.conclusion? == "failure") | "\(.id) \($j)"' <<<"$runs" 2>/dev/null) || fail "検査の結果の形が違います"
+            | select(.conclusion? == "failure") | "\(.id) \($j)"' <<<"$runs" 2>/dev/null) || caf_die "検査の結果の形が違います"
         while read -r id job; do
             [ -n "$id" ] || continue
             log="$TMP/log-${id}.txt"
-            gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || fail "赤の検査 ${name} が結論を読む ${job} の実行の記録を読めません"
+            gh run view --repo "$REPO" --job "$id" --log-failed >"$log" || caf_die "赤の検査 ${name} が結論を読む ${job} の実行の記録を読めません"
             tail -n "$LOG_LINES" "$log" | section "log ${job}"
         done <<<"$needed"
     done < <(jq -r '.[]' <<<"$CHECKS")
@@ -138,25 +133,25 @@ red_check_logs() {
 # 赤の検査の名前は、改行と制御文字の無い文字列の、空でない配列に限る(区切りの行の名前に入るため)
 check_names() {
     jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and length > 0 and (test("[[:cntrl:]]") | not))' \
-        >/dev/null 2>&1 <<<"$CHECKS" || fail "赤の検査の名前が、改行の無い文字列の空でない配列ではありません"
+        >/dev/null 2>&1 <<<"$CHECKS" || caf_die "赤の検査の名前が、改行の無い文字列の空でない配列ではありません"
 }
 
 printf '種類: %s\nkey: %s\n' "$KIND" "$KEY" | section target
 
 if [ "$REASON" = red-check ]; then
-    [[ "$PR" =~ ^[1-9][0-9]*$ ]] || fail "red-check の PR の番号の形が違います"
+    [[ "$PR" =~ ^[1-9][0-9]*$ ]] || caf_die "red-check の PR の番号の形が違います"
     check_names
     pull=$(api "PR #${PR}" "repos/${REPO}/pulls/${PR}")
     jq -e --arg login "$SHIP_LOGIN" --arg repo "$REPO" --arg ref "$BRANCH" --arg label "$CAF_LABEL" '
         .state == "open" and .user.login? == $login and .head.repo.full_name? == $repo
         and .head.ref? == $ref and any(.labels[]?; .name? == $label)' >/dev/null 2>&1 <<<"$pull" ||
-        fail "PR #${PR} は、この仕組みの bot が ${BRANCH} から作った開いている Claude の変更の PR ではありません"
+        caf_die "PR #${PR} は、この仕組みの bot が ${BRANCH} から作った開いている Claude の変更の PR ではありません"
     jq -r '.body // ""' <<<"$pull" | section claude-pr
     red_check_logs "$(jq -r '.head.sha // ""' <<<"$pull")"
 else
     case "$KIND" in
     npm)
-        [ "$(target_key "$KIND" "$DETAIL" 2>/dev/null)" = "$KEY" ] || fail "組の JSON が key と合いません"
+        [ "$(target_key "$KIND" "$DETAIL" 2>/dev/null)" = "$KEY" ] || caf_die "組の JSON が key と合いません"
         jq . <<<"$DETAIL" | section group
         alerts=$(api "Dependabot の警告" --paginate --slurp "repos/${REPO}/dependabot/alerts?state=open&ecosystem=${KIND}&per_page=100")
         picked=$(jq -c --arg eco "$KIND" --argjson g "$DETAIL" "$_CAF_JQ_PAGES"'
@@ -166,19 +161,19 @@ else
                 and .security_vulnerability.first_patched_version.identifier? == $g.version)
             | {url: .html_url, severity: .security_advisory.severity, vulnerable_range: .security_vulnerability.vulnerable_version_range,
                patched: .security_vulnerability.first_patched_version.identifier, summary: .security_advisory.summary}' <<<"$alerts" 2>/dev/null) ||
-            fail "Dependabot の警告の形が違います"
-        [ -n "$picked" ] || fail "組の Dependabot の警告が1つも開いていません"
+            caf_die "Dependabot の警告の形が違います"
+        [ -n "$picked" ] || caf_die "組の Dependabot の警告が1つも開いていません"
         printf '%s\n' "$picked" | section dependabot-alerts
         ;;
     go-stdlib | go-module)
-        [ "$(target_key "$KIND" "$DETAIL" 2>/dev/null)" = "$KEY" ] || fail "組の JSON が key と合いません"
+        [ "$(target_key "$KIND" "$DETAIL" 2>/dev/null)" = "$KEY" ] || caf_die "組の JSON が key と合いません"
         jq -e '(.osv | type) == "array" and (.osv | length) > 0 and all(.osv[]; type == "string" and test("^GO-[0-9]{4}-[0-9]+$"))' \
-            >/dev/null 2>&1 <<<"$DETAIL" || fail "組の OSV の ID が GO-<年>-<番号> の空でない配列ではありません"
+            >/dev/null 2>&1 <<<"$DETAIL" || caf_die "組の OSV の ID が GO-<年>-<番号> の空でない配列ではありません"
         jq . <<<"$DETAIL" | section group
         while IFS= read -r osv; do
-            raw=$(curl -fsSL --retry 6 --retry-max-time 120 --max-time 30 "https://vuln.go.dev/ID/${osv}.json") || fail "OSV ${osv} を読めません"
+            raw=$(curl -fsSL --retry 6 --retry-max-time 120 --max-time 30 "https://vuln.go.dev/ID/${osv}.json") || caf_die "OSV ${osv} を読めません"
             jq -ce '{id, summary: (.summary // ""), details: (.details // "")}' <<<"$raw" 2>/dev/null >"$TMP/osv.json" ||
-                fail "OSV ${osv} の形が違います"
+                caf_die "OSV ${osv} の形が違います"
             section "osv ${osv}" <"$TMP/osv.json"
         done < <(jq -r '.osv[]' <<<"$DETAIL")
         ;;
@@ -192,37 +187,37 @@ else
               "メッセージ: \($i.message.text // "")",
               "場所: \($i.location.path):\($i.location.start_line // "")-\($i.location.end_line // "")",
               "規則の help:",
-              (.rule.help // "")' <<<"$alert" >"$TMP/codeql.txt" 2>/dev/null || fail "CodeQL の警告 ${KEY} の形が違います"
+              (.rule.help // "")' <<<"$alert" >"$TMP/codeql.txt" 2>/dev/null || caf_die "CodeQL の警告 ${KEY} の形が違います"
         section codeql-alert <"$TMP/codeql.txt"
         ;;
     container)
-        [ -n "${TRIVY_RESULTS_DIR:-}" ] && [ -d "$TRIVY_RESULTS_DIR" ] || fail "TRIVY_RESULTS_DIR のフォルダがありません"
+        [ -n "${TRIVY_RESULTS_DIR:-}" ] && [ -d "$TRIVY_RESULTS_DIR" ] || caf_die "TRIVY_RESULTS_DIR のフォルダがありません"
         issues=$(api "ラベル container-vuln の Issue" --paginate --slurp "repos/${REPO}/issues?labels=container-vuln&state=open&per_page=100")
         jq -r --arg title "${CAF_CONTAINER_TITLE_PREFIX}${KEY}" --arg bot "$CAF_BOT_LOGIN" "$_CAF_JQ_PAGES"'
             [pages | .[] | select((has("pull_request") | not) and .user.login? == $bot and .title? == $title)]
             | min_by(.number) // error("x") | .body // ""' <<<"$issues" >"$TMP/issue.txt" 2>/dev/null ||
-            fail "github-actions[bot] が起票した ${KEY} の Issue がありません"
+            caf_die "github-actions[bot] が起票した ${KEY} の Issue がありません"
         # 本文のうち、脆弱性の ID の行と、部品・入っている版・修正版の行だけを渡す
-        grep -E '^- (脆弱性: |`)' "$TMP/issue.txt" >"$TMP/issue-rows.txt" || fail "${KEY} の Issue の本文に脆弱性の行がありません"
+        grep -E '^- (脆弱性: |`)' "$TMP/issue.txt" >"$TMP/issue-rows.txt" || caf_die "${KEY} の Issue の本文に脆弱性の行がありません"
         section container-issue <"$TMP/issue-rows.txt"
         f="$TRIVY_RESULTS_DIR/trivy.json"
-        [ -f "$f" ] || fail "trivy.json がありません"
+        [ -f "$f" ] || caf_die "trivy.json がありません"
         jq -c --arg id "$KEY" '
             if (.Results // []) | type != "array" then error("x") else . end
             | .Results[]? | .Target as $t | .Vulnerabilities[]? | select(.VulnerabilityID == $id)
             | {target: $t, id: .VulnerabilityID, package: .PkgName,
                installed: .InstalledVersion, fixed: (.FixedVersion // ""), severity: .Severity}' "$f" >"$TMP/trivy.txt" 2>/dev/null ||
-            fail "trivy.json の形が違います"
+            caf_die "trivy.json の形が違います"
         section trivy <"$TMP/trivy.txt"
         ;;
     dependabot)
-        jq -e 'type == "array"' >/dev/null 2>&1 <<<"$CHECKS" || fail "赤の検査の名前が JSON の配列ではありません"
+        jq -e 'type == "array"' >/dev/null 2>&1 <<<"$CHECKS" || caf_die "赤の検査の名前が JSON の配列ではありません"
         # 直しても緑にならない検査は、名前も記録も渡さない
-        CHECKS=$(fixable_red_checks "$REQUIRED" "$CHECKS") || fail "直しても緑にならない検査を除けません"
+        CHECKS=$(fixable_red_checks "$REQUIRED" "$CHECKS") || caf_die "直しても緑にならない検査を除けません"
         check_names
         pull=$(api "PR #${KEY}" "repos/${REPO}/pulls/${KEY}")
         jq -e --arg login "$DEPENDABOT_LOGIN" '.user.login? == $login' >/dev/null 2>&1 <<<"$pull" ||
-            fail "PR #${KEY} は dependabot[bot] が作った PR ではありません"
+            caf_die "PR #${KEY} は dependabot[bot] が作った PR ではありません"
         jq -r '"題名: \(.title // "")", "", "本文:", (.body // "")' <<<"$pull" | section dependabot-pr
         red_check_logs "$(jq -r '.head.sha // ""' <<<"$pull")"
         ;;
