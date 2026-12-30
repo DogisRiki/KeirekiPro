@@ -13,12 +13,10 @@ set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RANGES="$(cd "$HERE/.." && pwd)/ranges.pl"
-
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
+# shellcheck source=.claude/scripts/vuln-watch/tests/lib-vuln-watch.sh
+. "$(dirname "$0")/lib-vuln-watch.sh"
 
 # ranges.pl を読み込み、perl の式を評価した値を出す: rr <perl の式> [<式の中で $ARGV[2] から読む値>...]
 # 式の中では次の2つを使う。範囲は JSON の文字列で書く
@@ -47,10 +45,6 @@ rr() {
 
 FIX="$HERE/fixtures"
 ALIASES="$(cd "$HERE/.." && pwd)/aliases.json"
-TMP_ROOT=$(mktemp -d)
-trap 'rm -rf "$TMP_ROOT"' EXIT
-WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd -P; })
-ORIG_PATH=$PATH
 
 CVE_URL=https://cveawg.mitre.org/api/cve/
 GHSA_URL='https://api.github.com/advisories?cve_id='
@@ -58,30 +52,10 @@ NVD_URL='https://services.nvd.nist.gov/rest/json/cves/2.0?cveId='
 # 偽の gh が gh auth token の答えとして出す値。本物のトークンではない
 FAKE_TOKEN=gho_vulnwatchFAKE0123456789abcdef
 
-# URL の英数字でない文字を _ に替えた、偽の curl の見本の名前を出す
-sample() { printf '%s/%s' "$KP_FAKE_CURL_DIR" "$(printf '%s' "$1" | perl -pe 's/[^A-Za-z0-9]/_/g')"; }
-
-# 偽の curl の見本を置く: put <URL> <状態> <本文のファイル>
-put() {
-    printf '%s' "$2" >"$(sample "$1").status"
-    cp "$3" "$(sample "$1").body"
-}
-
 # CVE の番号の CVE の記録と GitHub の勧告の見本を置く: put_cve <CVE の番号> <CVE の記録の状態> <本文> <勧告の状態> <本文>
 put_cve() {
     put "$CVE_URL$1" "$2" "$3"
     put "$GHSA_URL$1" "$4" "$5"
-}
-
-# 標準入力の JSON を $d に読み、perl の式を評価した値を出す: pj '<式>'
-pj() {
-    perl -MJSON::PP -e '
-        my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
-        binmode STDOUT, ":encoding(UTF-8)";
-        my $v = eval $ARGV[0];
-        die $@ if $@;
-        print defined $v ? $v : "<undef>";
-    ' "$1"
 }
 
 # ranges_lookup を呼び、返した値と、かかった秒数を JSON で $CASE/out.json に書く。
@@ -99,8 +73,6 @@ run_lookup() {
     ' "$RANGES" "$1" "$CASE/work" "${2:-60}" "${3:-}" "$ALIASES" "${4:-}" >"$CASE/out.json" 2>"$CASE/err.txt")
 }
 
-out() { pj "$1" <"$CASE/out.json"; }
-
 # 偽の curl の記録から、要求した URL のうち、文字列を含むものの数を出す: requested <文字列>
 requested() {
     if [ -f "$CASE/curl.log" ]; then
@@ -111,23 +83,10 @@ requested() {
 }
 
 # 場合ごとの一時フォルダを作り、偽の curl と偽の gh を置く
-CASE_NO=0
 newcase() {
-    CASE_NO=$((CASE_NO + 1))
-    CASE="$WORK/c$CASE_NO"
-    mkdir -p "$CASE/bin" "$CASE/curl" "$CASE/gh" "$CASE/work" "$CASE/home"
-    cp "$FIX/fake-curl.sh" "$CASE/bin/curl"
-    cp "$FIX/fake-gh.sh" "$CASE/bin/gh"
-    chmod +x "$CASE/bin/curl" "$CASE/bin/gh"
-    # PATH は : で区切るので、C:/ の形でなく、bash の形の場所を置く
-    export PATH="$TMP_ROOT/c$CASE_NO/bin:$ORIG_PATH"
-    if [ "$(command -v curl)" != "$TMP_ROOT/c$CASE_NO/bin/curl" ] || [ "$(command -v gh)" != "$TMP_ROOT/c$CASE_NO/bin/gh" ]; then
-        echo "偽の curl と偽の gh が PATH の先頭にない: $(command -v curl) $(command -v gh)" >&2
-        exit 2
-    fi
-    export HOME="$CASE/home"
-    export KP_FAKE_CURL_DIR="$CASE/curl" KP_FAKE_GH_DIR="$CASE/gh" KP_FAKE_CURL_LOG="$CASE/curl.log" KP_FAKE_GH_LOG="$CASE/gh.log"
-    unset KP_FAKE_CURL_DELAY KP_FAKE_GH_FAIL KP_VULN_WATCH_NVD_WAIT
+    stub_case curl gh
+    export KP_FAKE_GH_LOG="$CASE/gh.log"
+    unset KP_VULN_WATCH_NVD_WAIT
     printf '%s\n' "$FAKE_TOKEN" >"$CASE/gh/auth-token.out"
     printf '[]' >"$CASE/empty.json"
 }
@@ -883,12 +842,12 @@ case_refs() {
     check "$name(PR と Issue の一覧を、決めた引数で1回ずつ呼ぶ)" "$(cat "$CASE/gh.log")" \
         "pr list --state open --author app/dependabot --json number,title,body --limit 100
 issue list --state open --label container-vuln --json number,title --limit 200"
-    local fail
-    for fail in pr-list issue-list; do
+    local list
+    for list in pr-list issue-list; do
         newcase
-        export KP_FAKE_GH_FAIL=$fail
+        export KP_FAKE_GH_FAIL=$list
         put_refs
-        check "$name($fail を失敗させると、どの項目の refs も空になる)" "$(refs_of)" \
+        check "$name($list を失敗させると、どの項目の refs も空になる)" "$(refs_of)" \
             "CVE-2026-7001: CVE-2026-7002: CVE-2026-7005: JVNDB-2026-000001:;false"
     done
     unset KP_FAKE_GH_FAIL
@@ -900,24 +859,5 @@ issue list --state open --label container-vuln --json number,title --limit 200"
 }
 
 CASES='compare forms uncomparable partial lookup token limit failures deadline aliases chrome match sources undecided notlooked fixed nvd nvdwait refs'
-
-selected=$CASES
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for want in $KP_TEST_CASE; do
-        case " $CASES " in
-        *" $want "*) ;;
-        *)
-            echo "どの場合にも合わない名前: $want" >&2
-            exit 2
-            ;;
-        esac
-    done
-    selected=$KP_TEST_CASE
-fi
-for name in $selected; do
-    "case_$name"
-done
-
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+run_cases
+finish_tests

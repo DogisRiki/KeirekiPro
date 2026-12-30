@@ -19,9 +19,7 @@ ORIG_PATH=$PATH
 ZWSP=$(printf '\342\200\213')
 has() { if grep -qF -- "$2" <<<"$3"; then ok "$1"; else ng "$1(「$2」が無い: $3)"; fi; }
 hasnt() { if grep -qF -- "$2" <<<"$3"; then ng "$1(「$2」がある: $3)"; else ok "$1"; fi; }
-# 標準入力の JSON を d に読み、式の値を出す: js '<式>'
-js() { node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = eval(process.argv[1]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1"; }
-g() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+export STUB_GH_LIB="$ROOT/.github/scripts/tests/stub-gh.cjs"
 
 new_case() {
     show_case "$1"
@@ -67,45 +65,19 @@ commit_main() { g add -A && GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" g commi
 fake_gh() {
     cat <<'EOF'
 #!/usr/bin/env node
-const fs = require("fs");
-const path = require("path");
-const { execFileSync } = require("child_process");
-const dir = process.env.GH;
-const args = process.argv.slice(2);
-const all = args.join(" ");
-const load = (n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8"));
-const save = (n, v) => fs.writeFileSync(path.join(dir, n), JSON.stringify(v));
-const exists = (n) => fs.existsSync(path.join(dir, n));
-const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
-const say = (v) => {
-    if (args.includes("--slurp")) v = [v];
-    const jq = after("--jq");
-    process.stdout.write(jq ? execFileSync("jq", [jq === ".id" ? "-r" : "-c", jq], { input: JSON.stringify(v) }) : JSON.stringify(v) + "\n");
-};
-const bot = { login: "github-actions[bot]" };
-const url = args.find((a) => a.startsWith("repos/")) ?? "";
+const { fs, path, dir, args, all, url, exists, load, save, after, say, fail, start, writeComment, create, closeIssue, unknown } = require(process.env.STUB_GH_LIB);
 const at = (re) => (url.match(re) || [])[1];
-if (exists("down")) { console.error("HTTP 403: down"); process.exit(1); }
-fs.appendFileSync(path.join(dir, "log"), process.env.GH_TOKEN + ": " + all.split("\n")[0] + "\n");
 const jobs = () => load("runs").flatMap((r) => r.jobs);
+start();
 if (args[1] === "graphql") {
-    if (!/^query=query.*checkRuns/.test(after("-f"))) { console.error("graphql の問い合わせが無い"); process.exit(1); }
+    if (!/^query=query.*checkRuns/.test(after("-f"))) fail("graphql の問い合わせが無い");
     const ids = args.filter((a) => a.startsWith("ids[]=")).map((a) => Number(a.slice(10)));
     say({ data: { nodes: [null, ...load("runs").filter((r) => ids.includes(r.id)).map((r) => ({
         workflowRun: { databaseId: r.id },
         checkRuns: { nodes: r.jobs.map((j) => ({ databaseId: j.id, name: j.name, conclusion: j.conclusion, startedAt: j.started_at, completedAt: j.completed_at })) },
     }))] } });
 }
-else if (args[0] === "api" && after("-F")) {
-    if (exists("norecord")) { console.error("HTTP 502"); process.exit(1); }
-    const body = fs.readFileSync(after("-F").replace("body=@", ""), "utf8");
-    let list = load("comments");
-    let id = Number(at(/issues\/comments\/(\d+)/));
-    if (id) list = list.map((c) => (c.id === id ? { ...c, body } : c));
-    else list.push({ id: (id = 1000 + list.length), user: bot, body });
-    save("comments", list);
-    say({ id });
-}
+else if (args[0] === "api" && after("-F")) writeComment();
 else if (/gate-canary\.yaml\/runs\?branch=/.test(url)) say({ workflow_runs: [{ id: 4, event: "push", status: "completed", conclusion: "success", run_attempt: 1, head_repository: { full_name: "o/r" } }] });
 else if (/\/actions\/runs\/4\/jobs/.test(url)) say({ jobs: [{ name: "judge", status: "completed", conclusion: exists("canary") ? "failure" : "success" }] });
 else if (/\/actions\/workflows\//.test(url)) {
@@ -116,7 +88,7 @@ else if (/\/actions\/workflows\//.test(url)) {
 }
 else if (/\/runs\/\d+\/jobs/.test(url)) say({ jobs: load("runs").find((r) => r.id === Number(at(/runs\/(\d+)/))).jobs });
 else if (/\/jobs\/\d+\/logs/.test(url)) {
-    if (!args.includes("--allow-escape-sequences")) { console.error("pass --allow-escape-sequences to print it"); process.exit(1); }
+    if (!args.includes("--allow-escape-sequences")) fail("pass --allow-escape-sequences to print it");
     process.stdout.write("\u001b[36mlog of " + at(/jobs\/(\d+)/) + "\u001b[0m\n");
 }
 else if (/\/jobs\/3$/.test(url)) say({ steps: [{ name: "Checkout", conclusion: "success" }, { name: exists("step") ? fs.readFileSync(path.join(dir, "step"), "utf8") : "Run escape hatch check", conclusion: "failure" }] });
@@ -132,16 +104,11 @@ else if (all.startsWith("pr list ")) say(load("prs").filter((p) => p.headRefName
 else if (all.startsWith("pr diff ")) console.log("diff of " + args[2]);
 else if (all.startsWith("pr close ")) save("closed", [...load("closed"), { number: Number(args[2]), comment: after("--comment") }]);
 else if (args[1] === "create") {
-    if (args[0] === "pr" && exists("nopr")) { console.error("HTTP 502"); process.exit(1); }
-    const file = args[0] === "pr" ? "prs" : "issues";
-    const list = load(file);
-    const number = (args[0] === "pr" ? 500 : 77) + list.length;
-    list.push({ number, user: bot, state: "open", merged_at: null, title: after("--title"), body: fs.readFileSync(after("--body-file"), "utf8"), headRefName: after("--head"), isCrossRepository: false });
-    save(file, list);
-    console.log(`https://github.com/o/r/${args[0] === "pr" ? "pull" : "issues"}/${number}`);
+    if (args[0] === "pr" && exists("nopr")) fail("HTTP 502");
+    create({ merged_at: null });
 }
-else if (all.startsWith("issue close ")) save("issues", load("issues").map((i) => (String(i.number) === args[2] ? { ...i, state: "closed" } : i)));
-else { console.error("偽の gh が知らないコマンド: " + all); process.exit(9); }
+else if (all.startsWith("issue close ")) closeIssue();
+else unknown();
 EOF
 }
 

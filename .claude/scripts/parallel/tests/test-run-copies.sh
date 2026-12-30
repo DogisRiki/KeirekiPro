@@ -14,10 +14,9 @@ RUNNER="$(cd "$(dirname "$0")/.." && pwd)/run-copies.pl"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-PASS=0
-FAIL=0
-ok() { PASS=$((PASS + 1)); echo "ok   $1"; }
-ng() { FAIL=$((FAIL + 1)); echo "NG   $1"; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
+# lib-check.sh の check と違い、値の比較でなく、直前のコマンドの終了コードで判定する: check <名前> <終了コード>
 check() { if [ "$2" -eq 0 ]; then ok "$1"; else ng "$1"; fi; }
 # 直前に呼んだスクリプトの終了コードを比べる: rc_is <終了コード> <名前>
 rc_is() { if [ "$RC" -eq "$1" ]; then ok "$2"; else ng "$2"; fi; }
@@ -98,15 +97,6 @@ case_bad_list() {
     rc_is 64 "bad_list: 写しが1つも無ければ64で終わる"
 }
 
-ALL="finish stdin timeout parallel too_many bad_timeout bad_list"
-CASES=${KP_TEST_CASE:-$ALL}
-for c in $CASES; do
-    case " $ALL " in
-    *" $c "*) ;;
-    *) echo "知らない場合の名前: $c(場合: $ALL)" >&2; exit 2 ;;
-    esac
-done
-for c in $CASES; do "case_$c"; done
-
-echo "PASS=$PASS FAIL=$FAIL"
-[ "$FAIL" -eq 0 ]
+CASES="finish stdin timeout parallel too_many bad_timeout bad_list"
+run_cases
+finish_tests

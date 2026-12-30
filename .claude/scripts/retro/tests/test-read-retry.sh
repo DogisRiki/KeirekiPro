@@ -37,11 +37,8 @@ export PATH
 KP_TEST_READ_WAIT=0
 export KP_TEST_READ_WAIT
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 newgh() {
     FAKE_GH_DIR="$TMP_ROOT/gh-$1"
@@ -144,6 +141,4 @@ run perl -e 'binmode STDOUT; print "\xe3\x81\x82\r\n\xff|" . join("|", @ARGV)' '
 check "引数と、標準出力のバイトを変えない" "$RC/$(perl -e 'open my $f, "<:raw", $ARGV[0] or die; local $/; print unpack("H*", <$f>)' "$TMP_ROOT/out")" \
     "0/e381820d0aff7c6120627c2271227c7c5c6e"
 
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+finish_tests

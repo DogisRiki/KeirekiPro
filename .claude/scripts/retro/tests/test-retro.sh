@@ -20,24 +20,8 @@ trap 'rm -rf "${TMP_ROOT:?}"' EXIT
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd -P; })
 unset CLAUDE_CONFIG_DIR
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
-has() { case "$2" in *"$3"*) ok "$1" ;; *) ng "$1 ([$3] が無い: [$2])" ;; esac; }
-hasnt() { case "$2" in *"$3"*) ng "$1 ([$3] がある)" ;; *) ok "$1" ;; esac; }
-
-# 標準入力の JSON を $d に読み、perl の式を評価した値を出す: pj '<式>'
-pj() {
-    perl -MJSON::PP -e '
-        my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
-        binmode STDOUT, ":encoding(UTF-8)";
-        my $v = eval $ARGV[0];
-        die $@ if $@;
-        print defined $v ? $v : "<undef>";
-    ' "$1"
-}
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 retro() { perl "$PL" "$@" 2>"$CASE/err"; }
 err() { cat "$CASE/err"; }
@@ -139,9 +123,6 @@ plan() {
         });' "$1" "$2" "$3" >"$S/plan.json"
 }
 change_body() { retro change-body --scenes "$S" --plan "$S/plan.json" --out "$S/change.md"; }
-
-CASES=''
-addcase() { CASES="$CASES $1"; }
 
 # shellcheck disable=SC2016 # $d などは pj に渡す perl の式の変数で、シェルの変数ではない
 case_collect_scenes() {
@@ -393,15 +374,6 @@ EOF
 }
 addcase usage
 
-for c in ${KP_TEST_CASE:-}; do
-    case " $CASES " in
-        *" $c "*) ;;
-        *) printf '無い場合の名前: %s\n' "$c" >&2; exit 2 ;;
-    esac
-done
-for c in ${KP_TEST_CASE:-$CASES}; do
-    "case_$c"
-done
+run_cases
 cd / || exit 1
-printf '%d passed, %d failed\n' "$pass" "$failn"
-[ "$failn" -eq 0 ]
+finish_tests

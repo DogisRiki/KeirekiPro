@@ -14,6 +14,8 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)と git
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/lib-run-test.sh"
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 INSTALL="$ROOT/.claude/scripts/gate-guard/install-launcher.sh"
@@ -27,41 +29,7 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
 # 開発者の PC の git の設定を、テストに持ち込まない
-: >"$WORK/gitconfig"
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset GIT_DIR GIT_WORK_TREE
-
-KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_windows_admin_only t_no_template_on_origin t_uninstall_keeps_others"
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for c in $KP_TEST_CASE; do
-        case " $KNOWN_CASES " in
-            *" $c "*) ;;
-            *)
-                echo "知らない場合の名前: $c" >&2
-                exit 2
-                ;;
-        esac
-    done
-fi
-
-pass=0
-fail=0
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+use_empty_git_config "$WORK"
 
 # 場合ごとのフォルダに、bare の origin と、そこから作った clone を作る。
 # 2つ目の引数に notemplate を渡すと、origin の main に雛形を置かない。
@@ -318,6 +286,8 @@ t_uninstall_keeps_others() {
     expect_rc 0 "2回目の uninstall"
 }
 
+check_case_names
+
 run_test "install を2回動かしても clones.txt の同じ clone の行が1つである(要件2の4)" t_install_twice
 run_test "2つの clone を登録でき、remove-clone で1つだけを消せる(要件2の4)" t_two_clones_remove_one
 run_test "シェルの pwd が出す形のパスでも、clone を登録して消せる(要件2の4)" t_shell_path_form
@@ -328,6 +298,4 @@ run_test "Windows で install したあとは、管理者の権限なしで部�
 run_test "origin の main に雛形が無いと、git fetch origin を案内して終了コード1で終わる(要件2の4)" t_no_template_on_origin
 run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す。2回動かしても失敗しない(要件2の4)" t_uninstall_keeps_others
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

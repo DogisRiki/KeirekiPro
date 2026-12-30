@@ -17,12 +17,8 @@ trap 'rm -rf "$TMP_RAW"' EXIT
 # Windows の git には C:/... の形のパスを渡す。ほかの OS ではそのまま使う
 TMP_ROOT=$(cd "$TMP_RAW" && { pwd -W 2>/dev/null || pwd -P; })
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
-has() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else ng "$1 (出力に [$3] が無い)"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 # 偽の docker。-v の「<フォルダ>:/w」の <フォルダ> に、STUB/result を result.tsv として写し、
 # /w/added.tsv を STUB/added に写す。STUB/fail があれば失敗する。呼ばれた引数を STUB/calls に書く
@@ -113,6 +109,4 @@ cp "$SCRIPT" "$TMP_ROOT/alone/"
 out=$(cd "$R" && bash "$TMP_ROOT/alone/${SCRIPT##*/}" --base "$BASE" 2>&1)
 check "共通のファイルが無ければ準備の誤り" "$?" 3
 
-echo ""
-echo "pass=$pass fail=$failn"
-[ "$failn" -eq 0 ]
+finish_tests

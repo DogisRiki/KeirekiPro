@@ -15,6 +15,8 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)と git
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/lib-run-test.sh"
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 LAUNCH_SRC="$ROOT/.claude/scripts/gate-guard/launcher/launch.sh"
@@ -25,31 +27,9 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 
 # 開発者の PC の git の設定と、テストを流す会話の環境を、テストに持ち込まない
-: >"$WORK/gitconfig"
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset GIT_DIR GIT_WORK_TREE CLAUDE_PROJECT_DIR KP_FAKE_RC KP_FAKE_STDOUT KP_FAKE_STDERR
+use_empty_git_config "$WORK"
+unset CLAUDE_PROJECT_DIR KP_FAKE_RC KP_FAKE_STDOUT KP_FAKE_STDERR
 L_PROJECT=""
-
-pass=0
-fail=0
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-        # 通った場合も、info: で始まる行(性能の場合の時間など)は出す
-        printf '%s\n' "$out" | sed -n 's/^info: /    /p'
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 # 偽の見張りのプログラム。受け取った引数と入力を KP_FAKE_LOG に書き、KP_FAKE_STDOUT と KP_FAKE_STDERR を出し、
 # KP_FAKE_RC の終了コードで終わる
@@ -382,13 +362,7 @@ t_perf_unregistered() {
     perl -e 'exit($ARGV[0] <= 1 ? 0 : 1)' "$avg" || { echo "1回の時間の平均が1秒を超えた"; return 1; }
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 run_test "管理者の設定の雛形: JSON として読め、PreToolUse と UserPromptSubmit と ConfigChange のフックが目印 @@LAUNCHER_DIR@@ の起動のプログラムを動かす" t_template_json
 run_test "cwd が登録した clone の中なら見張りを動かし、終了コードと出力をそのまま返す(要件2の2)" t_registered_cwd_runs_guard
@@ -400,6 +374,4 @@ run_test "見張りのプログラムが無いとき、ConfigChange は local_se
 run_test "UserPromptSubmit で2つの clone の見張りが動くと、出力を1つの JSON にまとめる" t_user_prompt_merge
 run_test "性能:登録していない clone の会話で、起動のプログラムの1回の時間の平均が1秒以内である" t_perf_unregistered
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

@@ -11,6 +11,10 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-ship-watch-before-stop.sh"
@@ -59,43 +63,15 @@ code=0
 [ -f "$FAKE_GH_DIR/$f.exit" ] && code=$(cat "$FAKE_GH_DIR/$f.exit")
 exit "$code"
 GH
-chmod +x "$BIN/gh"
 export FAKE_GH_DIR="$FIX"
-# PATH は : で区切るので、ドライブ文字の形(C:/...)ではなく mktemp が返した形で足す
-export PATH="$TMP_ROOT/bin:$PATH"
-[ "$(command -v gh)" = "$TMP_ROOT/bin/gh" ] || {
-    printf '偽の gh が PATH の先頭に来ていない: %s\n' "$(command -v gh)"
-    exit 1
-}
+use_stub_gh
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
+RUN_TEST_SETUP=reset_state
 
 reset_state() {
     [ ! -d "$OUT" ] || git -C "$REPO" worktree remove --force "$OUT"
     rm -rf "${FIX:?}"/* "$REPO/.claude/.state" "$REC_DIR"
     git -C "$REPO" checkout -q fix/x
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
 }
 
 set_pr() { # <state> <mergeStateStatus> <reviewDecision> <自動マージの予約 yes|no> [<本文>] [<head>] [<headRefName>]
@@ -155,17 +131,17 @@ t_pending_blocks_once() {
     expect_rc 2 "所有者の次の依頼の返答で同じ状態"
 }
 
-# 検査の結果を待つスクリプトの心拍のファイルに、いまから <秒> 前の時刻を書く
-set_checks_beat() { # <秒>
+# 検査の結果か承認を待つスクリプトの心拍のファイルに、現在から <秒> 前の時刻を書く
+set_beat() { # <checks か approval> <秒>
     mkdir -p "$REPO/.claude/.state/ship-watch"
-    echo $(($(date +%s) - $1)) >"$REPO/.claude/.state/ship-watch/checks-wait-42"
+    echo $(($(date +%s) - $2)) >"$REPO/.claude/.state/ship-watch/$1-wait-42"
 }
 
 t_checks_wait_passes_when_nothing_pending() {
     # codeql-complete のように、まだ一覧に出ていない必須の検査を待っているとき
     set_pr OPEN BLOCKED APPROVED yes
     set_checks size-check=pass
-    set_checks_beat 30
+    set_beat checks 30
     run_hook p-1
     expect_rc 0 "出ている検査がすべて通り、自動マージの予約がある"
     set_pr OPEN BLOCKED REVIEW_REQUIRED yes
@@ -177,7 +153,7 @@ t_checks_wait_passes_when_nothing_pending() {
     set_pr OPEN DIRTY APPROVED yes
     run_hook p-4
     expect_rc 0 "main と衝突している"
-    set_checks_beat 600
+    set_beat checks 600
     run_hook p-5
     expect_rc 2 "心拍が古く、main と衝突している"
 }
@@ -194,7 +170,7 @@ t_pending_with_other_pr_checks_wait_blocks() {
 t_approval_beat_does_not_pass_pending() {
     set_pr OPEN BLOCKED REVIEW_REQUIRED yes
     set_checks size-check=pending
-    set_beat 0
+    set_beat approval 0
     run_hook
     expect_rc 2 "承認を待つコマンドだけが動いていて、結果の出ていない検査がある"
     expect_err "検査の結果を待つコマンドが動いていません"
@@ -225,12 +201,6 @@ t_merging_blocks() {
     expect_err "マージされるまで見届けを続けて"
 }
 
-# 承認を待つスクリプトの心拍のファイルに、いまから <秒> 前の時刻を書く
-set_beat() { # <秒>
-    mkdir -p "$REPO/.claude/.state/ship-watch"
-    echo $(($(date +%s) - $1)) >"$REPO/.claude/.state/ship-watch/approval-wait-42"
-}
-
 t_review_required_without_wait_blocks() {
     set_pr OPEN BLOCKED REVIEW_REQUIRED yes
     set_checks size-check=pass gitleaks=skipping
@@ -245,7 +215,7 @@ t_review_required_without_wait_blocks() {
 t_review_required_with_wait_passes() {
     set_pr OPEN BLOCKED REVIEW_REQUIRED yes
     set_checks size-check=pass gitleaks=skipping
-    set_beat 30
+    set_beat approval 30
     run_hook
     expect_rc 0 "承認を待つコマンドが動いている"
 }
@@ -253,7 +223,7 @@ t_review_required_with_wait_passes() {
 t_review_required_with_stale_wait_blocks() {
     set_pr OPEN BLOCKED REVIEW_REQUIRED yes
     set_checks size-check=pass
-    set_beat 600
+    set_beat approval 600
     run_hook
     expect_rc 2 "心拍が10分前で、承認を待つコマンドが止まっている"
     expect_err "承認を待つコマンドが動いていません"
@@ -266,7 +236,7 @@ t_gate_red_without_wait_blocks() {
     run_hook
     expect_rc 2 "承認待ちのゲートだけが赤で、承認を待つコマンドが動いていない"
     expect_err "PR #42 は所有者の承認を待っていますが"
-    set_beat 0
+    set_beat approval 0
     run_hook p-2
     expect_rc 0 "承認を待つコマンドが動いている"
 }
@@ -400,13 +370,7 @@ t_outside_expected_list_not_used() {
     expect_rc 2 "会話の作業フォルダの期待一覧で承認待ちのゲートの検査だけが赤"
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 run_test "結果待ちの検査があれば、同じ返答の中で1回だけ止める" t_pending_blocks_once
 run_test "結果待ちの検査が一覧に無くても、検査の結果を待つコマンドが動いていれば通す" t_checks_wait_passes_when_nothing_pending
@@ -432,5 +396,4 @@ run_test "外の作業フォルダのブランチで PR を探す" t_outside_bra
 run_test "外の作業フォルダで待つコマンドが動いているかを見て、外の作業フォルダでの動かし方を書く" t_outside_wait_beat
 run_test "承認待ちのゲートの一覧は、会話の作業フォルダから読む" t_outside_expected_list_not_used
 
-printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+finish_tests

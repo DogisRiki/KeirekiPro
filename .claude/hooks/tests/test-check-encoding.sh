@@ -7,22 +7,10 @@
 # 前提: bash・perl(JSON::PP)・iconv。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../scripts/tests/lib-check.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-encoding.sh"
-
-pass=0
-fail=0
-
-ok() {
-    pass=$((pass + 1))
-    printf 'ok: %s\n' "$1"
-}
-
-ng() { # <場合の名前> <理由>
-    fail=$((fail + 1))
-    printf 'FAIL: %s\n' "$1"
-    printf '    %s\n' "$2"
-}
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -65,6 +53,4 @@ expect "場合6: .md のファイルの不正な UTF-8 のバイト列を止め�
 printf '# \xff\n' >"$TMP/café.md"
 expect "場合7: 名前に é を含む .md のファイルの不正な UTF-8 のバイト列を止める" "$TMP/café.md" 2
 
-echo
-echo "成功 ${pass} 件 / 失敗 ${fail} 件"
-[ "$fail" -eq 0 ]
+finish_tests

@@ -10,9 +10,12 @@
 # 前提: bash・perl(JSON::PP)。ホストの Git Bash からも Linux からも実行できる。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../scripts/tests/lib-check.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-waiting-section-before-stop.sh"
-SETTINGS="$(cd "$(dirname "$0")/../../.." && pwd)/.claude/settings.json"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 LOG="$TMP_ROOT/transcript.jsonl"
@@ -20,19 +23,6 @@ FENCE='```'
 ANSWER=cg-aaaa
 SCREEN=cg-bbbb
 OTHER=cg-cccc
-
-pass=0
-fail=0
-
-ok() {
-    pass=$((pass + 1))
-    printf 'ok: %s\n' "$1"
-}
-
-ng() { # <テスト名> <理由>
-    fail=$((fail + 1))
-    printf 'FAIL: %s(%s)\n' "$1" "$2"
-}
 
 # 会話の記録に1行追加する。ENTRY はセッションの起動元で、SIDE が1ならサブエージェントの行にする
 row() {
@@ -72,20 +62,6 @@ enter() { # <セクションの名前> <id>
     row moved
 }
 
-run_hook() { # <最後の返事> [<会話の記録のパス>]
-    local json
-    json=$(MSG="$1" FILE="${2-$LOG}" perl -MJSON::PP -e '
-        my ($m, $f) = @ENV{qw(MSG FILE)};
-        utf8::decode($m);
-        print JSON::PP->new->utf8->canonical->encode({
-            hook_event_name => "Stop", stop_hook_active => JSON::PP::false,
-            last_assistant_message => $m, transcript_path => $f,
-        });
-    ')
-    ERR=$(printf '%s' "$json" | bash "$HOOK" 2>&1 >/dev/null)
-    CODE=$?
-}
-
 expect() { # <テスト名> <pass|enter|leave> <最後の返事>
     local want=2 text=
     case "$2" in
@@ -93,7 +69,7 @@ expect() { # <テスト名> <pass|enter|leave> <最後の返事>
         enter) text='待つ前に移動する' ;;
         leave) text='元の一覧に移動する' ;;
     esac
-    run_hook "$3"
+    run_stop_hook "$3"
     if [ "$CODE" != "$want" ]; then
         ng "$1" "終了コード $CODE、期待 $want: $ERR"
     elif [ "$want" = 0 ] && [ -n "$ERR" ]; then
@@ -212,19 +188,8 @@ expect 'ターミナルのセッションは通す' pass "$QUESTION"
 new_log
 printf '{"broken\n' >>"$LOG"
 expect '読めない行があっても、ほかの行で判定する' enter "$QUESTION"
-run_hook "$QUESTION" "$TMP_ROOT/none.jsonl"
-if [ "$CODE" = 0 ]; then ok '会話の記録が無いときは通す'; else ng '会話の記録が無いときは通す' "終了コード $CODE"; fi
+run_stop_hook "$QUESTION" "$TMP_ROOT/none.jsonl"
+check '会話の記録が無いときは通す' "$CODE" 0
+check 'settings.json の Stop に登録されている' "$(hook_matchers Stop check-waiting-section-before-stop.sh)" '(なし)'
 
-if perl -MJSON::PP -e '
-    local $/;
-    open my $fh, "<", $ARGV[0] or exit 1;
-    my $d = JSON::PP::decode_json(<$fh>);
-    exit !grep { $_->{command} =~ /check-waiting-section-before-stop\.sh/ } map { @{ $_->{hooks} } } @{ $d->{hooks}{Stop} };
-' "$SETTINGS"; then
-    ok 'settings.json の Stop に登録されている'
-else
-    ng 'settings.json の Stop に登録されている' '登録が無い'
-fi
-
-printf '合計: ok=%d FAIL=%d\n' "$pass" "$fail"
-[ "$fail" = 0 ]
+finish_tests

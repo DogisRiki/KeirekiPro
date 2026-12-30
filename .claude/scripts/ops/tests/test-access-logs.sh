@@ -23,17 +23,8 @@ AWS
 chmod +x "$TMP_ROOT/bin/aws"
 export PATH="$TMP_ROOT/bin:$PATH"
 
-pass=0
-fail=0
-check() {
-    if [ "$2" = "$3" ]; then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$1"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n    得た値: %s\n    期待: %s\n' "$1" "$2" "$3"
-    fi
-}
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 run() {
     OUT=$(bash "$SCRIPT" "$@" 2>"$TMP_ROOT/err")
     RC=$?
@@ -94,5 +85,4 @@ for args in "2026-12-14 10:30" "2026/12/14 10:30 x" "2026-12-14 1030 x" "2026-13
     check "呼び方の誤りは 64 で終わる: ${args}" "$RC" 64
 done
 
-printf '\n%s 件成功、%s 件失敗\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+finish_tests

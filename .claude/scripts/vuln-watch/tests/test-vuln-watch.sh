@@ -4,13 +4,10 @@
 # 入口のスクリプト(vuln-watch.pl)の結合テスト
 #
 # 実行: bash .claude/scripts/vuln-watch/tests/test-vuln-watch.sh
-# テストの場合ごとに、一時フォルダに、偽の curl と偽の gh を置いて PATH の先頭にし、origin にする裸のリポジトリと、
-# それを origin に持つ git のリポジトリを作り、部品の見本(fixtures/test-vuln-watch/repo/)を main に置く。
-# HOME を空の一時フォルダに替え、git のシステムの設定を読ませない。今の時刻は KP_VULN_WATCH_TEST_NOW で決める。
 # 本物のネットワークと GitHub には出ない。
 # 前提: bash・perl(JSON::PP)・git
 #
-# 場合を選んで流す: KP_TEST_CASE='verdicts failures' bash .claude/scripts/vuln-watch/tests/test-vuln-watch.sh
+# 場合を選んで流す: KP_TEST_CASE='samples failures' bash .claude/scripts/vuln-watch/tests/test-vuln-watch.sh
 # 空白で区切った名前の場合だけを流す。どの場合にも合わない名前があれば、何も流さずに終了コード 2 で終わる
 # =====================================================================
 set -u
@@ -19,15 +16,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 VW="$(cd "$HERE/.." && pwd)/vuln-watch.pl"
 FIX="$HERE/fixtures"
 VFIX="$FIX/test-vuln-watch"
-TMP_ROOT=$(mktemp -d)
-trap 'rm -rf "$TMP_ROOT"' EXIT
-WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd -P; })
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
+# shellcheck source=.claude/scripts/vuln-watch/tests/lib-vuln-watch.sh
+. "$(dirname "$0")/lib-vuln-watch.sh"
 
 export KP_VULN_WATCH_TEST_NOW=2026-11-04T12:00:00Z
 # NVD への要求の間に待つ秒数を 0 にする。見本に NVD の応答は無く、待つとテストが遅くなるだけである
 export KP_VULN_WATCH_NVD_WAIT=0
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
 KEV_URL=https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
 JPCERT_URL=https://www.jpcert.or.jp/rss/jpcert.rdf
@@ -36,63 +32,15 @@ CVEMON_URL=https://cvemon.intruder.io/rss/cvetrends/latest
 CVE_URL=https://cveawg.mitre.org/api/cve/
 GHSA_URL='https://api.github.com/advisories?cve_id='
 
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
-
-# 標準入力の JSON を $d に読み、perl の式を評価した値を出す: pj '<式>'
-pj() {
-    perl -MJSON::PP -e '
-        my $d = JSON::PP->new->utf8->decode(do { local $/; <STDIN> });
-        binmode STDOUT, ":encoding(UTF-8)";
-        # 式の中の日本語を文字として読むため、式を UTF-8 として解く
-        my $src = $ARGV[0];
-        utf8::decode($src);
-        my $v = eval $src;
-        die $@ if $@;
-        print defined $v ? $v : "<undef>";
-    ' "$1"
-}
-
 # フォルダの中のファイルとフォルダの名前を、. で始まる名前も含めて、名前の順に1行ずつ出す。フォルダが無いときは何も出さない
 names() {
     [ -d "$1" ] || return 0
     (shopt -s nullglob dotglob; cd "$1" && for f in *; do printf '%s\n' "$f"; done) | LC_ALL=C sort
 }
 
-# URL の英数字でない文字を _ に替えた、偽の curl の見本の名前を出す
-sample() { printf '%s/%s' "$KP_FAKE_CURL_DIR" "$(printf '%s' "$1" | perl -pe 's/[^A-Za-z0-9]/_/g')"; }
-
-# 偽の curl の見本を置く: put <URL> <状態> <本文のファイル>
-put() {
-    printf '%s' "$2" >"$(sample "$1").status"
-    cp "$3" "$(sample "$1").body"
-}
-
-# git を静かに動かす: g <リポジトリ> <引数...>
-g() { git -C "$@" >/dev/null 2>&1 || { echo "git の準備に失敗した: $*" >&2; exit 2; }; }
-
 # 場合ごとの一時フォルダを作り、偽の curl と偽の gh と見本を置き、origin にする裸のリポジトリと、それを origin に持つリポジトリを作る
-ORIG_PATH=$PATH
-CASE_NO=0
 newcase() {
-    CASE_NO=$((CASE_NO + 1))
-    CASE="$WORK/c$CASE_NO"
-    mkdir -p "$CASE/bin" "$CASE/curl" "$CASE/gh" "$CASE/home"
-    cp "$FIX/fake-curl.sh" "$CASE/bin/curl"
-    cp "$FIX/fake-gh.sh" "$CASE/bin/gh"
-    chmod +x "$CASE/bin/curl" "$CASE/bin/gh"
-    # PATH は : で区切るので、C:/ の形でなく、bash の形の場所を置く
-    export PATH="$TMP_ROOT/c$CASE_NO/bin:$ORIG_PATH"
-    if [ "$(command -v curl)" != "$TMP_ROOT/c$CASE_NO/bin/curl" ] || [ "$(command -v gh)" != "$TMP_ROOT/c$CASE_NO/bin/gh" ]; then
-        echo "偽の curl と偽の gh が PATH の先頭にない: $(command -v curl) $(command -v gh)" >&2
-        exit 2
-    fi
-    export HOME="$CASE/home"
-    export KP_FAKE_CURL_DIR="$CASE/curl" KP_FAKE_GH_DIR="$CASE/gh" KP_FAKE_CURL_LOG="$CASE/curl.log"
-    unset KP_FAKE_CURL_DELAY KP_FAKE_GH_FAIL
+    stub_case curl gh
     put "$KEV_URL" 200 "$VFIX/kev.json"
     put "$JPCERT_URL" 200 "$VFIX/jpcert.rdf"
     put "$IPA_URL" 200 "$VFIX/ipa.rdf"
@@ -134,7 +82,6 @@ collect() {
     (cd "$CASE/repo" && perl "$VW" collect >"$CASE/out.json" 2>"$CASE/err.txt"; echo $? >"$CASE/rc")
 }
 
-out() { pj "$1" <"$CASE/out.json"; }
 # collect が出した材料の material.json を読む
 mat() { pj "$1" <"$(out '$d->{material}')"; }
 # collect が出した項目のファイルを、material.json の parts の順にすべて読む。項目の鍵ごとの項目を %e に置いて式を評価する
@@ -177,10 +124,8 @@ rejects() {
     check "$1(標準エラー)" "$(cat "$CASE/show.err")" "$3"
 }
 
-CASES=''
-addcase() { CASES="$CASES $1"; }
-
-case_verdicts() {
+# 時間を短くするために、1回の collect の結果を続けて確認する
+case_samples() {
     newcase
     collect
     local name="部品の版が範囲に入る項目が affected、範囲が無い項目が undeterminable、コンテナの脆弱性の Issue がある項目が affected、名前の合わない項目が unrelated、article_ok が偽の項目が undeterminable で入り、扱っている PR と Issue の番号が入る"
@@ -212,35 +157,20 @@ case_verdicts() {
     check "$name(項目の数)" "$(out '$d->{entries}')" "10"
     check "$name(材料の parts が、出した場所と同じ)" "$(mat 'join " ", @{ $d->{parts} }')" "$(out '$d->{parts}[0]')"
     check "$name(作業の場所を残さない)" "$(names "$CASE/repo/.claude/.state/vuln-watch/$(out '$d->{run}')" | tr '\n' ' ')" "entries-1.json material.json "
-}
-addcase verdicts
 
-case_not_affected() {
-    newcase
-    collect
-    local name="すべての in_range が偽の部品だけを持つ項目が not_affected で入り、in_range が偽の部品と null の部品を持つ項目が undeterminable で入る"
+    name="すべての in_range が偽の部品だけを持つ項目が not_affected で入り、in_range が偽の部品と null の部品を持つ項目が undeterminable で入る"
     check "$name(判定の案)" "$(ent 'join " ", map { "$_=$e{$_}{suggested}" } qw(CVE-2026-2040 CVE-2026-2041)')" \
         "CVE-2026-2040=not_affected CVE-2026-2041=undeterminable"
     check "$name(部品)" \
         "$(ent 'join " ", map { my $k = $_; map { "$k:$_->{key}=" . (defined $_->{in_range} ? ($_->{in_range} ? "true" : "false") : "null") } @{ $e{$k}{matches} } } qw(CVE-2026-2040 CVE-2026-2041)')" \
         "CVE-2026-2040:npm:react=false CVE-2026-2041:npm:react=false CVE-2026-2041:image:debian=null"
-}
-addcase not_affected
 
-case_kev_names() {
-    newcase
-    collect
-    local name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目で、KEV の本文の vendorProject の Golang と product の Go が %kev_names に入り、image:golang が matches に入る"
+    name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目で、KEV の本文の vendorProject の Golang と product の Go が %kev_names に入り、image:golang が matches に入る"
     check "$name(KEV の項目にならない)" "$(ent 'join " ", map { $_->{source} } @{ $e{"CVE-2026-2010"}{sources} }')" "jpcert"
     check "$name(部品)" "$(ent 'join " ", map { $_->{key} } @{ $e{"CVE-2026-2010"}{matches} }')" "image:golang"
     check "$name(判定の案)" "$(ent '$e{"CVE-2026-2010"}{suggested}')" "undeterminable"
-}
-addcase kev_names
 
-case_products() {
-    newcase
-    collect
-    local name="材料の項目が、feeds.pl の descriptions と article_text と、製品の名前と範囲を持つ products を持つ"
+    name="材料の項目が、feeds.pl の descriptions と article_text と、製品の名前と範囲を持つ products を持つ"
     check "$name(CVE の記録の説明)" "$(ent '$e{"CVE-2026-2001"}{descriptions}{"CVE-2026-2001"}')" "Next.js before 15.5.3 allows authorization bypass."
     check "$name(記事の本文)" "$(ent '$e{"CVE-2026-2010"}{article_text} =~ /Go の脆弱性/ ? "ok" : $e{"CVE-2026-2010"}{article_text} // "<undef>"')" "ok"
     # npm:next に範囲を当てたのは GitHub の勧告なので、GitHub の勧告の製品が先に並ぶ
@@ -249,23 +179,13 @@ case_products() {
         "github:npm:next:1 cna:vercel:next.js:1"
     check "$name(GitHub の勧告の範囲)" "$(ent 'my $r = $e{"CVE-2026-2001"}{products}[0]{ranges}[0]; "$r->{vulnerable_version_range}/$r->{first_patched_version}"')" \
         ">= 15.0.0, < 15.5.3/15.5.3"
-}
-addcase products
 
-case_kev() {
-    newcase
-    collect
-    local name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目の kev に、その dateAdded が入る。KEV のどこにも無い番号だけを持つ項目の kev が null になる"
+    name="20日前に KEV に載った CVE の番号を持つ JPCERT/CC の直近7日の項目の kev に、その dateAdded が入る。KEV のどこにも無い番号だけを持つ項目の kev が null になる"
     check "$name(20日前に KEV に載った番号の項目)" "$(ent '$e{"CVE-2026-2010"}{kev}')" "2026-10-15"
     check "$name(KEV の項目)" "$(ent '$e{"CVE-2026-2003"}{kev}')" "2026-11-03"
     check "$name(KEV のどこにも無い番号の項目)" "$(ent 'join " ", map { exists $e{$_}{kev} ? $e{$_}{kev} // "null" : "<none>" } qw(CVE-2026-2020 CVE-2026-2040 CVE-2026-2060)')" "null null null"
-}
-addcase kev
 
-case_origins() {
-    newcase
-    collect
-    local name="products に、リポジトリの部品に当たらない製品の範囲と直った版が入る。origins に、KEV の notes の URL、記事の URL、vendor-advisory の URL の順に URL が並び、cvemon のページの URL が入らない。ほかの URL がある番号には cve.org の URL が入らない"
+    name="products に、リポジトリの部品に当たらない製品の範囲と直った版が入る。origins に、KEV の notes の URL、記事の URL、vendor-advisory の URL の順に URL が並び、cvemon のページの URL が入らない。ほかの URL がある番号には cve.org の URL が入らない"
     check "$name(部品に当たらない製品)" \
         "$(ent 'join " ", map { "$_->{from}:$_->{vendor}:$_->{product}:" . scalar(@{ $_->{ranges} }) . ":" . ($_->{fixed} // "null") } @{ $e{"CVE-2026-2003"}{products} }')" \
         "cna:microsoft:windows_11:2:10.0.22631.4567, 10.0.26100.1234 cna:microsoft:windows_server_2019:1:null"
@@ -285,13 +205,8 @@ case_origins() {
     name="cvemon だけに載り、vendor-advisory の URL を持たない番号の項目の origins に、その番号の cve.org の URL が入る"
     check "$name" "$(ent 'join " ", map { @{ $e{$_}{origins} } } qw(CVE-2026-2040 CVE-2026-2041)')" \
         "https://www.cve.org/CVERecord?id=CVE-2026-2040 https://www.cve.org/CVERecord?id=CVE-2026-2041"
-}
-addcase origins
 
-case_name_hits() {
-    newcase
-    collect
-    local name="題名に Valkey を含み、表に名前の無い製品の項目の name_hits に image:valkey/valkey が入る。4文字より短い名前の部品の鍵は name_hits に入らない"
+    name="題名に Valkey を含み、表に名前の無い製品の項目の name_hits に image:valkey/valkey が入る。4文字より短い名前の部品の鍵は name_hits に入らない"
     # 見本の frontend/pnpm-lock.yaml の npm の部品は next と react と ws の3件で、package.json の pnpm を合わせて4件になる
     check "$name(部品の一覧に、Valkey のイメージと、名前の短い部品を含む npm の部品がある)" \
         "$(mat 'join " ", (grep { $_ eq "image:valkey/valkey" } @{ $d->{inventory}{keys} }), $d->{inventory}{counts}{npm}')" \
@@ -303,7 +218,7 @@ case_name_hits() {
     check "$name(題名の Next.js の Next が語として合う)" "$(ent 'join " ", @{ $e{"CVE-2026-2001"}{name_hits} }')" "npm:next"
     check "$name(名前が出ない項目)" "$(ent 'scalar @{ $e{"CVE-2026-2020"}{name_hits} }')" "0"
 }
-addcase name_hits
+addcase samples
 
 case_two_cves() {
     newcase
@@ -638,20 +553,5 @@ allowed-tools: Read, Write, Bash(perl .claude/scripts/vuln-watch/vuln-watch.pl *
 }
 addcase skill
 
-run_cases="$CASES"
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for want in $KP_TEST_CASE; do
-        case " $CASES " in
-            *" $want "*) ;;
-            *) echo "当たる場合が無い: $want(場合: $CASES)" >&2; exit 2 ;;
-        esac
-    done
-    run_cases="$KP_TEST_CASE"
-fi
-for c in $run_cases; do
-    "case_$c"
-done
-
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+run_cases
+finish_tests

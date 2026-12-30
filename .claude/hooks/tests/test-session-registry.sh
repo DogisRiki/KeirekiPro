@@ -9,6 +9,8 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR KP_SESSION_ID
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/session-registry.sh"
@@ -38,29 +40,10 @@ STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/k
 OTHER_STATE="$(git -C "$OTHER_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 WT_GITDIR="$(git -C "$WT_DIR" rev-parse --path-format=absolute --git-dir)"
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
+RUN_TEST_SETUP=reset_state
 
 reset_state() {
     rm -rf "$STATE" "$OTHER_STATE" "$WT_GITDIR/keirekipro-parallel"
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
 }
 
 payload() { # <hook_event_name> <session_id> <cwd> [<追加のキー> <値>]...
@@ -391,6 +374,8 @@ t_write_failure_does_nothing() {
     expect_rc0
 }
 
+check_case_names
+
 echo "--- 記録を作る・書き直す・消す(要件3.6・4.3・5.1)"
 run_test "SessionStart で記録ができ additionalContext にIDが出る" t_session_start_creates_record
 run_test "SessionStart で記録がすでにあれば last_seen だけを書き直す" t_session_start_existing_updates_last_seen
@@ -417,6 +402,4 @@ run_test "git のリポジトリの外では何もせずに終了コード0で�
 run_test "誤った入力では何もせずに終了コード0で終わる" t_bad_input_does_nothing
 run_test "記録を書けないときは何もせずに終了コード0で終わる" t_write_failure_does_nothing
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

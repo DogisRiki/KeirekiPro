@@ -211,6 +211,12 @@ wait_past_utc_midnight() {
 # CASE_HOOK に入れて使う
 show_case() { echo "[$1]"; }
 
+# 標準入力の JSON を d に読み、式の値を出力する。使い方: js '<式>'
+js() { node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); const v = eval(process.argv[1]); console.log(typeof v === "string" ? v : JSON.stringify(v))' "$1"; }
+
+# PC の git の設定に名前と署名があっても同じ結果になるように、git を実行する
+g() { git -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false "$@"; }
+
 # 使い方: run_cases_in_parallel <テストのファイル>
 # テストのファイルの「if want <名前>; then」の行から場合の名前を読み、場合ごとに KP_TEST_CASE を設定してテストを起動し、
 # CPU の数だけ同時に実行する。出力は、すべての場合が終了してから、ファイルに書かれた順に表示する。

@@ -10,27 +10,17 @@
 # 前提: bash・perl(JSON::PP)。ホストの Git Bash からも Linux からも流せる。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../scripts/tests/lib-check.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/check-repeated-request-before-stop.sh"
-SETTINGS="$(cd "$(dirname "$0")/../../.." && pwd)/.claude/settings.json"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 LOG="$TMP_ROOT/transcript.jsonl"
 FENCE='```'
 TAG='[repeated-request]'
-
-pass=0
-fail=0
-
-ok() {
-    pass=$((pass + 1))
-    printf 'ok: %s\n' "$1"
-}
-
-ng() { # <テスト名> <理由>
-    fail=$((fail + 1))
-    printf 'FAIL: %s(%s)\n' "$1" "$2"
-}
 
 # 会話の記録に1行足す
 row() { # <種類> <文>
@@ -68,23 +58,14 @@ NOTICE='<task-notification>
 
 new_log() { : >"$LOG"; }
 
-# フックを動かす。CODE と ERR に結果を入れる
-run_hook() { # <最後の返事> [<会話の記録のパス>]
-    local json
-    json=$(MSG="$1" FILE="${2-$LOG}" perl -MJSON::PP -e '
-        my ($m, $f) = @ENV{qw(MSG FILE)};
-        utf8::decode($m);
-        print JSON::PP->new->utf8->canonical->encode({
-            hook_event_name => "Stop", stop_hook_active => JSON::PP::false,
-            last_assistant_message => $m, transcript_path => $f,
-        });
-    ')
-    ERR=$(printf '%s' "$json" | bash "$HOOK" 2>&1 >/dev/null)
-    CODE=$?
+new_exchange() { # <所有者の入力> <Claude の返事>
+    new_log
+    row owner "$1"
+    row claude "$2"
 }
 
 expect() { # <テスト名> <期待する終了コード> <最後の返事>
-    run_hook "$3"
+    run_stop_hook "$3"
     if [ "$CODE" != "$2" ]; then
         ng "$1" "終了コード $CODE、期待 $2: $ERR"
     elif [ "$2" = 0 ] && [ -n "$ERR" ]; then
@@ -110,9 +91,7 @@ $STEPS"
 
 # 所有者の入力、依頼の返事、通知の順に並べた記録を作る
 after_request() { # [<依頼の返事>]
-    new_log
-    row owner 'しました'
-    row claude "${1-$FIRST}"
+    new_exchange 'しました' "${1-$FIRST}"
     row notice "$NOTICE"
 }
 
@@ -174,9 +153,7 @@ row claude "$FIRST"
 row notice_old "$NOTICE"
 expect "記録に入力の出どころの欄が無くても、通知の文で見分けて止める" 2 "$AGAIN"
 
-new_log
-row owner 'しました'
-row claude "$FIRST"
+new_exchange 'しました' "$FIRST"
 row notice_old '<agent-message from="a1">
 報告
 </agent-message>'
@@ -186,9 +163,7 @@ HANDBACK='Another Claude session sent a message:
 <agent-message from="a1">
 [Subagent hand-back] 報告
 </agent-message>'
-new_log
-row owner 'しました'
-row claude "$FIRST"
+new_exchange 'しました' "$FIRST"
 row handback "$HANDBACK"
 expect "補助役が仕事を返した報告(isMeta の行)への返事でも止める" 2 "$AGAIN"
 
@@ -233,15 +208,11 @@ row stop_hook 'Stop hook feedback:
 expect "ほかのフックだけが止めたあとは、まだ止める" 2 "$AGAIN"
 
 echo "--- 所有者の入力のあと"
-new_log
-row owner 'しました'
-row claude "$FIRST"
+new_exchange 'しました' "$FIRST"
 row owner '手順をもう一度教えて'
 expect "所有者が聞き直したときは、同じ手順を通す" 0 "$AGAIN"
 
-new_log
-row owner 'しました'
-row claude "$FIRST"
+new_exchange 'しました' "$FIRST"
 row owner 'なんで?'
 row claude '前の適用が途中で失敗したためです。'
 row notice "$NOTICE"
@@ -251,16 +222,12 @@ after_request
 row queued_owner '手順をもう一度教えて'
 expect "返答の途中で所有者の入力が届いたときは通す" 0 "$AGAIN"
 
-new_log
-row owner 'しました'
-row claude "$FIRST"
+new_exchange 'しました' "$FIRST"
 row claude '集計を裏で動かしています。'
 row notice "$NOTICE"
 expect "前の返答の途中の文にだけ書いた依頼を、最後の返事に書き直すのを通す" 0 "$AGAIN"
 
-new_log
-row owner 'しました'
-row claude '適用の準備をしています。'
+new_exchange 'しました' '適用の準備をしています。'
 row helper "$FIRST"
 row notice "$NOTICE"
 expect "補助役の会話の文とは比べない" 0 "$AGAIN"
@@ -314,9 +281,7 @@ POINTER='Issue 696 の項目に1つチェックを付けました。PR #1271 の
 
 Issue 1281 の2つの問いへの答えを、上の返事で待っています。1つは起票のあとに画面に出す中身、もう1つはセキュリティの穴を起票するかです。'
 
-new_log
-row owner '/start #1281'
-row claude "$QUESTIONS"
+new_exchange '/start #1281' "$QUESTIONS"
 row notice "$NOTICE"
 expect "補助役の終わりの通知への返事に、同じ2つの問いがあれば止める" 2 "$REPEAT"
 expect "通知への返事で、問いが何についての問いかを1行で書いたものは通す" 0 "$POINTER"
@@ -338,9 +303,7 @@ expect "前の問いと違う新しい問いは通す" 0 'Issue 696 の点検で
 ## してほしいこと
 上の問いに答えてください。AIは、答えをIssue 1281 の本文の「決めた方式」に書き足してから実装を始めます。'
 
-new_log
-row owner '/start #1281'
-row claude "$QUESTIONS"
+new_exchange '/start #1281' "$QUESTIONS"
 row owner 'kihyou'
 expect "所有者が別のことを頼んだあとの返事に、同じ2つの問いがあれば止める" 2 "Issue を1件起票しました。
 
@@ -349,9 +312,7 @@ expect "所有者が別のことを頼んだあとの返事で、問いが何に
 
 $POINTER"
 
-new_log
-row owner '/start #1281'
-row claude '調べています。'
+new_exchange '/start #1281' '調べています。'
 row claude "$QUESTIONS"
 row owner '全部推奨'
 row claude 'Issue の本文に書き足しました。'
@@ -375,9 +336,7 @@ AIは、作業ブランチを最新の main から作成しました。
 NEW_POINTER='集計が完了しました。
 
 Issue 1281 の質問へのご回答を、上の返事でお待ちしています。起票後に画面に表示する内容についての質問です。'
-new_log
-row owner '/start #1281'
-row claude "$NEW_QUESTIONS"
+new_exchange '/start #1281' "$NEW_QUESTIONS"
 row notice "$NOTICE"
 expect "「## 質問」の見出しの同じ質問があれば止める" 2 "集計が完了しました。
 
@@ -446,7 +405,7 @@ after_request 'Issue 12 の質問へのご回答をお待ちしています。'
 expect "質問が何についての質問かを書いた短い1行は、続けて書いても通す" 0 'Issue 12 の質問へのご回答をお待ちしています。'
 
 echo "--- 記録を読めないとき"
-run_hook "$AGAIN" "$TMP_ROOT/none.jsonl"
+run_stop_hook "$AGAIN" "$TMP_ROOT/none.jsonl"
 if [ "$CODE" = 0 ]; then ok "記録が無ければ通す"; else ng "記録が無ければ通す" "終了コード $CODE"; fi
 after_request
 printf '{"type":"user", 壊れた行\n' >>"$LOG"
@@ -455,14 +414,6 @@ new_log
 expect "記録が空なら通す" 0 "$AGAIN"
 
 echo "--- 登録"
-count=$(perl -MJSON::PP -e '
-    open my $fh, "<:raw", $ARGV[0] or die; local $/;
-    my $s = JSON::PP->new->utf8->decode(<$fh>);
-    my $want = q{bash "${CLAUDE_PROJECT_DIR}/.claude/hooks/check-repeated-request-before-stop.sh"};
-    print scalar grep { $_->{command} eq $want && $_->{timeout} == 20 } map { @{ $_->{hooks} } } @{ $s->{hooks}{Stop} };
-' "$SETTINGS")
-if [ "$count" = 1 ]; then ok "settings.json の Stop に登録されている"; else ng "settings.json の Stop に登録されている" "$count 個"; fi
+check "settings.json の Stop に登録されている" "$(hook_matchers Stop check-repeated-request-before-stop.sh 20)" "(なし)"
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

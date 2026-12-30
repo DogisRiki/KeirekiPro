@@ -9,6 +9,8 @@
 # 前提: bash・perl(JSON::PP、Time::Local)。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/resume-after-usage-limit.sh"
 TMP_ROOT=$(mktemp -d)
@@ -21,26 +23,8 @@ MARKER='[resume-after-usage-limit]'
 NOW=$(perl -MTime::Local -e 'print timelocal(0, 0, 13, 19, 9, 2026)')
 MARGIN=180
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    rm -f "$TRANSCRIPT"
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+reset_transcript() { rm -f "$TRANSCRIPT"; }
+RUN_TEST_SETUP=reset_transcript
 
 payload() { # <hook_event_name> <last_assistant_message> [<追加のキー> <値>]...
     perl -MJSON::PP -e '
@@ -373,6 +357,8 @@ t_grace_probe_wakes() {
 
 export TRANSCRIPT
 
+check_case_names
+
 echo "--- 上限の時刻の読み方(StopFailure)"
 run_test "時と分の時刻は今日のその時刻" t_session_time_today
 run_test "過ぎた時刻は明日のその時刻" t_session_hour_only_tomorrow
@@ -420,6 +406,4 @@ run_test "所有者の新しい指示で起こした回数を数え直す" t_own
 run_test "StopFailure で会話の記録が無くても起こす" t_wakes_without_transcript
 run_test "猶予の知らせで止まったら確かめのために起こす" t_grace_probe_wakes
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

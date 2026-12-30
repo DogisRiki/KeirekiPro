@@ -8,6 +8,8 @@
 # 前提: bash・perl(JSON::PP)・git。
 # =====================================================================
 set -u
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/protect-main.sh"
 TMP_ROOT=$(mktemp -d)
@@ -231,15 +233,8 @@ git push -q origin fix/sample" "$FORM_MSG"
 done
 
 echo "--- settings.json の登録"
-SETTINGS="$(cd "$(dirname "$0")/../.." && pwd)/settings.json"
-if perl -MJSON::PP -0777 -ne '
-    my $d = JSON::PP::decode_json($_);
-    for my $g (@{ $d->{hooks}{PreToolUse} }) {
-        next unless grep { ($_->{command} // "") =~ m{/protect-main\.sh"\z} } @{ $g->{hooks} };
-        $on{$_} = 1 for split /\s*\|\s*/, $g->{matcher} // "";
-    }
-    END { exit($on{Bash} && $on{PowerShell} ? 0 : 1) }
-' "$SETTINGS"; then
+registered_tools=$(hook_matchers PreToolUse protect-main.sh | tr '|' '\n')
+if grep -qx Bash <<<"$registered_tools" && grep -qx PowerShell <<<"$registered_tools"; then
     pass=$((pass + 1))
 else
     fail=$((fail + 1))

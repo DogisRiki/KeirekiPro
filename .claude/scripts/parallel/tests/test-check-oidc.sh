@@ -13,6 +13,8 @@
 #   FAKE_SQL_ERROR  管理者を作るときのデータベースのエラー。空なら成功にする
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
 
 CHECK="$(cd "$(dirname "$0")/.." && pwd)/check-oidc.sh"
 START_DEV="$(cd "$(dirname "$0")/../../../.." && pwd)/start-dev.sh"
@@ -91,28 +93,11 @@ check() {
     RC=$?
 }
 
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
 expect_rc() { [ "$RC" = "$1" ] || die "終了コード 期待 $1 / 実際 $RC: $OUT"; }
 expect_out() { case "$OUT" in *"$1"*) ;; *) die "「$1」が出ていない: $OUT" ;; esac; }
 reject_out() { case "$OUT" in *"$1"*) die "「$1」が出ている: $OUT" ;; esac; }
 
-pass=0
-fail=0
-run_test() {
-    local name="$1" fn="$2" out
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+RUN_TEST_SETUP=reset_state
 
 t_all_correct() {
     check
@@ -260,6 +245,12 @@ t_start_dev() {
     start_dev
     expect_rc 0
     reject_out "[oidc]"
+    cmp -s "$ADMIN_SQL" "$FAKE_SQL" || die "管理者を作る SQL を db に渡していない"
+    expect_out "管理者のメールアドレス: admin@example.com"
+    expect_out "管理者の初めのパスワード: "
+    case "${OUT##*$'\n'}" in "[admin] "*) ;; *) die "管理者の行が最後に出ていない: $OUT" ;; esac
+    grep -q "^compose .*up -d --no-deps backend$" "$FAKE_DOCKER_LOG" || die "設定が変わった backend のコンテナを作り直す up を呼んでいない: $(cat "$FAKE_DOCKER_LOG")"
+    ! grep -qx "compose restart backend" "$FAKE_DOCKER_LOG" || die "動いている backend を起動し直した"
     export FAKE_GOOGLE='{"error": "invalid_client"}' FAKE_GOOGLE_PAGE=redirect_uri_mismatch
     start_dev
     expect_rc 0
@@ -277,13 +268,7 @@ t_start_dev_empty() {
     expect_out "直す場所: $ENV_FILE"
 }
 
-t_start_dev_admin() {
-    start_dev
-    expect_rc 0
-    cmp -s "$ADMIN_SQL" "$FAKE_SQL" || die "管理者を作る SQL を db に渡していない"
-    expect_out "管理者のメールアドレス: admin@example.com"
-    expect_out "管理者の初めのパスワード: "
-    case "${OUT##*$'\n'}" in "[admin] "*) ;; *) die "管理者の行が最後に出ていない: $OUT" ;; esac
+t_start_dev_admin_fail() {
     export FAKE_SQL_ERROR="ERROR: relation does not exist"
     start_dev
     expect_rc 0
@@ -306,12 +291,7 @@ t_start_dev_backend_failed() {
     grep -q "^compose logs .*backend" "$FAKE_DOCKER_LOG" || die "backend のログを出していない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
-t_start_dev_backend_config() {
-    start_dev
-    expect_rc 0
-    grep -q "^compose .*up -d --no-deps backend$" "$FAKE_DOCKER_LOG" || die "設定が変わった backend のコンテナを作り直す up を呼んでいない: $(cat "$FAKE_DOCKER_LOG")"
-    ! grep -qx "compose restart backend" "$FAKE_DOCKER_LOG" || die "動いている backend を起動し直した"
-}
+check_case_names
 
 run_test "登録がすべて正しければ、何も出さずに終了コード0" t_all_correct
 run_test "Google のシークレットの誤りと直す場所を出す" t_google_secret
@@ -327,12 +307,9 @@ run_test "シークレットを画面にも curl の引数にも出さない" t_
 run_test "改行が CRLF の行、引用符、同じ名前の行、記号の入った値を読める" t_env_format
 run_test "引数が足りないかポートが数字でなければ終了コード64" t_usage
 run_test "注釈の付いた行を、compose と同じ値に読む" t_env_comment
-run_test "start-dev.sh は、ポート 8080 で確かめ、登録が正しければ何も出さず、誤りがあっても起動を失敗にしない" t_start_dev
+run_test "start-dev.sh は、管理者を作ってログインに使う値を最後に出し、動いている backend に compose.yaml の変更を反映して起動し直さない。登録の誤りは、ポート 8080 で確認して、あるときだけ出し、起動を失敗にしない" t_start_dev
 run_test "start-dev.sh は、シークレットが空で backend を起動できないときも、直す場所を出す" t_start_dev_empty
-run_test "start-dev.sh は、管理者を作ってログインに使う値を最後に出し、作れなくても起動を失敗にしない" t_start_dev_admin
+run_test "start-dev.sh は、管理者を作れなくても起動を失敗にせず、ログインに使う値の代わりに理由を出す" t_start_dev_admin_fail
 run_test "start-dev.sh は、失敗して止まっている backend を起動し直し、また失敗したら、待ち続けずにログを出して終わる" t_start_dev_backend_failed
-run_test "start-dev.sh は、動いている backend のコンテナにも compose.yaml の変更を反映し、起動し直さない" t_start_dev_backend_config
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

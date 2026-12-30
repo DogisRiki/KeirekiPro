@@ -13,23 +13,8 @@ RUNNER="$ROOT/.claude/scripts/parallel/run-tests.sh"
 TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-pass=0
-fail=0
-
-run_test() {
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
 
 setup() {
     D="$TMP_ROOT/$1"
@@ -91,6 +76,22 @@ t_split() {
 meet() { local i; : >"$D/running/$1"; for i in $(seq 100); do [ -e "$D/running/$2" ] && return 0; sleep 0.1; done; return 1; }
 t_one() { meet one two; }
 t_two() { meet two one; }
+EOF
+    run_runner "$D/test-a.sh"
+    expect_rc 0 || return 1
+    expect_ran t_one t_two || return 1
+}
+
+t_split_with_lib() {
+    setup split_lib
+    cat >"$D/test-a.sh" <<EOF
+. "$ROOT/.claude/scripts/gate-guard/tests/lib-run-test.sh"
+meet() { local i; echo "t_\$1" >>"\$D/ran"; : >"\$D/running/\$1"; for i in \$(seq 100); do [ -e "\$D/running/\$2" ] && return 0; sleep 0.1; done; return 1; }
+t_one() { meet one two; }
+t_two() { meet two one; }
+run_test "t_one のテスト" t_one
+run_test "t_two のテスト" t_two
+finish_tests
 EOF
     run_runner "$D/test-a.sh"
     expect_rc 0 || return 1
@@ -215,13 +216,10 @@ t_bad_args() {
     [ ! -s "$D/ran" ] || { echo "呼び方の間違いなのに、テストを実行した"; return 1; }
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in t_*) declare -F "$want" >/dev/null && continue ;; esac
-    echo "知らない場面の名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 run_test "1つのファイルの関数を、分けて同時に1回ずつ実行する" t_split
+run_test "共通の lib-run-test.sh を読み込むファイルの関数も、分けて同時に実行する" t_split_with_lib
 run_test "2つのファイルを同時に実行する" t_files_together
 run_test "時間を測るテストを、ほかのテストと同時に実行しない" t_measured_alone
 run_test "失敗したテストの出力だけを表示し、終了コード1で終了する" t_failure
@@ -229,6 +227,4 @@ run_test "名前を読み取れない run_test の行があるファイルは、
 run_test "関数を選べないテストを分けて実行したときは、失敗にする" t_selection_ignored
 run_test "引数が無いときと、実行できないファイルと、KP_TEST_CASE があるときは、何も実行せずに終了コード2で終了する" t_bad_args
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

@@ -9,6 +9,8 @@
 # 前提: bash 3.2 以上と perl(JSON::PP)と git 2.38 以上
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -22,29 +24,6 @@ WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
 : >"$WORK/gitconfig"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    if [ -n "${KP_TEST_CASE:-}" ]; then
-        case " $KP_TEST_CASE " in *" $fn "*) ;; *) return 0 ;; esac
-    fi
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 # 本体のフォルダと、会話の作業フォルダの worktree を作る。決める変数: CONV(会話の作業フォルダ) REC(記録のフォルダ)
 setup() { # <場合のフォルダの名前>
@@ -182,13 +161,7 @@ t_case_of_path() {
     expect "" "core.ignorecase が偽"
 }
 
-for want in ${KP_TEST_CASE:-}; do
-    case "$want" in
-        t_*) declare -F "$want" >/dev/null && continue ;;
-    esac
-    echo "どの場合にも合わない名前: $want" >&2
-    exit 2
-done
+check_case_names
 
 run_test "渡したディレクトリを左から順に調べ、最初に決まった git の最上位を出す。どれからも決まらなければ終了コード1" t_toplevel_of
 run_test "記録の origin_folder が会話の作業フォルダと同じで folder があるときだけ、外の作業フォルダの絶対のパスを1行出す" t_prints_own_folder
@@ -198,6 +171,4 @@ run_test "外の作業フォルダが worktree として使えなければ何も
 run_test "記録が複数あるときは、作った時刻の新しい1つだけを出す" t_newest_of_two
 run_test "core.ignorecase が真のときだけ、大文字と小文字の違う書き方を同じ場所とする" t_case_of_path
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

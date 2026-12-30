@@ -11,6 +11,10 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/scripts/parallel/tests/lib-parallel-test.sh
+. "$(dirname "$0")/lib-parallel-test.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR KP_SESSION_ID
 
 SESSION="$(cd "$(dirname "$0")/.." && pwd)/session.sh"
@@ -98,30 +102,22 @@ export FAKE_DOCKER_LOG="$WORK/docker.log"
 echo 'enable -n mapfile readarray 2>/dev/null' >"$TMP_ROOT/bash32.sh"
 export KP_TEST_BASH32="$TMP_ROOT/bash32.sh" BASH_ENV="$TMP_ROOT/bash32.sh"
 
-MAIN_DIR="$WORK/RepoMain"
-WT_DIR="$WORK/RepoWT"
 WT2_DIR="$WORK/RepoWT2"
 # prune のテストで作って消す worktree
 WT3_DIR="$WORK/RepoWT3"
 # takeover --branch のテストで作るリモート(裸のリポジトリ)
 ORIGIN_DIR="$WORK/origin.git"
 GITC=(-c user.name=t -c user.email=t@example.com -c commit.gpgsign=false)
-git init -q "$MAIN_DIR"
-git -C "$MAIN_DIR" checkout -q -B main
+init_main_repo
 git -C "$MAIN_DIR" config core.quotePath true
 mkdir -p "$MAIN_DIR/src"
 echo seed >"$MAIN_DIR/src/x.txt"
 echo seed >"$MAIN_DIR/seed.txt"
-git -C "$MAIN_DIR" add -A
-git -C "$MAIN_DIR" "${GITC[@]}" commit -q -m seed
-git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
+commit_and_branch_wt
 git -C "$MAIN_DIR" worktree add -q "$WT2_DIR" -b feat/wt2
 # 外の作業フォルダは、リポジトリの .gitignore と同じく、会話の作業フォルダの変更に数えない
 echo '.claude/worktrees/' >>"$MAIN_DIR/.git/info/exclude"
-MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
-WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
 WT2=$(git -C "$WT2_DIR" rev-parse --show-toplevel)
-STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
 SEED_SHA=$(git -C "$MAIN_DIR" rev-parse HEAD)
 
 # 記録の中で作業フォルダを比べる形(session.sh と同じ規則で求める)
@@ -132,7 +128,6 @@ fid() {
         printf '%s' "$1"
     fi
 }
-fkey() { fid "$(git -C "$1" rev-parse --show-toplevel)" | git hash-object --stdin | cut -c1-12; }
 # 無くなった作業フォルダの鍵(パスから直に求める)
 fkey_path() { fid "$1" | git -C "$MAIN_DIR" hash-object --stdin | cut -c1-12; }
 
@@ -155,18 +150,14 @@ pj() {
     ' "$2"
 }
 
-# 記録の下書き(session.sh の書き込みに頼らずに置く)
+# セッションの記録を置く。lib-parallel-test.sh の put_session と違い、last_seen を started_at の5秒後にし、
+# responding の欄も書く。check-start が、この2つの欄を出力と判定に使うためである
 put_session() { # <session_id> <folder> <folder_key> <started_at> [<responding: true(既定)|false|none(欄が無い)>]
     local responding="${5:-true}" field=""
     [ "$responding" = none ] || field=",\"responding\":$responding"
     mkdir -p "$STATE/sessions"
     printf '{"folder":"%s","folder_key":"%s","last_seen":%s%s,"session_id":"%s","started_at":%s}\n' \
         "$2" "$3" "$(($4 + 5))" "$field" "$1" "$4" >"$STATE/sessions/$1.json"
-}
-put_issue() { # <N> <folder> <branch> <session_id> [<handed_over_from の JSON>]
-    mkdir -p "$STATE/issues"
-    printf '{"branch":"%s","folder":"%s","handed_over_from":%s,"issue":%s,"session_id":"%s","updated_at":1}\n' \
-        "$3" "$2" "${5:-[]}" "$1" "$4" >"$STATE/issues/$1.json"
 }
 # git の管理外の新しいディレクトリに、コミットしていないファイル notes/memo.txt を置く
 put_memo() { # <作業フォルダ>
@@ -220,26 +211,25 @@ reset_state() {
     unset KP_SESSION_ID
 }
 
-# 失敗の理由を出して、そのテストを終える(テストは run_test のサブシェルで動く)
-die() {
-    printf '%s\n' "$*"
-    exit 1
+# 引数に決まった文字列があるときだけ失敗し、ほかは本物を呼ぶスタブのコマンドを、$TMP_ROOT/failbin に作る。
+# 引数は、空白でつなぎ、前後にも空白を付けてから比べる。単語として比べるときは、文字列の前後に空白を付ける。
+# スタブを使う呼び出しには PATH="$TMP_ROOT/failbin:$PATH" を付ける
+make_failing_stub() { # <コマンド> <文字列>
+    local pattern real
+    pattern=$(printf '%q' "$2")
+    real=$(command -v "$1")
+    # 前の場面が作ったほかのコマンドのスタブが残っていると、この場面でも有効になる
+    rm -rf "${TMP_ROOT:?}/failbin"
+    mkdir -p "$TMP_ROOT/failbin"
+    cat >"$TMP_ROOT/failbin/$1" <<EOF
+#!/bin/bash
+case " \$* " in *$pattern*) echo "fake $1 failure" >&2; exit 1 ;; esac
+exec "$real" "\$@"
+EOF
+    chmod +x "$TMP_ROOT/failbin/$1"
 }
 
-pass=0
-fail=0
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+RUN_TEST_SETUP=reset_state
 
 # check-start を呼び、終了コード0と1行の JSON であることを確かめて JSON を出す
 check_start() { # <フォルダ> <引数>...
@@ -691,19 +681,10 @@ t_prune_volume_failures_reported() {
 }
 
 t_prune_skips_without_worktree_list() {
-    local real_git
-    real_git=$(command -v git)
-    mkdir -p "$TMP_ROOT/gitfail"
-    # worktree list だけが失敗する git
-    cat >"$TMP_ROOT/gitfail/git" <<EOF
-#!/bin/bash
-case " \$* " in *" worktree list "*) exit 128 ;; esac
-exec "$real_git" "\$@"
-EOF
-    chmod +x "$TMP_ROOT/gitfail/git"
+    make_failing_stub git ' worktree list '
     put_session s-wt "$WT" "$(fkey "$WT_DIR")" 100
     put_issue 42 "$WT" feat/wt s-wt
-    (PATH="$TMP_ROOT/gitfail:$PATH" ss "$MAIN_DIR" prune >/dev/null 2>&1) || die "prune の終了コード $?"
+    (PATH="$TMP_ROOT/failbin:$PATH" ss "$MAIN_DIR" prune >/dev/null 2>&1) || die "prune の終了コード $?"
     [ -f "$STATE/sessions/s-wt.json" ] || die "作業フォルダの一覧を取れないときにセッションの記録を消した"
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{folder}')" = "$WT" ] || die "作業フォルダの一覧を取れないときにIssueの記録を変えた"
     [ ! -s "$FAKE_DOCKER_LOG" ] || die "作業フォルダの一覧を取れないときに docker を呼んだ: $(cat "$FAKE_DOCKER_LOG")"
@@ -945,17 +926,10 @@ EOF
 }
 
 t_lock_released_on_failure() {
-    local real_perl out rc
-    real_perl=$(command -v perl)
-    mkdir -p "$TMP_ROOT/perlfail"
+    local out rc
     # check-start の調べの perl(folder_conflict を出すもの)だけが失敗する perl
-    cat >"$TMP_ROOT/perlfail/perl" <<EOF
-#!/bin/bash
-case "\$*" in *folder_conflict*) echo "fake perl failure" >&2; exit 1 ;; esac
-exec "$real_perl" "\$@"
-EOF
-    chmod +x "$TMP_ROOT/perlfail/perl"
-    out=$(PATH="$TMP_ROOT/perlfail:$PATH" ss "$MAIN_DIR" check-start 42 --session s-me 2>/dev/null)
+    make_failing_stub perl folder_conflict
+    out=$(PATH="$TMP_ROOT/failbin:$PATH" ss "$MAIN_DIR" check-start 42 --session s-me 2>/dev/null)
     rc=$?
     [ "$rc" = 69 ] || die "調べが失敗したのに終了コードが69でない: $rc: $out"
     [ -z "$out" ] || die "調べが失敗したのに JSON を出した: $out"
@@ -1038,17 +1012,10 @@ t_reserve_empty_session_id_not_started() {
 }
 
 t_reserve_write_failure() {
-    local real_perl out rc err
-    real_perl=$(command -v perl)
-    mkdir -p "$TMP_ROOT/writefail"
+    local out rc err
     # 記録を書く perl(lib.sh の kp_json_write)だけが失敗する perl
-    cat >"$TMP_ROOT/writefail/perl" <<EOF
-#!/bin/bash
-case "\$*" in *kp_json_write*) echo "fake write failure" >&2; exit 1 ;; esac
-exec "$real_perl" "\$@"
-EOF
-    chmod +x "$TMP_ROOT/writefail/perl"
-    out=$(PATH="$TMP_ROOT/writefail:$PATH" ss "$WT_DIR" check-start 42 --session s-me 2>"$WORK/err.txt")
+    make_failing_stub perl kp_json_write
+    out=$(PATH="$TMP_ROOT/failbin:$PATH" ss "$WT_DIR" check-start 42 --session s-me 2>"$WORK/err.txt")
     rc=$?
     err=$(cat "$WORK/err.txt")
     [ "$rc" = 69 ] || die "予約を書けないのに終了コードが69でない: $rc: $out $err"
@@ -1391,18 +1358,10 @@ t_takeover_apply_conflict_restores() {
 }
 
 t_takeover_apply_failure_reopens_branch() {
-    local real_git rc
+    local rc
     make_wt_leftover
-    real_git=$(command -v git)
-    mkdir -p "$TMP_ROOT/gitapplyfail"
-    # apply だけが失敗する git
-    cat >"$TMP_ROOT/gitapplyfail/git" <<EOF
-#!/bin/bash
-case " \$* " in *" apply "*) echo "error: patch failed" >&2; exit 1 ;; esac
-exec "$real_git" "\$@"
-EOF
-    chmod +x "$TMP_ROOT/gitapplyfail/git"
-    (PATH="$TMP_ROOT/gitapplyfail:$PATH" ss "$WT2_DIR" takeover 42 --from "$WT" --session s-me >/dev/null 2>&1)
+    make_failing_stub git ' apply '
+    (PATH="$TMP_ROOT/failbin:$PATH" ss "$WT2_DIR" takeover 42 --from "$WT" --session s-me >/dev/null 2>&1)
     rc=$?
     [ "$rc" = 1 ] || die "終了コードが1でない: $rc"
     [ "$(cur_branch "$WT2_DIR")" = feat/wt2 ] || die "いまの作業フォルダが前のブランチに戻っていない: $(cur_branch "$WT2_DIR")"
@@ -1545,7 +1504,7 @@ t_claim_lock_held_refused() {
 }
 
 t_takeover_lock() {
-    local before out rc real_perl
+    local before out rc
     put_session s-old "$WT" "$(fkey "$WT_DIR")" 100
     put_issue 42 "$WT" feat/wt s-old
     before=$(cat "$STATE/issues/42.json")
@@ -1557,16 +1516,9 @@ t_takeover_lock() {
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "錠を取れないのに記録を書き換えた: $(cat "$STATE/issues/42.json")"
     [ -d "$LOCK" ] || die "ほかのセッションの錠を消した"
     rmdir "$LOCK"
-    real_perl=$(command -v perl)
-    mkdir -p "$TMP_ROOT/handedfail"
     # handed_over_from を求める perl(_kp_ss_handed_json)だけが失敗する perl
-    cat >"$TMP_ROOT/handedfail/perl" <<EOF
-#!/bin/bash
-case "\$*" in *'push @out, \$prev'*) echo "fake perl failure" >&2; exit 1 ;; esac
-exec "$real_perl" "\$@"
-EOF
-    chmod +x "$TMP_ROOT/handedfail/perl"
-    PATH="$TMP_ROOT/handedfail:$PATH" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new >/dev/null 2>&1
+    make_failing_stub perl 'push @out, $prev'
+    PATH="$TMP_ROOT/failbin:$PATH" ss "$WT_DIR" takeover 42 --from "$WT" --session s-new >/dev/null 2>&1
     rc=$?
     [ "$rc" = 69 ] || die "記録を読めないのに takeover の終了コードが69でない: $rc"
     [ ! -e "$LOCK" ] || die "記録を読めなかったときに錠を残した"
@@ -1576,91 +1528,6 @@ EOF
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-new|" ] || die "Issueの記録が書き直されていない: $(cat "$STATE/issues/42.json")"
     [ ! -e "$LOCK" ] || die "引き継いだあとに錠を残した"
 }
-
-echo "--- check-start: 同じ作業フォルダの別のセッション(要件5.1・5.2)"
-run_test "同じ作業フォルダに別の作業中のセッションの記録があると folder_conflict に出る" t_folder_conflict
-run_test "同じ作業フォルダの、Issueの記録の無いセッション(着手していない記録)は folder_conflict に出ない" t_folder_conflict_idle_ignored
-run_test "--session が無いときは、いまの作業フォルダのいちばん古い記録を自分として除く" t_folder_conflict_without_session
-run_test "end のあとの check-start では folder_conflict が空になる" t_end_clears_conflict
-run_test "end はパスを含むIDを受け付けない" t_end_rejects_path
-
-echo "--- check-start: Issueの作りかけ(要件4.1・4.2)"
-run_test "別の worktree のコミットしていない変更が leftovers に出て、セッションの記録の有無が active_session に出る" t_leftover_other_worktree
-run_test "いまの作業フォルダの作りかけは is_self が真で出る" t_leftover_self
-run_test "自分が claim した作りかけは leftovers に出ない" t_leftover_own_claim_excluded
-run_test "Issueの記録のブランチを開いた worktree が leftovers に出て、コミットしていない変更があれば changes も付く" t_leftover_issue_branch
-run_test "handed_over_from の作業フォルダは leftovers に出ない" t_leftover_handed_over_excluded
-run_test "どこでも開かれていないIssueのブランチが branch_only に出る" t_branch_only
-run_test "PR がマージ済みのIssueのブランチは branch_only に出ず、着手の予約が書かれる" t_branch_only_merged
-run_test "PR がマージ済みのブランチを開いた worktree は、leftovers に出ない" t_leftover_branch_merged
-run_test "マージ済みかが分からないときは、これまでどおり branch_only に出る" t_branch_only_merged_unknown
-
-echo "--- check-start: 作業中のセッションの数(要件3.6)"
-run_test "capacity に自分以外の作業中のセッションが出る" t_capacity
-run_test "capacity は返答している途中のセッションだけを数える(#520)" t_capacity_only_responding
-run_test "folder_conflict と leftovers は返答しているかによらない(#520)" t_conflict_and_leftover_ignore_responding
-
-echo "--- claim"
-run_test "claim がIssueの記録を書き、prune が残した記録は書き直す" t_claim
-run_test "claim は誤った呼び方で記録を書かない" t_claim_usage
-run_test "非公開のリポジトリの Issue の着手を、同じ番号の公開の Issue と分けて記録する" t_private_issue
-
-echo "--- 記録の錠"
-run_test "錠がほかに持たれたままなら check-start は終了コード69で終わり、その錠を消さない" t_lock_held_refused
-run_test "60秒より古い錠は壊して取り直し、check-start は錠を返して終わる" t_lock_stale_broken
-run_test "無くなった作業フォルダの記録は錠を取る前に調べ、錠を取る直前に作られた作業フォルダの着手を見落とさない" t_gone_sessions_checked_before_lock
-run_test "錠の中の調べが失敗したら、check-start は終了コード69で終わり、錠を残さない" t_lock_released_on_failure
-
-echo "--- check-start の着手の予約"
-run_test "何も見つからなければ、check-start はいまの作業フォルダとこのセッションの予約を書く" t_reserve_when_nothing_found
-run_test "ほかの worktree の作業中のセッションの予約は started で出て、予約は書き換わらない" t_reserve_other_session_started
-run_test "予約したセッションの記録が無ければ leftovers は空で、予約がこのセッションに書き換わる" t_reserve_closed_session_rewritten
-run_test "同じセッションの打ち直しでは leftovers が空で、updated_at だけが変わり、check-start も claim も docker を呼ばない" t_reserve_same_session_rerun
-run_test "予約の session_id が空なら started を出さない" t_reserve_empty_session_id_not_started
-run_test "予約を書けなければ終了コード69で、錠が残らない" t_reserve_write_failure
-run_test "2つの worktree から同時に check-start を呼ぶと、片方だけが空を返し、予約はそのセッションのもの(10回)" t_reserve_concurrent
-
-echo "--- prune(要件4.5)"
-run_test "prune は、作業フォルダが残っている記録を変えず、片付けるものが無ければ docker を呼ばない" t_prune_callable
-run_test "worktree を git worktree remove で消したあとも、ブランチが残っていれば issues の記録が folder を空にして残り、check-start の branch_only に出る" t_prune_branch_kept
-run_test "ブランチも消したあとは記録が消える" t_prune_branch_gone
-run_test "ディレクトリだけを消した worktree は git worktree prune で外れ、そのブランチに git switch できる" t_prune_worktree_prune
-run_test "消えた作業フォルダのセッションの記録と、その鍵のボリュームと DB が消え、残っている作業フォルダのものは消えない" t_prune_volumes_and_db
-run_test "使用中で消せなかったボリュームを名前つきで標準エラーに出し、消せたものだけを消したと出す" t_prune_volume_failures_reported
-run_test "check-start は最初に prune を行い、手で打った prune は片付けたことを出す" t_prune_quiet_in_check_start
-run_test "作業フォルダの一覧を取れないときは、記録もボリュームも消さない" t_prune_skips_without_worktree_list
-run_test "Docker につながらないときはボリュームも DB も消さず、記録が書き換わらずに残って鍵と名前が標準エラーに出て、Docker が戻ってから打ち直すとボリュームと DB を消して記録が片付く" t_prune_retry_after_docker_back
-run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ず、消せなかった名前が標準エラーに出る" t_prune_kept_not_active
-run_test "Docker につながらず記録が残っているときも、ブランチは check-start の branch_only に出る" t_prune_branch_only_while_kept
-run_test "db が動いていなければ DB の片付けを飛ばして記録を残し、無くなった作業フォルダのコンテナをボリュームより先に消し、その鍵の枠と古い check の枠を取り戻す" t_prune_frees_slots_while_kept
-run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_prune_restores_retaken_slot
-run_test "Docker につながらないときと docker rm -f でコンテナを消せないときは、無くなった作業フォルダの鍵の枠を取り戻さない" t_prune_unreachable_keeps_slots
-
-echo "--- takeover(要件1.1・1.2・4.3〜4.6)"
-run_test "別の worktree のコミットしていない変更とブランチが写り、前の worktree はブランチを手放すだけで、中身は消えない" t_takeover_copies_from_other_worktree
-run_test "古い main にいた前の作業フォルダからの引き継ぎで、新しい main のコミットが取り消されない" t_takeover_keeps_newer_main
-run_test "前の HEAD がいまの HEAD の先祖でなければ、何も写さずに終了コード1で止まり、次の手を出す" t_takeover_not_ancestor
-run_test "--from がいまの作業フォルダのとき、作りかけが残ったまま記録の session_id だけが書き換わる" t_takeover_from_self
-run_test "--branch でリモートにだけあるブランチを取得して切り替える" t_takeover_branch_remote
-run_test "引き継いだあとの check-start は前の worktree も自分の作りかけも出さない" t_takeover_then_check_start
-run_test "引き継ぎを戻したときは、引き継いだ先の作業フォルダが handed_over_from から外れる" t_takeover_back_unhides_receiver
-run_test "写しが食い違って git apply が失敗したら、いまの作業フォルダを元に戻して終了コード1で終わる" t_takeover_apply_conflict_restores
-run_test "git apply が失敗したら、前の作業フォルダにブランチを開き直させる" t_takeover_apply_failure_reopens_branch
-run_test "いまの作業フォルダに無視されていない git の管理外のファイルがあれば、何もせずに終了コード1で終わる" t_takeover_dirty_refused
-run_test "takeover は誤った呼び方で何も変えない" t_takeover_usage
-run_test "外の作業フォルダの作りかけは、開いた会話の作業フォルダとセッションを添えて1つだけ出て、開いた会話自身には出ない" t_gate_leftover
-run_test "--from が外の作業フォルダのとき、外の作業フォルダを変更ごと移し、いまの作業フォルダはブランチを手放すだけで、コミットとファイルを変えない" t_takeover_gate
-run_test "core.quotePath が true でも、引き継ぎの一覧に日本語のファイル名がそのまま出る" t_takeover_lists_japanese_names
-run_test "--from がいまの作業フォルダから開いた外の作業フォルダのとき、記録だけを書き直す" t_takeover_gate_same_folder
-run_test "外の作業フォルダを移せなければ終了コード1で理由を出し、記録を変えない" t_takeover_gate_failure
-
-echo "--- claim の断りと、claim と takeover の錠"
-run_test "ほかの作業フォルダの予約があると claim は終了コード1で断り、記録を書き換えない" t_claim_refuses_other_reservation
-run_test "自分の予約には claim が書き、作業フォルダは core.ignorecase に従って比べる" t_claim_writes_own_record
-run_test "このセッションのIDが空なら、いまの作業フォルダの記録は session_id が空でなくても claim が書く" t_claim_without_session_id_writes
-run_test "end で予約したセッションの記録を消したあとの check-start は、予約をこのセッションに書き換え、先のセッションの claim は断られる" t_end_then_check_start_takes_reservation
-run_test "錠がほかに持たれたままなら claim は終了コード69で終わり、記録を書かず、その錠を消さない" t_claim_lock_held_refused
-run_test "takeover は錠の中で記録を書き直し、錠を取れなければ終了コード69で終わり、どの経路でも自分の錠を残さない" t_takeover_lock
 
 put_include_files() {
     printf 'secret.json\nsub/\nother.txt\n' >"$MAIN_DIR/.gitignore"
@@ -1822,6 +1689,93 @@ t_usage_messages() {
     [ "$(cur_branch "$WT_DIR")" = feat/wt ] || die "誤った呼び方でブランチを切り替えた"
 }
 
+check_case_names
+
+echo "--- check-start: 同じ作業フォルダの別のセッション(要件5.1・5.2)"
+run_test "同じ作業フォルダに別の作業中のセッションの記録があると folder_conflict に出る" t_folder_conflict
+run_test "同じ作業フォルダの、Issueの記録の無いセッション(着手していない記録)は folder_conflict に出ない" t_folder_conflict_idle_ignored
+run_test "--session が無いときは、いまの作業フォルダのいちばん古い記録を自分として除く" t_folder_conflict_without_session
+run_test "end のあとの check-start では folder_conflict が空になる" t_end_clears_conflict
+run_test "end はパスを含むIDを受け付けない" t_end_rejects_path
+
+echo "--- check-start: Issueの作りかけ(要件4.1・4.2)"
+run_test "別の worktree のコミットしていない変更が leftovers に出て、セッションの記録の有無が active_session に出る" t_leftover_other_worktree
+run_test "いまの作業フォルダの作りかけは is_self が真で出る" t_leftover_self
+run_test "自分が claim した作りかけは leftovers に出ない" t_leftover_own_claim_excluded
+run_test "Issueの記録のブランチを開いた worktree が leftovers に出て、コミットしていない変更があれば changes も付く" t_leftover_issue_branch
+run_test "handed_over_from の作業フォルダは leftovers に出ない" t_leftover_handed_over_excluded
+run_test "どこでも開かれていないIssueのブランチが branch_only に出る" t_branch_only
+run_test "PR がマージ済みのIssueのブランチは branch_only に出ず、着手の予約が書かれる" t_branch_only_merged
+run_test "PR がマージ済みのブランチを開いた worktree は、leftovers に出ない" t_leftover_branch_merged
+run_test "マージ済みかが分からないときは、これまでどおり branch_only に出る" t_branch_only_merged_unknown
+
+echo "--- check-start: 作業中のセッションの数(要件3.6)"
+run_test "capacity に自分以外の作業中のセッションが出る" t_capacity
+run_test "capacity は返答している途中のセッションだけを数える(#520)" t_capacity_only_responding
+run_test "folder_conflict と leftovers は返答しているかによらない(#520)" t_conflict_and_leftover_ignore_responding
+
+echo "--- claim"
+run_test "claim がIssueの記録を書き、prune が残した記録は書き直す" t_claim
+run_test "claim は誤った呼び方で記録を書かない" t_claim_usage
+run_test "非公開のリポジトリの Issue の着手を、同じ番号の公開の Issue と分けて記録する" t_private_issue
+
+echo "--- 記録の錠"
+run_test "錠がほかに持たれたままなら check-start は終了コード69で終わり、その錠を消さない" t_lock_held_refused
+run_test "60秒より古い錠は壊して取り直し、check-start は錠を返して終わる" t_lock_stale_broken
+run_test "無くなった作業フォルダの記録は錠を取る前に調べ、錠を取る直前に作られた作業フォルダの着手を見落とさない" t_gone_sessions_checked_before_lock
+run_test "錠の中の調べが失敗したら、check-start は終了コード69で終わり、錠を残さない" t_lock_released_on_failure
+
+echo "--- check-start の着手の予約"
+run_test "何も見つからなければ、check-start はいまの作業フォルダとこのセッションの予約を書く" t_reserve_when_nothing_found
+run_test "ほかの worktree の作業中のセッションの予約は started で出て、予約は書き換わらない" t_reserve_other_session_started
+run_test "予約したセッションの記録が無ければ leftovers は空で、予約がこのセッションに書き換わる" t_reserve_closed_session_rewritten
+run_test "同じセッションの打ち直しでは leftovers が空で、updated_at だけが変わり、check-start も claim も docker を呼ばない" t_reserve_same_session_rerun
+run_test "予約の session_id が空なら started を出さない" t_reserve_empty_session_id_not_started
+run_test "予約を書けなければ終了コード69で、錠が残らない" t_reserve_write_failure
+run_test "2つの worktree から同時に check-start を呼ぶと、片方だけが空を返し、予約はそのセッションのもの(10回)" t_reserve_concurrent
+
+echo "--- prune(要件4.5)"
+run_test "prune は、作業フォルダが残っている記録を変えず、片付けるものが無ければ docker を呼ばない" t_prune_callable
+run_test "worktree を git worktree remove で消したあとも、ブランチが残っていれば issues の記録が folder を空にして残り、check-start の branch_only に出る" t_prune_branch_kept
+run_test "ブランチも消したあとは記録が消える" t_prune_branch_gone
+run_test "ディレクトリだけを消した worktree は git worktree prune で外れ、そのブランチに git switch できる" t_prune_worktree_prune
+run_test "消えた作業フォルダのセッションの記録と、その鍵のボリュームと DB が消え、残っている作業フォルダのものは消えない" t_prune_volumes_and_db
+run_test "使用中で消せなかったボリュームを名前つきで標準エラーに出し、消せたものだけを消したと出す" t_prune_volume_failures_reported
+run_test "check-start は最初に prune を行い、手で打った prune は片付けたことを出す" t_prune_quiet_in_check_start
+run_test "作業フォルダの一覧を取れないときは、記録もボリュームも消さない" t_prune_skips_without_worktree_list
+run_test "Docker につながらないときはボリュームも DB も消さず、記録が書き換わらずに残って鍵と名前が標準エラーに出て、Docker が戻ってから打ち直すとボリュームと DB を消して記録が片付く" t_prune_retry_after_docker_back
+run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ず、消せなかった名前が標準エラーに出る" t_prune_kept_not_active
+run_test "Docker につながらず記録が残っているときも、ブランチは check-start の branch_only に出る" t_prune_branch_only_while_kept
+run_test "db が動いていなければ DB の片付けを飛ばして記録を残し、無くなった作業フォルダのコンテナをボリュームより先に消し、その鍵の枠と古い check の枠を取り戻す" t_prune_frees_slots_while_kept
+run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_prune_restores_retaken_slot
+run_test "Docker につながらないときと docker rm -f でコンテナを消せないときは、無くなった作業フォルダの鍵の枠を取り戻さない" t_prune_unreachable_keeps_slots
+
+echo "--- takeover(要件1.1・1.2・4.3〜4.6)"
+run_test "別の worktree のコミットしていない変更とブランチが写り、前の worktree はブランチを手放すだけで、中身は消えない" t_takeover_copies_from_other_worktree
+run_test "古い main にいた前の作業フォルダからの引き継ぎで、新しい main のコミットが取り消されない" t_takeover_keeps_newer_main
+run_test "前の HEAD がいまの HEAD の先祖でなければ、何も写さずに終了コード1で止まり、次の手を出す" t_takeover_not_ancestor
+run_test "--from がいまの作業フォルダのとき、作りかけが残ったまま記録の session_id だけが書き換わる" t_takeover_from_self
+run_test "--branch でリモートにだけあるブランチを取得して切り替える" t_takeover_branch_remote
+run_test "引き継いだあとの check-start は前の worktree も自分の作りかけも出さない" t_takeover_then_check_start
+run_test "引き継ぎを戻したときは、引き継いだ先の作業フォルダが handed_over_from から外れる" t_takeover_back_unhides_receiver
+run_test "写しが食い違って git apply が失敗したら、いまの作業フォルダを元に戻して終了コード1で終わる" t_takeover_apply_conflict_restores
+run_test "git apply が失敗したら、前の作業フォルダにブランチを開き直させる" t_takeover_apply_failure_reopens_branch
+run_test "いまの作業フォルダに無視されていない git の管理外のファイルがあれば、何もせずに終了コード1で終わる" t_takeover_dirty_refused
+run_test "takeover は誤った呼び方で何も変えない" t_takeover_usage
+run_test "外の作業フォルダの作りかけは、開いた会話の作業フォルダとセッションを添えて1つだけ出て、開いた会話自身には出ない" t_gate_leftover
+run_test "--from が外の作業フォルダのとき、外の作業フォルダを変更ごと移し、いまの作業フォルダはブランチを手放すだけで、コミットとファイルを変えない" t_takeover_gate
+run_test "core.quotePath が true でも、引き継ぎの一覧に日本語のファイル名がそのまま出る" t_takeover_lists_japanese_names
+run_test "--from がいまの作業フォルダから開いた外の作業フォルダのとき、記録だけを書き直す" t_takeover_gate_same_folder
+run_test "外の作業フォルダを移せなければ終了コード1で理由を出し、記録を変えない" t_takeover_gate_failure
+
+echo "--- claim の断りと、claim と takeover の錠"
+run_test "ほかの作業フォルダの予約があると claim は終了コード1で断り、記録を書き換えない" t_claim_refuses_other_reservation
+run_test "自分の予約には claim が書き、作業フォルダは core.ignorecase に従って比べる" t_claim_writes_own_record
+run_test "このセッションのIDが空なら、いまの作業フォルダの記録は session_id が空でなくても claim が書く" t_claim_without_session_id_writes
+run_test "end で予約したセッションの記録を消したあとの check-start は、予約をこのセッションに書き換え、先のセッションの claim は断られる" t_end_then_check_start_takes_reservation
+run_test "錠がほかに持たれたままなら claim は終了コード69で終わり、記録を書かず、その錠を消さない" t_claim_lock_held_refused
+run_test "takeover は錠の中で記録を書き直し、錠を取れなければ終了コード69で終わり、どの経路でも自分の錠を残さない" t_takeover_lock
+
 echo "--- folder-kind と entered-worktree: 本体のフォルダで開いた会話が worktree に移る(Issue #817)"
 run_test "folder-kind は本体のフォルダで main、worktree とその下のディレクトリで worktree を出し、余計な引数は終了コード64" t_folder_kind
 run_test "entered-worktree は .worktreeinclude に当たり無視されるファイルのうち worktree に無いものだけを写し、このセッションの記録の作業フォルダを書き直す" t_entered_worktree_copies_and_moves_record
@@ -1832,6 +1786,4 @@ run_test "写せないファイルがあれば、ほかのファイルを写し�
 run_test "余計な引数、--session の値が無い、知らないオプション、パスを含むIDは終了コード64" t_entered_worktree_usage
 run_test "check-start・claim・takeover・entered-worktree の呼び方の誤りは、終了コード64で、誤りごとに決まった文を標準エラーに出す" t_usage_messages
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

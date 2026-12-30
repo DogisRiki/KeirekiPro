@@ -13,12 +13,8 @@ set -u
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RENDER="$(cd "$HERE/.." && pwd)/render.pl"
-
-pass=0
-failn=0
-ok() { pass=$((pass + 1)); printf 'ok   %s\n' "$1"; }
-ng() { failn=$((failn + 1)); printf 'NG   %s\n' "$1"; }
-check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want [$3] got [$2])"; fi; }
+# shellcheck source=.claude/scripts/tests/lib-check.sh
+. "$(dirname "$0")/../../tests/lib-check.sh"
 
 # 材料と判断の JSON の見本。material.json は material.json の形、entries.json は entries-<番号>.json の形、
 # result.json は判断の JSON の形とする
@@ -247,24 +243,5 @@ case_exploited() {
 }
 
 CASES='groups kinds others empty header refs exploited'
-
-selected=$CASES
-if [ -n "${KP_TEST_CASE:-}" ]; then
-    for want in $KP_TEST_CASE; do
-        case " $CASES " in
-        *" $want "*) ;;
-        *)
-            echo "どの場合にも合わない名前: $want" >&2
-            exit 2
-            ;;
-        esac
-    done
-    selected=$KP_TEST_CASE
-fi
-for name in $selected; do
-    "case_$name"
-done
-
-echo
-echo "$pass ok, $failn NG"
-[ "$failn" -eq 0 ]
+run_cases
+finish_tests

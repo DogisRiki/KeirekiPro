@@ -9,6 +9,10 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/scripts/parallel/tests/lib-parallel-test.sh
+. "$(dirname "$0")/lib-parallel-test.sh"
 
 LIB="$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
 TMP_ROOT=$(mktemp -d)
@@ -87,33 +91,12 @@ exit "$rc"
 EOF
 chmod +x "$WORK/mvbin/mv"
 
-# --- 一時的なリポジトリ(大文字を含む名前にして core.ignorecase の分岐を確かめる)
-MAIN_DIR="$WORK/RepoMain"
-WT_DIR="$WORK/RepoWT"
 OUTSIDE="$WORK/outside"
 mkdir -p "$OUTSIDE"
-git init -q "$MAIN_DIR"
-git -C "$MAIN_DIR" checkout -q -B main
+init_main_repo
 echo seed >"$MAIN_DIR/seed.txt"
-git -C "$MAIN_DIR" add seed.txt
-git -C "$MAIN_DIR" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q -m seed
-git -C "$MAIN_DIR" worktree add -q "$WT_DIR" -b feat/wt
-MAIN=$(git -C "$MAIN_DIR" rev-parse --show-toplevel)
-WT=$(git -C "$WT_DIR" rev-parse --show-toplevel)
-STATE="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/keirekipro-parallel"
+commit_and_branch_wt
 ORIG_IGNORECASE=$(git -C "$MAIN_DIR" config --get core.ignorecase || true)
-
-# 期待値の計算(lib.sh の関数を呼ばず、別に求める)
-fid() {
-    local f
-    f=$(git -C "$1" rev-parse --show-toplevel)
-    if [ "$(git -C "$1" config --get core.ignorecase)" = true ]; then
-        printf '%s' "$f" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz'
-    else
-        printf '%s' "$f"
-    fi
-}
-fkey() { fid "$1" | git hash-object --stdin | cut -c1-12; }
 
 # inside <フォルダ> <コード>: そのフォルダで lib.sh を読み込んでコードを動かす(別のサブシェル)
 inside() {
@@ -125,24 +108,6 @@ inside() {
         eval "$code"
     )
 }
-
-# 記録の下書き(lib.sh の書き込みに頼らずに置く)
-put_owner() { # <k> <folder> <folder_key> <kind> <started_at> <session_id>
-    mkdir -p "$STATE/slots/$1"
-    printf '{"command":"x","folder":"%s","folder_key":"%s","kind":"%s","session_id":"%s","started_at":%s}\n' \
-        "$2" "$3" "$4" "$6" "$5" >"$STATE/slots/$1/owner.json"
-}
-put_session() { # <session_id> <folder> <folder_key> <started_at>
-    mkdir -p "$STATE/sessions"
-    printf '{"folder":"%s","folder_key":"%s","last_seen":%s,"session_id":"%s","started_at":%s}\n' \
-        "$2" "$3" "$4" "$1" "$4" >"$STATE/sessions/$1.json"
-}
-put_issue() { # <N> <folder> <branch>
-    mkdir -p "$STATE/issues"
-    printf '{"branch":"%s","folder":"%s","handed_over_from":[],"issue":%s,"session_id":"","updated_at":1}\n' \
-        "$3" "$2" "$1" >"$STATE/issues/$1.json"
-}
-now() { date +%s; }
 
 reset_state() {
     rm -rf "$STATE"
@@ -171,28 +136,8 @@ make_gone() {
     esac
     [ ! -d "$dir" ] || return 1
 }
-slots() { git -C "$MAIN_DIR" config keirekipro.parallelSlots "$1"; }
 
-# 失敗の理由を出して、そのテストを終える(テストは run_test のサブシェルで動く)
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-pass=0
-fail=0
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    reset_state
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+RUN_TEST_SETUP=reset_state
 
 t_slots_default() {
     local got
@@ -655,6 +600,8 @@ t_json_roundtrip() {
     done
 }
 
+check_case_names
+
 echo "--- 設定の数(要件3.1)"
 run_test "設定が無いときに1を返す" t_slots_default
 run_test "0 や abc では終了コード69になる" t_slots_invalid
@@ -693,6 +640,4 @@ run_test "作業フォルダの一覧を取れないときと、一覧にいま�
 echo "--- JSON"
 run_test "JSON の読み書きが往復し、一時ファイルを残さない" t_json_roundtrip
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

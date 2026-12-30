@@ -11,6 +11,8 @@
 # 前提: bash 3.2 以上と perl と git
 # =====================================================================
 set -u
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
 
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 SCRIPT="$ROOT/.claude/scripts/gate-work/shellcheck.sh"
@@ -45,21 +47,6 @@ exit "$rc"
 SH
 chmod +x "$WORK/bin/docker" || exit 1
 PATH="$WORK/bin:$PATH"
-
-pass=0
-fail=0
-
-run_test() { # <テスト名> <関数>
-    local out
-    if out=$("$2" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$1"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$1"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
 
 setup() { # <場合の名前>
     REPO="$WORK/$1/repo"
@@ -245,6 +232,8 @@ t_same_version_as_ci() {
     return 1
 }
 
+check_case_names
+
 run_test "git が管理している .sh とまだ git に入れていない .sh を、6つのコンテナに1回ずつ渡す" t_passes_every_file_once
 run_test "読み込むファイルを、その先で読み込むファイルまで同じ組に入れる" t_keeps_sourced_files_together
 run_test "1つのファイルにだけ指摘があるとき、指摘を出力して1で終了する" t_one_finding_fails
@@ -253,6 +242,4 @@ run_test "docker を実行できなかった組があるとき、指摘ありと
 run_test "検査するファイルが無いとき、引数があるとき、git のリポジトリの外のとき、2で終了する" t_rejects_nothing_to_check
 run_test "shellcheck のイメージが、CI のジョブと同じバージョンである" t_same_version_as_ci
 
-echo
-echo "結果: 成功 $pass / 失敗 $fail"
-[ "$fail" -eq 0 ]
+finish_tests

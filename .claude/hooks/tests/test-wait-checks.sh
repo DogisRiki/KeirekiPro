@@ -9,19 +9,13 @@
 # 前提: bash・perl(JSON::PP)・git。ホストの Git Bash から流す。
 # =====================================================================
 set -u
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+# shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
+. "$(dirname "$0")/../../scripts/gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/lib-hook-test.sh"
 
 SCRIPT="$(cd "$(dirname "$0")/../.." && pwd)/scripts/ship/wait-checks.sh"
-TMP_ROOT=$(mktemp -d)
-trap 'rm -rf "$TMP_ROOT"' EXIT
-WORK=$(cd "$TMP_ROOT" && { pwd -W 2>/dev/null || pwd; })
-
-REPO="$WORK/repo"
-BIN="$WORK/bin"
-FIX="$WORK/fixture"
-BEAT="$REPO/.claude/.state/ship-watch/checks-wait-42"
-mkdir -p "$BIN" "$FIX"
-git init -q "$REPO"
+setup_wait_repo checks-wait-42
 
 # 偽の gh: 「pr view」の n 回目の呼び出しで fixture の view.<n>.out を、「pr checks --required」の n 回目の呼び出しで
 # checks.<n>.out を、--required の無い「pr checks」では all.<n>.out を、必須の検査の設定の読み取りでは rules.<n>.out を
@@ -60,36 +54,10 @@ exec "$REAL_DATE" "$@"
 DATE
 REAL_DATE=$(command -v date)
 export REAL_DATE
-chmod +x "$BIN/gh" "$BIN/date"
-export FAKE_GH_DIR="$FIX" FAKE_BEAT="$BEAT" SHIP_WAIT_INTERVAL=0
-# PATH は : で区切るので、ドライブ文字の形(C:/...)ではなく mktemp が返した形で足す
-export PATH="$TMP_ROOT/bin:$PATH"
-[ "$(command -v gh)" = "$TMP_ROOT/bin/gh" ] || {
-    printf '偽の gh が PATH の先頭に来ていない: %s\n' "$(command -v gh)"
-    exit 1
-}
+use_stub_gh
 
-pass=0
-fail=0
-
-die() {
-    printf '%s\n' "$*"
-    exit 1
-}
-
-run_test() { # <テスト名> <関数>
-    local name="$1" fn="$2" out
-    rm -rf "${FIX:?}"/* "$REPO/.claude"
-    set_rules 1 a
-    if out=$("$fn" 2>&1); then
-        pass=$((pass + 1))
-        printf 'ok: %s\n' "$name"
-    else
-        fail=$((fail + 1))
-        printf 'FAIL: %s\n' "$name"
-        printf '%s\n' "$out" | sed 's/^/    /'
-    fi
-}
+reset_state() { rm -rf "${FIX:?}"/* "$REPO/.claude"; set_rules 1 a; }
+RUN_TEST_SETUP=reset_state
 
 # n 回目の gh pr view が返す PR の状態とマージ先のブランチを書く
 set_state() { # <n> <state> [<マージ先のブランチ>]
@@ -129,44 +97,10 @@ set_rules() { # <n> [<名前>...]
     ' -- "$@" >"$FIX/rules.$n.out"
 }
 
-# スクリプトを動かし、終了コードを RC に、標準出力を OUT に、標準エラーを ERR に入れる
-run_script() { # [<引数>...]
-    local errf="$WORK/err.txt"
-    OUT=$(cd "$REPO" && timeout 30 bash "$SCRIPT" "$@" 2>"$errf")
-    RC=$?
-    ERR=$(cat "$errf")
-}
-
-# 読み直しの間隔を指定せずにスクリプトを動かし、待った秒数を空白でつないで SLEEPS に入れる。実際には待たない
-run_script_default_interval() { # [<引数>...]
-    mkdir -p "$TMP_ROOT/sleep-bin"
-    cat >"$TMP_ROOT/sleep-bin/sleep" <<'SLEEP'
-#!/bin/bash
-echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
-SLEEP
-    chmod +x "$TMP_ROOT/sleep-bin/sleep"
-    local PATH="$TMP_ROOT/sleep-bin:$PATH"
-    unset SHIP_WAIT_INTERVAL
-    run_script "$@"
-    SLEEPS=$(paste -sd ' ' "$FIX/sleeps.txt")
-}
-
-expect_rc() { # <期待する終了コード> <説明>
-    [ "$RC" = "$1" ] || die "$2: 終了コードが $RC で、$1 ではない。標準出力: $OUT 標準エラー: $ERR"
-}
-
-expect_out() { # <期待する標準出力>
-    [ "$OUT" = "$1" ] || die "標準出力が「$OUT」で、「$1」ではない"
-}
-
 expect_count() { # <種類> <期待する呼び出しの回数> <説明>
     local got
     got=$(cat "$FIX/$1.count" 2>/dev/null || echo 0)
     [ "$got" = "$2" ] || die "$3: gh pr $1 を呼んだ回数が $got で、$2 ではない"
-}
-
-expect_beat_removed() {
-    [ ! -e "$BEAT" ] || die "終わったあとに心拍のファイルが残っている"
 }
 
 t_all_results_out() {
@@ -325,13 +259,7 @@ t_beat_written_while_waiting() {
     set_checks 2 a=pass
     run_script 42
     expect_rc 0 "結果が出た"
-    local now first
-    now=$(date +%s)
-    first=$(head -n 1 "$FIX/beats.txt")
-    case "$first" in
-        '' | *[!0-9]*) die "1回目に読む前に心拍のファイルに時刻が無い: 「$first」" ;;
-    esac
-    [ $((now - first)) -le 30 ] || die "心拍の時刻が古い: $first"
+    expect_first_beat
     expect_beat_removed
 }
 
@@ -393,6 +321,8 @@ t_bad_argument() {
     expect_rc 64 "引数が無い"
 }
 
+check_case_names
+
 run_test "必須の検査の結果がすべて出たら終わる" t_all_results_out
 run_test "赤の検査も結果が出たものに数える" t_red_counts_as_result
 run_test "実行中のまま残る検査があっても、マージされたら終わる" t_merged_while_check_stays_pending
@@ -414,5 +344,4 @@ run_test "間隔を指定しなければ、20秒ごとに読み直す" t_default
 run_test "続けて読めないとき、最初に読めなかった時点から240秒より前に終わらない" t_repeated_failure_waits_long_enough
 run_test "PR番号でない引数は 64 で終わる" t_bad_argument
 
-printf '\n%d 件成功、%d 件失敗\n' "$pass" "$fail"
-[ "$fail" -eq 0 ]
+finish_tests
