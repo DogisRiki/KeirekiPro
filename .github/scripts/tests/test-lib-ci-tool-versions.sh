@@ -26,28 +26,7 @@ new_root() {
     mkdir -p "$ROOT/.github/workflows"
 }
 
-# 使い方: scan。civ_scan の標準出力を $WORK/out.txt に、終了コードを $RC に入れる
-scan() {
-    bash -c '. "$1" && civ_scan "$2"' _ "$LIB" "$ROOT" >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-}
-
-# 使い方: expect_out <説明> [<期待の行>...]。期待の行は「ファイル|行番号|名前|版」の形で書く。
-# 終了コードが 0 で、標準出力が期待の行と同じ並びで一致すれば通る
-expect_out() {
-    local desc="$1"
-    shift
-    if [ "$#" -eq 0 ]; then
-        : >"$WORK/want.txt"
-    else
-        printf '%s\n' "$@" | tr '|' '\t' >"$WORK/want.txt"
-    fi
-    if [ "$RC" -eq 0 ] && cmp -s "$WORK/want.txt" "$WORK/out.txt"; then
-        pass "$desc"
-    else
-        fail "$desc" "終了コード ${RC} / 出力: $(tr '\t' '|' <"$WORK/out.txt" | head -c 600) / 期待: $(tr '\t' '|' <"$WORK/want.txt" | head -c 600) / 標準エラー: $(head -c 300 "$WORK/err.txt")"
-    fi
-}
+scan() { call civ_scan "$ROOT"; }
 
 W=.github/workflows/a.yaml
 
@@ -280,13 +259,6 @@ YAML
     expect_out "docker run -p 8080:80 と --publish=8080:80 の 8080:80 を版と読まない" \
         "$W|4|nginx|1.27.0"
 fi
-
-# 使い方: call <関数> [<引数>...]。ライブラリを読み込んで関数を呼び、標準出力を
-# $WORK/out.txt に、終了コードを $RC に入れる
-call() {
-    bash -c '. "$1" && shift && "$@"' _ "$LIB" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-}
 
 # 使い方: expect_rc <説明> <終了コード>。直前の call の終了コードが一致すれば通る
 expect_rc() {

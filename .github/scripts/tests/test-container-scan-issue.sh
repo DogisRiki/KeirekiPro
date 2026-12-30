@@ -115,15 +115,8 @@ run_script() {
 
 # 使い方: check <期待exit> <説明>
 check() {
-    local want="$1" name="$2" got
     run_script
-    got=$?
-    if [ "$got" -eq "$want" ]; then
-        echo "ok   ${name}"
-    else
-        echo "FAIL ${name} (期待 exit=${want} / 実際 exit=${got})"
-        FAILED=1
-    fi
+    expect_eq "$2" "$?" "$1"
 }
 
 # 使い方: check_calls <期待する呼び出し(改行区切り)> <説明>
@@ -186,32 +179,15 @@ check 1 "blocking が配列でなければ赤"
 setup "[]" '"string"' ""
 check 1 "detected が配列でなければ赤"
 
-printf '%s' "[]" >"$WORK/blocking.json"
+setup "[]" "[]" ""
 rm -f "$WORK/detected.json"
-: >"$CALLS"
-bash "$SCRIPT" "$WORK/blocking.json" "$WORK/detected.json" "sha256:abc" >/dev/null 2>&1
-if [ $? -eq 1 ]; then
-    echo "ok   入力ファイルが無ければ赤"
-else
-    echo "FAIL 入力ファイルが無ければ赤"
-    FAILED=1
-fi
+check 1 "入力ファイルが無ければ赤"
 
 setup "[${ROW}]" "[${ROW}]" ""
 GH_FAIL_ON=issue check 1 "gh issue が失敗したら赤"
 
 setup "[]" "[]" ""
 GH_FAIL_ON=api check 1 "gh api が失敗したら赤"
-
-setup "[${ROW}]" "[${ROW}]" ""
-: >"$WORK/body.txt"
-BODY_OUT="$WORK/body.txt" run_script
-if grep -qF "CVE-2026-1" "$WORK/body.txt" && grep -qF "sha256:abc" "$WORK/body.txt"; then
-    echo "ok   本文に識別子と対象イメージが入る"
-else
-    echo "FAIL 本文に識別子と対象イメージが入る"
-    FAILED=1
-fi
 
 # 人手で追記されたタイトルを別物と見なすと、
 # 「検出されなくなった」と誤判定して閉じてしまう
@@ -301,6 +277,8 @@ check_calls_after_run "issue comment 42" "コメントの記録があれば本�
 setup "[${ROW}]" "[${ROW}]" ""
 : >"$WORK/created.txt"
 BODY_OUT="$WORK/created.txt" run_script
+expect_file_has "起票の本文に識別子が入る" "$WORK/created.txt" "CVE-2026-1"
+expect_file_has "起票の本文に対象イメージが入る" "$WORK/created.txt" "sha256:abc"
 setup "[${ROW}]" "[${ROW}]" "$(issue_json 42 "$BOT" "$WORK/created.txt")"
 check_calls_after_run "" "起票した本文の記録で、次の検査は追記しない"
 

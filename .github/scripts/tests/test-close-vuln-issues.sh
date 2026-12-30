@@ -71,7 +71,6 @@ close_issues() {
 }
 issue_state() { store "show(issue($1)->{state} . ' ' . (issue($1)->{stateReason} // ''))"; }
 comments() { store "show(scalar @{ issue($1)->{comments}{nodes} })"; }
-expect_contains() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else ng "$1(無い文: [$3] 実際: [$2])"; fi; }
 last_comment() { store "show(issue($1)->{comments}{nodes}[-1]{body})"; }
 
 if want app; then
@@ -87,7 +86,7 @@ if want app; then
     merged 7 fix/a "$LATER" backend/a.go frontend/b.ts terraform/c.tf doc/日本語.md
     close_issues
     expect_eq "残っていないと審査された PR がマージされれば、直ったものとして閉じる" "$RC $(issue_state 1)" "0 CLOSED COMPLETED"
-    expect_contains "本番に脆弱性が残ることと、要る作業を書く" "$(last_comment 1)" '`Terraform Apply` と `Production Release` を動かすまで、本番にはこの脆弱性が残ります。'
+    expect_has "本番に脆弱性が残ることと、要る作業を書く" "$(last_comment 1)" '`Terraform Apply` と `Production Release` を動かすまで、本番にはこの脆弱性が残ります。'
     expect_eq "ログの文は、閉じても同じ" "$OUT" "$QUIET"
     close_issues
     expect_eq "閉じたあとは、何も書かない" "$RC $(comments 1)" "0 2"
@@ -99,7 +98,7 @@ if want app; then
     close_issues
     close_issues
     expect_eq "残っていると審査されれば、開いたままにし、1回だけ書く" "$RC $(issue_state 1)$(comments 1)" "0 OPEN 2"
-    expect_contains "残っている中身を書く" "$(last_comment 1)" "残りの中身"
+    expect_has "残っている中身を書く" "$(last_comment 1)" "残りの中身"
     expect_eq "ログの文は、閉じないときも同じ" "$OUT" "$QUIET"
 
     reset
@@ -131,7 +130,7 @@ if want outside_app; then
     close_issues
     expect_eq "アプリのコードでない脆弱性は、出荷の前の審査が合格のときだけ閉じる" \
         "$RC $(issue_state 1),$(issue_state 2),$(issue_state 3)" "0 CLOSED COMPLETED,OPEN ,CLOSED COMPLETED"
-    expect_contains "本番に出す作業が要らなければ、そう書く" "$(last_comment 3)" "本番に出す作業は要りません。"
+    expect_has "本番に出す作業が要らなければ、そう書く" "$(last_comment 3)" "本番に出す作業は要りません。"
 fi
 
 if want same_branch; then
@@ -147,7 +146,7 @@ if want same_branch; then
     store '$s->{prs}{8}{base}{ref} = "main"'
     close_issues
     expect_eq "記録のあとの PR で閉じる" "$RC $(issue_state 1)" "0 CLOSED COMPLETED"
-    expect_contains "閉じた PR の番号を書く" "$(last_comment 1)" "https://github.com/o/r/pull/8"
+    expect_has "閉じた PR の番号を書く" "$(last_comment 1)" "https://github.com/o/r/pull/8"
 fi
 
 if want failures; then
@@ -168,7 +167,7 @@ if want failures; then
 fi
 
 if want workflow; then
-    if perl -0777 -ne '
+    expect_workflow "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ" "$WORKFLOW" '
         my @want = (
             qr/^on:\n  push:\n    branches: \[main\]\n  schedule:\n    - cron: .*\n  workflow_dispatch:\n\n/m,
             qr/^permissions: \{\}$/m,
@@ -176,15 +175,10 @@ if want workflow; then
             qr/^    permissions:\n      contents: read\n      pull-requests: read\n    timeout-minutes: 15\n/m,
         );
         my $text = $_;
-        my @missing = map { "$_" } grep { $text !~ $_ } @want;
+        push @missing, map { "$_" } grep { $text !~ $_ } @want;
         my @refs = $text =~ /^\s+ref: (.*)$/mg;
         push @missing, "main のほかを取り出している: @refs" unless "@refs" eq "main";
-        if (@missing) { print "$_\n" for @missing; exit 1 }
-    ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
-        ok "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ"
-    else
-        ng "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ: $(cat "$WORK/workflow.out")"
-    fi
+    '
 fi
 
 finish_tests

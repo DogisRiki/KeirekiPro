@@ -15,68 +15,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/check-ci-tool-release-age.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
-N=0
-
-# 偽の gh と curl はどちらも、FAKE_MAP の「取り先<TAB>HTTP の状態<TAB>応答のファイル」の行で応答を返し、
-# 呼ばれた取り先を FAKE_LOG に1行ずつ書く。行の無い取り先には 404 を返す。
-
-mkdir -p "$WORK/bin"
-cat >"$WORK/bin/gh" <<'SH'
-#!/usr/bin/env bash
-[ "${1:-}" = api ] || { echo "偽の gh: 知らない呼び方です: $*" >&2; exit 9; }
-key="gh $2"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-if [ -z "$row" ]; then
-    echo '{"message":"Not Found"}'
-    echo "gh: Not Found (HTTP 404)" >&2
-    exit 1
-fi
-st=$(printf '%s\n' "$row" | cut -f2)
-cat "$(printf '%s\n' "$row" | cut -f3)"
-if [ "$st" -ge 400 ]; then
-    echo "gh: Server Error (HTTP ${st})" >&2
-    exit 1
-fi
-SH
-cat >"$WORK/bin/curl" <<'SH'
-#!/usr/bin/env bash
-out="" fmt="" url=""
-while [ "$#" -gt 0 ]; do
-    case "$1" in
-    -o) out="$2"; shift 2 ;;
-    -w) fmt="$2"; shift 2 ;;
-    --max-time | --retry) shift 2 ;;
-    -*) shift ;;
-    *) url="$1"; shift ;;
-    esac
-done
-key="curl $url"
-printf '%s\n' "$key" >>"$FAKE_LOG"
-row=$(awk -F '\t' -v k="$key" '$1 == k { print; exit }' "$FAKE_MAP")
-st=404 body=/dev/null
-if [ -n "$row" ]; then
-    st=$(printf '%s\n' "$row" | cut -f2)
-    body=$(printf '%s\n' "$row" | cut -f3)
-fi
-[ -n "$fmt" ] && printf '%s' "$st"
-if [ "$st" -ge 400 ]; then
-    echo "curl: (22) The requested URL returned error: ${st}" >&2
-    exit 22
-fi
-if [ -n "$out" ]; then cat "$body" >"$out"; else cat "$body"; fi
-SH
-chmod +x "$WORK/bin/gh" "$WORK/bin/curl"
-
-export PATH="$WORK/bin:$PATH"
-export CTR_NODE_DIST_URL="https://node.test/dist"
-export CTR_HASHICORP_API="https://hc.test"
-export CTR_DOCKER_HUB="https://hub.test"
-export FAKE_MAP FAKE_LOG
-# git の設定は、この PC の設定を読まず、コミットの名前とメールを環境変数で渡す
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.test
-export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.test
+# shellcheck source=.github/scripts/tests/lib-test-release-age.sh
+. "$(dirname "$0")/lib-test-release-age.sh"
 
 D1="sha256:c86ecead9e55a5210ac1727de38a4ca840bf03dcaf34dc9749addbf383b1920c"
 D2="sha256:a5d5a5a892c98f60fcbfa81eac2a40fc19e7b3fa7719bccae10ff6111d22524a"
@@ -86,28 +26,6 @@ NOW=1793750400
 LATER=1793926800
 YOUNG=2026-11-03T00:00:00Z
 OLD=2026-10-01T00:00:00Z
-
-# 使い方: fx <gh|curl> <取り先> <HTTP の状態> <応答の本文>
-fx() {
-    local f
-    f="$WORK/fx$N-$(wc -l <"$FAKE_MAP" | tr -d ' ').json"
-    printf '%s\n' "$4" >"$f"
-    printf '%s %s\t%s\t%s\n' "$1" "$2" "$3" "$f" >>"$FAKE_MAP"
-}
-
-# 使い方: node_rel <版> <公開日時> / trivy_rel <版> <公開日時>。GitHub の Release の応答を足す
-node_rel() {
-    fx gh "repos/nodejs/node/releases/tags/v$1" 200 "{\"tag_name\":\"v$1\",\"published_at\":\"$2\"}"
-}
-trivy_rel() {
-    fx gh "repos/aquasecurity/trivy/releases/tags/v$1" 200 "{\"tag_name\":\"v$1\",\"published_at\":\"$2\"}"
-}
-
-# 使い方: node_tag <版> <digest> <tag_last_pushed>。Docker Hub の node のタグの応答を足す
-node_tag() {
-    fx curl "https://hub.test/v2/namespaces/library/repositories/node/tags/$1-bookworm-slim" 200 \
-        "{\"name\":\"$1-bookworm-slim\",\"digest\":\"$2\",\"tag_last_pushed\":\"$3\"}"
-}
 
 # 使い方: pr_body <本文>。PR #7 の本文の応答を足す
 pr_body() {
@@ -129,10 +47,6 @@ mark() {
 entry() {
     printf '{"tool":"%s","version":"%s","signature":{"result":"%s","method":"x"}}' "$1" "$2" "$3"
 }
-
-# 作業のリポジトリ $G/work の main に分かれ目のコミットを作り、head のブランチで
-# PR の変更をコミットする。両方を $G/remote.git に push し、head のブランチを
-# 履歴の深さ1で $G/head に取る。検査は $G/head の中で流す。
 
 # 使い方: new_repo [nodata]。分かれ目のコミットの並びのファイルを $G/work に置く。
 # nodata を渡すと、データのファイルを置かない。
@@ -190,36 +104,6 @@ write_data() {
 JSON
 }
 
-# 使い方: commit_as <変数の名前>。作業のリポジトリの変更をコミットし、SHA を変数に入れる
-commit_as() {
-    git -C "$G/work" add -A
-    git -C "$G/work" commit -q -m "$1"
-    printf -v "$1" '%s' "$(git -C "$G/work" rev-parse HEAD)"
-}
-
-# 使い方: base_commit。分かれ目のコミットを作り、MB と MAIN_SHA に入れる
-base_commit() {
-    commit_as MB
-    MAIN_SHA="$MB"
-}
-
-# 使い方: branch_head。分かれ目のコミットから head のブランチを作る
-branch_head() {
-    git -C "$G/work" checkout -q -b head "$MB"
-}
-
-# 使い方: finish。head のコミットを作り、リモートに push して、head を履歴の深さ1で取る。
-# 比較の API の応答に、分かれ目のコミットを返す。
-finish() {
-    commit_as HEAD_SHA
-    git init -q --bare "$G/remote.git"
-    git -C "$G/remote.git" config uploadpack.allowAnySHA1InWant true
-    git -C "$G/work" push -q "file://$G/remote.git" main head 2>/dev/null
-    git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
-    fx gh "repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 200 \
-        "{\"status\":\"ahead\",\"merge_base_commit\":{\"sha\":\"${MB}\"}}"
-}
-
 # 使い方: edit <根からのパス> <前の文字> <後の文字>。作業のリポジトリのファイルの中の
 # 最初の <前の文字> を <後の文字> に替える。そのままの文字で比べる。無ければ失敗にする
 edit() {
@@ -232,7 +116,21 @@ edit() {
     printf '%s\n' "${c/"$2"/"$3"}" >"$G/work/$1"
 }
 
-# 使い方: run [<今の時刻>]。head の写しの中で検査を流す。呼ばれた取り先の記録を空にしてから流す。
+# 使い方: pr_branch [<根からのパス> <前の文字> <後の文字>]...
+# 分かれ目のコミットから、3つずつの引数を edit に渡した変更だけの PR のブランチを作る
+pr_branch() {
+    new_repo
+    base_commit
+    branch_head
+    while [ "$#" -ge 3 ]; do
+        edit "$1" "$2" "$3"
+        shift 3
+    done
+    finish
+}
+
+# 使い方: run [<今の時刻> [<env の引数>...]]。head の写しの中で検査を流す。呼ばれた取り先の記録を空にしてから流す。
+# 今の時刻を空にすると NOW を使う。env の引数は、検査に渡す環境変数を変える(A=B で入れ、-u A で消す)。
 # 標準出力を $WORK/out.txt に、終了コードを $RC に入れる
 run() {
     : >"$FAKE_LOG"
@@ -240,64 +138,15 @@ run() {
     rm -f "$WORK/changed.tsv"
     (cd "$G/head" && GITHUB_REPOSITORY=o/r PR_NUMBER=7 CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" NOW_EPOCH="${1:-$NOW}" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>"$WORK/err.txt"
+        env "${@:2}" bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>"$WORK/err.txt"
     RC=$?
-}
-
-# 使い方: expect <説明> <終了コード> [<確かめ> <値>]...
-# 確かめは次のどれか。値はそのままの文字で比べる。
-#   out / summary / changed / log: そのファイルに、値と同じ行がある
-#   no-out / no-summary / no-log: そのファイルに、値を含む行が無い
-#   lines-changed / lines-log: そのファイルの行の数が値と同じ
-expect() {
-    local name="$1" rc="$2" kind f
-    shift 2
-    if [ "$RC" -ne "$rc" ]; then
-        fail "$name" "終了コードが ${RC}(期待は ${rc})。出力: $(head -c 800 "$WORK/out.txt") / 標準エラー: $(head -c 300 "$WORK/err.txt")"
-        return
-    fi
-    while [ "$#" -ge 2 ]; do
-        kind="$1"
-        case "${kind#*-}" in
-        out) f="$WORK/out.txt" ;;
-        summary) f="$WORK/summary.md" ;;
-        changed) f="$WORK/changed.tsv" ;;
-        log) f="$FAKE_LOG" ;;
-        esac
-        case "$kind" in
-        no-*)
-            if grep -qF -- "$2" "$f"; then
-                fail "$name" "${kind#no-} に「$2」を含む行があります: $(grep -F -- "$2" "$f" | head -n 1)"
-                return
-            fi
-            ;;
-        lines-*)
-            if [ "$(grep -c '' "$f" 2>/dev/null)" != "$2" ]; then
-                fail "$name" "${kind#lines-} の行の数が $(grep -c '' "$f" 2>/dev/null)(期待は $2)。中身: $(tr '\n' '|' <"$f" 2>/dev/null)"
-                return
-            fi
-            ;;
-        *)
-            if ! grep -qxF -- "$2" "$f" 2>/dev/null; then
-                fail "$name" "${kind} に「$2」の行がありません。中身: $(head -c 800 "$f" 2>/dev/null)"
-                return
-            fi
-            ;;
-        esac
-        shift 2
-    done
-    pass "$name"
 }
 
 NOCHANGE="CI の道具の公開からの時間の検査: 3つの道具の版の変更はありません。"
 HEADER="| 道具 | 場所 | 版 | 公開日時 | 通る日時 | 結果 |"
 
 if want no_change; then
-    new_repo
-    base_commit
-    branch_head
-    edit README.md readme "readme の変更"
-    finish
+    pr_branch README.md readme "readme の変更"
     run
     expect "3つの道具の版を変えない PR が配布元に問い合わせずに通る" 0 \
         out "$NOCHANGE" summary "3つの道具の版の変更はありません。" \
@@ -331,34 +180,22 @@ if want no_data_at_base; then
 fi
 
 if want digest_only; then
-    new_repo
-    base_commit
-    branch_head
-    edit docker/frontend/Dockerfile "$D1" "$D2"
-    finish
+    pr_branch docker/frontend/Dockerfile "$D1" "$D2"
     run
     expect "digest だけの変更で通る" 0 out "$NOCHANGE" lines-log 1
 fi
 
 if want line_shift; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "env:" "on: push
+    pr_branch .github/workflows/a.yaml "env:" "on: push
 permissions: {}
 env:
   LOG_LEVEL: info"
-    finish
     run
     expect "版の行より上に行を足しただけの PR で、版の変更としない" 0 out "$NOCHANGE" lines-log 1
 fi
 
 if want ci_young; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$YOUNG"
     pr_body "版を上げます"
     run
@@ -374,11 +211,7 @@ if want ci_young; then
 fi
 
 if want dev_young; then
-    new_repo
-    base_commit
-    branch_head
-    edit docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
-    finish
+    pr_branch docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
     # 版の公開は古く、イメージのタグの公開が新しい
     node_rel 24.2.0 "$OLD"
     node_tag 24.2.0 "$D1" "2026-11-03T00:00:00.123456Z"
@@ -393,11 +226,7 @@ if want dev_young; then
 fi
 
 if want dev_digest; then
-    new_repo
-    base_commit
-    branch_head
-    edit docker/frontend/Dockerfile "node:24.1.0-bookworm-slim@$D1" "node:24.2.0-bookworm-slim@$D2"
-    finish
+    pr_branch docker/frontend/Dockerfile "node:24.1.0-bookworm-slim@$D1" "node:24.2.0-bookworm-slim@$D2"
     node_rel 24.2.0 "$OLD"
     node_tag 24.2.0 "$D1" "$OLD"
     run
@@ -406,11 +235,7 @@ if want dev_digest; then
 fi
 
 if want query_fail; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     fx gh "repos/aquasecurity/trivy/releases/tags/v0.61.0" 502 '{"message":"Bad Gateway"}'
     pr_body ""
     run
@@ -420,12 +245,8 @@ if want query_fail; then
 fi
 
 if want query_fail_and_young; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    edit docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0" \
+        docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
     fx gh "repos/aquasecurity/trivy/releases/tags/v0.61.0" 502 '{"message":"Bad Gateway"}'
     node_rel 24.2.0 "$OLD"
     node_tag 24.2.0 "$D1" "$YOUNG"
@@ -437,12 +258,8 @@ if want query_fail_and_young; then
 fi
 
 if want exception_ci; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'"
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'" \
+        .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$YOUNG"
     pr_body "Node.js を急いで上げます
 $(mark "{\"schema\":1,\"entries\":[$(entry node v24.2.0 verified)]}")"
@@ -456,12 +273,8 @@ $(mark "{\"schema\":1,\"entries\":[$(entry node v24.2.0 verified)]}")"
 fi
 
 if want exception_dev; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'"
-    edit docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
-    finish
+    pr_branch .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'" \
+        docker/frontend/Dockerfile "node:24.1.0" "node:24.2.0"
     node_rel 24.2.0 "$OLD"
     node_tag 24.2.0 "$D1" "$YOUNG"
     pr_body "$(mark "{\"schema\":1,\"entries\":[$(entry node 24.2.0 verified)]}")"
@@ -473,11 +286,7 @@ if want exception_dev; then
 fi
 
 if want exception_unverified; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$YOUNG"
     pr_body "$(mark "{\"schema\":1,\"entries\":[$(entry trivy 0.61.0 failed)]}")"
     run
@@ -487,11 +296,7 @@ if want exception_unverified; then
 fi
 
 if want exception_malformed; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$YOUNG"
     STOP="| Trivy | CI | 0.61.0 | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 止めました(公開から72時間経っていません) |"
     WARN="::warning::PR #7 の本文の記録の目印の行の形が違うため、記録の例外を1つも当てずに調べます"
@@ -523,44 +328,25 @@ $(mark '{"schema":1,"entries":[{"tool":"node","version":"24.2.0"}]}')"
         summary "| Trivy | CI | 0.61.0 | - | - | 記録の例外で通しました |" no-log "gh repos/aquasecurity"
 fi
 
-# 使い方: run_predict [<今の時刻>]。run と同じに流すが、COOLDOWN_MODE=predict を渡し、PR_NUMBER を渡さない
-run_predict() {
-    : >"$FAKE_LOG"
-    : >"$WORK/summary.md"
-    rm -f "$WORK/changed.tsv"
-    (cd "$G/head" && env -u PR_NUMBER COOLDOWN_MODE=predict GITHUB_REPOSITORY=o/r \
-        CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" GITHUB_STEP_SUMMARY="$WORK/summary.md" NOW_EPOCH="${1:-$NOW}" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>"$WORK/err.txt"
-    RC=$?
-}
-
 if want predict_no_pr; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$YOUNG"
-    run_predict "$LATER"
+    run "$LATER" -u PR_NUMBER COOLDOWN_MODE=predict
     expect "predict で PR_NUMBER が無くても2で終わらず PR の API を呼ばない(72時間経った版は通す)" 0 \
         summary "| Trivy | CI | 0.61.0 | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 通しました |" \
         changed "$(printf 'trivy\t0.61.0')" lines-changed 1 no-log "gh repos/o/r/pulls"
-    run_predict
+    run "" -u PR_NUMBER COOLDOWN_MODE=predict
     expect "predict で PR_NUMBER が無くても、72時間経っていない CI の版で1になる" 1 \
         summary "| Trivy | CI | 0.61.0 | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         changed "$(printf 'trivy\t0.61.0')" no-log "gh repos/o/r/pulls"
 fi
 
 if want predict_exception; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'"
-    finish
+    pr_branch .github/workflows/a.yaml "node-version: '24.1.0'" "node-version: '24.2.0'"
     node_rel 24.2.0 "$YOUNG"
     pr_body "Node.js を急いで上げます
 $(mark "{\"schema\":1,\"entries\":[$(entry node v24.2.0 verified)]}")"
-    run_predict
+    run "" -u PR_NUMBER COOLDOWN_MODE=predict
     expect "predict では PR の本文に記録の目印の行があっても72時間経っていない CI の版で1になる" 1 \
         summary "| Node.js | CI | 24.2.0 | 2026-11-03T00:00:00Z | 2026-11-06T00:00:00Z | 止めました(公開から72時間経っていません) |" \
         no-summary "記録の例外で通しました" no-log "gh repos/o/r/pulls" \
@@ -568,21 +354,11 @@ $(mark "{\"schema\":1,\"entries\":[$(entry node v24.2.0 verified)]}")"
 fi
 
 if want predict_mode_value; then
-    new_repo
-    base_commit
-    branch_head
-    edit README.md readme "readme の変更"
-    finish
-    : >"$FAKE_LOG"
-    (cd "$G/head" && COOLDOWN_MODE=other GITHUB_REPOSITORY=o/r PR_NUMBER=7 CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>&1
-    RC=$?
+    pr_branch README.md readme "readme の変更"
+    run "" COOLDOWN_MODE=other
     expect "COOLDOWN_MODE が空と predict のほかの値なら終了コード 2 になる" 2 lines-log 0 \
         out "::error::COOLDOWN_MODE が知らない値です: other(使い方: check-ci-tool-release-age.sh <base> <head>。環境変数 GITHUB_REPOSITORY PR_NUMBER CI_TOOL_CHANGED_FILE が要ります)"
-    : >"$FAKE_LOG"
-    (cd "$G/head" && env -u PR_NUMBER COOLDOWN_MODE= GITHUB_REPOSITORY=o/r CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>&1
-    RC=$?
+    run "" -u PR_NUMBER COOLDOWN_MODE=
     expect "COOLDOWN_MODE が無いときは、今と同じに PR_NUMBER を求める" 2 lines-log 0
 fi
 
@@ -596,22 +372,14 @@ if want no_author; then
 fi
 
 if want bad_args; then
-    new_repo
-    base_commit
-    branch_head
-    edit README.md readme "readme の変更"
-    finish
+    pr_branch README.md readme "readme の変更"
     (cd "$G/head" && GITHUB_REPOSITORY=o/r PR_NUMBER=7 CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" \
         bash "$SCRIPT") >"$WORK/out.txt" 2>&1
     RC=$?
     expect "引数か環境変数の形が違うと終了コード 2 になる(引数が無い)" 2 lines-log 0
-    (cd "$G/head" && GITHUB_REPOSITORY=o/r PR_NUMBER=x CI_TOOL_CHANGED_FILE="$WORK/changed.tsv" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>&1
-    RC=$?
+    run "" PR_NUMBER=x
     expect "引数か環境変数の形が違うと終了コード 2 になる(PR_NUMBER の形が違う)" 2 lines-log 0
-    (cd "$G/head" && GITHUB_REPOSITORY=o/r PR_NUMBER=7 CI_TOOL_CHANGED_FILE="" \
-        bash "$SCRIPT" "$MAIN_SHA" "$HEAD_SHA") >"$WORK/out.txt" 2>&1
-    RC=$?
+    run "" CI_TOOL_CHANGED_FILE=
     expect "引数か環境変数の形が違うと終了コード 2 になる(CI_TOOL_CHANGED_FILE が無い)" 2 lines-log 0
     rm -f "$G/head/.github/ci-tool-versions.json"
     run
@@ -620,11 +388,7 @@ if want bad_args; then
 fi
 
 if want judge_no_rows; then
-    new_repo
-    base_commit
-    branch_head
-    edit .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
-    finish
+    pr_branch .github/workflows/a.yaml "TRIVY_VERSION: 0.60.0" "TRIVY_VERSION: 0.61.0"
     trivy_rel 0.61.0 "$OLD"
     pr_body "版を上げます"
     # 偽の mktemp は、検査の一時のフォルダを作る1回目だけ本物を呼び、2回目からは失敗する。
@@ -648,11 +412,7 @@ SH
 fi
 
 if want compare_fail; then
-    new_repo
-    base_commit
-    branch_head
-    edit README.md readme "readme の変更"
-    finish
+    pr_branch README.md readme "readme の変更"
     : >"$FAKE_MAP"
     run
     expect "分かれ目のコミットを取れないと失敗する" 2 \

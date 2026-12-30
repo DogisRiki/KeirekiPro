@@ -248,27 +248,10 @@ expect_undecided() {
     ok "$name"
 }
 
-expect_posted() {
-    local name="$1" want="$2"
-    if [ "$POSTED" -eq "$want" ]; then
-        ok "$name"
-    else
-        echo "FAIL: $name (コメントの数 期待 $want、実際 $POSTED)"
-        FAILED=1
-    fi
-}
+expect_posted() { expect_eq "$1" "$POSTED" "$2"; }
 
 # 使い方: expect_gomod_calls <説明> <索引を読んだ回数>
-expect_gomod_calls() {
-    local name="$1" want="$2" got
-    got=$(wc -l <"$WORK/gomod-calls.log" | tr -d ' ')
-    if [ "$got" -eq "$want" ]; then
-        ok "$name"
-    else
-        echo "FAIL: $name (索引を読んだ回数 期待 $want、実際 $got)"
-        FAILED=1
-    fi
-}
+expect_gomod_calls() { expect_eq "$1" "$(wc -l <"$WORK/gomod-calls.log" | tr -d ' ')" "$2"; }
 
 expect_no_release_call() {
     if grep -q 'releases' "$WORK/calls.log"; then
@@ -353,18 +336,8 @@ expect_no_release_call "中身だけの更新ではリリースを問い合わ�
 expect_posted "中身だけの更新ではコメントを1件付ける" 1
 if [ "$POSTED" -ge 1 ]; then
     body="$WORK/posted/posted_1.md"
-    if [ "$(head -n 1 "$body")" = "@owner-name" ]; then
-        ok "コメントの1行目は所有者へのメンション"
-    else
-        echo "FAIL: コメントの1行目は所有者へのメンション (実際: $(head -n 1 "$body"))"
-        FAILED=1
-    fi
-    if [ "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" = "<!-- release-age: digest-only -->" ]; then
-        ok "コメントの最後の行は中身だけの更新の目印"
-    else
-        echo "FAIL: コメントの最後の行は中身だけの更新の目印 (実際: $(tail -n 1 "$body"))"
-        FAILED=1
-    fi
+    expect_eq "コメントの1行目は所有者へのメンション" "$(head -n 1 "$body")" "@owner-name"
+    expect_eq "コメントの最後の行は中身だけの更新の目印" "$(grep -v '^[[:space:]]*$' "$body" | tail -n 1)" "<!-- release-age: digest-only -->"
     if grep -q 'Claude Code' "$body" && grep -q '中身' "$body"; then
         ok "コメントに理由と、Claude Code に調べさせる対処が書いてある"
     else
@@ -526,12 +499,8 @@ expect_decision "gomod の版が72時間より新しければ止める" wait "gi
 expect_decision "gomod で止めた理由に、予約する見直しの時刻を書く" wait "$(epoch_iso "$((NOW - 3600 + 259200))") 以降の見直しで予約する"
 expect_posted "gomod の版を待つときはコメントしない" 0
 expect_gomod_calls "gomod の更新では索引を1度読む" 1
-if grep -qxF "http://index.test/index?since=$(epoch_iso "$((NOW - 73 * 3600))")&limit=2000" "$WORK/gomod-calls.log"; then
-    ok "索引は判定の時刻の73時間前から読む"
-else
-    echo "FAIL: 索引は判定の時刻の73時間前から読む (実際: $(cat "$WORK/gomod-calls.log"))"
-    FAILED=1
-fi
+expect_file_has -x "索引は判定の時刻の73時間前から読む" "$WORK/gomod-calls.log" \
+    "http://index.test/index?since=$(epoch_iso "$((NOW - 73 * 3600))")&limit=2000"
 
 reset_scenario
 files_json "backend/go.mod" "$(gomod_patch v5.7.6)" >"$WORK/files.json"

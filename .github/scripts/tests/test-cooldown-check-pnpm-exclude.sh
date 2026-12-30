@@ -32,10 +32,6 @@ expect() {
     fi
 }
 
-expect_rc() {
-    if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1" "expected exit $2, got $RC"; fi
-}
-
 # 使い方: present_of <名前> <版>。出力の中のその版の present を出す jq の式
 present_of() { printf '[.[] | select(.name == "%s" and .version == "%s") | .present] == [%s]' "$1" "$2" "$3"; }
 
