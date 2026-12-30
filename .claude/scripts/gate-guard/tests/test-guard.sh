@@ -1934,7 +1934,6 @@ t_git_apply_patch_names_and_subfolder() {
     commit_in "$mvw" hooks/a.txt y || return 1
     git -C "$CLONE" merge -q --ff-only mvw || return 1
     git -C "$CLONE" push -q origin main || return 1
-    # 元の名前だけが保護のパス、先の名前だけが保護のパス、どちらも保護のパスでない、の3つの、名前を変えるパッチ
     git -C "$mvw" mv .claude/hooks/sample.sh sub/moved.sh || return 1
     git -C "$mvw" commit -q -m mv || return 1
     git -C "$mvw" format-patch -1 -M --stdout HEAD >"$CASE_DIR/mv.patch" || return 1
