@@ -130,12 +130,6 @@ if want make_changed; then
     paths=$(git -C "$T" apply --numstat "$WORK/gen.patch" | cut -f3- | sort | tr '\n' ' ')
     expect_eq "差分は作り直したフォルダの変更・消去・新しいファイルだけを含む" "$paths" "$GEN/a.ts $GEN/b.ts $GEN/users/c.ts "
     if grep -q "base 2" "$WORK/gen.patch"; then ng "差分に base.patch の分が入っています"; else ok "差分に base.patch の分が入らない"; fi
-    C="$WORK/c"
-    new_target "$C"
-    run_apply "$C" "$WORK/gen.patch" "$(sha_of "$WORK/gen.patch")"
-    expect_eq "edit ジョブと同じ作業のフォルダに当てられる" "$RC" 0
-    expect_eq "当てたあとの作り直したフォルダが make のときと同じ" "$(cd "$C" && find "$GEN" -type f | sort | xargs cat)" \
-        "$(cd "$T" && find "$GEN" -type f | sort | xargs cat)"
 fi
 
 if want make_unchanged; then
@@ -182,8 +176,8 @@ if want apply_ok; then
     expect_eq "0 で終わる" "$RC" 0
     expect_eq "標準出力に何も書かない" "$OUT" ""
     expect_eq "index を変えない" "$(git -C "$C" diff --cached --binary)" "$before_index"
-    expect_eq "変えたファイルは作業のフォルダだけが変わる" "$(cat "$C/$GEN/a.ts")" "export const a = 2;"
-    expect_eq "消したファイルは作業のフォルダから消える" "$([ -e "$C/$GEN/b.ts" ] && echo exists || echo gone)" gone
+    expect_eq "当てたあとの作り直したフォルダが make のときと同じ" "$(cd "$C" && find "$GEN" -type f | sort | xargs cat)" \
+        "$(cd "$WORK/t" && find "$GEN" -type f | sort | xargs cat)"
     expect_eq "新しいファイルは追っていないファイルになる" "$(git -C "$C" ls-files --others --exclude-standard)" "$GEN/users/c.ts"
     # claude-auto-fix-run-claude.sh と同じ取り方で、index と作業のフォルダの差に作り直した分が入る
     git -C "$C" add --intent-to-add -- "$GEN/users/c.ts"

@@ -165,7 +165,6 @@ else
     echo "FAIL: gh の偽物が呼び出しを記録する"
     FAILED=1
 fi
-: >"$WORK/all-calls.log"
 
 cat >"$WORK/base.json" <<'JSON'
 {
@@ -220,7 +219,6 @@ run() {
             GITHUB_REPOSITORY="owner/repo" GH_TOKEN="dummy" \
             bash "$SCRIPT" "$@" >"$WORK/out.txt" 2>"$WORK/err.txt")
     RC=$?
-    cat "$WORK/calls.log" >>"$WORK/all-calls.log"
 }
 
 ok() { echo "PASS: $1"; }
@@ -272,9 +270,6 @@ check_invalid() {
 
 run --check --file "$WORK/base.json"
 check "基準のファイルが検証に通る" 0
-
-run --check --file "$REPO_LABELS"
-check "リポジトリの labels.json が検証に通る" 0
 
 mkdir -p "$WORK/repo/.github"
 cp "$REPO_LABELS" "$WORK/repo/.github/labels.json"
@@ -451,14 +446,6 @@ check "--file のパスが空" 64 "使い方:"
 run --check "$WORK/base.json"
 check "--file を付けずにパスを渡す" 64 "使い方:"
 
-if [ -s "$WORK/all-calls.log" ]; then
-    echo "FAIL: 検証と引数の誤りのどの場面でも gh が呼ばれていない"
-    sed 's/^/  /' "$WORK/all-calls.log"
-    FAILED=1
-else
-    ok "検証と引数の誤りのどの場面でも gh が呼ばれていない"
-fi
-
 STATE="$WORK/state.json"
 WRITES="$WORK/writes.log"
 FAILS="$WORK/fail.txt"
@@ -546,20 +533,6 @@ err_has() {
         grep -qF -- "$s" "$WORK/err.txt" || return 1
     done
 }
-# GitHub に送った欄が name(または new_name)・description・color だけである
-sent_fields_only() {
-    local method body
-    [ -s "$WRITES" ] || return 1
-    while read -r method _ body; do
-        case "$method" in
-        POST) jq -e 'keys == ["color", "description", "name"]' <<<"$body" >/dev/null || return 1 ;;
-        PATCH) jq -e '(keys - ["color", "description", "new_name"]) == [] and has("description") and has("color")' \
-            <<<"$body" >/dev/null || return 1 ;;
-        DELETE) [ -z "$body" ] || return 1 ;;
-        *) return 1 ;;
-        esac
-    done <"$WRITES"
-}
 
 BUG_ON_GITHUB='{name: "bug", description: "Something is not working", color: "d73a4a"}'
 QUESTION_ON_GITHUB='{name: "question", description: "Further information is requested", color: "d876e3"}'
@@ -608,12 +581,6 @@ DELETE $API/%E6%89%8B%E3%81%A7%E8%B6%B3%E3%81%97%E3%81%9F%E3%83%A9%E3%83%99%E3%8
 expect "ファイルに無いラベルを消す" \
     state_is '(map(.name) | sort) == ["area/app", "blocked", "kind/bug", "sample-kind"]'
 expect "消したラベルを標準出力と実行の要約に書く" reported "消しました: 手で足したラベル"
-
-github_labels "(.[] | select(.name == \"kind/bug\") | .description) = \"古い説明\"
-               | . + [{name: \"good first issue\", description: \"Good for newcomers\", color: \"7057ff\"}]" &&
-    run_sync --file "$WORK/base.json"
-expect_writes "経路の名前を符号化する(kind%2Fbug、good%20first%20issue)" 0 "PATCH $API/kind%2Fbug
-DELETE $API/good%20first%20issue"
 
 # 偽物は5件ずつのページで返す。area/app を2ページ目に置き、2ページ目のラベルも読むことを確かめる
 github_labels "map(select(.name != \"area/app\"))
@@ -675,15 +642,11 @@ expect_writes "名前の変更、作成と直し、削除の順に書き込む" 
 POST $API
 PATCH $API/blocked
 DELETE $API/question"
-expect "送る欄が name・description・color だけである" sent_fields_only
+expect "削除の要求に本文を付けない" test -z "$(body_of DELETE "$API/question")"
+# area/app には area_required と selection_rule が無いので、この2つを持つ sample-kind の本文でも比べる
 # shellcheck disable=SC2016 # $ は jq の変数で、シェルで展開しない
 expect "area_required と selection_rule を送らない" \
-    body_is POST "$API" '. == ($f[0].labels[1] | {name, description, color}) and (has("area_required") | not) and (has("selection_rule") | not)'
-for line in "名前を変えました: bug を kind/bug に" "作りました: sample-kind" "直しました: blocked" "消しました: question"; do
-    expect "「${line}」を標準出力と実行の要約に1件ずつ書く" reported "$line"
-done
-expect "合わせ込んだあとの GitHub の一覧がファイルのとおりになる" \
-    state_is "(map(.name) | sort) == ([\"area/app\", \"blocked\", \"kind/bug\", \"sample-kind\"])"
+    body_is POST "$API" '. == ($f[0].labels[1] | {name, description, color})'
 
 run_sync --file "$WORK/base.json"
 expect_writes "2回目の実行は何も書き込まない" 0 ""

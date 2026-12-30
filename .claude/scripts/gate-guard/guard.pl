@@ -2756,24 +2756,43 @@ sub git_pick {
     return pick_chain($ctx, $dir, $start, \@steps, "git $o->{sub}");
 }
 
+# git と同じ読み方で、フォルダからの相対のパスを絶対のパスにする。Windows では、\ で始まるパスも絶対のパスになる
+sub _abs_in {
+    my ($dir, $file) = @_;
+    my $abs = is_windows() ? qr{\A(?:[/\\]|[A-Za-z]:[/\\])} : qr{\A/};
+    return $file =~ $abs ? $file : "$dir/$file";
+}
+
 # パッチのファイルの変更が保護のパスに触れれば止める。パスは、場所の最上位からと、今のフォルダからの両方で見る
 sub patch_touches {
     my ($ctx, $dir, $prefix, $popts, $files) = @_;
-    my ($ok, $out) = git_out('-C', $dir, 'apply', '--numstat', '-z', @$popts, @$files);
-    return _cannot('git apply --numstat がパッチを読めない') unless $ok;
-    my @t = split /\0/, $out;
-    my @paths;
-    while (@t) {
-        my $x = shift @t;
-        next if $x eq '';
-        next unless $x =~ /\A[^\t]*\t[^\t]*\t(.*)\z/s;
-        if ($1 eq '') { push @paths, grep { defined } shift @t, shift @t } else { push @paths, $1 }
+    # git apply --numstat は、名前を変えるパッチでは先の名前だけを出す。-R を付けると元と先を入れ替えて読むので、
+    # 両方の向きで読み、元の名前と先の名前の両方を調べる。
+    # フォルダの中では、フォルダの外のパスを出さない。git am は外のパスにも当て、git apply は名前を変える前の
+    # 外のファイルを消すので、場所の最上位でも読む。-p の無いパッチの読み方はフォルダで変わるので、今のフォルダでも読む
+    my @reads = ([$dir, $prefix]);
+    push @reads, [substr($dir, 0, -length("/$prefix")), ''] if $prefix ne '';
+    my @abs = map { _abs_in($dir, $_) } @$files;
+    my (@paths, %seen);
+    for my $read (@reads) {
+        my ($at, $under) = @$read;
+        for my $reverse ([], ['-R']) {
+            my ($ok, $out) = git_out('-C', $at, 'apply', '--numstat', '-z', @$reverse, @$popts, @abs);
+            return _cannot('git apply --numstat がパッチを読めない') unless $ok;
+            for my $x (split /\0/, $out) {
+                # 1件は「足した行の数 TAB 消した行の数 TAB パス」。バイナリのときは、行の数が - になる
+                return _cannot('git apply --numstat の出力が、行の数とパスの形でない')
+                    unless $x =~ /\A(?:\d+|-)\t(?:\d+|-)\t(.+)\z/s;
+                push @paths, [$1, $under] unless $seen{"$under\0$1"}++;
+            }
+        }
     }
-    for my $f (@paths) {
+    for my $path (@paths) {
+        my ($f, $under) = @$path;
         # .. や . や絶対のパスは、比べる形にそろえられないので止める
         return _cannot("パッチのパス $f に、.. か . か絶対のパスかバックスラッシュがある")
             if $f =~ m{\A/|\A[A-Za-z]:|\\|(?:\A|/)\.\.?(?:/|\z)};
-        for my $rel ($f, ($prefix ne '' ? "$prefix/$f" : ())) {
+        for my $rel ($f, ($under ne '' ? "$under/$f" : ())) {
             return { deny => "パッチの変更が、保護のパス $f に触れます。" } if rel_touches($ctx, $rel);
         }
     }
@@ -2829,7 +2848,7 @@ sub git_am {
         return _cannot("--patch-format=$format がある") unless $format eq 'mbox' || $format eq 'mboxrd';
     } else {
         # git am は最初のパスだけで形を決める。mbox(From の行で始まる形)とフォルダのほかは止める
-        my $first = $files[0] =~ m{\A(?:/|[A-Za-z]:[/\\])} ? $files[0] : "$dir/$files[0]";
+        my $first = _abs_in($dir, $files[0]);
         unless (-d $first) {
             open my $fh, '<:raw', $first or return _cannot('パッチのファイルを開けない');
             my $line;

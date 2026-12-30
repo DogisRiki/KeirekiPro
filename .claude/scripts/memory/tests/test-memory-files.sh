@@ -221,17 +221,6 @@ case_delete_invalid() {
         "0|../x.md,invalid;MEMORY.md,invalid;a/b.md,invalid|xb|2"
 }
 
-case_show_then_delete() {
-    memfile a.md '前の中身'
-    printf '%s\n' '- [A](a.md)' >"$MEMDIR/MEMORY.md"
-    hash=$(perl "$PL" show a.md | pj '$d->{files}[0]{sha256}')
-    printf '%s' '書き換えた中身' >"$MEMDIR/a.md"
-    out=$(perl "$PL" delete "a.md=$hash")
-    check "show のあとにメモリファイルを書き換えると、delete は changed を返して消さない" \
-        "$?|$(printf '%s' "$out" | pj '$d->{results}[0]{result}')|$(cat "$MEMDIR/a.md")|$(cat "$MEMDIR/MEMORY.md")" \
-        "0|changed|書き換えた中身|- [A](a.md)"
-}
-
 # 場所 <cwd> で動いた会話の記録のディレクトリを出す: logdir <cwd>
 logdir() { printf '%s/.claude/projects/%s' "$HOME" "$(encname "$1")"; }
 

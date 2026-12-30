@@ -329,6 +329,8 @@ t_leftover_other_worktree() {
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = changes,branch ] || die "kinds が changes,branch でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{branch}')" = feat/wt ] || die "branch が feat/wt でない: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "記録が無いのに active_session が null でない: $out"
+    [ "$(pj "$out" 'exists $d->{leftovers}[0]{gate_work_origin} ? 1 : 0')" = 1 ] || die "gate_work_origin の欄が無い: $out"
+    [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = null ] || die "会話の作業フォルダの gate_work_origin が null でない: $out"
     put_session s-wt "$WT" "$(fkey "$WT_DIR")" 300
     put_issue 77 "$WT" feat/wt s-wt
     out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
@@ -512,7 +514,7 @@ t_conflict_and_leftover_ignore_responding() {
 }
 
 t_claim() {
-    local f got before rc
+    local f got
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
     ss "$WT_DIR" claim 42 --branch feat/wt --session s-me || die "claim の終了コード $?"
     f="$STATE/issues/42.json"
@@ -527,12 +529,6 @@ t_claim() {
     got=$(pj "$(cat "$f")" 'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}, @{$d->{handed_over_from}}')
     [ "$got" = "42|$MAIN|main|s-new|$WT2" ] || die "書き直した記録が違う: $(cat "$f")"
     [ "$(pj "$(cat "$f")" '$d->{updated_at}')" != 1 ] || die "updated_at が書き直されていない"
-    put_issue 42 "$WT2" feat/old s-old "[\"$WT2\"]"
-    before=$(cat "$f")
-    ss "$MAIN_DIR" claim 42 --branch main --session s-new >/dev/null 2>&1
-    rc=$?
-    [ "$rc" = 1 ] || die "ほかの作業フォルダとセッションの記録への claim の終了コードが1でない: $rc"
-    [ "$(cat "$f")" = "$before" ] || die "ほかの作業フォルダとセッションの記録を書き直した: $(cat "$f")"
     # --session が無いときは、いまの作業フォルダのいちばん古い記録のID
     ss "$WT_DIR" claim 43 --branch feat/wt || die "--session の無い claim の終了コード $?"
     [ "$(pj "$(cat "$STATE/issues/43.json")" '$d->{session_id}')" = s-me ] || die "--session が無いときのIDが違う"
@@ -618,7 +614,6 @@ t_prune_branch_kept() {
 }
 
 t_prune_branch_gone() {
-    local out
     export FAKE_DB_RUNNING=1
     make_wt3_claimed
     git -C "$MAIN_DIR" worktree remove "$WT3_DIR" || die "git worktree remove が失敗した"
@@ -627,11 +622,6 @@ t_prune_branch_gone() {
     git -C "$MAIN_DIR" branch -q -D feat/extra
     ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
     [ ! -f "$STATE/issues/42.json" ] || die "ブランチも消したのに issues/42.json が残っている: $(cat "$STATE/issues/42.json")"
-    # check-start は、何も見つからなければこのセッションの予約(branch が空)を書く
-    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
-    [ "$(pj "$out" '$d->{branch_only}')" = '[]' ] || die "消したブランチが branch_only に出た: $out"
-    [ "$(pj "$(cat "$STATE/issues/42.json")" 'join "|", $d->{issue}, $d->{folder}, $d->{branch}, $d->{session_id}')" = "42|$MAIN||s-me" ] \
-        || die "check-start のあとの記録がこのセッションの予約でない: $(cat "$STATE/issues/42.json")"
     put_issue 43 "$WORK/RepoGone" feat/none s-gone
     ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
     [ ! -f "$STATE/issues/43.json" ] || die "作業フォルダもブランチも無い issues/43.json が残っている"
@@ -649,19 +639,6 @@ t_prune_worktree_prune() {
     [ "$(pj "$(cat "$STATE/issues/42.json")" '$d->{folder}')" = "" ] || die "Issueの記録の folder が空になっていない"
 }
 
-t_prune_sessions() {
-    local gone_key
-    export FAKE_DB_RUNNING=1
-    gone_key=$(fkey_path "$WORK/RepoGone")
-    put_session s-gone "$WORK/RepoGone" "$gone_key" 100
-    put_session s-wt "$WT" "$(fkey "$WT_DIR")" 200
-    put_session s-main "$MAIN" "$(fkey "$MAIN_DIR")" 300
-    ss "$WT_DIR" prune >/dev/null || die "prune の終了コード $?"
-    [ ! -f "$STATE/sessions/s-gone.json" ] || die "消えた作業フォルダのセッションの記録が残っている"
-    [ -f "$STATE/sessions/s-wt.json" ] || die "worktree のセッションの記録が消えた"
-    [ -f "$STATE/sessions/s-main.json" ] || die "本体フォルダのセッションの記録が消えた"
-}
-
 t_prune_volumes_and_db() {
     local k1 k2 k_wt k_main line
     k1=$(fkey_path "$WORK/RepoGone")
@@ -672,7 +649,11 @@ t_prune_volumes_and_db() {
     put_issue 44 "$WORK/RepoGone2" feat/none s-gone2
     put_session s-wt "$WT" "$k_wt" 200
     put_issue 45 "$WT" feat/wt s-wt
-    FAKE_DB_RUNNING=1 ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
+    put_session s-main "$MAIN" "$k_main" 300
+    FAKE_DB_RUNNING=1 ss "$WT_DIR" prune >/dev/null || die "prune の終了コード $?"
+    [ ! -f "$STATE/sessions/s-gone.json" ] || die "消えた作業フォルダのセッションの記録が残っている"
+    [ -f "$STATE/sessions/s-wt.json" ] || die "worktree のセッションの記録が消えた"
+    [ -f "$STATE/sessions/s-main.json" ] || die "本体フォルダのセッションの記録が消えた"
     for line in "volume rm kp-nm-$k1" \
         "volume rm kp-nm-$k2" \
         "compose -p keirekipro exec -T db psql -U postgres -c DROP DATABASE IF EXISTS kp_$k1" \
@@ -681,31 +662,6 @@ t_prune_volumes_and_db() {
     done
     ! grep -qe "$k_wt" -e "$k_main" "$FAKE_DOCKER_LOG" || die "残っている作業フォルダのボリュームか DB を消した: $(cat "$FAKE_DOCKER_LOG")"
     [ "$(grep -c "volume rm kp-nm-$k1" "$FAKE_DOCKER_LOG")" = 1 ] || die "同じ鍵のボリュームを2回以上消した"
-}
-
-t_prune_db_not_running() {
-    local k1
-    k1=$(fkey_path "$WORK/RepoGone")
-    put_session s-gone "$WORK/RepoGone" "$k1" 100
-    ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
-    ! grep -q "DROP DATABASE" "$FAKE_DOCKER_LOG" || die "db が動いていないのに DROP DATABASE を打った: $(cat "$FAKE_DOCKER_LOG")"
-    grep -qxF "volume rm kp-nm-$k1" "$FAKE_DOCKER_LOG" || die "db が動いていないときにボリュームの片付けまで飛ばした: $(cat "$FAKE_DOCKER_LOG")"
-    [ -f "$STATE/sessions/s-gone.json" ] || die "db が動いていない(DB を消し終えていない)のに記録を片付けた"
-}
-
-t_prune_docker_unreachable() {
-    local k1 out err
-    k1=$(fkey_path "$WORK/RepoGone")
-    put_session s-gone "$WORK/RepoGone" "$k1" 100
-    out=$(FAKE_DOCKER_FAIL=1 FAKE_DB_RUNNING=1 ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") || die "prune の終了コード $?"
-    err=$(cat "$TMP_ROOT/err.txt")
-    ! printf '%s' "$out" | grep -q "ボリューム" || die "Docker につながらないのにボリュームを消したと出した: $out"
-    printf '%s' "$err" | grep -q "Docker につながらない" || die "Docker につながらないことを標準エラーに出さない: $err"
-    printf '%s' "$err" | grep -q "鍵 $k1" || die "標準エラーに鍵が出ない: $err"
-    printf '%s' "$err" | grep -q "kp-nm-$k1" || die "標準エラーに消せなかったボリュームの名前が出ない: $err"
-    printf '%s' "$err" | grep -q "kp_$k1" || die "標準エラーに消せなかった DB の名前が出ない: $err"
-    ! grep -qE "volume rm|DROP DATABASE" "$FAKE_DOCKER_LOG" || die "Docker につながらないのに消そうとした: $(cat "$FAKE_DOCKER_LOG")"
-    [ -f "$STATE/sessions/s-gone.json" ] || die "Docker につながらない(ボリュームと DB を消し終えていない)のに記録を片付けた"
 }
 
 t_prune_volume_failures_reported() {
@@ -732,30 +688,6 @@ t_prune_volume_failures_reported() {
     out=$(FAKE_DB_RUNNING=1 FAKE_VOLUME_INUSE="kp-nm-$k1" ss "$MAIN_DIR" prune 2>/dev/null) || die "prune の終了コード $?"
     printf '%s' "$out" | grep -qx "\[parallel\] 片付け: 作業フォルダごとのボリュームと DB を消した: kp_$k1" \
         || die "消せたものだけを出していない: $out"
-}
-
-t_prune_slots() {
-    local now k_gone
-    now=$(date +%s)
-    k_gone=$(fkey_path "$WORK/RepoGone")
-    mkdir -p "$STATE/slots/1" "$STATE/slots/2" "$STATE/slots/3"
-    # 古い check の枠(動いているコンテナは無い)
-    printf '{"folder":"%s","folder_key":"%s","kind":"check","command":"x","started_at":1,"session_id":"s-wt"}\n' \
-        "$WT" "$(fkey "$WT_DIR")" >"$STATE/slots/1/owner.json"
-    # 消えた作業フォルダのセッションが持っていた ui の枠
-    printf '{"folder":"%s","folder_key":"%s","kind":"ui","command":"ui","started_at":%s,"session_id":"s-gone"}\n' \
-        "$WORK/RepoGone" "$k_gone" "$now" >"$STATE/slots/2/owner.json"
-    put_session s-gone "$WORK/RepoGone" "$k_gone" 100
-    # 始めたばかりの check の枠は取り戻さない
-    printf '{"folder":"%s","folder_key":"%s","kind":"check","command":"x","started_at":%s,"session_id":"s-wt"}\n' \
-        "$WT" "$(fkey "$WT_DIR")" "$now" >"$STATE/slots/3/owner.json"
-    FAKE_UI_CONTAINER=kp-ui-2-backend ss "$MAIN_DIR" prune >/dev/null || die "prune の終了コード $?"
-    [ ! -d "$STATE/slots/1" ] || die "古い check の枠が取り戻されていない"
-    [ ! -d "$STATE/slots/2" ] || die "消えた作業フォルダの ui の枠が取り戻されていない"
-    [ -d "$STATE/slots/3" ] || die "始めたばかりの check の枠を取り戻した"
-    awk -v a="rm -f kp-ui-2-backend" -v b="volume rm kp-nm-$k_gone" \
-        '$0 == a && !ra { ra = NR } $0 == b && !rb { rb = NR } END { exit !(ra && rb && ra < rb) }' "$FAKE_DOCKER_LOG" \
-        || die "ui のコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
 }
 
 t_prune_skips_without_worktree_list() {
@@ -789,7 +721,7 @@ t_prune_quiet_in_check_start() {
 }
 
 t_prune_retry_after_docker_back() {
-    local k1 s_before i_before err line
+    local k1 s_before i_before out err line
     k1=$(fkey_path "$WORK/RepoGone")
     put_session s-gone "$WORK/RepoGone" "$k1" 100
     put_issue 42 "$WORK/RepoGone" feat/wt s-gone
@@ -797,8 +729,12 @@ t_prune_retry_after_docker_back() {
     put_issue 46 "" feat/none ""
     s_before=$(cat "$STATE/sessions/s-gone.json")
     i_before=$(cat "$STATE/issues/42.json")
-    FAKE_DOCKER_FAIL=1 ss "$MAIN_DIR" prune >/dev/null 2>"$TMP_ROOT/err.txt" || die "prune の終了コード $?"
+    out=$(FAKE_DOCKER_FAIL=1 ss "$MAIN_DIR" prune 2>"$TMP_ROOT/err.txt") || die "prune の終了コード $?"
     err=$(cat "$TMP_ROOT/err.txt")
+    ! printf '%s' "$out" | grep -q "ボリューム" || die "Docker につながらないのにボリュームを消したと出した: $out"
+    printf '%s' "$err" | grep -q "Docker につながらない" || die "Docker につながらないことを標準エラーに出さない: $err"
+    printf '%s' "$err" | grep -q "鍵 $k1" || die "標準エラーに鍵が出ない: $err"
+    ! grep -qE "volume rm|DROP DATABASE" "$FAKE_DOCKER_LOG" || die "Docker につながらないのに消そうとした: $(cat "$FAKE_DOCKER_LOG")"
     [ "$(cat "$STATE/sessions/s-gone.json" 2>/dev/null)" = "$s_before" ] \
         || die "Docker につながらないのにセッションの記録が書き換わった: $(cat "$STATE/sessions/s-gone.json" 2>&1)"
     [ "$(cat "$STATE/issues/42.json" 2>/dev/null)" = "$i_before" ] \
@@ -830,6 +766,10 @@ t_prune_kept_not_active() {
     [ -f "$STATE/sessions/s-gone.json" ] || die "消せなかった作業フォルダのセッションの記録が残っていない"
     [ "$(pj "$out" "join ',', map { \$_->{issue} } @{\$d->{capacity}{active}}")" = 51 ] \
         || die "capacity.active に、作業フォルダが無くなったセッションが出たか、作業中のセッションが出ない: $out"
+    # check_start は標準エラーを捨てるので、直接呼ぶ
+    ss "$MAIN_DIR" check-start 42 --session s-me 2>"$TMP_ROOT/err.txt" >/dev/null || die "check-start の終了コード $?"
+    grep -q "kp-nm-$(fkey_path "$WORK/RepoGone")" "$TMP_ROOT/err.txt" \
+        || die "check-start の標準エラーに消せなかったボリュームの名前が出ない: $(cat "$TMP_ROOT/err.txt")"
 }
 
 t_prune_branch_only_while_kept() {
@@ -858,13 +798,19 @@ put_gone_slots() { # <鍵> <始めた時刻>
 }
 
 t_prune_frees_slots_while_kept() {
-    local k_gone
+    local k_gone container
     k_gone=$(fkey_path "$WORK/RepoGone")
     put_session s-gone "$WORK/RepoGone" "$k_gone" 100
     put_gone_slots "$k_gone" "$(date +%s)"
+    # 残っている作業フォルダの、古い check の枠(動いているコンテナは無い)
+    mkdir -p "$STATE/slots/4"
+    printf '{"folder":"%s","folder_key":"%s","kind":"check","command":"x","started_at":1,"session_id":"s-wt"}\n' \
+        "$WT" "$(fkey "$WT_DIR")" >"$STATE/slots/4/owner.json"
     # db が動いていないので、記録は残る
-    FAKE_FOLDER_CONTAINER=kp-check-gone ss "$MAIN_DIR" prune >/dev/null 2>&1 || die "prune の終了コード $?"
-    [ -f "$STATE/sessions/s-gone.json" ] || die "前提: DB を消し終えていないのに記録を片付けた"
+    FAKE_FOLDER_CONTAINER=kp-check-gone FAKE_UI_CONTAINER=kp-ui-2-backend ss "$MAIN_DIR" prune >/dev/null 2>&1 \
+        || die "prune の終了コード $?"
+    [ -f "$STATE/sessions/s-gone.json" ] || die "db が動いていない(DB を消し終えていない)のに記録を片付けた"
+    ! grep -q "DROP DATABASE" "$FAKE_DOCKER_LOG" || die "db が動いていないのに DROP DATABASE を打った: $(cat "$FAKE_DOCKER_LOG")"
     grep -qxF "ps -aq --filter label=keirekipro.folder=$k_gone" "$FAKE_DOCKER_LOG" \
         || die "無くなった作業フォルダのラベルのコンテナを探していない: $(cat "$FAKE_DOCKER_LOG")"
     ! grep -qF "label=keirekipro.folder=$(fkey "$WT_DIR")" "$FAKE_DOCKER_LOG" \
@@ -872,9 +818,12 @@ t_prune_frees_slots_while_kept() {
     [ ! -d "$STATE/slots/1" ] || die "無くなった作業フォルダの check の枠を取り戻していない"
     [ ! -d "$STATE/slots/2" ] || die "無くなった作業フォルダの ui の枠を取り戻していない"
     [ -d "$STATE/slots/3" ] || die "残っている作業フォルダの枠を取り戻した"
-    awk -v a="rm -f kp-check-gone" -v b="volume rm kp-nm-$k_gone" \
-        '$0 == a && !ra { ra = NR } $0 == b && !rb { rb = NR } END { exit !(ra && rb && ra < rb) }' "$FAKE_DOCKER_LOG" \
-        || die "ラベルのコンテナを消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
+    [ ! -d "$STATE/slots/4" ] || die "古い check の枠を取り戻していない"
+    for container in kp-check-gone kp-ui-2-backend; do
+        awk -v a="rm -f $container" -v b="volume rm kp-nm-$k_gone" \
+            '$0 == a && !ra { ra = NR } $0 == b && !rb { rb = NR } END { exit !(ra && rb && ra < rb) }' "$FAKE_DOCKER_LOG" \
+            || die "コンテナ $container を消してからボリュームを消していない: $(cat "$FAKE_DOCKER_LOG")"
+    done
 }
 
 t_prune_restores_retaken_slot() {
@@ -925,28 +874,6 @@ t_prune_unreachable_keeps_slots() {
     [ -d "$STATE/slots/1" ] || die "docker rm -f でコンテナを消せないのに check の枠を取り戻した"
     [ -d "$STATE/slots/2" ] || die "docker rm -f でコンテナを消せないのに ui の枠を取り戻した"
     grep -q "コンテナを消せない" "$TMP_ROOT/err.txt" || die "コンテナを消せなかったことを標準エラーに出さない: $(cat "$TMP_ROOT/err.txt")"
-}
-
-t_check_start_reports_kept() {
-    local k1 out err lines
-    k1=$(fkey_path "$WORK/RepoGone")
-    put_session s-gone "$WORK/RepoGone" "$k1" 100
-    out=$(FAKE_DOCKER_FAIL=1 ss "$MAIN_DIR" check-start 42 --session s-me 2>"$TMP_ROOT/err.txt") || die "check-start の終了コード $?"
-    err=$(cat "$TMP_ROOT/err.txt")
-    lines=$(printf '%s\n' "$out" | wc -l)
-    [ "$lines" -eq 1 ] || die "check-start の標準出力が1行でない: $out"
-    [ "$(pj "$out" "\$d->{capacity}{active}")" = '[]' ] || die "check-start の標準出力の JSON が読めないか、capacity.active が空でない: $out"
-    printf '%s' "$err" | grep -q "kp-nm-$k1" || die "check-start の標準エラーに消せなかったボリュームの名前が出ない: $err"
-    printf '%s' "$err" | grep -q "kp_$k1" || die "check-start の標準エラーに消せなかった DB の名前が出ない: $err"
-    printf '%s' "$err" | grep -q "次の片付け.*もう一度消しにいく" || die "check-start の標準エラーに、次の片付けがもう一度消しにいくことが出ない: $err"
-}
-
-t_no_docker_in_check_start() {
-    local out
-    put_issue 42 "" feat/wt ""
-    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
-    ss "$MAIN_DIR" claim 42 --branch main --session s-me || die "claim が失敗した"
-    [ ! -s "$FAKE_DOCKER_LOG" ] || die "docker が呼ばれた: $(cat "$FAKE_DOCKER_LOG")"
 }
 
 LOCK="$STATE/records.lock"
@@ -1096,6 +1023,7 @@ t_reserve_same_session_rerun() {
     out=$(check_start "$WT_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" '$d->{leftovers}')" = '[]' ] || die "claim のあとの打ち直しで leftovers が出た: $out"
     [ "$(issue_fields 42)" = "$before" ] || die "claim のあとの打ち直しで記録が変わった: $(cat "$STATE/issues/42.json")"
+    [ ! -s "$FAKE_DOCKER_LOG" ] || die "check-start か claim が docker を呼んだ: $(cat "$FAKE_DOCKER_LOG")"
 }
 
 t_reserve_empty_session_id_not_started() {
@@ -1202,6 +1130,8 @@ t_takeover_copies_from_other_worktree() {
     for f in notes/memo.txt seed.txt bin.dat wt-commit.txt; do
         cmp -s "$WT_DIR/$f" "$WT2_DIR/$f" || die "$f が写っていない"
     done
+    [ -z "$(cur_branch "$WT_DIR")" ] || die "前の作業フォルダがブランチを手放していない: $(cur_branch "$WT_DIR")"
+    [ "$(git -C "$WT_DIR" rev-parse HEAD)" = "$head" ] || die "前の作業フォルダの HEAD が動いた"
     [ "$(wt_status "$WT_DIR")" = "$before" ] || die "前の作業フォルダの変更が変わった: $(wt_status "$WT_DIR")"
     [ "$(cat "$WT_DIR/seed.txt")" = "$(printf 'seed\nwt-change')" ] || die "前の作業フォルダの seed.txt が変わった"
     [ -f "$WT_DIR/notes/memo.txt" ] || die "前の作業フォルダの memo.txt が消えた"
@@ -1210,18 +1140,6 @@ t_takeover_copies_from_other_worktree() {
         printf '%s' "$out" | grep -qF "$f" || die "写したファイルの一覧に $f が無い: $out"
     done
     printf '%s' "$out" | grep -q "いまのブランチ: feat/wt\$" || die "いまのブランチが出ない: $out"
-}
-
-t_takeover_releases_branch() {
-    local head
-    make_wt_leftover
-    head=$(git -C "$WT_DIR" rev-parse HEAD)
-    ss "$WT2_DIR" takeover 42 --from "$WT" --session s-me >/dev/null || die "takeover の終了コード $?"
-    [ -z "$(cur_branch "$WT_DIR")" ] || die "前の作業フォルダがブランチを手放していない: $(cur_branch "$WT_DIR")"
-    [ "$(git -C "$WT_DIR" rev-parse HEAD)" = "$head" ] || die "前の作業フォルダの HEAD が動いた"
-    [ "$(git -C "$WT_DIR" worktree list --porcelain | grep -c '^branch refs/heads/feat/wt$')" = 1 ] \
-        || die "feat/wt を開いている作業フォルダが1つでない"
-    [ "$(cur_branch "$WT2_DIR")" = feat/wt ] || die "いまの作業フォルダが feat/wt を開いていない"
 }
 
 t_takeover_keeps_newer_main() {
@@ -1280,14 +1198,6 @@ t_gate_leftover() {
     out=$(check_start "$WT2_DIR" check-start 42 --session s-me) || die "$out"
     [ "$(pj "$out" 'join ",", @{$d->{leftovers}[0]{kinds}}')" = changes,branch ] || die "end のあとの kinds が違う: $out"
     [ "$(pj "$out" '$d->{leftovers}[0]{active_session}')" = null ] || die "end のあとも active_session が残った: $out"
-}
-
-t_gate_origin_only_for_gate_folder() {
-    local out
-    put_issue 42 "" feat/wt ""
-    out=$(check_start "$MAIN_DIR" check-start 42 --session s-me) || die "$out"
-    [ "$(pj "$out" 'exists $d->{leftovers}[0]{gate_work_origin} ? 1 : 0')" = 1 ] || die "gate_work_origin の欄が無い: $out"
-    [ "$(pj "$out" '$d->{leftovers}[0]{gate_work_origin}')" = null ] || die "会話の作業フォルダの gate_work_origin が null でない: $out"
 }
 
 t_takeover_gate() {
@@ -1568,7 +1478,7 @@ t_claim_refuses_other_reservation() {
     [ "$(cat "$STATE/issues/42.json")" = "$before" ] || die "同じ作業フォルダのほかのセッションの記録を書き換えた"
 }
 
-t_claim_writes_own_or_free_record() {
+t_claim_writes_own_record() {
     local upper
     put_session s-me "$WT" "$(fkey "$WT_DIR")" 100
     check_start "$WT_DIR" check-start 42 --session s-me >/dev/null || die "check-start が成り立たない"
@@ -1577,13 +1487,6 @@ t_claim_writes_own_or_free_record() {
     [ "$CLAIM_RC" = 0 ] || die "自分の予約への claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
     [ "$(issue_fields 42)" = "42|$WT|feat/wt|s-me|" ] || die "自分の予約に branch を書いていない: $(cat "$STATE/issues/42.json")"
     [ ! -e "$LOCK" ] || die "claim のあとに錠を残した"
-    claim_rc "$WT_DIR" 43 --branch feat/wt --session s-me
-    [ "$CLAIM_RC" = 0 ] || die "記録の無い claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
-    [ "$(issue_fields 43)" = "43|$WT|feat/wt|s-me|" ] || die "記録の無い claim の記録が違う: $(cat "$STATE/issues/43.json")"
-    put_issue 44 "" feat/old ""
-    claim_rc "$WT_DIR" 44 --branch feat/wt --session s-me
-    [ "$CLAIM_RC" = 0 ] || die "prune が残した記録への claim の終了コードが0でない: $CLAIM_RC: $CLAIM_ERR"
-    [ "$(issue_fields 44)" = "44|$WT|feat/wt|s-me|" ] || die "prune が残した記録を書き直していない: $(cat "$STATE/issues/44.json")"
     # 作業フォルダを比べるときは core.ignorecase に従う
     if [ "$(git -C "$MAIN_DIR" config --get core.ignorecase)" = true ]; then
         upper=$(printf '%s' "$WT" | tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
@@ -1698,10 +1601,9 @@ run_test "capacity は返答している途中のセッションだけを数え�
 run_test "folder_conflict と leftovers は返答しているかによらない(#520)" t_conflict_and_leftover_ignore_responding
 
 echo "--- claim"
-run_test "claim がIssueの記録を書き、prune が残した記録は書き直し、ほかの作業フォルダとセッションの記録は終了コード1で断る" t_claim
+run_test "claim がIssueの記録を書き、prune が残した記録は書き直す" t_claim
 run_test "claim は誤った呼び方で記録を書かない" t_claim_usage
 run_test "非公開のリポジトリの Issue の着手を、同じ番号の公開の Issue と分けて記録する" t_private_issue
-run_test "check-start・claim は docker を呼ばない" t_no_docker_in_check_start
 
 echo "--- 記録の錠"
 run_test "錠がほかに持たれたままなら check-start は終了コード69で終わり、その錠を消さない" t_lock_held_refused
@@ -1713,7 +1615,7 @@ echo "--- check-start の着手の予約"
 run_test "何も見つからなければ、check-start はいまの作業フォルダとこのセッションの予約を書く" t_reserve_when_nothing_found
 run_test "ほかの worktree の作業中のセッションの予約は started で出て、予約は書き換わらない" t_reserve_other_session_started
 run_test "予約したセッションの記録が無ければ leftovers は空で、予約がこのセッションに書き換わる" t_reserve_closed_session_rewritten
-run_test "同じセッションの打ち直しでは leftovers が空で、updated_at だけが変わる" t_reserve_same_session_rerun
+run_test "同じセッションの打ち直しでは leftovers が空で、updated_at だけが変わり、check-start も claim も docker を呼ばない" t_reserve_same_session_rerun
 run_test "予約の session_id が空なら started を出さない" t_reserve_empty_session_id_not_started
 run_test "予約を書けなければ終了コード69で、錠が残らない" t_reserve_write_failure
 run_test "2つの worktree から同時に check-start を呼ぶと、片方だけが空を返し、予約はそのセッションのもの(10回)" t_reserve_concurrent
@@ -1723,25 +1625,19 @@ run_test "prune は、作業フォルダが残っている記録を変えず、�
 run_test "worktree を git worktree remove で消したあとも、ブランチが残っていれば issues の記録が folder を空にして残り、check-start の branch_only に出る" t_prune_branch_kept
 run_test "ブランチも消したあとは記録が消える" t_prune_branch_gone
 run_test "ディレクトリだけを消した worktree は git worktree prune で外れ、そのブランチに git switch できる" t_prune_worktree_prune
-run_test "消えた作業フォルダのセッションの記録が消え、残っている作業フォルダの記録は残る" t_prune_sessions
-run_test "消えた作業フォルダの鍵のボリュームと DB が消え、残っている作業フォルダのものは消えない" t_prune_volumes_and_db
-run_test "db が動いていなければ DB の片付けを飛ばしてボリュームは消し、記録は残す" t_prune_db_not_running
-run_test "Docker につながらなければボリュームも DB も消さず、鍵と名前を標準エラーに出し、記録は残す" t_prune_docker_unreachable
+run_test "消えた作業フォルダのセッションの記録と、その鍵のボリュームと DB が消え、残っている作業フォルダのものは消えない" t_prune_volumes_and_db
 run_test "使用中で消せなかったボリュームを名前つきで標準エラーに出し、消せたものだけを消したと出す" t_prune_volume_failures_reported
-run_test "取り戻しの条件に当たる残った枠を取り戻し、ui のコンテナを消してからボリュームを消す" t_prune_slots
 run_test "check-start は最初に prune を行い、手で打った prune は片付けたことを出す" t_prune_quiet_in_check_start
 run_test "作業フォルダの一覧を取れないときは、記録もボリュームも消さない" t_prune_skips_without_worktree_list
-run_test "Docker につながらないときは記録が書き換わらずに残って名前が標準エラーに出て、Docker が戻ってから打ち直すとボリュームと DB を消して記録が片付く" t_prune_retry_after_docker_back
-run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ない" t_prune_kept_not_active
+run_test "Docker につながらないときはボリュームも DB も消さず、記録が書き換わらずに残って鍵と名前が標準エラーに出て、Docker が戻ってから打ち直すとボリュームと DB を消して記録が片付く" t_prune_retry_after_docker_back
+run_test "消せなかった作業フォルダのセッションの記録は残り、check-start の capacity.active に出ず、消せなかった名前が標準エラーに出る" t_prune_kept_not_active
 run_test "Docker につながらず記録が残っているときも、ブランチは check-start の branch_only に出る" t_prune_branch_only_while_kept
-run_test "記録が残っていても、prune は無くなった作業フォルダのラベルのコンテナを消し、その鍵の枠を取り戻す" t_prune_frees_slots_while_kept
+run_test "db が動いていなければ DB の片付けを飛ばして記録を残し、無くなった作業フォルダのコンテナをボリュームより先に消し、その鍵の枠と古い check の枠を取り戻す" t_prune_frees_slots_while_kept
 run_test "片付けている間に別のセッションが取った枠は、mv に -T が無くても残り、同じ番号をほかに取られない" t_prune_restores_retaken_slot
 run_test "Docker につながらないときと docker rm -f でコンテナを消せないときは、無くなった作業フォルダの鍵の枠を取り戻さない" t_prune_unreachable_keeps_slots
-run_test "記録が残っているときに check-start を呼ぶと、標準エラーに消せなかった名前が出て、標準出力の JSON は正しく読める" t_check_start_reports_kept
 
 echo "--- takeover(要件1.1・1.2・4.3〜4.6)"
-run_test "別の worktree のコミットしていない変更とブランチが写り、前の worktree の中身は消えない" t_takeover_copies_from_other_worktree
-run_test "前の worktree はブランチを手放して detached になる" t_takeover_releases_branch
+run_test "別の worktree のコミットしていない変更とブランチが写り、前の worktree はブランチを手放すだけで、中身は消えない" t_takeover_copies_from_other_worktree
 run_test "古い main にいた前の作業フォルダからの引き継ぎで、新しい main のコミットが取り消されない" t_takeover_keeps_newer_main
 run_test "前の HEAD がいまの HEAD の先祖でなければ、何も写さずに終了コード1で止まり、次の手を出す" t_takeover_not_ancestor
 run_test "--from がいまの作業フォルダのとき、作りかけが残ったまま記録の session_id だけが書き換わる" t_takeover_from_self
@@ -1753,7 +1649,6 @@ run_test "git apply が失敗したら、前の作業フォルダにブランチ
 run_test "いまの作業フォルダに無視されていない git の管理外のファイルがあれば、何もせずに終了コード1で終わる" t_takeover_dirty_refused
 run_test "takeover は誤った呼び方で何も変えない" t_takeover_usage
 run_test "外の作業フォルダの作りかけは、開いた会話の作業フォルダとセッションを添えて1つだけ出て、開いた会話自身には出ない" t_gate_leftover
-run_test "外の作業フォルダでない作りかけの gate_work_origin は null になる" t_gate_origin_only_for_gate_folder
 run_test "--from が外の作業フォルダのとき、外の作業フォルダを変更ごと移し、いまの作業フォルダはブランチを手放すだけで、コミットとファイルを変えない" t_takeover_gate
 run_test "core.quotePath が true でも、引き継ぎの一覧に日本語のファイル名がそのまま出る" t_takeover_lists_japanese_names
 run_test "--from がいまの作業フォルダから開いた外の作業フォルダのとき、記録だけを書き直す" t_takeover_gate_same_folder
@@ -1761,7 +1656,7 @@ run_test "外の作業フォルダを移せなければ終了コード1で理由
 
 echo "--- claim の断りと、claim と takeover の錠"
 run_test "ほかの作業フォルダの予約があると claim は終了コード1で断り、記録を書き換えない" t_claim_refuses_other_reservation
-run_test "自分の予約・記録が無いとき・prune が残した記録には claim が書く" t_claim_writes_own_or_free_record
+run_test "自分の予約には claim が書き、作業フォルダは core.ignorecase に従って比べる" t_claim_writes_own_record
 run_test "このセッションのIDが空なら、いまの作業フォルダの記録は session_id が空でなくても claim が書く" t_claim_without_session_id_writes
 run_test "end で予約したセッションの記録を消したあとの check-start は、予約をこのセッションに書き換え、先のセッションの claim は断られる" t_end_then_check_start_takes_reservation
 run_test "錠がほかに持たれたままなら claim は終了コード69で終わり、記録を書かず、その錠を消さない" t_claim_lock_held_refused

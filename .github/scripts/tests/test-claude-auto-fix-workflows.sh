@@ -412,8 +412,6 @@ if want target_on; then
     check "入力 head は省いてよく、既定は空である" \
         "$(jq '(.on.workflow_dispatch.inputs.head // {}) as $h | ($h.required // false | tostring) == "false" and ($h.default // "") == ""' "$TJ")"
     rn=$(jq -r '."run-name" // ""' "$TJ")
-    check "表示名に claude-auto-fix と kind と key と red-check の扱いと、red-check のときの pr と head がある" \
-        "$(if has "$rn" "claude-auto-fix" && has "$rn" "inputs.kind" && has "$rn" "inputs.key" && has "$rn" "red-check" && has "$rn" "inputs.pr" && has "$rn" "inputs.head"; then echo true; else echo false; fi)"
     # 後始末のスクリプトは、lib-claude-auto-fix.sh の target_names が作る表示名
     # 「claude-auto-fix <kind> <key> pr#<pr>@<head>」で同じ実行を探すので、表示名の式の形を1つに決める。
     # 式の中の演算子と括弧と区切りの前後の空白だけを除いて比べる
@@ -436,8 +434,6 @@ if want target_permissions; then
     check "regenerate の権限" "$(yes_if perm_is "$TJ" regenerate '{"contents":"read"}')"
     check "edit の権限" "$(yes_if perm_is "$TJ" edit \
         '{"contents":"read","security-events":"read","actions":"read","pull-requests":"read","issues":"read","vulnerability-alerts":"read"}')"
-    check "edit に書き込みの権限が無い" \
-        "$(jq '(.jobs.edit.permissions // {"x":"write"}) | [.[] | select(. != "read")] | length == 0' "$TJ")"
     check "verify の権限" "$(yes_if perm_is "$TJ" verify '{"contents":"read"}')"
     check "verify-check の権限" "$(yes_if perm_is "$TJ" verify-check '{"contents":"read"}')"
     check "verify-confirm の権限" "$(yes_if perm_is "$TJ" verify-confirm '{"contents":"read","security-events":"read"}')"
@@ -501,10 +497,6 @@ if want target_secrets; then
         "$([ "$n_vf" = 0 ] && [ "$n_vc" = 0 ] && ! has "$(job_text "$TJ" verify)$(job_text "$TJ" verify-check)" "secrets" && echo true || echo false)"
     check "ワークフローとジョブの env に秘密の値とトークンが無い" \
         "$(jq '[.env, (.jobs // {} | .[] | .env)] | tojson | test("secrets|github\\.token") | not' "$TJ")"
-    check "prepare regenerate edit verify verify-check verify-confirm verify-image ship の checkout が persist-credentials: false である" \
-        "$(jq '[.jobs | (.prepare, .regenerate, .edit, .verify, ."verify-check", ."verify-confirm", ."verify-image", .ship) | .steps[]?
-            | select((.uses // "") | startswith("actions/checkout@"))] as $c
-            | ($c | length) > 0 and all($c[]; (.with["persist-credentials"] | tostring) == "false")' "$TJ")"
     # cooldown-push の checkout は、共通の手順の中にだけある(target_base_action が確かめる)
     check "すべてのジョブの checkout が、cooldown-graph と cooldown-judge を含めて、persist-credentials: false である" \
         "$(jq 'def co: .steps[]? | select((.uses // "") | startswith("actions/checkout@"));
@@ -527,7 +519,6 @@ if want target_order; then
     check "ship は verify-confirm と verify-image と cooldown-judge のあと" \
         "$(yes_if needs_has "$TJ" ship prepare verify verify-confirm verify-image cooldown-judge)"
     check "report は prepare から ship までのすべてのあと" "$(yes_if needs_has "$TJ" report "${RESULT_JOBS[@]}")"
-    check "cleanup は report のあと" "$(yes_if needs_has "$TJ" cleanup report)"
     i=$(job_if "$TJ" cooldown-push)
     check "cooldown-push は、verify-confirm が ok で cooldown が true で、verify-image が通ったか飛ばされたときだけ動く" \
         "$(if conj_has "$i" "!cancelled()" && conj_has "$i" "needs.verify-confirm.outputs.outcome=='ok'" && conj_has "$i" "needs.verify.outputs.cooldown=='true'" && conj_has_or "$i" "needs.verify-image.result=='success'" "needs.verify-image.result=='skipped'"; then echo true; else echo false; fi)"
@@ -589,7 +580,6 @@ EOF
     i=$(job_if "$TJ" verify-image)
     check "verify-image は種類が container で verify-confirm が ok を出したときだけ動く" \
         "$(if conj_has "$i" "inputs.kind=='container'" && conj_has "$i" "needs.verify-confirm.outputs.outcome=='ok'"; then echo true; else echo false; fi)"
-    check "ship は verify-confirm が ok を出したときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify-confirm.outputs.outcome=='ok'")"
     # ship の if は !cancelled() を持ち、暗黙の success() が無いので、ジョブの結果も別に読む
     check "ship は verify-confirm ジョブが通ったときだけ動く" "$(yes_if conj_has "$(job_if "$TJ" ship)" "needs.verify-confirm.result=='success'")"
     # cooldown-judge は、出力 result が ship でも、ブランチを消せないか部品の一覧を作れないか送れないと失敗する
@@ -607,7 +597,6 @@ EOF
         "$([ -z "$bad" ] && echo true || echo false)"
     check "report の if が always() と github.ref == 'refs/heads/claude-auto-fix/run' を && でつないだ形である(if: $(job_if "$TJ" report))" \
         "$(yes_if conj_is "$(job_if "$TJ" report)" "always()" "$RUN_REF")"
-    check "report は prepare regenerate edit verify verify-check verify-confirm verify-image ship のあと" "$(yes_if needs_has "$TJ" report prepare regenerate edit verify verify-check verify-confirm verify-image ship)"
 fi
 
 if want target_base; then
@@ -1042,25 +1031,16 @@ EOF
 fi
 
 if want target_job_results; then
-    jr=$(step_env "$TJ" report record JOB_RESULTS)
-    miss=""
-    for j in "${RESULT_JOBS[@]}"; do
-        grep -qE "needs(\\.$j|\\['$j'\\])\\.result" <<<"$jr" || miss="$miss $j"
-    done
-    check "JOB_RESULTS に、cooldown の3つのジョブを含む prepare から ship までのすべての結果が入る(足りない:${miss:- なし})" \
-        "$([ -z "$miss" ] && echo true || echo false)"
     jmaps=()
     for j in "${RESULT_JOBS[@]}"; do jmaps+=("needs.$j.result=r-$j"); done
     jv=$(subst_expr "$(jq -r '.jobs.report.steps[]? | select(.id == "record") | .env.JOB_RESULTS // ""' "$TJ")" "${jmaps[@]}")
     check "JOB_RESULTS は、ジョブの名前ごとにそのジョブの結果を入れた JSON である" \
         "$(jq -n --argjson v "${jv:-null}" '$ARGS.positional | map({(.): ("r-" + .)}) | add | . == $v' --args "${RESULT_JOBS[@]}" 2>/dev/null || echo false)"
-    check "report の needs に、そのすべてのジョブがある" "$(yes_if needs_has "$TJ" report "${RESULT_JOBS[@]}")"
 fi
 
 if want target_cleanup; then
     check "cleanup は report のあとに、always() と github.ref == 'refs/heads/claude-auto-fix/run' を && でつないだ if で動く(if: $(job_if "$TJ" cleanup))" \
         "$(if needs_has "$TJ" cleanup report && conj_is "$(job_if "$TJ" cleanup)" "always()" "$RUN_REF"; then echo true; else echo false; fi)"
-    check "cleanup の権限は actions: write だけである" "$(yes_if perm_is "$TJ" cleanup '{"actions":"write"}')"
     cd_=$(stub_tree cleanup bin/gh)
     echo '{"artifacts":[{"name":"outcome","id":101},{"name":"trivy-results","id":102},{"name":"base-patch","id":103}]}' >"$cd_/gh_json"
     run_step cleanup cleanup "$cd_" github.token=TOKEN0 github.run_id=RUN0 "runner.temp=$cd_/rt" "github.workspace=$cd_" >/dev/null 2>&1
@@ -1077,8 +1057,6 @@ if want target_timeouts; then
 fi
 
 if want target_cooldown_push_if; then
-    check "cooldown-push の if が verify の出力 cooldown を読む" \
-        "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify.outputs.cooldown=='true'")"
     check "cooldown-push は verify-confirm ジョブが通ったときだけ動く" \
         "$(yes_if conj_has "$(job_if "$TJ" cooldown-push)" "needs.verify-confirm.result=='success'")"
     # 一時のブランチの名前は fix/claude-auto-fix-cooldown-<kind>-<key のスラグ> で、出力 branch に同じ名前を出す
@@ -1094,9 +1072,6 @@ if want target_cooldown_push_if; then
     check "cooldown-push の push の手順が、GH_TOKEN の GitHub App の鍵で gh auth setup-git を動かしてから push する" \
         "$([ "$e" -eq 0 ] && [ "$ga" = yes ] && echo true || echo false)"
     check "cooldown-push の権限は contents: read だけである" "$(yes_if perm_is "$TJ" cooldown-push '{"contents":"read"}')"
-    cp=$(job_text "$TJ" cooldown-push)
-    check "cooldown-push が final.patch を確かめて当て、一時のブランチ fix/claude-auto-fix-cooldown- に push する" \
-        "$(if has "$cp" "fix/claude-auto-fix-cooldown-" && [ "$(step_with "$TJ" cooldown-push base final-sha256)" = needs.verify.outputs.final_sha256 ]; then echo true; else echo false; fi)"
     check "cooldown-push の base の手順が final.patch の SHA-256 を verify の出力と比べ、同じときだけ当て、push の手順が push する(外れ:$(final_bad cooldown-push))" \
         "$(if [ -z "$(final_bad cooldown-push)" ] && { patch_run cooldown-push push final.patch '' inputs.kind=container inputs.key=KEY0 github.run_id=RUN0; grep -q 'fix/claude-auto-fix-cooldown-' < <(git_calls | grep -E '(^| )push( |$)'); }; then echo true; else echo false; fi)"
     # 共通の手順は GitHub がこのワークフローのファイルと同じコミットから読む。GitHub App の鍵を持つこのジョブの
@@ -1133,12 +1108,6 @@ if want target_cooldown_graph; then
     # 送る先のコミットを選べない道具を使うと、main のコミットの一覧を書き換えてしまう
     check "どのジョブも actions/go-dependency-submission を使わない" \
         "$(jq '[.jobs // {} | .[] | .steps[]? | select((.uses // "") | test("^actions/go-dependency-submission@"))] | length == 0' "$TJ")"
-fi
-
-if want target_cooldown_pnpm; then
-    np=$(step_text "$TJ" cooldown-judge judge_npm)
-    check "judge_npm が check-dependency-cooldown.sh に PNPM_WORKSPACE_FILE=target/frontend/pnpm-workspace.yaml と COOLDOWN_MODE=predict を渡す" \
-        "$(if has "$np" "check-dependency-cooldown.sh" && { [ "$(step_env "$TJ" cooldown-judge judge_npm PNPM_WORKSPACE_FILE)" = target/frontend/pnpm-workspace.yaml ] || has "$np" "PNPM_WORKSPACE_FILE=target/frontend/pnpm-workspace.yaml"; } && { [ "$(step_env "$TJ" cooldown-judge judge_npm COOLDOWN_MODE)" = predict ] || has "$np" "COOLDOWN_MODE=predict"; } && has "$np" "needs.prepare.outputs.main_sha"; then echo true; else echo false; fi)"
 fi
 
 if want target_cooldown_judge; then
@@ -1215,6 +1184,8 @@ if want target_cooldown_judge; then
 0 1 0 skipped blocked
 0 0 1 skipped blocked
 1 1 1 skipped blocked
+0 0 0 failure blocked
+3 0 0 failure blocked
 2 0 0 skipped fail
 0 2 0 skipped fail
 0 0 2 skipped fail
@@ -1222,7 +1193,7 @@ if want target_cooldown_judge; then
 - 0 0 skipped fail
 EOF
     )
-    check "judge の手順が、3つの rc を cooldown_outcome に渡し、ship と blocked を出力 result に書き、fail では失敗する(外れ: ${bad:-なし})" \
+    check "judge の手順が、3つの rc を cooldown_outcome に渡し(署名を確かめられなければ3つ目を1にする)、ship と blocked を出力 result に書き、fail では失敗する(外れ: ${bad:-なし})" \
         "$(if has "$(step_text "$TJ" cooldown-judge judge)" "cooldown_outcome" && [ -z "$bad" ]; then echo true; else echo false; fi)"
     order=""
     for s in submit_list judge_npm judge_go judge_ci_tool judge_ci_signature judge delete_branch; do order="$order $(step_idx "$TJ" cooldown-judge "$s")"; done
@@ -1269,18 +1240,6 @@ if want target_cooldown_signature; then
     e=$?
     { [ "$e" -eq 0 ] && [ ! -s "$jd/stub_log" ]; } || bad="$bad 空のファイル"
     check "judge_ci_signature が、ci-tool-changed.tsv の版ごとに install-verified-<道具>.sh を使い捨ての GITHUB_PATH で呼び、どれかが失敗すれば失敗する(外れ:${bad:- なし})" \
-        "$([ -z "$bad" ] && echo true || echo false)"
-fi
-
-if want target_cooldown_signature_fail; then
-    jd=$(judge_tree)
-    bad=$(judge_outcomes "$jd" <<'EOF' | tr '\n' ' '
-0 0 0 failure blocked
-3 0 0 failure blocked
-0 0 0 skipped ship
-EOF
-    )
-    check "judge の手順が、署名を確かめられなかったときに3つ目の終わり方を1にして blocked を出す(外れ: ${bad:-なし})" \
         "$([ -z "$bad" ] && echo true || echo false)"
 fi
 

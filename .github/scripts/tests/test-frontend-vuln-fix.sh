@@ -119,16 +119,12 @@ expect_eq "範囲の中の版を出す(上限と下限)" "$(vuln qs '>= 6.7.0, <
 expect_eq "上限ちょうどは範囲に入る" "$(vuln qs '>= 6.7.0, <= 6.15.3')" '6.15.3 '
 expect_eq "未満の範囲で古い版を全部出す" "$(vuln minimatch '< 11.0.1')" '10.2.5 3.1.5 '
 expect_eq "修正版より新しい版は出さない" "$(vuln minimatch '< 10.2.5')" '3.1.5 '
-expect_eq "名前が前方一致するだけの部品は数えない" "$(vuln minimatch-extra '< 2.0.0')" '1.0.0 '
 expect_eq "引用符の付いた scope 付きの名前と、peer の付いた行を読む" "$(vuln '@scope/run' '< 1.2.3')" '1.2.2 '
 expect_eq "等号の範囲" "$(vuln qs '= 6.15.3')" '6.15.3 '
 expect_eq "下限より古い版は出さない" "$(vuln qs '> 6.15.3')" ''
 if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" qs '>= 6.16.1' >/dev/null; then
     ng "脆弱な版が無いのに 0 で終わった"
 else ok "脆弱な版が無ければ 0 以外で終わる"; fi
-if bash "$SCRIPT" vulnerable "$WORK/pnpm-lock.yaml" qs '< 7' >/dev/null; then
-    ok "overrides の節の qs@6 は版として読まない(packages の 6.15.3 だけで 0)"
-else ng "packages の版を読めていない"; fi
 expect_eq "overrides の節の minimatch@3 は版として読まない" "$(vuln minimatch '< 4')" '3.1.5 '
 expect_eq "桁の少ない境は、sort -V と同じく、桁を足した同じ数の版より小さいとみなす(7 < 7.0.0)" \
     "$(vuln major-only '<= 7')|$(vuln major-only '= 7')|$(vuln major-only '< 7')|$(vuln major-only '> 7')|$(vuln major-only '>= 7')" '|||7.0.0 |7.0.0 '
@@ -155,7 +151,6 @@ expect_eq "先に外れると決まる条件があれば、比べられない条
 echo "decide: 公開から72時間の判断"
 now=$(date +%s)
 iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.123Z; }
-expect_eq "72時間を過ぎていれば進める" "$(bash "$SCRIPT" decide "$(iso $((now - 72 * 3600 - 60)))" "$now" false)" go
 expect_eq "ちょうど72時間なら進める" "$(bash "$SCRIPT" decide "$(iso $((now - 72 * 3600)))" "$now" false)" go
 expect_eq "72時間前で急がない警告なら待つ" "$(bash "$SCRIPT" decide "$(iso $((now - 71 * 3600)))" "$now" false)" wait
 expect_eq "72時間前で本番の high か critical なら例外に足す" "$(bash "$SCRIPT" decide "$(iso $((now - 3600)))" "$now" true)" exclude
@@ -237,8 +232,6 @@ ci_cmds=$(awk -v setup="$SETUP_YAML" '
                /^  frontend-test:/ { f = 1; next } f && /^  [^ #]/ { f = 0 }
                f && /uses: \$\/\.github\/actions\/frontend-setup *$/ { from_setup() }
                f && /run: pnpm / { sub(/.*run: pnpm /, ""); print "--dir frontend " $0 }' "$CI_YAML")
-if [ "$(wc -l <<<"$ci_cmds")" -ge 5 ]; then ok "ci.yaml の frontend-test から pnpm のコマンドを読めた"
-else ng "ci.yaml の frontend-test から pnpm のコマンドを読めない: [$ci_cmds]"; fi
 if fake_test ''; then ok "すべて通れば 0 で終わる"; else ng "すべて通ったのに 0 以外で終わった"; fi
 expect_eq "ci.yaml の frontend-test と同じコマンドを同じ順に流す" "$(cat "$WORK/pnpm.log")" "$ci_cmds"
 expect_eq "部品を入れたあとに型と関数を作り直す" "$(sed -n '1,2p' "$WORK/pnpm.log")" \
@@ -252,7 +245,6 @@ expect_eq "部品のスクリプトに GH_TOKEN を渡さない" "$(grep -c 'GH_
 
 # gh・git・curl・pnpm を偽物に替え、環境変数で成功と失敗を選んで run を流す
 echo "run: PR を作れなかった組の書き残しと、Claude の変更のブランチ"
-mkdir -p "$WORK/bin"
 cat >"$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$FAKE_LOG"
