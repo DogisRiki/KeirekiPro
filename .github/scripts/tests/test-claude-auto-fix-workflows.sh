@@ -1530,9 +1530,11 @@ EOF
     tb=$(jq -r '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]? | .run // "" | select(test("tests/test-"))] | .[]' "$DJ" |
         sed 's/[[:space:]]*$//' | grep -vxE 'bash \.github/scripts/tests/test-[a-z-]+\.sh( && bash \.github/scripts/tests/test-[a-z-]+\.sh)*' | tr '\n' ' ')
     check "テストの手順は、テストを bash で呼んで && でつなぐだけで、失敗を握りつぶさない(外れ: ${tb:-なし})" "$([ -z "$tb" ] && echo true || echo false)"
-    check "テストの手順に if と continue-on-error が無く、テストが失敗したら、スクリプトの手順を動かさない" \
+    check "テストの手順に if と continue-on-error が無い" \
+        "$(jq '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]? | select((.run // "") | test("tests/test-"))] as $tests
+            | ($tests | length > 0) and ([$tests[] | select(has("if") or has("continue-on-error"))] | length == 0)' "$DJ")"
+    check "テストが失敗したら、スクリプトの手順を動かさない" \
         "$(jq '[.jobs | (.dispatch, .sweep, ."run-branch") | .steps[]?] as $steps | ($steps | length > 0)
-            and ([$steps[] | select((.run // "") | test("tests/test-")) | select(has("if") or has("continue-on-error"))] | length == 0)
             and ([$steps[] | select((.run // "") | test("claude-auto-fix-(dispatch|sweep|run-branch)\\.sh")) | select(.if != null and .if != "")] | length == 0)' "$DJ")"
     # dispatch の手順を、2つのスクリプトを差し替えたフォルダで、きっかけごとに動かす。
     # workflow_run は、今の4つのワークフローの終わりでは trigger、ほかのワークフロー(CAF_CHECK_WORKFLOWS と、知らない名前)の
