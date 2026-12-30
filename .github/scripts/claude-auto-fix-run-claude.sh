@@ -119,13 +119,7 @@ verdict=$(jq -rs --arg auth "Failed to authenticate" --arg limit "You've hit you
           else "unavailable execution-error" end
     else error("not a result") end' "$W/result.json" 2>/dev/null) || result unavailable unreadable-result
 
-case "$verdict" in
-"ok changed") ;;
-"key auth-failed") result key auth-failed ;;
-"unavailable usage-limit") result unavailable usage-limit ;;
-"unfixed max-turns") result unfixed max-turns ;;
-*) result unavailable execution-error ;;
-esac
+[ "$verdict" = "ok changed" ] || result "${verdict% *}" "${verdict#* }"
 
 # Claude が新しく作ったファイルも差分に入るよう、まだ追っていないファイルを intent-to-add で index に載せる
 git -C "$TARGET" ls-files -z --others --exclude-standard >"$W/untracked" || fail "追っていないファイルを読めません"

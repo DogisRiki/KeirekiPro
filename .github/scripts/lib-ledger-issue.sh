@@ -29,41 +29,26 @@
 #     タイトルが完全一致するIssue(PRを除く、状態を問わない、最小の番号)を探し、
 #     番号を標準出力に出す。無ければ本文のファイルとラベルで作る。ラベルが
 #     空なら付けない。ラベルは作らない(.github/labels.json にあるラベルを使う)。
-#     0 = 番号を出した / 1 = 探せなかった・作れなかった・引数や環境変数の不足
+#     0 = 番号を出した / 1 = 探せなかった・作れなかった・引数の不足
 #   ledger_comment <issue_number> <body_file>
 #     本文の先頭行の頭に「@<所有者> 」を付けてコメントし、所有者を担当者に
 #     割り当てる。
 #     0 = コメントした(担当者の割り当ての失敗は ::warning:: を出して 0)
-#     1 = コメントできなかった・引数や環境変数の不足
+#     1 = コメントできなかった・引数の不足
 #   ledger_assign_owner <issue_number>
 #     所有者を担当者に割り当てる。ledger_comment が使う。失敗は警告だけで常に 0
 #   ledger_append_body <issue_number> <text_file>
 #     本文の末尾にテキストを追記する(コメントではないので通知は出ない)。
-#     0 = 追記した / 1 = 本文を取れなかった・編集できなかった・引数や環境変数の不足
+#     0 = 追記した / 1 = 本文を取れなかった・編集できなかった・引数の不足
 #   ledger_replace_body <issue_number> <body_file>
 #     本文をファイルの中身に置き換える(コメントではないので通知は出ない)。
-#     0 = 置き換えた / 1 = 編集できなかった・引数や環境変数の不足
+#     0 = 置き換えた / 1 = 編集できなかった・引数の不足
 #
 # 必須の環境変数: GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER
+#   関数は環境変数があるかを確かめない。呼び出し側が、関数を呼ぶ前に確かめる。
 # 使い方: source .github/scripts/lib-ledger-issue.sh
 # テスト: .github/scripts/tests/test-lib-ledger-issue.sh
 # =====================================================================
-
-# 環境変数と jq を確かめる。足りなければ gh を1度も呼ばずに 1 を返す。
-_ledger_require() {
-    local v
-    for v in GH_TOKEN GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER; do
-        if [ -z "${!v:-}" ]; then
-            echo "::error::環境変数 ${v} が必要です。" >&2
-            return 1
-        fi
-    done
-    if ! command -v jq >/dev/null 2>&1; then
-        echo "::error::jq が見つかりません。" >&2
-        return 1
-    fi
-    return 0
-}
 
 _ledger_valid_number() {
     if [[ "${1:-}" =~ ^[1-9][0-9]*$ ]]; then
@@ -90,7 +75,6 @@ ledger_find_or_create() {
         return 1
     fi
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
     repo="$GITHUB_REPOSITORY"
 
     # gh issue list は既定30件で打ち切られ、検索は部分一致のため使わない。
@@ -131,7 +115,6 @@ ledger_find_or_create() {
     fi
     echo "台帳のIssueを作成しました: #${number} ${title}" >&2
     printf '%s\n' "$number"
-    return 0
 }
 
 # 所有者を担当者として追加し、応答を読み戻して確かめる。
@@ -143,7 +126,6 @@ ledger_find_or_create() {
 ledger_assign_owner() {
     local number="${1:-}" repo owner resp
     _ledger_valid_number "$number" || return 0
-    _ledger_require || return 0
     repo="$GITHUB_REPOSITORY"
     owner="$GITHUB_REPOSITORY_OWNER"
     if ! resp=$(gh api -X POST "repos/${repo}/issues/${number}/assignees" \
@@ -157,14 +139,12 @@ ledger_assign_owner() {
         return 0
     fi
     echo "担当者: #${number} ${owner}"
-    return 0
 }
 
 ledger_comment() {
     local number="${1:-}" body_file="${2:-}" tmp rc=0
     _ledger_valid_number "$number" || return 1
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
 
     # 渡されたファイルは書き換えず、メンションを付けた写しを送る
     if ! tmp=$(mktemp 2>/dev/null); then
@@ -185,27 +165,23 @@ ledger_comment() {
     rm -f "$tmp"
     [ "$rc" -eq 0 ] || return 1
     ledger_assign_owner "$number"
-    return 0
 }
 
 ledger_replace_body() {
     local number="${1:-}" body_file="${2:-}"
     _ledger_valid_number "$number" || return 1
     _ledger_readable_file "$body_file" || return 1
-    _ledger_require || return 1
     if ! gh issue edit "$number" --repo "$GITHUB_REPOSITORY" --body-file "$body_file" >/dev/null 2>&1; then
         echo "::error::台帳のIssue #${number} の本文を書き換えられませんでした。" >&2
         return 1
     fi
     echo "台帳のIssue #${number} の本文を書き換えました。"
-    return 0
 }
 
 ledger_append_body() {
     local number="${1:-}" text_file="${2:-}" body tmp rc=0
     _ledger_valid_number "$number" || return 1
     _ledger_readable_file "$text_file" || return 1
-    _ledger_require || return 1
 
     # 本文を取れないまま編集すると、今の本文を追記の中身で上書きして消してしまう
     if ! body=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}" --jq '.body // ""' 2>/dev/null); then

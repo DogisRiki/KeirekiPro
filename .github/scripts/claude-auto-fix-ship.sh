@@ -293,11 +293,6 @@ main() {
     FINAL_PATCH="$7"
     SHA="$8"
     BASE="$9"
-    case "$KIND" in
-    npm | go-stdlib | go-module | codeql | container | dependabot) ;;
-    *) usage "知らない種類です: ${KIND}" ;;
-    esac
-    [ -n "$KEY" ] || usage "key が空です"
     BRANCH=$(target_names "$KIND" "$KEY" | jq -r .branch) || usage "key からブランチ名を作れません"
     [[ "$BRANCH" == "$CAF_BRANCH_PREFIX"?* ]] || usage "ブランチ名の形が違います"
     case "$REASON" in

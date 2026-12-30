@@ -1062,21 +1062,16 @@ check_sweep_empty_query "空(0バイト)" ''
 check_sweep_empty_query "改行だけ" '
 '
 
-# 一覧が上限の100件に達したら、見直していない PR がありうることを警告する
+# 一覧が上限の100件に達したら、見直していない PR がありうることを警告する。
+# 照会の応答を置かないので、どの PR も照会に失敗し、全ての PR を見直したことは result=error の行の数で分かる
 reset_sweep
-P_DRAFT="true"
-write_pr
 jq -n '[range(101; 201) | {number: .}]' >"$WORK/sweep/list.json" || exit 1
-for n in $(seq 101 200); do
-    cp "$WORK/pr.json" "$WORK/sweep/pr-$n.json" || exit 1
-done
-reset_scenario
 run_sweep
-if [ "$RC" -eq 0 ] && [ "$(grep -c '^pr=[0-9]* result=skipped$' "$WORK/out.txt")" -eq 100 ] &&
+if [ "$RC" -eq 1 ] && [ "$(grep -c '^pr=[0-9]* result=error$' "$WORK/out.txt")" -eq 100 ] &&
     [ "$(wc -l <"$WORK/out.txt" | tr -d ' ')" -eq 100 ]; then
-    ok "一覧が100件でも全ての PR を見直し、終了コード 0"
+    ok "一覧が100件でも全ての PR を見直す"
 else
-    ng "一覧が100件でも全ての PR を見直し、終了コード 0"
+    ng "一覧が100件でも全ての PR を見直す"
 fi
 if grep -q '^::warning::.*上限(100 件)' "$WORK/err.txt"; then
     ok "一覧が上限の100件に達したら ::warning:: を出す"

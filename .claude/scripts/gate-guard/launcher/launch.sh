@@ -215,10 +215,7 @@ fi
 {
     IFS="$(printf '\t')" read -r FETCH_ONLY SOURCE
     read -r MODE
-    : >"$TMP/selected.txt"
-    while IFS= read -r line; do
-        printf '%s\n' "$line" >>"$TMP/selected.txt"
-    done
+    cat >"$TMP/selected.txt"
 } <"$TMP/select.txt"
 
 [ "$MODE" = READ_ONLY ] && exit 0
@@ -254,9 +251,11 @@ PERL
 
 : >"$TMP/all-err.txt"
 n=0
+outs=()
 while IFS= read -r clone; do
     [ -n "$clone" ] || continue
     n=$((n + 1))
+    outs+=("$TMP/out.$n")
     if ! git --git-dir="$clone" show "refs/remotes/origin/main:.claude/scripts/gate-guard/guard.pl" >"$TMP/guard.pl" 2>/dev/null ||
         [ ! -s "$TMP/guard.pl" ]; then
         reason="見張りのプログラムを、手元の refs/remotes/origin/main から取り出せなかったので止めました(clone: $clone)。git fetch origin を打って、手元の origin/main を新しくしてください。"
@@ -291,12 +290,6 @@ while IFS= read -r clone; do
     esac
 done <"$TMP/selected.txt"
 
-i=1
-outs=()
-while [ "$i" -le "$n" ]; do
-    outs+=("$TMP/out.$i")
-    i=$((i + 1))
-done
 if [ "$EVENT" = UserPromptSubmit ] && [ "$n" -gt 1 ]; then
     # 2つ以上の clone の出力をつなぐと正しい JSON にならないので、1つにまとめる
     perl -e "$MERGE" "${outs[@]}" || refuse "起動のプログラムが、見張りのプログラムの出力をまとめられませんでした。"

@@ -217,7 +217,6 @@ VALID_CHECKS='{
       "reason": "整備期間中はCIでのレビューを行わない", "issue": 166 }
   ]
 }'
-set_checks "$VALID_CHECKS"
 
 DEPENDABOT="dependabot[bot]"
 BOT="github-actions[bot]"
@@ -264,7 +263,6 @@ if want none; then
 fi
 
 if want green; then
-    set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z"),$(crun 2 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
     check 0 "すべて緑なら緑にする"
     check_calls "commits/sha101/check-runs" "PRのheadコミットのcheck-runsを取得している"
@@ -325,7 +323,6 @@ if want commit_status; then
 fi
 
 if want stuck_other; then
-    set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     { runs "$(crun 1 backend-test completed '"success"' "2026-01-01T00:00:00Z")"; runs "$(crun 2 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")"; } >"$WORK/checkruns_sha101.json"
     check 1 "検査の一覧が2ページに分かれても、2ページ目の失敗を滞留として検知する"
     check_calls "commits/sha101/check-runs?per_page=100 --paginate" "検査の一覧を全ページ読む"
@@ -356,7 +353,6 @@ if want stuck_other; then
 fi
 
 if want waiting_only; then
-    set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 dependency-gate completed '"failure"' "2026-01-01T00:00:00Z"),$(crun 2 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
     check 0 "approval_gatedのfailureのみなら緑にする"
     check_summary "承認待ち" "承認待ちとして報告される"
@@ -407,8 +403,6 @@ if want schema; then
 
     check 0 "実物の期待一覧(required-checks.json)はスキーマ検証を通過する" "$REAL_CHECKS"
 
-    set_checks "$VALID_CHECKS"
-
 fi
 
 if want undecidable; then
@@ -422,7 +416,6 @@ if want undecidable; then
     check_summary "判定不能" "判定不能の見出しが出る"
 
     set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
-    set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"success"' "2026-01-01T00:00:00Z")")"
     check 2 "check-runs APIへの問い合わせに失敗したら判定不能として2を返す" "$WORK/checks.json" "" "yes"
     check_summary "判定不能" "判定不能の見出しが出る"
 
@@ -433,7 +426,6 @@ if want undecidable; then
 fi
 
 if want input; then
-    set_checks "$VALID_CHECKS"
     set_pulls "[]"
     check_invocation 2 "期待一覧の引数が無ければ判定不能として2を返す" ""
     check_no_calls "repos/" "引数が無ければAPIへ問い合わせない"
@@ -453,7 +445,6 @@ if want input; then
 fi
 
 if want unexpected; then
-    set_pulls "[$(pull 101 "$DEPENDABOT" sha101)]"
     set_checkruns sha101 "$(runs "$(crun 1 gitleaks completed '"failure"' "2026-01-01T00:00:00Z")")"
     check 2 "ガードしていないコマンドが失敗したら逸脱ではなく判定不能として2を返す" \
         "$WORK/checks.json" "" "" "yes"

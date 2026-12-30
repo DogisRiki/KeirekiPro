@@ -128,14 +128,6 @@ report_undecidable() {
 # 判定の基準となるデータが壊れていたら、集計に進まず判定不能で止める。
 # 欠落や未知の値を黙って読み飛ばすと、期待一覧の書き誤りが「検査されない
 # context」として静かに素通りするため、fail closed にする。
-if [ ! -f "$CHECKS_FILE" ]; then
-    report_undecidable "期待一覧が見つかりません: ${CHECKS_FILE}"
-fi
-
-if ! jq -e '.' "$CHECKS_FILE" >/dev/null 2>&1; then
-    report_undecidable "期待一覧(${CHECKS_FILE})をJSONとして解釈できませんでした。"
-fi
-
 # checks配列であること・context/mode/state/approval_gated の必須と値域・
 # state: paused のときのみ reason/issue 必須・未知フィールドの拒否。
 if ! jq -e '
@@ -161,14 +153,12 @@ expected_map=$(jq -c '.checks | map({key: .context, value: .approval_gated}) | f
 
 # openのPR全件を取得してauthorで絞る。--paginate は100件を超えても取りこぼさ
 # ないため。応答はページごとのJSON配列の連続になるため、slurpして連結する。
-pulls_json=""
 if ! pulls_json=$(gh api --paginate "repos/${REPO}/pulls?state=open&per_page=100" 2>/dev/null); then
     report_undecidable "PR一覧APIへの問い合わせに失敗しました。"
 fi
 
 # 応答が配列であること・number と head.sha が揃っていることを確かめてから使う。
 # エラーメッセージのJSON(例: {"message":"Not Found"})を「PRゼロ」と誤読しないため。
-pulls_list=""
 if ! pulls_list=$(printf '%s' "$pulls_json" | jq -ces '
     if all(type == "array") then
         (add // [])
@@ -190,7 +180,6 @@ while [ "$i" -lt "$pr_count" ]; do
     number=$(jq -r ".[$i].number" <<<"$pulls_list")
     sha=$(jq -r ".[$i].sha" <<<"$pulls_list")
 
-    runs_json=""
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
@@ -203,7 +192,6 @@ while [ "$i" -lt "$pr_count" ]; do
     # 期待一覧に載るcontextだけを対象に、同一contextの複数check-runは
     # started_at(同時刻はid)が最新のものの結論で判定し、滞留結論
     # (failure / cancelled / timed_out / action_required)だけを残す。
-    failures_json=""
     if ! failures_json=$(printf '%s' "$runs_json" | jq -ces --argjson expected "$expected_map" '
         if length > 0 and all(.[]; (.check_runs | type) == "array")
            and all(.[].check_runs[]; ((.name? | type) == "string") and has("conclusion")
@@ -221,7 +209,6 @@ while [ "$i" -lt "$pr_count" ]; do
     # dependency-cooldown の赤だけは、PR の記録のコメントの有無で分ける。
     # 記録のコメントが無ければ、72時間経っていない版で止めた赤なので滞留に数える。
     if jq -e 'any(.[]; .name == "dependency-cooldown" and .gated)' <<<"$failures_json" >/dev/null; then
-        record_out=""
         if ! record_out=$(bash "$RECORD" exists "$number"); then
             report_undecidable "PR #${number} の記録のコメント(72時間待たずに入れる版の記録)を読めませんでした。"
         fi

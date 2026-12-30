@@ -42,10 +42,6 @@
 set -Eeuo pipefail
 trap 'exit 2' ERR
 
-if [ "$#" -ne 0 ]; then
-    echo "::error::引数は要りません: check-audit-codeql-alerts.sh"
-    exit 2
-fi
 REPO="${GITHUB_REPOSITORY:-}"
 # リンクに入るため、owner/repo の形を確かめる
 if ! [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
@@ -57,11 +53,6 @@ if [ -z "${GH_TOKEN:-}" ]; then
     exit 2
 fi
 NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
-# 算術展開に入るため、形を確かめる(12桁まで)
-if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
-    echo "::error::NOW_EPOCH はエポック秒(先頭0なし・12桁まで)で指定してください: ${NOW_EPOCH}"
-    exit 2
-fi
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 RECENT_SECONDS=$((7 * 86400))
 LIST_URL="https://github.com/${REPO}/security/code-scanning?query=is:open+tool:CodeQL+branch:main"
@@ -100,12 +91,7 @@ if [ -z "$owners" ]; then
 fi
 
 is_owner() {
-    local login="${1,,}" owner
-    [ -n "$login" ] || return 1
-    while IFS= read -r owner; do
-        [ "$owner" = "$login" ] && return 0
-    done <<<"$owners"
-    return 1
+    [ -n "$1" ] && grep -qxF -- "${1,,}" <<<"$owners"
 }
 
 ALERTS="repos/${REPO}/code-scanning/alerts?ref=refs/heads/main&tool_name=CodeQL&per_page=100"

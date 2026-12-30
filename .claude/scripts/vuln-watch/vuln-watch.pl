@@ -25,7 +25,7 @@ use utf8;
 use JSON::PP ();
 use File::Spec ();
 use File::Basename qw(dirname);
-use File::Path qw(remove_tree);
+use File::Path qw(make_path remove_tree);
 use Scalar::Util qw(refaddr);
 use Time::Local qw(timegm);
 use POSIX qw(strftime);
@@ -67,7 +67,9 @@ sub collect {
     my $now = _vw_now();
     my $root = _vw_toplevel() // _vw_fail('作業フォルダが git のリポジトリでない');
     my $state = "$root/$VW_STATE";
-    _vw_mkpath($state) or _vw_fail("受け渡しの場所を作れない: $state");
+    # error を渡すと、make_path は作れないときに die せず、理由を渡した変数に入れる
+    make_path($state, { error => \my $errors });
+    -d $state or _vw_fail("受け渡しの場所を作れない: $state");
     _vw_remove_old($state, $now);
     my $run = strftime('%Y%m%dT%H%M%SZ', gmtime $now) . "-$$";
     my $run_dir = "$state/$run";
@@ -83,10 +85,10 @@ sub collect {
     my $feeds = feeds_collect($now, $work);
     my @items = @{ $feeds->{items} };
     my $inventory = inventory_read($root);
-    my $aliases = _vw_read_json("$VW_DIR/aliases.json");
+    my $aliases = _vw_load("$VW_DIR/aliases.json") // {};
     my $kev_names = _vw_kev_names($feeds->{kev});
-    my ($cves, $priority) = _vw_lookup_order(\@items);
-    my ($lookup, $advisories_ok) = ranges_lookup($cves, $priority, $inventory, $aliases, $kev_names, $work, $deadline);
+    my $cves = _vw_lookup_order(\@items);
+    my ($lookup, $advisories_ok) = ranges_lookup($cves, $inventory, $aliases, $kev_names, $work, $deadline);
     my $matches = ranges_match($lookup, $inventory, $aliases, $kev_names);
     my ($refs, $refs_ok) = ranges_refs({ map { $_->{key} => { cves => $_->{cves} } } @items }, $matches, $deadline);
 
@@ -519,21 +521,21 @@ sub _vw_kev_names {
     return \%names;
 }
 
-# CVE の番号を引く順を決める。KEV と cvemon の出どころの番号を先に引く値を %priority に入れ、
-# そのほかの番号を、持つ CVE の番号の少ない項目の番号から順に並べる
+# CVE の番号を引く順を決める。持つ CVE の番号の少ない項目の番号から順に並べ、
+# そのうち KEV と cvemon の出どころの番号を、並びを変えずに先頭に置く
 sub _vw_lookup_order {
     my ($items) = @_;
-    my %priority;
+    my %first;
     for my $item (@$items) {
         for my $s (@{ $item->{sources} }) {
             next unless ($s->{source} eq 'kev' || $s->{source} eq 'cvemon') && defined $s->{id};
-            $priority{ $s->{id} } = 0;
+            $first{ $s->{id} } = 1;
         }
     }
     my @order = sort { @{ $items->[$a]{cves} } <=> @{ $items->[$b]{cves} } || $a <=> $b } 0 .. $#$items;
     my %seen;
     my @cves = grep { !$seen{$_}++ } map { @{ $items->[$_]{cves} } } @order;
-    return (\@cves, \%priority);
+    return [ (grep { $first{$_} } @cves), grep { !$first{$_} } @cves ];
 }
 
 # 受け渡しの場所の下の、実行の ID の形の名前を持つフォルダのうち、作られてから1日より古いものを消す
@@ -588,17 +590,6 @@ sub _vw_text {
 sub _vw_iso { strftime('%Y-%m-%dT%H:%M:%SZ', gmtime $_[0]) }
 
 sub _vw_bool { $_[0] ? JSON::PP::true : JSON::PP::false }
-
-sub _vw_mkpath {
-    my ($path) = @_;
-    return 1 if -d $path;
-    my $parent = dirname($path);
-    return 0 if $parent eq $path;
-    return 0 unless _vw_mkpath($parent);
-    return mkdir($path) || -d $path;
-}
-
-sub _vw_read_json { _vw_load($_[0]) // {} }
 
 # JSON のファイルを読み、オブジェクトを返す。無いか、JSON のオブジェクトとして読めないときは undef を返す
 sub _vw_load {

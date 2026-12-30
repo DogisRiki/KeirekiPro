@@ -163,15 +163,12 @@ sub _render_sort {
     } @items;
 }
 
-# YYYY-MM-DDThh:mm:ssZ の時刻を、UTC+9 で表した日付にする。形が違えば先頭の日付の部分をそのまま使う
+# collect が書いた YYYY-MM-DDThh:mm:ssZ の時刻を、UTC+9 で表した日付にする
 sub _render_day {
     my ($time) = @_;
-    $time //= '';
-    if ($time =~ /\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z\z/) {
-        my @t = gmtime(timegm($6, $5, $4, $3, $2 - 1, $1) + $RENDER_TZ);
-        return sprintf '%04d-%02d-%02d', $t[5] + 1900, $t[4] + 1, $t[3];
-    }
-    return $time =~ /\A(\d{4}-\d{2}-\d{2})/ ? $1 : $time;
+    $time =~ /\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z\z/;
+    my @t = gmtime(timegm($6, $5, $4, $3, $2 - 1, $1) + $RENDER_TZ);
+    return sprintf '%04d-%02d-%02d', $t[5] + 1900, $t[4] + 1, $t[3];
 }
 
 1;

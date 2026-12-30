@@ -10,7 +10,7 @@
 # 1行に1つの JSON {kind: "npm", group, reason} で書く(claude-auto-fix の dispatch が成果物で読む)。
 # 修正版が公開から72時間経っていないときは、本番で動く部品の high か critical の警告なら minimumReleaseAgeExclude に足して進み、
 # それ以外は経ってからの実行に回す(pnpm-workspace.yaml の minimumReleaseAge の決まり)。
-# 使い方: frontend-vuln-fix.sh run(GH_TOKEN と GITHUB_REPOSITORY が要る)。ほかはテストが呼ぶ
+# 使い方: frontend-vuln-fix.sh run(GH_TOKEN と GITHUB_REPOSITORY と VULN_FIX_UNRESOLVED が要る)。ほかはテストが呼ぶ
 # =====================================================================
 set -euo pipefail
 
@@ -140,16 +140,15 @@ pr_body() {
     printf '\nRefs: N/A\n'
 }
 
-# PR を作れなかった組を、VULN_FIX_UNRESOLVED のファイルに1行の JSON で足す。環境変数が無ければ書かない
+# PR を作れなかった組を、VULN_FIX_UNRESOLVED のファイルに1行の JSON で足す
 unresolved() {
-    [ -n "${VULN_FIX_UNRESOLVED:-}" ] || return 0
     jq -nc --argjson g "$1" --arg r "$2" '{kind: "npm", group: $g, reason: $r}' >>"$VULN_FIX_UNRESOLVED" ||
         echo "::error::vuln-fix の結果のファイルに書けませんでした($2)。"
 }
 
 run() {
     local alerts group name ver branch claude_branch left published how range title failed=0
-    [ -z "${VULN_FIX_UNRESOLVED:-}" ] || : >"$VULN_FIX_UNRESOLVED"
+    : >"$VULN_FIX_UNRESOLVED"
     alerts=$(mktemp)
     gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/dependabot/alerts?state=open&ecosystem=npm&per_page=100" >"$alerts"
     gh auth setup-git

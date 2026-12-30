@@ -56,10 +56,6 @@ jq -e '(.checks | type) == "array" and all(.checks[]; (.context | type) == "stri
 jq -e 'type == "array" and all(.[]; (.number | type) == "number" and (.sha | type) == "string"
         and (.sha | test("^[0-9a-f]{40}$")) and (.red | type) == "array" and all(.red[]; (.name | type) == "string"))' \
     "$STUCK" >/dev/null 2>&1 || usage "止まった PR の一覧を読めません: ${STUCK}"
-for c in CAF_CHECK_WORKFLOWS CAF_RERUN_WITH_GATED; do
-    jq -e 'type == "array" and all(.[]; type == "string")' <<<"${!c:-}" >/dev/null 2>&1 ||
-        usage "lib-claude-auto-fix.sh の ${c} の形が違います"
-done
 
 GATED=$(jq -c '[.checks[] | select(.approval_gated == true) | .context]' "$REQUIRED")
 LISTED=$(jq -c '[.checks[].context]' "$REQUIRED")

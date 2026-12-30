@@ -285,7 +285,7 @@ reset_defaults
 echo "--- 作る側(create-canary-prs.sh) ---"
 # 作る側を、git・gh・go・python3 を偽物にして、空のフォルダの中で動かす。偽物の git は、ブランチを作る
 # git switch -c の引数を記録する。偽物の gh は、pr create の --body の値を、作ったブランチごとのファイルに書く。
-# 偽物の go と python3 は、作る側が確かめる行を、go.mod と Dockerfile.prod に書く。
+# 偽物の go は、作る側が確かめる行を go.mod に書く。Dockerfile.prod には、作る側が行を差し込む目印の行だけを置く。
 GEN="$(cd "$(dirname "$0")/.." && pwd)/create-canary-prs.sh"
 mkdir -p "$WORK/genbin" "$WORK/gen/backend" "$WORK/gen/docker/backend" "$WORK/genout"
 cat >"$WORK/genbin/git" <<'STUB'
@@ -315,13 +315,10 @@ printf '\t%s %s // indirect\n' "${2%@*}" "${2#*@}" >>go.mod
 STUB
 cat >"$WORK/genbin/python3" <<'STUB'
 #!/usr/bin/env bash
-if grep -q Dockerfile.prod; then
-    printf 'COPY canary-vuln.jar /app/canary-vuln.jar\n' >>docker/backend/Dockerfile.prod
-fi
 exit 0
 STUB
 chmod +x "$WORK/genbin/"*
-: >"$WORK/gen/docker/backend/Dockerfile.prod"
+printf 'COPY --from=builder /out/keirekipro /app/keirekipro\n' >"$WORK/gen/docker/backend/Dockerfile.prod"
 GEN_RC=0
 (cd "$WORK/gen" && PATH="$WORK/genbin:$PATH" GEN_OUT="$WORK/genout" bash "$GEN" >"$WORK/genout/log" 2>&1) || GEN_RC=$?
 expect_eq "作る側が、偽物の道具で終わりまで動く" "$GEN_RC" 0

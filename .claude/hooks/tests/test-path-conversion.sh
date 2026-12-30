@@ -61,13 +61,8 @@ fi
 # いまのシェルの MSYS_NO_PATHCONV で通ってしまわないよう、MSYS_NO_PATHCONV は外す。
 CASE2="場合2: settings.json の値で、git に引数が書いたとおりの文字で届く"
 want2=" '/start' '--title=/start' '/a:/b' '/foo:/bar'"
-if [ -n "$excl" ]; then
-    got2=$(env -u MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL="$excl" \
-        git rev-parse --sq-quote /start --title=/start /a:/b /foo:/bar 2>&1)
-else
-    got2=$(env -u MSYS_NO_PATHCONV -u MSYS2_ARG_CONV_EXCL \
-        git rev-parse --sq-quote /start --title=/start /a:/b /foo:/bar 2>&1)
-fi
+got2=$(env -u MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL="$excl" \
+    git rev-parse --sq-quote /start --title=/start /a:/b /foo:/bar 2>&1)
 if [ "$got2" = "$want2" ]; then
     ok "$CASE2"
 else

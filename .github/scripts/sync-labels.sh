@@ -62,8 +62,8 @@
 #             1  = GitHub のラベルを読めなかった、書き込みが1件以上失敗した、
 #                  または前の名前と新しい名前のラベルが両方あった(--check 無し)
 #             2  = ファイルの検証に通らなかった(GitHub のラベルを1つも変えていない)
-#             64 = 引数の誤り。または、--check 無しで GITHUB_REPOSITORY か GH_TOKEN が無いか、
-#                  GITHUB_REPOSITORY の形が誤っている(GitHub のラベルを1つも変えていない)
+#             64 = 引数の誤り。または、--check 無しで GITHUB_REPOSITORY か GH_TOKEN が無い
+#                  (GitHub のラベルを1つも変えていない)
 # =====================================================================
 set -euo pipefail
 
@@ -77,19 +77,15 @@ usage_error() {
 
 CHECK=0
 FILE=".github/labels.json"
-FILE_SET=0
 while [ $# -gt 0 ]; do
     case "$1" in
     --check)
-        [ "$CHECK" -eq 0 ] || usage_error "--check が2回あります"
         CHECK=1
         shift
         ;;
     --file)
-        [ "$FILE_SET" -eq 0 ] || usage_error "--file が2回あります"
         [ $# -ge 2 ] && [ -n "$2" ] || usage_error "--file のあとにパスがありません"
         FILE="$2"
-        FILE_SET=1
         shift 2
         ;;
     *)
@@ -190,11 +186,6 @@ setup_error() {
 
 REPO="${GITHUB_REPOSITORY:-}"
 [ -n "$REPO" ] || setup_error "環境変数 GITHUB_REPOSITORY(<owner>/<repo>)がありません"
-[[ "$REPO" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] ||
-    setup_error "環境変数 GITHUB_REPOSITORY が <owner>/<repo> の形ではありません(${REPO})"
-case "/${REPO}/" in
-*/./* | */../*) setup_error "環境変数 GITHUB_REPOSITORY が <owner>/<repo> の形ではありません(${REPO})" ;;
-esac
 [ -n "${GH_TOKEN:-}" ] || setup_error "環境変数 GH_TOKEN がありません"
 
 SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-}"

@@ -109,8 +109,7 @@
 #   inv_table_header
 #     表の見出しの2行を出す
 #   inv_table_row <record_json>
-#     記録から表の1行を出す。0 = 出した / 1 = latest が無い、公表がある対象で
-#     support の3列がそろっていない、記録が JSON として読めない
+#     記録から表の1行を出す。0 = 出した / 1 = 記録が JSON として読めない
 #   inv_collect_external <record_json> <target_json>
 #     外部の取得元に問い合わせ、記録に latest・support・failures を足して出す。
 #     取得の失敗では失敗にしない。0 = 出した / 1 = 記録か対象の JSON を扱えなかった
@@ -185,11 +184,6 @@ def inv_used_lines:
             + ")") )
     + [ .[] | select(.version == null) | "読み取れず(\(.file | inv_clean))" ];
 $r
-| if .latest == null then error("記録に latest がありません") else . end
-| if .support_published != false
-     and ((.support | type) != "object"
-          or .support.deadline == null or .support.eol == null or .support.latest_cycle == null)
-  then error("記録に support の3列がそろっていません") else . end
 | [ (.name | inv_clean),
     (.used | inv_used_lines | join("<br>")),
     (.latest | inv_cell) ]
@@ -324,10 +318,6 @@ _inv_github_release() {
     rm -f "$errfile"
     if [ "$rc" -ne 0 ]; then
         printf '%s' "${err:-gh api の失敗(終了コード ${rc})}"
-        return 1
-    fi
-    if ! _inv_is_json "$out"; then
-        printf '形式が想定と違う(JSON として読めない)'
         return 1
     fi
     _inv_pick "$out" '.tag_name'
@@ -479,10 +469,6 @@ inv_collect_external() {
             latest="$lp_body"
             lrc=1
         fi
-        ;;
-    *)
-        latest="取得元の種類が不明(${ltype})"
-        lrc=1
         ;;
     esac
     if [ "$lrc" -ne 0 ]; then

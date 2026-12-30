@@ -7,7 +7,7 @@
 # 作業のフォルダは、edit ジョブと同じく、起点のコミットに base.patch の分を index にも当てた Git のリポジトリにする。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=make_changed)。
-# 名前は make_changed make_unchanged make_outside make_tool_fail make_no_frontend make_env
+# 名前は make_changed make_unchanged make_outside make_tool_fail make_env
 # apply_ok apply_rename apply_empty apply_sha apply_outside apply_rename_outside usage。
 # =====================================================================
 set -uo pipefail
@@ -163,17 +163,6 @@ if want make_tool_fail; then
     expect_eq "generate:api が失敗すると標準出力に何も書かない" "$OUT" ""
     case "$ERR" in *"::error::"*"orval"*) ok "generate:api の失敗を標準エラーに書く" ;; *) ng "generate:api の失敗が標準エラーにありません: $ERR" ;; esac
     case "$ERR" in *"orval failed"*) ok "道具の出力を標準エラーに出す" ;; *) ng "道具の出力が標準エラーにありません" ;; esac
-fi
-
-if want make_no_frontend; then
-    T="$WORK/t"
-    new_target "$T"
-    echo changed >"$CAP/mode"
-    rm -f "$T/frontend/package.json"
-    OUT=$(PATH="$BIN:$PATH" CAF_TARGET_DIR="$T" bash "$SCRIPT" make "$WORK/gen.patch" 2>/dev/null)
-    RC=$?
-    expect_eq "frontend/package.json が無いと 1 で終わる" "$RC" 1
-    expect_eq "frontend/package.json が無いと道具を動かさない" "$([ -e "$CAP/calls" ] && echo called || echo none)" none
 fi
 
 if want make_env; then

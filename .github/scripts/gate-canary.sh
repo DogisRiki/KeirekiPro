@@ -175,10 +175,7 @@ rerun_guard() {
     for id in $ids; do
         gate=$(gh api "repos/${REPO}/actions/runs/${id}/jobs?per_page=100" |
             jq -r '[.jobs[] | select(.name == "gate-weakening") | .conclusion // "-"][0] // "-"') || return 1
-        case "$keep:$gate" in
-        success:success) continue ;;
-        failure:failure) continue ;;
-        esac
+        [ "$keep" != "$gate" ] || continue
         # 新しいコミットが積まれていれば、その検査は新しい判定を読む。古い実行を動かし直すと、新しい実行を取り消してしまう
         [ "$(gh api "repos/${REPO}/pulls/${number}" --jq .head.sha)" = "$sha" ] || return 0
         for waited in {0..30}; do

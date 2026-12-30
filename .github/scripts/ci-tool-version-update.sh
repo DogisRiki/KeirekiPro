@@ -98,10 +98,6 @@ ci_ver() {
         return 1
     fi
     vals=$(printf '%s\n' "$cis" | awk -F '\t' 'NF { v = $3; sub(/^v/, "", v); print v }' | sort -u)
-    if [ -z "$vals" ]; then
-        why "データのファイルに CI の書き場所がありません"
-        return 1
-    fi
     if [ "$(printf '%s\n' "$vals" | wc -l)" -gt 1 ]; then
         why "CI の版が場所によって違います($(printf '%s\n' "$vals" | paste -sd ' ' -))"
         return 1
@@ -347,10 +343,6 @@ body() {
 # 使い方: rewrite <道具> <T> <C> <D> <イメージの digest>
 rewrite() {
     local tool="$1" T="$2" C="$3" D="$4" idig="$5" err="$ERRF" data name dfile changes="" reason msg
-    if ! [[ "$T" =~ $VER_RE ]] || ! [[ "$C" =~ $VER_RE ]]; then
-        why "版の形が違います(${T} ${C})"
-        return 1
-    fi
     if ! data=$(_civ_data . 2>"$err"); then
         why "データのファイルを読めませんでした($(head -n 1 "$err"))"
         return 1
@@ -365,19 +357,11 @@ rewrite() {
     fi
     dfile=$(_civ_dev "$data" "$tool" | cut -f 1)
     if [ -n "$dfile" ] && [ "$D" != "$T" ]; then
-        if ! [[ "$D" =~ $VER_RE ]]; then
-            why "開発環境の版の形が違います(${D})"
-            return 1
-        fi
         if ! civ_rewrite_dev . "$tool" "$T" "$idig" 2>"$err"; then
             why "開発環境の版を書き換えられませんでした($(head -n 1 "$err"))"
             return 1
         fi
         changes+="- 開発環境(${dfile})の ${name} の版を ${D} から ${T} に書き換え、FROM の行に配布元のイメージの digest を書く"$'\n'
-    fi
-    if [ -z "$changes" ]; then
-        why "${name} には、${T} に書き換える場所がありません"
-        return 1
     fi
     if [ "$T" != "$C" ]; then
         reason="- CI の ${name} を、公開から72時間経った版に上げるため(ci-tool-version-update が自動で作った)"
@@ -466,10 +450,7 @@ update() {
         return 1
     fi
     rewrite "$tool" "$T" "$C" "$D" "$idig" || return 1
-    if ! nfrom=$(civ_dev_from . "$tool" 2>"$err"); then
-        why "書き換えた開発環境の版を読めませんでした($(first "$err"))"
-        return 1
-    fi
+    nfrom=$(civ_dev_from . "$tool" 2>"$err")
     if ! civ_gt "$T" "$P" && ! { [ "$T" = "$P" ] && [ "$bfrom" != "$nfrom" ]; } && [ "$mer" != CONFLICTING ]; then
         bdig=$(cut -f3 <<<"$bfrom")
         # GitHub の画面で保存した本文は、改行が CRLF になる

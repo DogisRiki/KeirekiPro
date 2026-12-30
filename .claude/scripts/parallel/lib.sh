@@ -474,10 +474,6 @@ _kp_try_slots() { # <記録の置き場所> <設定の数> <種類> <説明> <�
 # 取れたら枠の番号を出して終了コード0。取れなければ終了コード1。
 kp_slot_acquire() {
     local kind="$1" desc="${2:-}" state n folder key sid k
-    case "$kind" in
-        check | ui) ;;
-        *) _kp_die69 "枠の種類 $kind は check か ui ではない" ;;
-    esac
     state=$(kp_state_dir) || exit $?
     n=$(kp_slots) || exit $?
     folder=$(kp_folder) || exit $?

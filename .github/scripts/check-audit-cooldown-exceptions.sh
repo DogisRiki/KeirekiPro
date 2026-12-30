@@ -67,12 +67,6 @@ source "$(cd "$(dirname "$0")" && pwd)/lib-audit-window.sh"
 REPO="$GITHUB_REPOSITORY"
 RUN_ID="$GITHUB_RUN_ID"
 NOW_EPOCH="${NOW_EPOCH:-$(date -u +%s)}"
-# 窓の始まりの算術展開に入るため、API に問い合わせる前に形を確かめる。
-# 先頭の 0 は8進数として読まれ、桁が多すぎると64ビットを溢れる。
-if ! [[ "$NOW_EPOCH" =~ ^[1-9][0-9]{0,11}$ ]]; then
-    echo "::error::NOW_EPOCH はエポック秒(先頭0なし・12桁まで)で指定してください: ${NOW_EPOCH}"
-    exit 2
-fi
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 # 検索の API が返す結果の上限。超えた分は読めない
 SEARCH_LIMIT=1000
@@ -140,12 +134,10 @@ now_iso=$(date -u -d "@${NOW_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
 
 # 検索は日付の単位で絞るので、窓の始まりより前の同じ日のマージも返る。
 # PR ごとに merged_at を読み、窓の中のものだけを残す。
-search_json=""
 if ! search_json=$(gh api "search/issues?q=repo:${REPO}+is:pr+is:merged+merged:>=${boundary%%T*}&per_page=100" \
     --paginate --slurp 2>/dev/null); then
     report_undecidable "マージされた PR の検索の API に問い合わせられませんでした。"
 fi
-search_result=""
 if ! search_result=$(printf '%s' "$search_json" | jq -ec '
     if type == "array" and length > 0
        and all(.[]; (.total_count | type) == "number" and (.incomplete_results | type) == "boolean"
@@ -165,12 +157,10 @@ fi
 mapfile -t numbers < <(jq -r '.numbers[]' <<<"$search_result")
 
 for n in "${numbers[@]}"; do
-    pr_json=""
     if ! pr_json=$(gh api "repos/${REPO}/pulls/${n}" 2>/dev/null); then
         unreadable "$n" "PR の情報を読めませんでした。"
         continue
     fi
-    fields=""
     if ! fields=$(printf '%s' "$pr_json" | jq -ec '
         if (.merged_at | type) == "string" and (.head.sha | type) == "string"
            and ((.body | type) == "string" or .body == null)
@@ -181,7 +171,6 @@ for n in "${numbers[@]}"; do
     fi
     merged_at=$(jq -r '.merged_at' <<<"$fields")
     sha=$(jq -r '.sha' <<<"$fields")
-    merged_epoch=""
     if ! merged_epoch=$(date -u -d "$merged_at" +%s 2>/dev/null); then
         unreadable "$n" "マージの日時を解釈できません: ${merged_at}"
         continue
@@ -195,13 +184,11 @@ for n in "${numbers[@]}"; do
     fi
 
     # frontend と backend の版: マージした head の記録のコメントのうち最新のもの
-    comments=""
     if ! comments=$(_notice_author_comments "$n"); then
         unreadable "$n" "PR のコメントの一覧を読めませんでした。"
         continue
     fi
     marker="<!-- cooldown-exception-record kind=exception head=${sha} -->"
-    data=""
     if ! data=$(printf '%s' "$comments" | jq -r --arg m "$marker" '
         [.[] | select(.body | contains($m))] | sort_by(.at) | last
         | if . == null then "none"
@@ -215,12 +202,10 @@ for n in "${numbers[@]}"; do
         continue
     fi
     if [ "$data" != none ]; then
-        record=""
         if ! record=$(decode "$data"); then
             unreadable "$n" "記録のコメントの記録の JSON が壊れています。"
             continue
         fi
-        rows=""
         if ! rows=$(printf '%s' "$record" | jq -er --argjson pr "$n" --arg head "$sha" --arg merged "$merged_at" "$JQ_CELLS"'
             def str: type == "string" and length > 0;
             if .schema == 1 and .pr == $pr and .head == $head
@@ -255,12 +240,10 @@ for n in "${numbers[@]}"; do
     ci_ok=true
     ci_rows=""
     for d in "${ci_data[@]}"; do
-        ci=""
         if ! ci=$(decode "$d"); then
             ci_ok=false
             break
         fi
-        r=""
         if ! r=$(printf '%s' "$ci" | jq -er --argjson pr "$n" --arg merged "$merged_at" "$JQ_CELLS"'
             def str: type == "string" and length > 0;
             if .schema == 1 and (.entries | type == "array" and length > 0)

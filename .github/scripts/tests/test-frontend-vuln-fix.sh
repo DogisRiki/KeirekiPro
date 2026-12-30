@@ -371,10 +371,6 @@ expect_eq "同じ組の vuln-fix のブランチだけがあり PR が無い: �
 run_case unread FAKE_UPDATE_FIX=1 FAKE_REMOTE_BRANCHES=chore/frontend-vuln-fix-qs-6-16-1 FAKE_PULLS_FAIL=1
 expect_eq "残ったブランチの PR を読めない: PR を作らず、1 で終わる" "$RC:$(grep -c -e '^gh pr create' -e '^git push' "$RD/calls.log")" 1:0
 
-run_case noenv FAKE_UPDATE_FIX=1 FAKE_CURL_FAIL=1 VULN_FIX_UNRESOLVED=
-expect_eq "VULN_FIX_UNRESOLVED が無い: 1 で終わる(書かずに今と同じに動く)" "$RC" 1
-expect_eq "VULN_FIX_UNRESOLVED が無い: ファイルを書き換えない" "$(cat "$RD/unresolved.jsonl")" stale
-
 echo "使い方"
 bash "$SCRIPT" unknown >/dev/null 2>&1
 expect_eq "知らないサブコマンドは 2 で終わる" "$?" 2

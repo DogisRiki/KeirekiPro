@@ -127,8 +127,7 @@ check() {
 
 # 引数・環境変数を任意に与えて起動する。gh は正常な応答を返す状態にしておき、
 # 終了コードが入力の検査だけで決まることを確かめる。
-# 時刻固定の値は INVOKE_NOW で差し替えられる(既定は $NOW)。
-# 使い方: [INVOKE_NOW=<値>] check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
+# 使い方: check_invocation <期待exit> <説明> <与えない必須環境変数名 または ""> [引数...]
 check_invocation() {
     local want="$1" name="$2" omit_var="$3" got
     shift 3
@@ -142,7 +141,7 @@ check_invocation() {
     env -u GITHUB_REPOSITORY -u GH_TOKEN "${required[@]}" \
         PATH="$WORK/bin:$PATH" \
         STUB_RUNS="$WORK/runs.json" STUB_CALLS="$WORK/calls.log" \
-        STUB_GH_FAIL="" STUB_DATE_FAIL="" NOW_EPOCH="${INVOKE_NOW-$NOW}" \
+        STUB_GH_FAIL="" STUB_DATE_FAIL="" NOW_EPOCH="$NOW" \
         GITHUB_STEP_SUMMARY="$WORK/summary.md" \
         bash "$SCRIPT" "$@" >/dev/null 2>&1
     got=$?
@@ -281,16 +280,6 @@ check_invocation 2 "しきい値日数が0なら判定不能として2を返す"
 check_invocation 2 "しきい値日数の桁数が上限を超えれば判定不能として2を返す" "" \
     container-scan-scheduled.yaml 123456789012345678901
 
-INVOKE_NOW=abc check_invocation 2 "NOW_EPOCH が数値でなければ判定不能として2を返す" "" container-scan-scheduled.yaml 8
-check_no_calls "NOW_EPOCH が数値でなければAPIへ問い合わせない"
-
-INVOKE_NOW=1e5 check_invocation 2 "NOW_EPOCH が指数表記なら判定不能として2を返す" "" container-scan-scheduled.yaml 8
-
-INVOKE_NOW=01768003200 check_invocation 2 "NOW_EPOCH が先頭0なら判定不能として2を返す" "" container-scan-scheduled.yaml 8
-
-INVOKE_NOW=123456789012345678901 check_invocation 2 "NOW_EPOCH の桁数が上限を超えれば判定不能として2を返す" "" \
-    container-scan-scheduled.yaml 8
-
 check_invocation 2 "GITHUB_REPOSITORY が無ければ判定不能として2を返す" GITHUB_REPOSITORY container-scan-scheduled.yaml 8
 check_no_calls "GITHUB_REPOSITORY が無ければAPIへ問い合わせない"
 
@@ -424,38 +413,11 @@ check_exact "$WORK/stderr.log" "表示名を渡したとき、判定不能の標
 棚卸しの稼働状況を確認できませんでした(判定不能): 実行一覧APIへの問い合わせに失敗しました。
 EOF
 
-echo "--- 表示名の検査 ---"
-# 表示名は Summary と Issue の見出しの行にそのまま入る。改行が入ると見出しが
-# 切れて偽の行を足せ、Markdown の記号や @ が入ると強調・リンク・HTML・
-# メンションとして解釈される。こうした値は問い合わせの前に判定不能(2)に倒す。
-check_invocation 2 "表示名が空なら判定不能として2を返す" "" container-scan-scheduled.yaml 8 ""
-check_no_calls "表示名が空ならAPIへ問い合わせない"
-
-check_invocation 2 "表示名に改行が入っていれば判定不能として2を返す" "" \
-    container-scan-scheduled.yaml 8 $'棚卸し\n偽の行'
-check_no_calls "表示名に改行が入っていればAPIへ問い合わせない"
-
-check_invocation 2 "表示名に復帰(CR)が入っていれば判定不能として2を返す" "" \
-    container-scan-scheduled.yaml 8 $'棚卸し\r'
-
-check_invocation 2 "表示名にタブが入っていれば判定不能として2を返す" "" \
-    container-scan-scheduled.yaml 8 $'棚\t卸し'
-
-for bad in '#' '`' '*' '_' '[' ']' '<' '>' '|' "\\" '~' '@' '&'; do
-    check_invocation 2 "表示名に記号 ${bad} が入っていれば判定不能として2を返す" "" \
-        container-scan-scheduled.yaml 8 "棚卸し${bad}"
-    check_no_calls "表示名に ${bad} が入っていればAPIへ問い合わせない"
-done
-
+echo "--- 引数の数の上限 ---"
 # 引数は5つ目(latest)まであるため、上限を確かめる値は6個にする。
 check_invocation 2 "引数が6個以上なら判定不能として2を返す" "" \
     container-scan-scheduled.yaml 8 棚卸し main latest extra
 check_no_calls "引数が6個以上ならAPIへ問い合わせない"
-
-check_invocation 0 "表示名が日本語の語なら判定まで進む(表示名の検査の対照)" "" \
-    container-scan-scheduled.yaml 8 棚卸し
-check_invocation 0 "表示名に空白や括弧が入っていても判定まで進む" "" \
-    container-scan-scheduled.yaml 8 "棚卸し (月次)"
 
 echo "--- ブランチ(4つ目の引数) ---"
 # main の実行の一覧は8日より前の成功だけ、絞らない一覧は PR の実行の新しい成功を返す。

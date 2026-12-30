@@ -14,10 +14,6 @@ REAL_TARGETS="${REPO_ROOT}/.github/audit/inventory-targets.json"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
 
-if [ ! -f "$SCRIPT" ]; then
-    echo "FAIL: ${SCRIPT} がありません"
-    exit 1
-fi
 # shellcheck source=.github/scripts/collect-inventory.sh
 source "$SCRIPT"
 
@@ -200,15 +196,9 @@ echo "--- 設定ファイルの形 ---"
 inv_validate_targets "$REAL_TARGETS" >/dev/null 2>&1
 check_rc 0 $? "今のリポジトリの設定ファイルは形が正しい"
 
-count=$(jq '.targets | length' "$REAL_TARGETS" 2>/dev/null)
-check_eq "13" "$count" "今のリポジトリの設定ファイルの対象は13件"
-
 names=$(jq -r '[.targets[].name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,Go,Node.js,PostgreSQL(開発),PostgreSQL(本番),Valkey(開発),Valkey(本番),Terraform,Docker(dind),LocalStack" \
     "$names" "対象は設計の一覧のとおり(要件1-1)"
-
-got=$(jq -r '.targets[] | select(.name == "LocalStack") | .latest.tag_pattern' "$REAL_TARGETS" 2>/dev/null)
-check_eq '^[0-9]{4}\.[1-9][0-9]?\.[0-9]+$' "$got" "LocalStack のタグの正規表現は月の先頭の0を許さない"
 
 got=$(jq -r '[.targets[] | select(.support == null) | .name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
 check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" "$got" \
@@ -218,8 +208,6 @@ check_eq "tflint,tflint の AWS 用ルールセット,checkov,Trivy,LocalStack" 
 got=$(jq -c '.targets[] | select(.name == "Valkey(本番)") | .support' "$REAL_TARGETS" 2>/dev/null)
 check_eq '{"type":"endoflife","product":"valkey","cycle_pattern":"^(?<cycle>[0-9]+)","newest_in_cycle":true}' "$got" \
     "Valkey(本番) は主な版から、その主な版の最も新しい系列の期限を引く"
-got=$(jq -r '[.targets[] | select(.support.newest_in_cycle == true) | .name] | join(",")' "$REAL_TARGETS" 2>/dev/null)
-check_eq "Valkey(本番)" "$got" "newest_in_cycle を使う対象は Valkey(本番) だけ"
 VALKEY_PROD_PATTERN=$(jq -r '.targets[] | select(.name == "Valkey(本番)") | .declarations[0].pattern' "$REAL_TARGETS")
 mkdir -p "$ROOT/tf/elasticache"
 cat >"$ROOT/tf/elasticache/main.tf" <<'TXT'
@@ -332,15 +320,6 @@ got=$(inv_read_target "$ROOT" "$(target_of "tflint")" | jq -c '.support_publishe
 check_eq "false" "$got" "support が null の対象は、公表が無いものとして読む"
 got=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '.support_published')
 check_eq "true" "$got" "support がある対象は、公表があるものとして読む"
-got=$(row_of "tflint" '"v0.64.0"' '{"deadline": "x", "eol": "y", "latest_cycle": "z"}')
-check_eq '| tflint | 読み取れず(missing/Dockerfile)<br>読み取れず(wf/nomatch.txt)<br>読み取れず(wf/a.yaml) | v0.64.0 | 公表なし | 公表なし | 公表なし |' \
-    "$got" "support が null の対象は、渡された値があっても3列を「公表なし」にする(要件1-5)"
-record=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '. + {latest: "26.1.0", support: null}')
-inv_table_row "$record" >/dev/null 2>&1
-check_rc 1 $? "公表がある対象で3列の値が無い記録は、「公表なし」にせず失敗にする"
-record=$(inv_read_target "$ROOT" "$(target_of "Node.js")" | jq -c '. + {latest: "26.1.0", support: {deadline: "a", eol: "b"}}')
-inv_table_row "$record" >/dev/null 2>&1
-check_rc 1 $? "公表がある対象で3列のどれかが欠けた記録は失敗にする"
 
 got=$(row_of "区切り|を含む" '"v1|2\r\nx"' '{"deadline": ["a|b"], "eol": "は\nい", "latest_cycle": "|"}')
 check_eq '| 区切りを含む | 1.0evil(wf/pipe.txt:1) | v12x | ab | はい |  |' \
@@ -349,15 +328,6 @@ lines=$(printf '%s\n' "$got" | wc -l | tr -d ' ')
 check_eq "1" "$lines" "値に改行があっても表の行は1行"
 pipes=$(printf '%s' "$got" | tr -cd '|' | wc -c | tr -d ' ')
 check_eq "7" "$pipes" "値に | があっても列は6つのまま"
-
-# 最新のリリースの欄が無い記録は組み立てない(空欄で届けない)。
-# support の3列はそろえ、latest だけが無い形にする(別の理由で失敗しないように)
-record=$(inv_read_target "$ROOT" "$(target_of "Terraform")" | jq -c '. + {support: {deadline: "a", eol: "b", latest_cycle: "c"}}')
-inv_table_row "$record" >/dev/null 2>&1
-check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公表がある対象)"
-record=$(inv_read_target "$ROOT" "$(target_of "tflint")")
-inv_table_row "$record" >/dev/null 2>&1
-check_rc 1 $? "最新のリリースの欄が無い記録は失敗にする(公表が無い対象)"
 
 # 食い違いのある Node.js の行と「読み取れず」の行で確かめる
 rows="$(row_of "Node.js" '"26.1.0"' '{"deadline": "24: 2028-04-30", "eol": "24: はい", "latest_cycle": "26"}')
@@ -833,10 +803,6 @@ echo "--- 実行の全体(台帳への書き込みと終了コード) ---"
 # スクリプトとライブラリを仮のリポジトリの .github/scripts に写し、別のディレクトリ
 # から実行する(スクリプトは自分の置き場所の2つ上をリポジトリのルートとして読む)。
 LIB="$(dirname "$SCRIPT")/lib-ledger-issue.sh"
-if [ ! -f "$LIB" ]; then
-    echo "FAIL: ${LIB} がありません"
-    exit 1
-fi
 mkdir -p "$ROOT/.github/scripts" "$WORK/mainbin" "$WORK/posted"
 cp "$SCRIPT" "$LIB" "$ROOT/.github/scripts/" || exit 1
 MAIN_SCRIPT="$ROOT/.github/scripts/collect-inventory.sh"

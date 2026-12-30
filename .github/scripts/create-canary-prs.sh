@@ -217,17 +217,7 @@ fi
 # 空振りしたまま緑のPRが作られると、月次監査は「実行されたが失敗しなかった」
 # = 検出漏れと記録し、カナリア側の故障がゲート側の故障に化ける。
 # 原因が分かるのは翌月になるため、ここで即座に止める。
-python3 - <<'PYEOF' || true
-import io
-
-path = "docker/backend/Dockerfile.prod"
-anchor = "COPY --from=builder /out/keirekipro /app/keirekipro\n"
-body = io.open(path, encoding="utf-8", newline="").read()
-if body.count(anchor) == 1:
-    io.open(path, "w", encoding="utf-8", newline="").write(
-        body.replace(anchor, anchor + "COPY canary-vuln.jar /app/canary-vuln.jar\n")
-    )
-PYEOF
+perl -pi -e '$_ .= "COPY canary-vuln.jar /app/canary-vuln.jar\n" if $_ eq "COPY --from=builder /out/keirekipro /app/keirekipro\n"' docker/backend/Dockerfile.prod || true
 if ! grep -q '^COPY canary-vuln\.jar /app/canary-vuln\.jar$' docker/backend/Dockerfile.prod; then
     echo "::error::Dockerfile.prod の実行ステージに挿入できませんでした。COPY --from=builder の行が変わっていないか確認してください。"
     exit 1

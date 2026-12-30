@@ -155,7 +155,6 @@ if ! jq -e '
     report_undecidable "期待一覧(${CHECKS_FILE})がスキーマに適合しません(必須フィールドの欠落・未知の値・未知のフィールド)。"
 fi
 
-rules_json=""
 if ! rules_json=$(gh api "repos/${REPO}/rules/branches/main" 2>/dev/null); then
     report_undecidable "rulesetのAPIへの問い合わせに失敗しました。"
 fi
@@ -163,7 +162,6 @@ fi
 # 応答が配列であること・required_status_checks ルールの中身が期待の形で
 # あることを確かめてから使う。エラーメッセージのJSON(例: {"message":"Not
 # Found"})を「必須チェックゼロ」と誤読しないため。
-ruleset_contexts=""
 if ! ruleset_contexts=$(printf '%s' "$rules_json" | jq -ce '
     if type == "array" then
         [.[] | select(.type? == "required_status_checks")] as $rules
@@ -224,12 +222,10 @@ fi
 # 書式のUTC(...Z)のため、下限との比較は文字列比較で行える。
 # --paginate は100件を超えても取りこぼさないため。応答はページごとのJSON
 # 配列の連続になるため、slurpして連結する。
-pulls_json=""
 if ! pulls_json=$(gh api --paginate "repos/${REPO}/pulls?state=closed&base=main&per_page=100" 2>/dev/null); then
     report_undecidable "PR一覧APIへの問い合わせに失敗しました。"
 fi
 
-pulls_list=""
 if ! pulls_list=$(printf '%s' "$pulls_json" | jq -ces --arg boundary "$boundary" '
     if all(type == "array") then
         (add // [])
@@ -259,13 +255,11 @@ while [ "$i" -lt "$pr_count" ]; do
     # マージした時点の期待一覧を読む。読めない(その版にファイルが無い場合を
     # 含む)・判定に使う欄が壊れているときは、今の期待一覧で代用せず判定不能に
     # する。代用すると、誤った違反を黙って出しうるため。
-    list_json=""
     if ! list_json=$(gh api -H "Accept: application/vnd.github.raw+json" \
         "repos/${REPO}/contents/${EXPECTED_LIST_PATH}?ref=${merge_sha}" 2>/dev/null); then
         report_undecidable "PR #${number} をマージした時点の期待一覧(${EXPECTED_LIST_PATH}@${merge_sha})を読めませんでした。"
     fi
 
-    expected_at_merge=""
     if ! expected_at_merge=$(printf '%s' "$list_json" | jq -ce '
         if ((.checks? | type) == "array")
            and ([.checks[]
@@ -286,7 +280,6 @@ while [ "$i" -lt "$pr_count" ]; do
     always_active=$(jq -c '.active' <<<"$expected_at_merge")
     paused_map=$(jq -c '.paused' <<<"$expected_at_merge")
 
-    runs_json=""
     if ! runs_json=$(gh api "repos/${REPO}/commits/${sha}/check-runs?per_page=100" --paginate 2>/dev/null); then
         report_undecidable "PR #${number} のcheck-runs APIへの問い合わせに失敗しました。"
     fi
@@ -298,7 +291,6 @@ while [ "$i" -lt "$pr_count" ]; do
 
     # 「実行の証拠」= skipped以外の結論を持つcheck-runが1件でもあること。
     # 証拠の無い always+active は違反、always+paused は停止中として報告。
-    result_json=""
     if ! result_json=$(printf '%s' "$runs_json" | jq -ces \
         --argjson active "$always_active" --argjson paused "$paused_map" '
         if length > 0 and all(.[]; (.check_runs | type) == "array")

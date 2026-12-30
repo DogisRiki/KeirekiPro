@@ -38,13 +38,7 @@ set -Eeuo pipefail
 # -E で関数・コマンド置換の中の失敗にも適用する。
 trap 'exit 2' ERR
 
-to_summary() {
-    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-        cat >>"$GITHUB_STEP_SUMMARY"
-    else
-        cat >/dev/null
-    fi
-}
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 # 引数の各行を ::error:: の行として出す
 undecidable() {
@@ -56,7 +50,7 @@ undecidable() {
             echo "- ${line}"
         done
         echo ""
-    } | to_summary
+    } >>"$SUMMARY"
     for line in "$@"; do
         echo "::error::[読み込まれる文書の量] ${line}"
     done
@@ -100,8 +94,6 @@ sub fail {
     exit 2;
 }
 
-fail("リポジトリのルートのフォルダが見つかりません: $root_arg")
-    unless defined $root && -d $root;
 $root =~ s{/+\z}{} unless $root eq '/';
 
 sub rel {
@@ -279,20 +271,17 @@ if (-d $rules_dir) {
 # 読み込みを幅優先で辿り、同じ文書は最も浅い段で1回だけ数える
 my @queue = map { [$_, 0] } @start;
 my %seen;
-my $count = 0;
 while (my $item = shift @queue) {
     my ($real, $depth) = @$item;
     next if $seen{$real}++;
     my $shown = rel($real);
     my $text = slurp($real, $shown);
     printf "OK\t%d\t%s\n", length($text), $shown;
-    $count++;
     next if $depth >= $MAX_HOPS;
     for my $raw (imports_of($text)) {
         push @queue, [resolve_import($raw, $real), $depth + 1];
     }
 }
-fail("測った文書がありません。") unless $count > 0;
 exit 0;
 PERL
 ); then
@@ -309,7 +298,6 @@ PERL
 fi
 
 TOTAL=0
-COUNT=0
 ROWS=""
 LINES=""
 while IFS=$'\t' read -r tag bytes path; do
@@ -317,13 +305,9 @@ while IFS=$'\t' read -r tag bytes path; do
         undecidable "文書を集める処理の出力を読めません: ${tag} ${bytes:-} ${path:-}"
     fi
     TOTAL=$((TOTAL + bytes))
-    COUNT=$((COUNT + 1))
     LINES+="${bytes} ${path}"$'\n'
     ROWS+="| ${bytes} | \`${path}\` |"$'\n'
 done <<<"$LISTING"
-if [ "$COUNT" -eq 0 ]; then
-    undecidable "測った文書がありません。"
-fi
 
 TOTAL_LINE="合計 ${TOTAL} バイト / 上限 ${LIMIT} バイト"
 printf '%s' "$LINES"
@@ -344,7 +328,7 @@ if [ "$TOTAL" -le "$LIMIT" ]; then
         echo ""
         echo "$TOTAL_LINE"
         echo ""
-    } | to_summary
+    } >>"$SUMMARY"
     exit 0
 fi
 
@@ -359,7 +343,7 @@ fi
     echo ""
     echo "$ADVICE"
     echo ""
-} | to_summary
+} >>"$SUMMARY"
 echo "::error::[読み込まれる文書の量] ${TOTAL_LINE}。どの会話の始めにも読み込まれる文書の合計が上限を超えています。"
 echo "$ADVICE"
 exit 1

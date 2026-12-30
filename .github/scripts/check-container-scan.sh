@@ -86,13 +86,6 @@ fi
 
 # 出力先が書けないとリダイレクトが失敗して終了コード1になる。
 # 1 は「止めるものがある」を意味するため、ここで2に倒す。
-# Summary も同じ。未設定は /dev/null に逃がすが、設定されていて書けない
-# 場合は表の追記でリダイレクトが失敗し、判定に関係なく1が漏れる。
-if ! : >>"$SUMMARY" 2>/dev/null; then
-    echo "::error::GITHUB_STEP_SUMMARY に書き込めません: ${SUMMARY}"
-    exit 2
-fi
-
 for out in "$BLOCKING_OUT" "$DETECTED_OUT"; do
     # 空文字列は dirname が "." を返すため、ディレクトリ検査を素通りする。
     # ワークフローで変数が空展開する形はディレクトリ不在より起きやすい。

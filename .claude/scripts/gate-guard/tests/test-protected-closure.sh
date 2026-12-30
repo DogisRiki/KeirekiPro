@@ -11,8 +11,6 @@
 #   - 変数のあとに続くリポジトリの最上位からのパス: "${CLAUDE_PROJECT_DIR}/.claude/..." "$project_dir/.github/..." など
 #   - $(dirname "$0") からのパス: . "$(dirname "$0")/hook-json.sh" など。$(dirname "$0") から作った変数(HERE など)からのパスも含む
 #   - perl の dirname(__FILE__) からのパス: File::Spec->catfile(dirname($SELF), 'tool.sh') など
-# bash のファイルをサブコマンド付きで動かす参照(bash "$HERE/tool.sh" status など)は、
-# 最上位の case のうちそのサブコマンドの枝と、そこから呼ぶ関数だけをたどる。
 # 行の頭が # の行(注釈)は参照に数えない。.kiro/ の下と *.md と、git の管理の外の .claude/.state/ と .claude/worktrees/ の下は除く。
 # リポジトリに無いパスとフォルダは、届くファイルに数えない。
 #
@@ -87,101 +85,6 @@ sub excluded {
 
 sub strip_comments { return join "\n", grep { !/^\s*#/ } split /\n/, $_[0] }
 
-# 最上位の case(行の頭の case ... in から esac まで)で、サブコマンドの枝だけを残す。当たる枝が無ければ * の枝を残す
-sub restrict_case {
-    my ($lines, $sub) = @_;
-    my @out;
-    my $i = 0;
-    while ($i < @$lines) {
-        my $l = $lines->[$i];
-        unless ($l =~ /^case\s.*\sin\s*$/) { push @out, $l; $i++; next }
-        my $j = $i + 1;
-        $j++ while $j < @$lines && $lines->[$j] !~ /^esac\b/;
-        my @body = @{$lines}[$i + 1 .. $j - 1];
-        my ($indent) = map { /^(\s*)\S/ ? $1 : () } @body[0 .. 0];
-        $indent = '' unless defined $indent;
-        my (@arms, $cur);
-        for my $b (@body) {
-            if ($b =~ /^\Q$indent\E([^\s()]+(?:\s*\|\s*[^\s()]+)*)\)/) {
-                $cur = { pats => [split /\s*\|\s*/, $1], lines => [] };
-                push @arms, $cur;
-            }
-            push @{ $cur->{lines} }, $b if $cur;
-        }
-        my @hit = grep { my $a = $_; grep { $_ eq $sub } @{ $a->{pats} } } @arms;
-        @hit = grep { my $a = $_; grep { $_ eq '*' } @{ $a->{pats} } } @arms unless @hit;
-        push @out, map { @{ $_->{lines} } } @hit;
-        $i = $j + 1;
-    }
-    return @out;
-}
-
-# bash のファイルのうち、たどる部分の文字を返す。最上位の行と、そこから名前で呼ぶ関数の中身
-sub bash_reached_text {
-    my ($text, $sub) = @_;
-    my (%func, @top, $cur);
-    for my $l (split /\n/, $text) {
-        if (!defined $cur && $l =~ /^([A-Za-z_][\w-]*)\s*\(\)\s*\{(.*)$/) {
-            my ($name, $rest) = ($1, $2);
-            $func{$name} = [$rest];
-            $cur = $name unless $rest =~ /\}\s*$/;
-            next;
-        }
-        if (defined $cur) {
-            if ($l =~ /^\}/) { undef $cur; next }
-            push @{ $func{$cur} }, $l;
-            next;
-        }
-        push @top, $l;
-    }
-    @top = restrict_case(\@top, $sub) if $sub ne '*';
-    my (%seen, @texts);
-    my @todo = (join "\n", @top);
-    while (@todo) {
-        my $t = shift @todo;
-        push @texts, $t;
-        for my $n (sort keys %func) {
-            next if $seen{$n};
-            next unless $t =~ /(?<![\w-])\Q$n\E(?![\w-])/;
-            $seen{$n} = 1;
-            push @todo, join "\n", @{ $func{$n} };
-        }
-    }
-    return join "\n", @texts;
-}
-
-# 参照のすぐあとの文字からサブコマンドを読む。読めなければ undef
-sub sub_after {
-    my ($rest) = @_;
-    return $1 if $rest =~ /\A["']?[ \t]+([a-z][a-z0-9-]*)(?=[\s;)"'|&]|\z)/;
-    return $1 if $rest =~ /\A["']?\s*,\s*['"]([a-z][a-z0-9-]*)['"]/;
-    return undef;
-}
-
-# 参照のサブコマンドを決める。参照を変数に入れていれば、変数を使う箇所のすぐあとを見る。どれか1つでも読めなければ '*'
-sub subs_of {
-    my ($t, $start, $end, $is_perl) = @_;
-    my $direct = sub_after(substr($t, $end, 200));
-    return [$direct] if defined $direct;
-    my $line_start = rindex($t, "\n", $start - 1) + 1;
-    my $before = substr($t, $line_start, $start - $line_start);
-    my $var;
-    if ($is_perl && $before =~ /(?:my\s+)?\$(\w+)\s*=[^=;]*\z/) {
-        $var = $1;
-    } elsif (!$is_perl && $before =~ /(?:^|[\s;])(?:local\s+|readonly\s+)?([A-Za-z_]\w*)="?[^"\s=]*\z/) {
-        $var = $1;
-    }
-    return ['*'] unless defined $var;
-    my @subs;
-    my $use = $is_perl ? qr/\$\Q$var\E(?!\w)(?!\s*=[^=~])/ : qr/\$\{?\Q$var\E\}?(?!\w)/;
-    while ($t =~ /$use/g) {
-        my $s = sub_after(substr($t, pos($t), 200));
-        return ['*'] unless defined $s;
-        push @subs, $s;
-    }
-    return @subs ? \@subs : ['*'];
-}
-
 # 参照が . か source で読み込むものかを見る。読み込むときは、読み込んだ側の $0 のフォルダを引き継ぐ
 sub sourced {
     my ($t, $start) = @_;
@@ -195,21 +98,20 @@ sub sourced {
     return 0;
 }
 
-# ファイル(またはフックのコマンド)の文字から参照を読み、[パス, サブコマンドの配列, $0 のフォルダ] を返す
+# ファイル(またはフックのコマンド)の文字から参照を読み、[パス, $0 のフォルダ] を返す
 sub references {
     my ($t, $self_dir, $zero_dir, $is_perl) = @_;
     my @refs;
     my $add = sub {
-        my ($path, $start, $end) = @_;
+        my ($path, $start) = @_;
         return unless defined $path;
-        my $zd = sourced($t, $start) ? $zero_dir : dir_of($path);
-        push @refs, [$path, subs_of($t, $start, $end, $is_perl), $zd];
+        push @refs, [$path, sourced($t, $start) ? $zero_dir : dir_of($path)];
     };
     while ($t =~ m{\$\{?[A-Za-z_]\w*\}?"?/((?:\.claude|\.github)/$PATHCH*$PATHEND)}g) {
-        $add->(norm($1), $-[0], $+[0]);
+        $add->(norm($1), $-[0]);
     }
     while ($t =~ m{\$\(dirname\s+"?\$0"?\)/($PATHCH*$PATHEND)}g) {
-        $add->(join_rel($zero_dir, $1), $-[0], $+[0]);
+        $add->(join_rel($zero_dir, $1), $-[0]);
     }
     my %alias;
     while ($t =~ m{(?:^|[\s;])(?:local\s+|readonly\s+)?([A-Za-z_]\w*)="?\$\(cd\s+"?\$\(dirname\s+"?\$0"?\)(/$PATHCH*)?"?\s*&&\s*pwd\)"?}mg) {
@@ -220,7 +122,7 @@ sub references {
     }
     for my $v (sort keys %alias) {
         while ($t =~ m{\$\{?\Q$v\E\}?/($PATHCH*$PATHEND)}g) {
-            $add->(join_rel($zero_dir, $alias{$v} . '/' . $1), $-[0], $+[0]);
+            $add->(join_rel($zero_dir, $alias{$v} . '/' . $1), $-[0]);
         }
     }
     if ($is_perl) {
@@ -231,7 +133,7 @@ sub references {
             next unless $arg =~ /__FILE__/ || grep { $arg =~ /\Q$_\E(?!\w)/ } @filevars;
             my $rest = substr($t, $end, 200);
             if ($rest =~ m{\A\s*,\s*['"]([^'"]+)['"]} || $rest =~ m{\A\s*\.\s*['"]/([^'"]+)['"]}) {
-                $add->(join_rel($self_dir, $1), $start, $end + $+[0]);
+                $add->(join_rel($self_dir, $1), $start);
             }
         }
     }
@@ -250,19 +152,18 @@ for my $event (sort keys %{ $conf->{hooks} || {} }) {
         for my $h (@{ $group->{hooks} || [] }) {
             next unless defined $h->{command};
             for my $r (references($h->{command}, '', '', 0)) {
-                push @queue, [$r->[0], $_, $r->[2], "$settings($event)"] for @{ $r->[1] };
+                push @queue, [@$r, "$settings($event)"];
             }
         }
     }
 }
 
 while (my $item = shift @queue) {
-    my ($path, $sub, $zero_dir, $from) = @$item;
+    my ($path, $zero_dir, $from) = @$item;
     next if excluded($path);
     next unless -f "$root/$path";
     $reached{$path} = $from unless exists $reached{$path};
-    next if $done{$path}{'*'} || $done{$path}{$sub};
-    $done{$path}{$sub} = 1;
+    next if $done{$path}++;
     my $text = slurp("$root/$path");
     next unless defined $text;
     my ($first) = split /\n/, $text, 2;
@@ -271,10 +172,7 @@ while (my $item = shift @queue) {
     my $is_bash = !$is_perl && ($path =~ /\.sh\z/ || $first =~ /^#!.*\b(?:ba)?sh\b/);
     next unless $is_perl || $is_bash;
     my $code = strip_comments($text);
-    $code = bash_reached_text($code, $sub) if $is_bash;
-    for my $r (references($code, dir_of($path), $zero_dir, $is_perl)) {
-        push @queue, [$r->[0], $_, $r->[2], $path] for @{ $r->[1] };
-    }
+    push @queue, [@$_, $path] for references($code, dir_of($path), $zero_dir, $is_perl);
 }
 
 print "$_\t$reached{$_}\n" for sort keys %reached;

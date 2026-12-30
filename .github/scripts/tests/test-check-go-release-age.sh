@@ -143,15 +143,10 @@ commit_as() {
     printf -v "$1" '%s' "$(git -C "$G/work" rev-parse HEAD)"
 }
 
-# 使い方: base_commit。分かれ目のコミットを作り、MB と MAIN_SHA に入れる
+# 使い方: base_commit。分かれ目のコミットを作って MAIN_SHA に入れ、そこから head のブランチを作る
 base_commit() {
-    commit_as MB
-    MAIN_SHA="$MB"
-}
-
-# 使い方: branch_head。分かれ目のコミットから head のブランチを作る
-branch_head() {
-    git -C "$G/work" checkout -q -b head "$MB"
+    commit_as MAIN_SHA
+    git -C "$G/work" checkout -q -b head "$MAIN_SHA"
 }
 
 # 使い方: finish。head のコミットを作り、リモートに push して、head を履歴の深さ1で取る。
@@ -163,7 +158,7 @@ finish() {
     git -C "$G/work" push -q "file://$G/remote.git" main head 2>/dev/null
     git clone -q --depth 1 --branch head "file://$G/remote.git" "$G/head" 2>/dev/null
     fx "gh repos/o/r/compare/${MAIN_SHA}...${HEAD_SHA}" 200 \
-        "{\"status\":\"ahead\",\"merge_base_commit\":{\"sha\":\"${MB}\"}}"
+        "{\"status\":\"ahead\",\"merge_base_commit\":{\"sha\":\"${MAIN_SHA}\"}}"
 }
 
 # 使い方: put <根からのパス> <中身>。作業のリポジトリにファイルを書く
@@ -248,7 +243,6 @@ bump() {
 if want no_change; then
     new_repo
     base_commit
-    branch_head
     # Go の版を読むファイルでないファイルに FROM golang の行を書いても読まない
     put README.md "FROM golang:1.99.0"
     finish
@@ -262,7 +256,6 @@ if want moved; then
     new_repo
     put "a b/Dockerfile.old" "FROM golang:1.27.3"
     base_commit
-    branch_head
     # 分かれ目のほかのファイルにある版を、新しいファイルに書く。空白を含む場所も読む
     put "x y/app.Dockerfile" "$(printf 'FROM golang:1.27.4-alpine AS b\nFROM golang:1.27.3')"
     finish
@@ -274,11 +267,10 @@ fi
 if want submodule; then
     new_repo
     base_commit
-    branch_head
     # 名前が Dockerfile のサブモジュールは、ファイルの中身が無いので読まない
     # 中身を取っていないサブモジュールと同じく、空のフォルダを置く
     mkdir -p "$G/work/vendor/Dockerfile"
-    git -C "$G/work" update-index --add --cacheinfo "160000,${MB},vendor/Dockerfile"
+    git -C "$G/work" update-index --add --cacheinfo "160000,${MAIN_SHA},vendor/Dockerfile"
     put README.md "readme の変更"
     finish
     if [ "$(git -C "$G/work" ls-tree "$HEAD_SHA" vendor/Dockerfile | cut -c1-6)" != 160000 ]; then
@@ -292,7 +284,6 @@ if want no_version_at_base; then
     new_repo
     rm "$G/work/backend/go.mod" "$G/work/docker/backend/Dockerfile"
     base_commit
-    branch_head
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.5')"
     put docker/backend/Dockerfile "FROM golang:latest"
     finish
@@ -308,7 +299,6 @@ if want same_unreadable; then
     new_repo
     put tools/Dockerfile "FROM golang:latest"
     base_commit
-    branch_head
     put README.md "readme の変更"
     finish
     run
@@ -318,7 +308,6 @@ fi
 if want old; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     release 1.27.5 "$OLD"
@@ -333,7 +322,6 @@ fi
 if want go_line_dedup; then
     new_repo
     base_commit
-    branch_head
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.5\n\ntoolchain go1.27.5')"
     finish
     release 1.27.5 "$OLD"
@@ -346,7 +334,6 @@ fi
 if want edge; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     release 1.27.5 "$EDGE"
@@ -358,7 +345,6 @@ fi
 if want edge_young; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     release 1.27.5 "$EDGE1"
@@ -371,7 +357,6 @@ fi
 if want young_arm; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     # amd64 は古く、arm64 だけが公開から72時間経っていない。新しいほうで判定する
@@ -390,7 +375,6 @@ fi
 if want mixed; then
     new_repo
     base_commit
-    branch_head
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.0\n\ntoolchain go1.27.5')"
     put docker/backend/Dockerfile "$(printf 'FROM golang:1.28rc1-trixie@%s' "$D1")"
     finish
@@ -406,7 +390,6 @@ fi
 if want unreadable; then
     new_repo
     base_commit
-    branch_head
     put docker/backend/Dockerfile "FROM golang:1.27-trixie"
     finish
     run
@@ -419,7 +402,6 @@ fi
 if want unreadable_gomod; then
     new_repo
     base_commit
-    branch_head
     put backend/go.mod "$(printf 'module example.test/x\n\ngo 1.27.0\n\ntoolchain default')"
     finish
     run
@@ -430,7 +412,6 @@ fi
 if want not_found; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     dl 1.27.5 linux-amd64 404
@@ -443,7 +424,6 @@ fi
 if want unreachable; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     run
@@ -456,7 +436,6 @@ fi
 if want no_last_modified; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     finish
     dl 1.27.5 linux-amd64 200 ""
@@ -469,7 +448,6 @@ fi
 if want broken_and_young; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     put docker/extra/Dockerfile "FROM golang:1.27.6-trixie"
     finish
@@ -485,7 +463,6 @@ fi
 if want compare_fail; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     commit_as HEAD_SHA
     git init -q --bare "$G/remote.git"
@@ -500,7 +477,6 @@ fi
 if want no_merge_base; then
     new_repo
     base_commit
-    branch_head
     bump 1.27.5
     commit_as HEAD_SHA
     git init -q --bare "$G/remote.git"
@@ -515,7 +491,6 @@ fi
 if want bad_args; then
     new_repo
     base_commit
-    branch_head
     put README.md "readme の変更"
     finish
     : >"$WORK/summary.md"

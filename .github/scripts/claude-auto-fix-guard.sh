@@ -108,20 +108,11 @@ go_mod_settings() {
 }
 
 ANNOTATION_PATTERN='codeql\[|lgtm|nosemgrep|(istanbul|[cv]8|node:coverage)[[:space:]]+ignore'
-GO_ASSERTIONS=(
-    'assert.'
-    'require.'
-    't.Error'
-    't.Fatal'
-)
-
-grep_args() {
-    local p
-    for p in "$@"; do
-        printf '%s\0' -e "$p"
-    done
-}
-mapfile -d '' -t GO_ASSERTION_ARGS < <(grep_args "${GO_ASSERTIONS[@]}")
+# grep -F に渡す、改行で区切った文字列。空の行を入れると、すべての行に一致する
+GO_ASSERTIONS='assert.
+require.
+t.Error
+t.Fatal'
 
 # 使い方: add_matches <見つけたものの名前> <ファイル> <行の一覧>
 add_matches() {
@@ -168,7 +159,7 @@ for f in ${CHANGED_FILES[@]+"${CHANGED_FILES[@]}"}; do
     *_test.go)
         removed=$(diff_lines '-' "$f")
         add_matches "Go のテストのアサーションの削除" "$f" \
-            "$(printf '%s\n' "$removed" | grep -F "${GO_ASSERTION_ARGS[@]}" || true)"
+            "$(printf '%s\n' "$removed" | grep -F -- "$GO_ASSERTIONS" || true)"
         ;;
     esac
 done

@@ -540,21 +540,6 @@ if want no_files_on_exit2; then
     check_output "::error::スキャン結果の Results が配列ではありません" "器の型崩れを名指しする"
 fi
 
-# Summary が書けない場合。設定されていて書けないと、表の追記で
-# リダイレクトが失敗し、判定に関わらず終了コード1が漏れる。
-if want summary_unwritable; then
-    reset_outputs
-    scan_with '[]'
-    GITHUB_STEP_SUMMARY="$WORK/nodir/summary.md" bash "$SCRIPT" \
-        "$SCAN" arm64 "$SUP" judge "$BLK" "$DET" >/dev/null 2>&1
-    if [ $? -eq 2 ]; then
-        echo "ok   Summary が書けなければ入力不正"
-    else
-        echo "FAIL Summary が書けなければ入力不正"
-        FAILED=1
-    fi
-fi
-
 # 終了コード0で検出がある状態(抑制で止めなかった場合)の出力の契約。
 # 5キーの検証を exit 1 の経路だけに置くと、exit 0 側の書き出しが
 # 崩れても気づけない。

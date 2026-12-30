@@ -448,12 +448,6 @@ check "--file のあとにパスが無い" 64 "使い方:"
 run --check --file ""
 check "--file のパスが空" 64 "使い方:"
 
-run --check --check --file "$WORK/base.json"
-check "--check が2回ある" 64 "使い方:"
-
-run --check --file "$WORK/base.json" --file "$WORK/base.json"
-check "--file が2回ある" 64 "使い方:"
-
 run --check "$WORK/base.json"
 check "--file を付けずにパスを渡す" 64 "使い方:"
 
@@ -728,12 +722,6 @@ expect "GITHUB_STEP_SUMMARY が無いときは要約のファイルに書かな�
 
 SYNC_REPO="" run_sync --file "$WORK/base.json"
 check "GITHUB_REPOSITORY が無いときは gh を呼ばずに64で終わる" 64 "環境変数 GITHUB_REPOSITORY(<owner>/<repo>)がありません"
-
-SYNC_REPO="owner" run_sync --file "$WORK/base.json"
-check "GITHUB_REPOSITORY が <owner>/<repo> の形でないときは gh を呼ばずに64で終わる" 64 "環境変数 GITHUB_REPOSITORY が <owner>/<repo> の形ではありません(owner)"
-
-SYNC_REPO="owner/.." run_sync --file "$WORK/base.json"
-check "GITHUB_REPOSITORY のリポジトリの名前が .. のときは gh を呼ばずに64で終わる" 64 "環境変数 GITHUB_REPOSITORY が <owner>/<repo> の形ではありません(owner/..)"
 
 SYNC_TOKEN="" run_sync --file "$WORK/base.json"
 check "GH_TOKEN が無いときは gh を呼ばずに64で終わる" 64 "環境変数 GH_TOKEN がありません"

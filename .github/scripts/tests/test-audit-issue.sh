@@ -756,8 +756,6 @@ T_UND="CI の道具の版の更新: 判定不能"
 CREATE_T_UND="issue create title=${T_UND} label=audit assignee="
 T_UND_ISSUE='{"number":40,"title":"CI の道具の版の更新: 判定不能"}'
 T_REPORT_LINE="- Node.js: 新しい版を調べられなかった(版の一覧を取れませんでした(HTTP 500))"
-T_RERUN_RERUN="失敗した実行の Re-run"
-T_RERUN_DISPATCH="新しく手で起動する(workflow_dispatch)"
 
 # 使い方: t_setup <open issues json>
 # 報告のファイルを、週1回の実行が書く形の行にする
@@ -782,7 +780,7 @@ else
     fail "本文に報告のファイルの行と失敗した実行へのリンクが入る"
     [ -z "$f" ] || echo "     本文: $(head -c 600 "$f" | tr '\n' '|')"
 fi
-if [ -n "$f" ] && grep -qF -- "$RERUN_HEADING" "$f" && grep -qF -- "$T_RERUN_RERUN" "$f" && grep -qF -- "$T_RERUN_DISPATCH" "$f"; then
+if [ -n "$f" ] && grep -qF -- "$RERUN_HEADING" "$f" && grep -qF -- "$C_RERUN" "$f"; then
     pass "やり直しの案内に、Re-run と手での起動の両方が入る"
 else
     fail "やり直しの案内に、Re-run と手での起動の両方が入る"
@@ -799,7 +797,7 @@ else
     sed 's/^/     | /' "$CALLS"
 fi
 check_body_has "issue comment 40" "$T_REPORT_LINE" "ci-tool-update の追記: 今回の報告の行が入る"
-check_body_has "issue comment 40" "$T_RERUN_DISPATCH" "ci-tool-update の追記: 手での起動の案内が入る"
+check_body_has "issue comment 40" "$C_RERUN" "ci-tool-update の追記: 手での起動の案内が入る"
 
 t_setup "${DEV}, ${UND}, ${T_UND_ISSUE}"
 run ci-tool-update none

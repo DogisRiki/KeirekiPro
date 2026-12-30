@@ -77,12 +77,7 @@ if [ -z "$owners" ]; then
 fi
 
 is_owner() {
-    local login="${1,,}" owner
-    [ -n "$login" ] || return 1
-    while IFS= read -r owner; do
-        [ "$owner" = "$login" ] && return 0
-    done <<<"$owners"
-    return 1
+    [ -n "$1" ] && grep -qxF -- "${1,,}" <<<"$owners"
 }
 
 ALERTS="repos/${REPO}/code-scanning/alerts?tool_name=CodeQL&per_page=100"
