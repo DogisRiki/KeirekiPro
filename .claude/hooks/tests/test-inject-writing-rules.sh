@@ -200,6 +200,19 @@ t_registered() {
     [ "$got" = "(なし)" ] || die "UserPromptSubmit に、matcher が無く timeout 10 の項目が1つでない: [$got]"
 }
 
+t_async_duplicate_is_counted() {
+    local got
+    SETTINGS="$PROJECT/settings.json"
+    cat >"$SETTINGS" <<'JSON'
+{"hooks":{"UserPromptSubmit":[{"hooks":[
+{"type":"command","command":"bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-writing-rules.sh\"","timeout":10},
+{"type":"command","command":"bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/inject-writing-rules.sh\"","timeout":10,"async":true}]}]}}
+JSON
+    got=$(hook_matchers UserPromptSubmit inject-writing-rules.sh 10)
+    [ "$got" = "(なし)
+(なし) async" ] || die "async の登録を加えた2つを出力しない: [$got]"
+}
+
 check_case_names
 
 echo "--- 決まりの要点を渡す"
@@ -217,5 +230,6 @@ run_test "所有者が入力したとき、通知の文を途中に引いてい�
 run_test "入力を読めないとき、決まりを書く" t_unknown_input
 echo "--- 登録"
 run_test "settings.json の UserPromptSubmit に、このフックが10秒の打ち切りで登録されている" t_registered
+run_test "同じフックが async で二重に登録されていれば、2つの登録として数える" t_async_duplicate_is_counted
 
 finish_tests

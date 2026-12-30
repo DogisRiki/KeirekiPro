@@ -12,8 +12,9 @@
 
 SETTINGS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/.claude/settings.json"
 
-# settings.json の <イベント> に、同期で実行するフックとして登録されている <スクリプト> の matcher を、登録ごとに1行で出力する。
-# matcher の無い登録は (なし) と出力する。<timeout> を渡すと、timeout がその秒数の登録だけを出力する。
+# settings.json の <イベント> に登録されている <スクリプト> の matcher を、登録ごとに1行で出力する。
+# matcher の無い登録は (なし) と出力し、async の登録は行の終わりに「 async」を付ける。async の登録を省くと、二重の登録に気づけない。
+# <timeout> を渡すと、timeout がその秒数の登録だけを出力する。
 # settings.json を読めないときと登録が無いときは、標準出力に何も出力しない
 hook_matchers() { # <イベント> <スクリプトのファイル名> [<timeout>]
     perl -MJSON::PP -e '
@@ -24,9 +25,9 @@ hook_matchers() { # <イベント> <スクリプトのファイル名> [<timeout
         my $command = ($script =~ /\.pl\z/ ? "perl" : "bash") . qq{ "\${CLAUDE_PROJECT_DIR}/.claude/hooks/$script"};
         for my $group (@{ $s->{hooks}{$event} || [] }) {
             for my $h (@{ $group->{hooks} }) {
-                next unless $h->{type} eq "command" && $h->{command} eq $command && !$h->{async};
+                next unless $h->{type} eq "command" && $h->{command} eq $command;
                 next if defined $timeout && ($h->{timeout} // 0) != $timeout;
-                print exists $group->{matcher} ? $group->{matcher} : "(なし)", "\n";
+                print exists $group->{matcher} ? $group->{matcher} : "(なし)", $h->{async} ? " async" : "", "\n";
             }
         }
     ' -- "$SETTINGS" "$@"
