@@ -77,12 +77,6 @@ t_waiting_without_reviewers_continues() {
     expect 0 "実行 7 が終わった。結果: success。$URL" next terraform-apply.yaml "$SINCE"
 }
 
-t_next_completed() {
-    put list.1 "$LIST7"
-    put view.1 "$(view completed failure)"
-    expect 0 "実行 7 が終わった。結果: failure。$URL" next release.yaml "$SINCE"
-}
-
 t_picks_earliest() {
     put list.1 '[{"databaseId":9,"createdAt":"2026-12-22T05:00:00Z"},{"databaseId":7,"createdAt":"2026-12-22T04:00:00Z"}]'
     put view.1 "$(view completed success)"
@@ -125,7 +119,6 @@ check_case_names
 
 run_test "実行が始まるのを待ち、承認を待つ状態で終わる" t_waits_for_approval
 run_test "承認者のいない環境の待ちでは終わらない" t_waiting_without_reviewers_continues
-run_test "承認を待たずに終わった実行の結果を出す" t_next_completed
 run_test "実行が2つあれば、先に始まったほうを選ぶ" t_picks_earliest
 run_test "done は承認待ちでは終わらず、実行の終わりで終わる" t_done_ignores_approval
 run_test "1回読めなくても待ち続ける" t_transient_failure

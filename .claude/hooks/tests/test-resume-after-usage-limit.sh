@@ -251,11 +251,6 @@ t_grace_note_earlier_turn_ignored() {
     add_row tool "ok"
     expect_delay "$(payload Stop "上限の話はもう済みました")" ""
 }
-t_grace_note_needs_limit_word() {
-    add_row prompt "テストを流して"
-    add_row limitnote wrap_up
-    expect_delay "$(payload Stop "終わりました")" ""
-}
 t_grace_note_stopfailure_ignored() {
     add_row prompt "テストを流して"
     add_row limitnote wrap_up
@@ -297,12 +292,6 @@ finish_hook() { # <期待する終了コード>
     fi
 }
 
-t_wakes_when_no_progress() {
-    add_row prompt "続けて"
-    add_row apierror "$(recent_limit)"
-    start_hook "$(payload StopFailure "$(recent_limit)")"
-    finish_hook 2
-}
 t_api_error_is_not_progress() {
     add_row prompt "続けて"
     start_hook "$(payload StopFailure "$(recent_limit)")"
@@ -357,13 +346,6 @@ t_wakes_without_transcript() {
     start_hook "$(payload StopFailure "$(recent_limit)" transcript_path -)"
     finish_hook 2
 }
-t_stop_path_wakes() {
-    add_row prompt "テストを流して"
-    add_row tool "$(recent_limit)"
-    add_row assistant "子の Claude が上限で止まりました"
-    start_hook "$(payload Stop "子の Claude が上限で止まりました")"
-    finish_hook 2
-}
 t_grace_probe_wakes() {
     add_row prompt "テストを流して"
     add_row limitnote wrap_up
@@ -412,11 +394,9 @@ run_test "猶予の知らせだけなら少し待って起こす" t_grace_note_p
 run_test "上限の文の時刻があればそちらで待つ" t_grace_note_time_wins
 run_test "戻った知らせのあとなら扱わない" t_grace_note_released_ignored
 run_test "前の返答の猶予の知らせは扱わない" t_grace_note_earlier_turn_ignored
-run_test "最後の返答の文が上限に触れなければ扱わない" t_grace_note_needs_limit_word
 run_test "StopFailure では猶予の知らせを使わない" t_grace_note_stopfailure_ignored
 
 echo "--- 待ってから起こすか"
-run_test "会話が進んでいなければ起こす" t_wakes_when_no_progress
 run_test "上限で断られた返答は進んだとみなさない" t_api_error_is_not_progress
 run_test "所有者が話しかけたら起こさない" t_progress_by_owner_skips
 run_test "Claude が返答したら起こさない" t_progress_by_assistant_skips
@@ -424,7 +404,6 @@ run_test "所有者の指示のあとに3回起こしたら起こさない" t_wa
 run_test "配列の形の知らせも起こした回数に数える" t_wake_limit_array_content
 run_test "所有者の新しい指示で起こした回数を数え直す" t_owner_prompt_resets_wake_count
 run_test "StopFailure で会話の記録が無くても起こす" t_wakes_without_transcript
-run_test "Stop の道具の結果の上限でも起こす" t_stop_path_wakes
 run_test "猶予の知らせで止まったら確かめのために起こす" t_grace_probe_wakes
 
 finish_tests

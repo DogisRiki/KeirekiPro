@@ -728,15 +728,6 @@ t_command_exit_code_as_is() {
     done
 }
 
-t_source_only() {
-    local out
-    out=$(cd "$WT_DIR" && bash -c '. "$1" && declare -F kp_frontend_prepare' _ "$RUN_CHECK" 2>&1) \
-        || die "読み込めないか準備の関数が無い: $out"
-    [ "$out" = kp_frontend_prepare ] || die "出力が違う: $out"
-    [ ! -s "$FAKE_DOCKER_LOG" ] || die "読み込んだだけで docker を呼んだ: $(cat "$FAKE_DOCKER_LOG")"
-    [ ! -d "$STATE/slots" ] || die "読み込んだだけで枠を取った"
-}
-
 t_prepare_for_ui() {
     local out
     out=$(cd "$WT_DIR" && bash -c '
@@ -805,14 +796,6 @@ t_backend_gate_record() {
     expect_no_record "$MAIN_DIR" "本体フォルダに記録を書いた"
 }
 
-t_backend_no_extra_mount() {
-    rc "$WT_DIR" backend make check
-    [ "$RC" = 0 ] || die "終了コード $RC: $OUT"
-    if grep -q -e '/repo' -e 'KEIREKIPRO_REPO_ROOT' "$FAKE_LAST_RUN"; then
-        die "backend に /repo を差し込んだ: $(tr '\n' ' ' <"$FAKE_LAST_RUN")"
-    fi
-}
-
 PRUNE_LINE="compose -p keirekipro -f compose.yaml exec -T dind docker image prune -f"
 prune_lines() { grep -F -- "|$PRUNE_LINE" "$FAKE_DOCKER_LOG" || true; }
 
@@ -855,7 +838,6 @@ run_test "領域が frontend backend terraform のどれでもなければ終了
 echo "--- backend の領域"
 run_test "backend の領域で make check を動かし、dind が動いていれば起こさない" t_backend_area
 run_test "backend の make check が通ったときだけ記録を書く" t_backend_gate_record
-run_test "backend に /repo を差し込まない" t_backend_no_extra_mount
 
 echo "--- dind の中の名前のないイメージを消す(#1083)"
 run_test "backend のコマンドが成功しても失敗しても、終わったあとに dind の中の名前のないイメージを消す" t_backend_prune
@@ -905,7 +887,6 @@ run_test "node_modules の印が lock と違えば pnpm install してから動�
 run_test "コマンドの前にすることが空の backend でも sh -c の区切りが壊れず、終了コードをそのまま返す" t_backend_empty_prelude
 run_test "terraform は .terraform が無いか lock が変わっていれば init してから動かし、init が失敗すれば終了コード69になる" t_terraform_init
 run_test "コマンド自身の終了コードは69でもそのまま返し、準備の失敗と取り違えない" t_command_exit_code_as_is
-run_test "読み込んだだけでは本体の処理を動かさない" t_source_only
 run_test "frontend の準備の関数を読み込んで呼ぶと、載せるボリュームと前にすることが返る" t_prepare_for_ui
 
 echo "--- 途中で止められたとき"

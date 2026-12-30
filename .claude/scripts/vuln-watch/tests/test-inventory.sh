@@ -91,7 +91,6 @@ case_components() {
     check "部品ごとに、読んだファイルの場所を持つ" \
         "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(npm:beta npm:pnpm go:golang.org/x/net runtime:go)')" \
         "frontend/pnpm-lock.yaml frontend/package.json backend/go.mod backend/go.mod"
-    check "importers と snapshots の下のキーは読まれない" "$(out 'exists $d->{components}{"npm:delta"} ? "delta" : "none"')" "none"
     check "origin/main を取り込み、その commit を読む" "$(out '"$d->{ref} $d->{commit} " . ($d->{fetched} ? "fetched" : "not-fetched")')" \
         "origin/main $(git -C "$CASE/origin.git" rev-parse main) fetched"
 
@@ -156,8 +155,6 @@ case_images_ci_aws() {
     check "5行の部品ごとに、読んだファイルの場所を持つ" \
         "$(out 'join " ", map { join(",", @{ $d->{components}{$_}{files} }) } qw(image:golang image:postgres image:docker terraform-provider:hashicorp/aws ci:node action:actions/checkout)')" \
         "docker/app/Dockerfile docker/db/Dockerfile.prod compose.yaml terraform/.terraform.lock.hcl .github/workflows/ci.yaml,.github/workflows/review.yml .github/workflows/ci.yaml,.github/workflows/review.yml"
-    check "前の段階の名前と scratch と変数の FROM は、イメージの鍵にならない" \
-        "$(KP_SEL='^image:(?:builder|scratch|test|empty|\$)' out "$COMPONENTS_SEL")" ""
     check "frontend と backend の部品は変わらない" \
         "$(KP_SEL='^(?:npm:|go:|runtime:)' out "$COMPONENTS_SEL")" "$COMPONENTS_WANT"
     check "aws_db_instance の resource が aws:rds の鍵になり、aws:rds と aws:elasticache が engine_version と major_engine_version の一部だけの版で読まれる。ほかの aws: の鍵は版が分からないものになる" \

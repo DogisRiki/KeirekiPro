@@ -14,7 +14,7 @@
 # 確かめる。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=red_check)。
-# 名前は red_check red_check_ref gated_only vuln_review_only pending same_head three_strikes gone_pr resume merged_container notice_gone fails args。
+# 名前は red_check gated_only vuln_review_only pending same_head three_strikes gone_pr resume merged_container notice_gone fails args。
 # =====================================================================
 set -uo pipefail
 
@@ -330,6 +330,10 @@ if want red_check; then
     run_twice
     expect_eq "終わり方は 0" "$RC" 0
     expect_eq "Claude の変更の PR の必須の検査の赤で、reason=red-check の実行を起動する" "$(dispatched)" "codeql 10,npm lodash@4.17.21"
+    # 偽の gh は、ほかの --ref では失敗するが、--ref の無い呼び出しは通すので、ここで確かめる
+    refs=$(grep '^workflow run ' "$CAP/gh.calls" | grep -oE -- '--ref [^ ]+' | paste -sd, -)
+    expect_eq "赤の検査で起動する実行が、どれも --ref claude-auto-fix/run で起動される" "$refs" \
+        "--ref claude-auto-fix/run,--ref claude-auto-fix/run"
     expect_eq "入力 reason は red-check で、PR の番号を渡す" "$(input codeql 10 reason) $(input codeql 10 pr)" "red-check 501"
     expect_eq "入力 head に、PR ごとの head の SHA の先頭12文字を渡す" "$(input codeql 10 head) $(input npm lodash@4.17.21 head)" \
         "${SHA_A:0:12} ${SHA_E:0:12}"
@@ -340,19 +344,6 @@ if want red_check; then
     expect_eq "timed_out も赤に数える" "$(input npm lodash@4.17.21 checks)" '["backend-test"]'
     expect_not_has "PR を閉じない" "$(ops)" "close-pr"
     expect_eq "結果を書くスクリプトを呼ばない" "$(cat "$CAP/report.calls")" ""
-    safety
-fi
-
-if want red_check_ref; then
-    reset
-    # 赤の検査で起動する実行は、専用のブランチ claude-auto-fix/run で起動する(偽の gh は、ほかの --ref では失敗する)
-    add_pr 506 fix/claude-auto-fix-codeql-14 "$SHA_A" "$(pr_body codeql 14)"
-    put '.codeql["14"] = "open"'
-    checks "$SHA_A" frontend-test:completed:failure
-    run_sweep
-    refs=$(grep '^workflow run ' "$CAP/gh.calls" | grep -oE -- '--ref [^ ]+' | sort -u | paste -sd, -)
-    expect_eq "赤の検査で起動する実行が --ref claude-auto-fix/run で起動される" "$(dispatched) / ${refs}" \
-        "codeql 14 / --ref claude-auto-fix/run"
     safety
 fi
 

@@ -282,19 +282,8 @@ t_uninstall_keeps_others() {
     [ ! -e "$MDIR/keirekipro-gate-guard.json" ] || { echo "管理者の設定のファイルが残った"; return 1; }
     [ ! -e "$LDIR" ] || { echo "keirekipro-gate-guard/ が残った"; return 1; }
     [ -f "$MDIR/other.json" ] || { echo "ほかの管理者の設定のファイルが消えた"; return 1; }
-}
-
-t_uninstall_twice() {
-    setup_case uninstall_twice || return 1
-    run_install "$CLONE" install
-    expect_rc 0 "install" || return 1
     run_install "$CLONE" uninstall
-    expect_rc 0 "1回目の uninstall" || return 1
-    run_install "$CLONE" uninstall
-    expect_rc 0 "2回目の uninstall" || return 1
-    [ ! -e "$MDIR/keirekipro-gate-guard.json" ] && [ ! -e "$LDIR" ] && return 0
-    echo "uninstall のあとに起動の部品が残った"
-    return 1
+    expect_rc 0 "2回目の uninstall"
 }
 
 check_case_names
@@ -307,7 +296,6 @@ run_test "雛形を作業ツリーではなく origin の main から読む(要�
 run_test "書き込めないときは、管理者の権限で動かすよう書いて終了コード1で終わる(要件2の4)" t_unwritable
 run_test "Windows で install したあとは、管理者の権限なしで部品を書き換えられず、消せない(要件2の4)" t_windows_admin_only
 run_test "origin の main に雛形が無いと、git fetch origin を案内して終了コード1で終わる(要件2の4)" t_no_template_on_origin
-run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す(要件2の4)" t_uninstall_keeps_others
-run_test "uninstall を2回動かしても失敗しない(要件2の4)" t_uninstall_twice
+run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す。2回動かしても失敗しない(要件2の4)" t_uninstall_keeps_others
 
 finish_tests

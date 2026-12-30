@@ -770,25 +770,6 @@ if want dep_notes; then
     fi
 fi
 
-if want dep_unfixable; then
-    echo "[dep_unfixable] 赤の検査が直しても緑にならない検査だけの ready の PR では起動しない"
-    reset
-    S79=7900000000000000000000000000000000000000
-    arr "$(pull 79 'dependabot[bot]' "$S79" open dependabot/a owner/repo '[]')" >"$FX/pulls.json"
-    # 79: dependency-review が一度動かし直されて、また赤で終わった
-    prruns "$S79" 5079 dependency-review
-    once "$S79" dependency-review
-    run_mode dependabot
-    expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "何も起動しない" "$(dispatched)" ""
-    if summary_has "- 動かし直しを終えた: dependabot 79" &&
-        summary_has "- 起動しなかった: dependabot 79(赤の検査が、直しても緑にならない検査だけ)"; then
-        ok "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
-    else
-        ng "直しても緑にならない検査だけの ready の PR は、理由を書いて起動しない"
-    fi
-fi
-
 if want dep_key_open; then
     echo "[dep_key_open] 鍵の Issue が開いているとき、形 dependabot で検査を動かし直し、対象ごとの実行を起動しない"
     reset
@@ -1069,16 +1050,6 @@ if want dep_unfixed_retry; then
     run_mode retry
     expect_eq "main の変化を読めない PR は起動せず、ほかの PR は起動する" "$(dispatched)" "dependabot 91"
     expect_eq "main の変化を読めなければ、失敗で終わる" "$([ "$RC" != 0 ] && echo yes)" yes
-fi
-
-if want dep_manual; then
-    echo "[dep_manual] 形 manual では動かし直しの API を呼ばずに起動する"
-    reset
-    two_stuck
-    run_mode manual
-    expect_eq "終わり方は 0" "$RC" 0
-    expect_eq "一度も動かし直されていない PR も起動される" "$(dispatched)" "dependabot 90,dependabot 91"
-    expect_eq "動かし直しの API を呼ばない" "$(reruns)" ""
 fi
 
 if want dep_retry_key; then

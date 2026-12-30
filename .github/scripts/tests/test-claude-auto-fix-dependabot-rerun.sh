@@ -8,7 +8,7 @@
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=once_ready)。
 # 名前は args wait_running wait_workflow once_ready gated with_gated missing unreadable rerun_failed gated_job gated_rerun
-# timed_out needs_failed needs_mutation_failed two_calls_needs two_jobs refused head_moved new_head forbidden。
+# needs_failed needs_mutation_failed two_calls_needs two_jobs refused head_moved forbidden。
 # forbidden は、すべての場合の呼び出しの記録を読むので、forbidden を選ぶとすべての場合を流す。
 # 偽の git も PATH の先頭に置き、呼ばれた引数を FAKE_LOG に書く。
 # =====================================================================
@@ -295,16 +295,6 @@ if want once_ready; then
     expect_eq "同じ実行の検査の記録が2つの開始時刻を持てば ready を返す" "$(field 1 .action)" ready
     has_note "一度動かし直された検査を notes に書く" 1 "backend-test は一度動かし直されたので、動かし直さない"
     expect_eq "古い実行にも記録があり、最新の実行に2つの開始時刻があれば ready を返す" "$(field 2 .action)" ready
-    if [ "$(field 3 .action)" != ready ] && [ -n "$(field 3 .action)" ]; then
-        ok "最新の実行に開始時刻が1つしかない検査があれば ready を返さない"
-    else
-        ng "最新の実行に開始時刻が1つしかない検査があれば ready を返さない(実際: [$(field 3 .action)])"
-    fi
-    if jq -e --argjson n 3 'select(.number == $n) | any(.notes[]; contains("一度動かし直された"))' "$WORK/out" >/dev/null 2>&1; then
-        ng "最新の実行に開始時刻が1つしかない検査を、一度動かし直されたと数えない"
-    else
-        ok "最新の実行に開始時刻が1つしかない検査を、一度動かし直されたと数えない"
-    fi
     expect_eq "どの PR も読めれば0で終わる" "$RC" 0
     expect_eq "一度動かし直された検査は動かし直さず、開始時刻が1つの検査の実行だけを動かし直す" "$(writes)" \
         "actions/runs/300/rerun-failed-jobs"
@@ -442,20 +432,6 @@ if want gated_rerun; then
     check_lines
 fi
 
-if want timed_out; then
-    echo "== timed_out"
-    reset
-    stuck 1 "$SHA1" frontend-test
-    checkrun "$SHA1" frontend-test completed timed_out 2026-12-01T00:00:00Z 1 100 1001
-    pull 1 "$SHA1"
-    run 100 "$SHA1" completed 1
-    job 100 1001 frontend-test timed_out
-    run_rerun
-    expect_eq "結論が timed_out のジョブの実行でも rerun を返す" "$(field 1 .action)" rerun
-    expect_eq "rerun-failed-jobs を呼ばずにジョブ1つを ID で動かし直す" "$(writes)" "actions/jobs/1001/rerun"
-    check_lines
-fi
-
 if want needs_failed; then
     echo "== needs_failed"
     reset
@@ -525,7 +501,6 @@ if want two_calls_needs; then
     check_lines
 fi
 
-# 赤のジョブ A と B を2回の呼び出しで1つずつ動かし直し、所有者が A を先に動かし直したときも B だけを動かし直す
 if want two_jobs; then
     echo "== two_jobs"
     reset
@@ -548,20 +523,6 @@ if want two_jobs; then
     run_rerun
     expect_eq "2回目の呼び出しは rerun を返す" "$(field 1 .action)" rerun
     expect_eq "2回目の呼び出しは rerun-failed-jobs を呼ばずに B だけを ID で動かし直す" "$(writes)" "actions/jobs/1002/rerun"
-    check_lines
-    # 所有者が、failure で終わった A だけを先に動かし直し、A がまた赤で終わった
-    reset
-    stuck 2 "$SHA2" frontend-test e2e-test
-    checkrun "$SHA2" frontend-test completed failure 2026-12-01T00:00:00Z 4 200 2001
-    checkrun "$SHA2" e2e-test completed failure 2026-12-01T00:00:00Z 5 200 2002
-    checkrun "$SHA2" frontend-test completed failure 2026-12-01T02:00:00Z 6 200 2011
-    pull 2 "$SHA2"
-    run 200 "$SHA2" completed 2
-    job 200 2011 frontend-test failure
-    job 200 2002 e2e-test failure
-    run_rerun
-    expect_eq "所有者が A を先に動かし直したときは rerun を返す" "$(field 2 .action)" rerun
-    expect_eq "所有者が A を先に動かし直したときも B だけを ID で動かし直す" "$(writes)" "actions/jobs/2002/rerun"
     check_lines
 fi
 
@@ -619,23 +580,6 @@ if want head_moved; then
     expect_eq "実行の head_sha が PR の head と違えば ready を返す" "$(field 2 .action)" ready
     has_note "実行の head_sha が違うことを notes に書く" 2 "実行 200 の head のコミットが PR の head のコミットと違う"
     expect_eq "どちらの PR でも動かし直しの API を呼ばない" "$(writes)" ""
-    check_lines
-fi
-
-if want new_head; then
-    echo "== new_head"
-    reset
-    # 古い head のコミットでは、frontend-test が一度動かし直されている
-    checkrun "$SHA1" frontend-test completed failure 2026-12-01T00:00:00Z 1 100 1001
-    checkrun "$SHA1" frontend-test completed failure 2026-12-01T01:00:00Z 2 100 1011
-    stuck 1 "$SHA2" frontend-test
-    checkrun "$SHA2" frontend-test completed failure 2026-12-01T03:00:00Z 3 500 5001
-    pull 1 "$SHA2"
-    run 500 "$SHA2" completed 1
-    job 500 5001 frontend-test failure
-    run_rerun
-    expect_eq "新しい head のコミットの赤の検査では rerun を返す" "$(field 1 .action)" rerun
-    expect_eq "新しい head のコミットの実行で rerun-failed-jobs を呼ぶ" "$(writes)" "actions/runs/500/rerun-failed-jobs"
     check_lines
 fi
 

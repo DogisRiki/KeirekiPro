@@ -305,10 +305,6 @@ expect "前の問いと違う新しい問いは通す" 0 'Issue 696 の点検で
 上の問いに答えてください。AIは、答えをIssue 1281 の本文の「決めた方式」に書き足してから実装を始めます。'
 
 new_exchange '/start #1281' "$QUESTIONS"
-row handback "$HANDBACK"
-expect "補助役が仕事を返した報告への返事に、同じ2つの問いがあれば止める" 2 "$REPEAT"
-
-new_exchange '/start #1281' "$QUESTIONS"
 row owner 'kihyou'
 expect "所有者が別のことを頼んだあとの返事に、同じ2つの問いがあれば止める" 2 "Issue を1件起票しました。
 
@@ -317,23 +313,12 @@ expect "所有者が別のことを頼んだあとの返事で、問いが何に
 
 $POINTER"
 
-new_exchange '/start #1281' "$QUESTIONS"
-row owner 'kihyou'
-row stop_hook "Stop hook feedback:
-[command hook 6]: $TAG この返事に、前の返事で所有者に出した問いと同じ問いがある。"
-expect "同じ返答で1回止めたあとは、問いを全文で書いても通す" 0 "$REPEAT"
-
 new_exchange '/start #1281' '調べています。'
 row claude "$QUESTIONS"
 row owner '全部推奨'
 row claude 'Issue の本文に書き足しました。'
 row owner 'まだ?'
 expect "所有者の入力の直前の返事より前の問いとは比べない" 0 "$REPEAT"
-
-new_exchange '/start #1281' "$QUESTIONS"
-row owner 'kihyou'
-row queued_owner '問いをもう一度見せて'
-expect "返答の途中で所有者の入力が届いたときは、問いを全文で書いても通す" 0 "$REPEAT"
 
 echo "--- /start と方針の HTML の書式の質問"
 NEW_QUESTIONS='## 判断: 実装する

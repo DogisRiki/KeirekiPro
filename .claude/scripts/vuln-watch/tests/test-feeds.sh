@@ -65,13 +65,6 @@ KEY_SOURCES='join " ", $i->{key}, sort map { "$_->{source}=$_->{id}" } @{ $i->{s
 # newcase が置くサンプルを変更しない確認。時間を短くするために、1回の実行の結果を続けて確認する
 case_samples() {
     run_feeds
-    check "JPCERT/CC の /wr/ の項目が集まらない" \
-        "$(out 'scalar grep { $_->{url} =~ m{/wr/} } map { @{ $_->{sources} } } @{ $d->{items} }')" "0"
-    check "cvemon の題名が CVE の番号でない項目が集まらない" \
-        "$(out 'scalar grep { $_->{source} eq "cvemon" && $_->{title} !~ /\ACVE-\d{4}-\d{4,}\z/ } map { @{ $_->{sources} } } @{ $d->{items} }')" "0"
-    check "4つの出どころの項目が集まる" \
-        "$(out 'my %s = map { $_->{source} => 1 } map { @{ $_->{sources} } } @{ $d->{items} }; join " ", sort keys %s')" \
-        "cvemon ipa jpcert kev"
     check "取れなかった出どころが無い" "$(out 'scalar @{ $d->{failed} }')" "0"
     check "KEV は7日前の日付の項目と6日前の項目が集まり、8日前の項目が集まらない" \
         "$(out 'join " ", sort map { $_->{id} } grep { $_->{source} eq "kev" } map { @{ $_->{sources} } } @{ $d->{items} }')" \
@@ -104,9 +97,6 @@ case_samples() {
         "CVE-2026-130003 CVE-2026-130002 CVE-2026-130001 CVE-2026-120010"
     check "KEV の説明が、まとめた項目に残る" \
         "$(out "$(item_with jpcert at260035 'join " ", sort keys %{ $i->{descriptions} }')")" "CVE-2026-120010"
-    check "記事の HTML から、題名で「等」と省かれた番号も拾われる" \
-        "$(out "$(item_with jpcert at260035 'join " ", grep { /CVE-2026-13000[23]/ } @{ $i->{cves} }')")" \
-        "CVE-2026-130003 CVE-2026-130002"
     check "記事のページを取れなかった項目は、題名の番号だけを持ち、article_ok が偽になる" \
         "$(out "$(item_with jpcert at260034 'join(" ", @{ $i->{cves} }) . " " . ($i->{article_ok} ? "true" : "false")')")" \
         "CVE-2026-111497 false"

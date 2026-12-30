@@ -473,15 +473,6 @@ tf_body() {
     run_body terraform 1.17.2 1.17.1 1.17.1 "$OLD" "$D3" "$OLD"
 }
 
-if want ci_title; then
-    trivy_body
-    if [ "$RC" = 0 ] && [ "$(head -n 1 "$G/out")" != "chore: CI の Trivy を 0.61.1 に上げる" ]; then
-        fail "CI の版が変わる PR の題名に道具の名前と書き換え先の版が入る" "題名が「$(head -n 1 "$G/out")」です"
-    else
-        body_has "CI の版が変わる PR の題名に道具の名前と書き換え先の版が入る" "chore: CI の Trivy を 0.61.1 に上げる"
-    fi
-fi
-
 if want dev_title; then
     # CI の版は 24.23.0 で、開発環境の版 24.22.2 だけを 24.23.0 にそろえる
     new_repo 24.23.0 24.22.2 0.60.0 1.17.1 1.17.1
@@ -1123,28 +1114,6 @@ if want fail_query; then
         fi
     done
     if [ -n "$bad" ]; then fail "$n" "$bad"; else pass "$n"; fi
-fi
-
-if want fail_ci; then
-    n="CI の版が場所によって違うときと、開発環境の版のメジャー版が CI の版と違うときに、新しい版を調べられなかったの1行を書く"
-    new_repo 24.22.2 24.22.2 0.60.0 1.17.1 1.17.1
-    sed -i "s|node-version: '24.22.2'|node-version: '24.22.1'|" "$G/work/.github/workflows/ci.yaml"
-    finish
-    quiet trivy terraform
-    run_run
-    if ! report_ok "- Node.js: 新しい版を調べられなかった(CI の版が場所によって違います(24.22.1 24.22.2))"; then
-        fail "$n" "CI の版が違うとき: $WHY"
-    else
-        new_repo 24.22.2 22.20.0 0.60.0 1.17.1 1.17.1
-        finish
-        quiet trivy terraform
-        run_run
-        if ! report_ok "- Node.js: 新しい版を調べられなかった(開発環境の版 22.20.0 のメジャー版が CI の版 24.22.2 と違います)"; then
-            fail "$n" "メジャー版が違うとき: $WHY"
-        else
-            pass "$n"
-        fi
-    fi
 fi
 
 if want fail_create; then

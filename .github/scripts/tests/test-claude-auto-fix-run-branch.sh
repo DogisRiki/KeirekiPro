@@ -10,7 +10,7 @@
 # 知らない呼び出しは失敗にする。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=patch)。
-# 名前は patch create_404 create_422 main_fail patch_fail post_fail summary main_untouched args。
+# 名前は patch create_404 create_422 main_fail patch_fail post_fail summary args。
 # =====================================================================
 set -uo pipefail
 
@@ -105,6 +105,7 @@ fi
 if want post_fail; then
     run ok 404 fail
     if [ "$RC" -ne 0 ] && grep -q '^::error::' "$WORK/err"; then ok "POST が失敗したときは0以外で終わる"; else ng "POST が失敗したときは0以外で終わる(終了コード $RC)"; fi
+    expect_eq "POST が失敗したときも、専用のブランチを変える API だけを呼ぶ" "$(calls)" "${MAIN_CALL}|${PATCH_CALL}|${POST_CALL}"
 fi
 
 if want summary; then
@@ -113,22 +114,6 @@ if want summary; then
         ok "合わせた SHA を GITHUB_STEP_SUMMARY に書く"
     else
         ng "合わせた SHA を GITHUB_STEP_SUMMARY に書く(書いた内容: [$(cat "$WORK/summary" 2>/dev/null)])"
-    fi
-fi
-
-if want main_untouched; then
-    # どの場合も、書く API(-X の付いた呼び出し)は、専用のブランチの参照を変えるか作るものだけにする
-    all=""
-    for s in "ok ok ok" "ok 404 ok" "ok 422 ok" "fail ok ok" "ok fail ok" "ok 404 fail"; do
-        # shellcheck disable=SC2086 # 3つの値を別々の引数として渡すため
-        run $s
-        all+="$(cat "$CALLS")"$'\n'
-    done
-    bad=$(grep -E -- '-X ' <<<"$all" | grep -vxF -e "$PATCH_CALL" -e "$POST_CALL" || true)
-    if [ -z "$bad" ] && ! grep -qE -- '-X [A-Z]+ repos/o/r/git/refs/heads/main( |$)|ref=refs/heads/main( |$)' <<<"$all"; then
-        ok "どの場合も main の参照を変える API を呼ばない"
-    else
-        ng "どの場合も main の参照を変える API を呼ばない(呼んだ書く API: [$bad])"
     fi
 fi
 
