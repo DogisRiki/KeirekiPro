@@ -242,9 +242,6 @@ kp_run_check_main() {
         rc=$?
         if [ "$rc" = 0 ]; then
             k=${out##*$'\n'}
-            case "$k" in
-                '' | *[!0-9]*) _kp_rc_fail69 "枠の番号を読めない: $out" ;;
-            esac
             break
         fi
         [ "$rc" = 69 ] && _kp_rc_fail69 "$out"
