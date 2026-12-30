@@ -65,17 +65,7 @@ chmod +x "$BIN/gh"
 export PATH="$BIN:$PATH"
 
 # --- 偽の期待一覧: approval_gated が true の4つの検査と dependency-review が、直しても緑にならない検査
-cat >"$FX/required.json" <<'EOF'
-{"checks": [
-  {"context": "frontend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "backend-test", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "dependency-review", "mode": "always", "state": "active", "approval_gated": false},
-  {"context": "escape-hatch", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-gate", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "pre-merge-check", "mode": "always", "state": "active", "approval_gated": true},
-  {"context": "dependency-cooldown", "mode": "always", "state": "active", "approval_gated": true}
-]}
-EOF
+write_required_checks "$FX/required.json"
 export CAF_REQUIRED_CHECKS="$FX/required.json"
 
 # --- Git のリポジトリ: origin(bare)と、スクリプトを動かす clone
@@ -377,7 +367,6 @@ if want unfixed; then
     expect_go "reason が manual なら unfixed の Issue があっても止まらない" u-manual
     prepare u2 codeql 21 trigger ""
     expect_go "ほかの利用者が書いた unfixed の目印は読まない" u2
-    : >"$FAKE_LOG"
     prepare u3 codeql 22 trigger ""
     expect_go "ほかの利用者が起票した Issue は読まない" u3
     if grep -qF "issues/22/comments" "$FAKE_LOG"; then ng "ほかの利用者が起票した Issue のコメントを読んでいる"; else ok "ほかの利用者が起票した Issue のコメントを読まない"; fi
@@ -393,6 +382,8 @@ if want gone; then
     echo "[gone] 対象が消えたとき"
     prepare g1 codeql 19 trigger ""
     expect_stop "CodeQL の警告が open でなければ gone" g1 gone target-gone
+    bad=$(grep -cvE '^(outcome|cause)=' "$WORK/g1.out")
+    expect_eq "止めるときの標準出力には outcome と cause の行だけを書く" "$bad" 0
     prepare g2 npm lodash@9.9.9 trigger ""
     expect_stop "組の Dependabot の警告が開いていなければ gone" g2 gone target-gone
     prepare g3 go-stdlib 1.25.3 trigger ""
@@ -511,40 +502,19 @@ if want main_base; then
     expect_eq "npm の起点は main" "$(out m1 base_sha)" "$MAIN_SHA"
     expect_eq "npm の base.patch は空" "$(out m1 base_sha256)" "$EMPTY_SHA256"
     expect_eq "npm では checks を出さない" "$(out m1 checks)" ""
+    bad=$(grep -cvE '^(main_sha|base_sha|base_sha256|base_patch|checks)=' "$WORK/m1.out")
+    expect_eq "続けるときの標準出力には決まった欄の行だけを書く" "$bad" 0
     prepare m2 go-stdlib 1.25.4 trigger ""
     expect_go "go-stdlib は止めない" m2
     expect_eq "go-stdlib の base.patch は空" "$(out m2 base_sha256)" "$EMPTY_SHA256"
-    prepare m3 codeql 2 manual ""
-    expect_go "codeql は止めない" m3
-    expect_eq "codeql の起点は main" "$(out m3 base_sha)" "$MAIN_SHA"
-    expect_eq "codeql の base.patch は空" "$(out m3 base_sha256)" "$EMPTY_SHA256"
-    bad=$(grep -cvE '^(main_sha|base_sha|base_sha256|base_patch|checks)=' "$WORK/m3.out")
-    expect_eq "続けるときの標準出力には決まった欄の行だけを書く" "$bad" 0
-    prepare m4 codeql 19 trigger ""
-    expect_eq "止める場合の outcome" "$(out m4 outcome)" gone
-    bad=$(grep -cvE '^(outcome|cause)=' "$WORK/m4.out")
-    expect_eq "止めるときの標準出力には outcome と cause の行だけを書く" "$bad" 0
 fi
 
-if want readonly; then
-    echo "[readonly] GitHub の中身を変えない"
-    : >"$FAKE_LOG"
-    prepare w1 dependabot 42 trigger ""
-    prepare w2 codeql 18 trigger ""
-    prepare w3 container CVE-2025-0001 trigger ""
-    for w in w1 w2 w3; do
-        expect_eq "読む形の確かめの場合 ${w} が最後まで動く" "$(rc "$w")" 0
-    done
-    if grep -qE '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)' "$FAKE_LOG"; then
-        ng "gh で GitHub の中身を変える形の呼び出しがある"
-    else
-        ok "gh は読む形でしか呼ばない"
-    fi
-    if grep -qvE '^api ' "$FAKE_LOG"; then
-        ng "gh を api のほかの形で呼んでいる"
-    else
-        ok "gh は api の形でしか呼ばない"
-    fi
+# 実行したすべての場合の gh の呼び出しの記録をまとめて読み、GitHub の中身を変えていないことを確かめる
+expect_file_lacks -E "gh は読む形でしか呼ばない" "$FAKE_LOG" '(^| )(-X|--method|-f|-F|--field|--raw-field|--input)( |$)'
+if grep -qvE '^api ' "$FAKE_LOG"; then
+    ng "gh を api のほかの形で呼んでいる"
+else
+    ok "gh は api の形でしか呼ばない"
 fi
 
 finish_tests

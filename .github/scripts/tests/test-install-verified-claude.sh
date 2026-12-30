@@ -11,10 +11,6 @@
 #   署名のファイル: 「SIG <指紋> <署名した中身の SHA-256>」の1行。--verify は、指紋が取り込んだ鍵にあり、
 #                   SHA-256 が中身と合えば、本物の gpg と同じ形の GOODSIG と VALIDSIG を書いて 0 で終わる
 #
-# 失敗の場合は、終了コードに加えて、標準エラーの理由の文と、GITHUB_PATH に
-# 何も足されていないことを確かめる。取りに行けなかったことでも終了コードは同じ 1 になり、
-# 終了コードだけでは、どの確かめで止まったのかを区別できないため。
-#
 # 環境変数 KP_TEST_CASE に場合の名前を入れると、その場合だけを流す(例: KP_TEST_CASE=bad_sha)。
 # =====================================================================
 set -uo pipefail
@@ -22,6 +18,8 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-claude.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-install-verified.sh
+. "$(dirname "$0")/lib-test-install-verified.sh"
 VERSION=2.1.323
 BASE=https://dist.example.invalid
 CLAUDE_FPR=31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE
@@ -121,15 +119,6 @@ run() {
         CLAUDE_INSTALL_DIR="$d/install" GITHUB_PATH="$d/github_path" \
         bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     RC=$?
-}
-
-# 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
-expect_fail() {
-    if [ "$RC" -eq 1 ] && grep -qF -- "$3" "$WORK/$1/err" && [ ! -s "$WORK/$1/github_path" ]; then
-        ok "$2"
-    else
-        ng "$2 (exit=${RC} / 標準エラー: $(cat "$WORK/$1/err"))"
-    fi
 }
 
 if want good; then

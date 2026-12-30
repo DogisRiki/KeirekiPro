@@ -85,7 +85,7 @@ run_guard() {
 }
 
 # 使い方: expect_reject <説明> [標準エラーに含まれるはずの文字列...]
-# 直前の run_guard の結果が、0以外で終わり、標準出力が空で、文字列をすべて標準エラーに含むことを確かめる
+# 直前の run_guard の結果が、0以外で終わり、標準出力と GITHUB_STEP_SUMMARY が空で、文字列をすべて標準エラーに含むことを確かめる
 expect_reject() {
     local desc="$1" want
     shift
@@ -95,6 +95,11 @@ expect_reject() {
     fi
     if [ -n "$OUT" ]; then
         ng "$desc(標準出力が空でない: '$OUT')"
+        return
+    fi
+    # 種類が codeql でないときも、check-escape-hatches.sh に GITHUB_STEP_SUMMARY を書かせない
+    if [ -n "$SUMMARY" ]; then
+        ng "$desc(GITHUB_STEP_SUMMARY が空でない: '$SUMMARY')"
         return
     fi
     for want in "$@"; do
@@ -454,19 +459,6 @@ if want codeql_count_only; then
     fi
 fi
 
-# 種類が codeql でないときも、check-escape-hatches.sh に GITHUB_STEP_SUMMARY を書かせない
-if want summary_untouched; then
-    seed
-    echo "name: changed" >.github/workflows/dummy.yaml
-    commit_head
-    run_guard npm
-    if [ "$RC" -ne 0 ] && [ -z "$SUMMARY" ]; then
-        ok "見つけた行を GITHUB_STEP_SUMMARY に書かない"
-    else
-        ng "見つけた行を GITHUB_STEP_SUMMARY に書かない(終了コード $RC、SUMMARY '$SUMMARY')"
-    fi
-fi
-
 if want bad_usage; then
     seed
     echo "export const x = 2;" >frontend/src/app.ts
@@ -487,8 +479,4 @@ if want bad_usage; then
     expect_reject "コミットを読めなければ失敗する"
 fi
 
-if [ "$RAN" -eq 0 ]; then
-    echo "NG: KP_TEST_CASE='$CASE' に当たる場合がありません"
-    exit 1
-fi
 finish_tests

@@ -11,16 +11,14 @@
 # --certificate-identity と --certificate-oidc-issuer に合うかを確かめる。
 # これで、スクリプトが、展開する tarball そのものを、一覧どおりの身元で
 # 確かめているかを確かめる。
-#
-# 失敗の場合は、終了コードに加えて、標準エラーの理由の文と、GITHUB_PATH に
-# 何も足されていないことを確かめる。取りに行けなかったときも終了コードは同じ 1 になり、
-# 終了コードだけでは、署名の誤りを見つけたかどうかを区別できないため。
 # =====================================================================
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/install-verified-trivy.sh"
 # shellcheck source=.github/scripts/tests/lib-test.sh
 . "$(dirname "$0")/lib-test.sh"
+# shellcheck source=.github/scripts/tests/lib-test-install-verified.sh
+. "$(dirname "$0")/lib-test-install-verified.sh"
 VERSION=1.2.3
 TARBALL="trivy_${VERSION}_Linux-64bit.tar.gz"
 ISSUER="https://token.actions.githubusercontent.com"
@@ -99,15 +97,6 @@ run() {
         TRIVY_INSTALL_DIR="$d/install" GITHUB_PATH="$d/github_path" \
         bash "$SCRIPT" "${2:-$VERSION}" >/dev/null 2>"$d/err"
     RC=$?
-}
-
-# 使い方: expect_fail <名前> <説明> <理由の文に含まれるはずの文字列>
-expect_fail() {
-    if [ "$RC" -eq 1 ] && grep -qF -- "$3" "$WORK/$1/err" && [ ! -s "$WORK/$1/github_path" ]; then
-        ok "$2"
-    else
-        ng "$2 (exit=${RC} / 標準エラー: $(cat "$WORK/$1/err"))"
-    fi
 }
 
 build good

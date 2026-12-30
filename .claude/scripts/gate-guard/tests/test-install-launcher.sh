@@ -32,7 +32,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$WORK/gitconfig"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 unset GIT_DIR GIT_WORK_TREE
 
-KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_windows_admin_only t_no_template_on_origin t_uninstall_keeps_others t_uninstall_twice"
+KNOWN_CASES="t_install_twice t_two_clones_remove_one t_shell_path_form t_marker_replaced t_template_from_origin_main t_unwritable t_windows_admin_only t_no_template_on_origin t_uninstall_keeps_others"
 if [ -n "${KP_TEST_CASE:-}" ]; then
     for c in $KP_TEST_CASE; do
         case " $KNOWN_CASES " in
@@ -314,19 +314,8 @@ t_uninstall_keeps_others() {
     [ ! -e "$MDIR/keirekipro-gate-guard.json" ] || { echo "管理者の設定のファイルが残った"; return 1; }
     [ ! -e "$LDIR" ] || { echo "keirekipro-gate-guard/ が残った"; return 1; }
     [ -f "$MDIR/other.json" ] || { echo "ほかの管理者の設定のファイルが消えた"; return 1; }
-}
-
-t_uninstall_twice() {
-    setup_case uninstall_twice || return 1
-    run_install "$CLONE" install
-    expect_rc 0 "install" || return 1
     run_install "$CLONE" uninstall
-    expect_rc 0 "1回目の uninstall" || return 1
-    run_install "$CLONE" uninstall
-    expect_rc 0 "2回目の uninstall" || return 1
-    [ ! -e "$MDIR/keirekipro-gate-guard.json" ] && [ ! -e "$LDIR" ] && return 0
-    echo "uninstall のあとに起動の部品が残った"
-    return 1
+    expect_rc 0 "2回目の uninstall"
 }
 
 run_test "install を2回動かしても clones.txt の同じ clone の行が1つである(要件2の4)" t_install_twice
@@ -337,8 +326,7 @@ run_test "雛形を作業ツリーではなく origin の main から読む(要�
 run_test "書き込めないときは、管理者の権限で動かすよう書いて終了コード1で終わる(要件2の4)" t_unwritable
 run_test "Windows で install したあとは、管理者の権限なしで部品を書き換えられず、消せない(要件2の4)" t_windows_admin_only
 run_test "origin の main に雛形が無いと、git fetch origin を案内して終了コード1で終わる(要件2の4)" t_no_template_on_origin
-run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す(要件2の4)" t_uninstall_keeps_others
-run_test "uninstall を2回動かしても失敗しない(要件2の4)" t_uninstall_twice
+run_test "uninstall が、置いた2つだけを消し、managed-settings.d/ のほかの JSON を残す。2回動かしても失敗しない(要件2の4)" t_uninstall_keeps_others
 
 echo
 echo "結果: 成功 $pass / 失敗 $fail"

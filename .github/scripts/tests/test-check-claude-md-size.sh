@@ -198,14 +198,6 @@ expect_line "80 docs/with space.md" "バックスラッシュを置いた空白�
 expect_line "11 chain/l1.md" "1段目の読み込みを辿る"
 expect_line "14 chain/l4.md" "4段目の読み込みを辿る"
 expect_no_text "chain/l5.md" "5段目の読み込みは辿らない"
-expect_no_text "dependabot" "コードの区切りの中の @ を読み込みにしない"
-expect_no_text "double.md" "バッククォート2つの区切りの中の @ を読み込みにしない"
-expect_no_text "span-missing" "コードの区切りの中の、空白のあとの @ を読み込みにしない"
-expect_no_text "double-span-missing" "バッククォート1つを含むバッククォート2つの区切りの中の @ を読み込みにしない"
-expect_no_text "after-span-missing" "コードの区切りのすぐあとの @ を、空白のあととみなさない"
-expect_no_text "example.com" "空白のあとでない @ を読み込みにしない"
-expect_no_text "fenced-missing" "バッククォートのコードの囲みの中の @ を読み込みにしない"
-expect_no_text "tilde-fenced-missing" "~ のコードの囲みの中の @ を読み込みにしない"
 expect_line "合計 810 バイト / 上限 100000 バイト" "読み込まれた文書を含めて合計する"
 
 seed

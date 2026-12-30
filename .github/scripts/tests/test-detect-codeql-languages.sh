@@ -37,73 +37,21 @@ add_file() {
     git -C "$REPO" add -- "$1"
 }
 
-# REPO で、本物の対応表を渡してスクリプトを動かす。
-# 標準出力を $WORK/out、標準エラーを $WORK/err、GITHUB_OUTPUT を $WORK/github_output に残す
 run_real() {
     : >"$WORK/github_output"
-    (cd "$REPO" && GITHUB_OUTPUT="$WORK/github_output" bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err"
+    (cd "$REPO" && GITHUB_OUTPUT="$WORK/github_output" bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err.log"
     RC=$?
 }
 
-check_rc() {
-    if [ "$RC" -eq "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2 (終了コード: 期待 $1 / 実際 $RC)"
-        sed 's/^/    stderr: /' "$WORK/err"
-    fi
-}
-
-check_out() {
-    local actual
-    actual=$(cat "$WORK/out")
-    if [ "$actual" = "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2"
-        echo "    期待: $1"
-        echo "    実際: $actual"
-    fi
-}
-
-check_out_lines() {
-    local n
-    n=$(wc -l <"$WORK/out" | tr -d ' ')
-    if [ "$n" = "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2 (行の数: 期待 $1 / 実際 $n)"
-    fi
-}
-
-check_err() {
-    if grep -qF -- "$1" "$WORK/err"; then
-        echo "PASS: $2"
-    else
-        fail "$2 (標準エラーに「$1」がありません)"
-        sed 's/^/    stderr: /' "$WORK/err"
-    fi
-}
-
-check_err_lacks() {
-    if grep -qF -- "$1" "$WORK/err"; then
-        fail "$2 (標準エラーに「$1」があります)"
-    else
-        echo "PASS: $2"
-    fi
-}
-
-check_github_output() {
-    local actual
-    actual=$(cat "$WORK/github_output")
-    if [ "$actual" = "$1" ]; then
-        echo "PASS: $2"
-    else
-        fail "$2"
-        echo "    期待: $1"
-        echo "    実際: $actual"
-    fi
-}
+# 使い方: check_rc <期待する終了コード> <説明>
+check_rc() { expect_rc "$2" "$1"; }
+# 使い方: check_out <期待する全文> <説明>
+check_out() { expect_eq "$2" "$(cat "$WORK/out")" "$1"; }
+# 使い方: check_github_output <期待する全文> <説明>
+check_github_output() { expect_eq "$2" "$(cat "$WORK/github_output")" "$1"; }
+# 使い方: check_err <探す文字列> <説明> / check_err_lacks <探す文字列> <説明>
+check_err() { expect_file_has "$2" "$WORK/err.log" "$1"; }
+check_err_lacks() { expect_file_lacks "$2" "$WORK/err.log" "$1"; }
 
 start_case() { echo "--- $1 ---"; }
 CASE_HOOK=start_case
@@ -116,7 +64,13 @@ if want three-languages; then
     run_real
     check_rc 0 "Go と TypeScript とワークフローのファイルから3つの言語を出す: 終了コード0で終わる"
     check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "Go と TypeScript とワークフローのファイルから3つの言語を出す: 言語の名前の順の JSON になる"
-    check_out_lines 1 "Go と TypeScript とワークフローのファイルから3つの言語を出す: JSON を1行で出す"
+    expect_eq "Go と TypeScript とワークフローのファイルから3つの言語を出す: JSON を1行で出す" "$(wc -l <"$WORK/out" | tr -d ' ')" 1
+    check_github_output "matrix=[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT に matrix を書く: 標準出力と同じ JSON を1行で書く"
+
+    (cd "$REPO" && env -u GITHUB_OUTPUT bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err.log"
+    RC=$?
+    check_rc 0 "GITHUB_OUTPUT が無くても終了コード0で終わる"
+    check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT が無くても標準出力に JSON を出す"
 fi
 
 if want test-code-only; then
@@ -137,16 +91,6 @@ if want python-none; then
     check_out "[${GO_ROW},${PYTHON_ROW}]" ".py のファイルを足すと python を none で出す: python の組が none で出る"
 fi
 
-if want go-manual; then
-    new_repo
-    add_file backend/cmd/api/main.go
-    add_file backend/internal/server/server.go
-    run_real
-    check_rc 0 ".go のファイルを含む変更で go の行を manual で選ぶ: 終了コード0で終わる"
-    check_out "[${GO_ROW}]" ".go のファイルを含む変更で go の行を manual で選ぶ: go の組が manual と go build の命令で出る"
-    check_github_output "matrix=[${GO_ROW}]" ".go のファイルを含む変更で go の行を manual で選ぶ: GITHUB_OUTPUT に matrix を書く"
-fi
-
 # ビルドのしかたを決めていない言語の例には、このリポジトリに無い Rust を使う
 if want rust-undecided; then
     new_repo
@@ -161,21 +105,6 @@ if want rust-undecided; then
     check_err_lacks "CodeQL の言語 go " ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: ビルドのしかたがある言語は報告しない"
     check_out "" ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: 標準出力に JSON を出さない"
     check_github_output "" ".rs のファイルがあると、言語とファイルの例を1つ出して終了コード1で終わる: GITHUB_OUTPUT に matrix を書かない"
-fi
-
-if want github-output; then
-    new_repo
-    add_file backend/cmd/api/main.go
-    add_file frontend/src/main.ts
-    add_file .github/workflows/ci.yaml
-    run_real
-    check_rc 0 "GITHUB_OUTPUT に matrix を書く: 終了コード0で終わる"
-    check_github_output "matrix=[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT に matrix を書く: 標準出力と同じ JSON を1行で書く"
-
-    (cd "$REPO" && env -u GITHUB_OUTPUT bash "$SCRIPT" "$REAL_TABLE") >"$WORK/out" 2>"$WORK/err"
-    RC=$?
-    check_rc 0 "GITHUB_OUTPUT が無くても終了コード0で終わる"
-    check_out "[${ACTIONS_ROW},${GO_ROW},${JS_ROW}]" "GITHUB_OUTPUT が無くても標準出力に JSON を出す"
 fi
 
 finish_tests

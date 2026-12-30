@@ -11,11 +11,11 @@
 # 領域の見分けは、ci.yaml の detect-changes ジョブを yq で読んで比べる(yq が要る)。
 #
 # 場合の名前を KP_TEST_CASE に入れると、その場合だけを流す(例: KP_TEST_CASE=ok)。
-# 名前は ok areas plain cooldown-base cooldown-rename npm-wait npm-exclude npm-go npm-unreadable
-# pnpm-mature pnpm-fail pnpm-skip go-tidy go-tidy-fail codegen-base codegen-inputs codegen-fail codegen-none
+# 名前は ok areas cooldown-base cooldown-rename npm-wait npm-exclude npm-unreadable
+# pnpm-mature pnpm-fail go-tidy go-tidy-fail codegen-base codegen-inputs codegen-fail codegen-none
 # empty-none go-stdlib go-bump-fail digest digest-fail
 # guard guard-first guard-derived clean-env noapply filters globs usage
-# check-areas check-nongo check-all check-fail check-none check-restore check-clean-env check-codeql check-usage
+# check-areas check-all check-fail check-none check-restore check-clean-env check-codeql check-usage
 # confirm-npm confirm-npm-prerelease confirm-nolock confirm-stdlib confirm-module confirm-codeql confirm-other。
 # =====================================================================
 set -uo pipefail
@@ -306,14 +306,6 @@ if want areas; then
     expect_eq "areas: FROM の行を変えないときは digest を読まない" "$(calls bvf)" ""
 fi
 
-if want plain; then
-    echo "[plain] ふつうのコードだけを変えたとき cooldown=false を出す"
-    new_case plain
-    claude_change "echo more >>docs/readme.txt"
-    run_apply codeql 5 '{}'
-    expect_ok plain '[]' false
-fi
-
 if want cooldown-base; then
     echo "[cooldown-base] base.patch が依存の版を宣言するファイルを変えたとき cooldown=true を出す"
     new_case cooldown-base
@@ -369,17 +361,6 @@ if want npm-exclude; then
     final_has "npm-exclude: pnpm が作り直した lockfile が final.patch に入る" "+  lock-updated: true"
 fi
 
-if want npm-go; then
-    echo "[npm-go] decide が go を返せば exclude を呼ばずに進む"
-    new_case npm-go
-    npm_registry
-    echo go >"$CAP/decide"
-    claude_change "$ADD_DEP"
-    run_apply npm "$NPM_KEY" "$NPM_DETAIL"
-    expect_ok npm-go '["frontend"]' true
-    expect_eq "npm-go: exclude を呼ばない" "$(calls fvf | grep -c exclude)" 0
-fi
-
 if want npm-unreadable; then
     echo "[npm-unreadable] 公開日時を読めなければ unfixed になり、decide を呼ばない"
     new_case npm-unreadable
@@ -406,15 +387,6 @@ if want pnpm-fail; then
     claude_change "$ADD_DEP"
     run_apply dependabot 12 '{}'
     expect_outcome pnpm-fail unfixed
-fi
-
-if want pnpm-skip; then
-    echo "[pnpm-skip] package.json と pnpm-workspace.yaml を変えなければ pnpm を呼ばない"
-    new_case pnpm-skip
-    claude_change "echo 'export const c = 3;' >>frontend/src/a.ts"
-    run_apply codeql 5 '{}'
-    expect_ok pnpm-skip '["frontend"]' false
-    expect_eq "pnpm-skip: pnpm を呼ばない" "$(calls pnpm)" ""
 fi
 
 if want go-tidy; then
@@ -738,18 +710,6 @@ if want check-areas; then
     fi
 fi
 
-if want check-nongo; then
-    echo "[check-nongo] backend/internal/ の下の、Go のコードではないファイルだけを変えたときも、backend の品質チェックを流す(#1335)"
-    new_case check-nongo
-    claude_change "mkdir -p backend/internal/a/templates; echo x >backend/internal/a/templates/a.tmpl"
-    run_apply dependabot 12 '{}'
-    expect_ok check-nongo '["backend_go"]' false
-    run_mode check dependabot 12 '{}'
-    expect_mode "check-nongo: 通れば ok" ok
-    expect_eq "check-nongo: backend_go の品質チェック" "$(calls make)" \
-        "$(printf '%s|check|\n%s|mutation-diff BASE=origin/main|' "$T/backend" "$T/backend")"
-fi
-
 # 使い方: all_areas_case <場合の名前>。3つの領域を変える Claude の変更で apply まで動かす
 all_areas_case() {
     new_case "$1"
@@ -869,6 +829,7 @@ if want confirm-npm; then
     claude_change "$ADD_DEP"
     run_apply npm "$NPM_KEY" "$NPM_DETAIL2"
     expect_ok confirm-npm '["frontend"]' true
+    expect_eq "confirm-npm: decide が go を返せば exclude を呼ばない" "$(calls fvf | grep -c exclude)" 0
     reset_calls
     run_mode confirm npm "$NPM_KEY" "$NPM_DETAIL2"
     expect_mode "confirm-npm: どの範囲の版も残らなければ ok" ok

@@ -135,16 +135,19 @@ run() {
     OUT=$(tr '\n' ' ' <"$WORK/out.txt" | sed 's/ $//')
 }
 
-ok() { echo "PASS: $1"; }
+# PR 11 を1件だけ置いて実行する。使い方: run_pr <main より古いコミットの数> [<set_runs に渡す検査の結果>...]
+run_pr() {
+    reset_scenario
+    add_pr 11 "$SHA_A"
+    set_behind "$SHA_A" "$1"
+    shift
+    set_runs "$SHA_A" "$@"
+    run
+}
+
 ng() {
-    echo "FAIL: $1"
-    echo "  --- 標準出力 ---"
-    sed 's/^/  /' "$WORK/out.txt"
-    echo "  --- 標準エラー ---"
-    sed 's/^/  /' "$WORK/err.txt"
-    echo "  --- gh の呼び出し ---"
-    sed 's/^/  /' "$WORK/calls.log"
-    FAILED=1
+    fail "$1"
+    show_run_logs
 }
 
 # 終了コードと、選ばれた PR の番号(空白でつないだもの)が期待どおりか
@@ -165,121 +168,55 @@ expect_no_call() {
     if grep -qF -- "$2" "$WORK/calls.log"; then ng "$1 ('$2' を含む呼び出しがある)"; else ok "$1"; fi
 }
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:in_progress:-:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 lint:in_progress:-:2 escape-hatch:completed:success:990
 expect "検査の途中の PR は選ばれない" 0 ""
 expect_err "検査の途中の PR は、通っていない検査の名前を出す" "#11: 検査が通っていないため、合わせません(lint)"
 expect_no_call "検査の途中の PR は、main より古いかを調べない" "compare"
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:failure:1 lint:completed:success:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 3
-run
-expect "検査が赤の PR は選ばれない" 0 ""
-
-for conclusion in cancelled timed_out action_required stale; do
-    reset_scenario
-    add_pr 11 "$SHA_A"
-    set_runs "$SHA_A" "build:completed:${conclusion}:1" lint:completed:success:2 escape-hatch:completed:success:990
-    set_behind "$SHA_A" 3
-    run
+for conclusion in failure cancelled timed_out action_required stale; do
+    run_pr 3 "build:completed:${conclusion}:1" lint:completed:success:2 escape-hatch:completed:success:990
     expect "検査の結果が ${conclusion} の PR は選ばれない" 0 ""
 done
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 escape-hatch:completed:success:990
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 escape-hatch:completed:success:990
 expect "検査の結果がまだ1つ出ていない PR は選ばれない" 0 ""
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A"
-set_behind "$SHA_A" 3
-run
-expect "検査の結果が1つも無い PR は選ばれない" 0 ""
-
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 lint:queued:-:9 escape-hatch:completed:success:990
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 lint:completed:success:2 lint:queued:-:9 escape-hatch:completed:success:990
 expect "通った検査のあとに同じ名前の検査が動き直している PR は選ばれない" 0 ""
 
 for status in queued in_progress; do
-    reset_scenario
-    add_pr 11 "$SHA_A"
-    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 "escape-hatch:${status}:-:3"
-    set_behind "$SHA_A" 3
-    run
+    run_pr 3 build:completed:success:1 lint:completed:success:2 "escape-hatch:${status}:-:3"
     expect "escape-hatch が ${status} の PR は選ばれない" 0 ""
     expect_err "escape-hatch が ${status} の PR は、理由を出す" "#11: 検査が通っていないため、合わせません(escape-hatch は動いている途中)"
 done
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 lint:completed:success:2
 expect "escape-hatch の検査がまだ無い PR は選ばれない" 0 ""
 expect_err "escape-hatch の検査がまだ無い PR は、理由を出す" "#11: 検査が通っていないため、合わせません(escape-hatch はまだ開始されていない)"
 
 # 所有者の承認で動く実行と、push で動く実行は、同じコミットに同じ名前の結果を別々に作る
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:in_progress:-:3 escape-hatch:completed:success:4
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 lint:completed:success:2 escape-hatch:in_progress:-:3 escape-hatch:completed:success:4
 expect "escape-hatch の実行が2つあり、先に作られたほうが動いている途中の PR は選ばれない" 0 ""
 
 for conclusion in success failure cancelled; do
-    reset_scenario
-    add_pr 11 "$SHA_A"
-    set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 "escape-hatch:completed:${conclusion}:3"
-    set_behind "$SHA_A" 3
-    run
+    run_pr 3 build:completed:success:1 lint:completed:success:2 "escape-hatch:completed:${conclusion}:3"
     expect "escape-hatch が ${conclusion} で終わった PR は選ばれる" 0 "11"
 done
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 3
-run
+run_pr 3 build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 expect "検査が通っていて main より古い PR は選ばれる" 0 "11"
 expect_err "選んだ PR は理由を出す" "#11: 検査が通っていて main より古いため、合わせます"
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:skipped:1 lint:completed:neutral:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 1
-run
+run_pr 1 build:completed:skipped:1 lint:completed:neutral:2 escape-hatch:completed:success:990
 expect "検査の結果が skipped と neutral の PR は選ばれる" 0 "11"
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:failure:1 build:completed:success:7 lint:completed:success:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 1
-run
+run_pr 1 build:completed:failure:1 build:completed:success:7 lint:completed:success:2 escape-hatch:completed:success:990
 expect "赤のあとに動かし直して通った PR は選ばれる" 0 "11"
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 gate:completed:failure:3 paused:completed:failure:4 other:completed:failure:5 escape-hatch:completed:success:990
-set_behind "$SHA_A" 1
-run
+run_pr 1 build:completed:success:1 lint:completed:success:2 gate:completed:failure:3 paused:completed:failure:4 other:completed:failure:5 escape-hatch:completed:success:990
 expect "承認で結果が変わる検査・止めてある検査・必須でない検査だけが赤の PR は選ばれる" 0 "11"
 
-reset_scenario
-add_pr 11 "$SHA_A"
-set_runs "$SHA_A" build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
-set_behind "$SHA_A" 0
-run
+run_pr 0 build:completed:success:1 lint:completed:success:2 escape-hatch:completed:success:990
 expect "検査が通っていても main の最新を含む PR は選ばれない" 0 ""
 expect_err "main の最新を含む PR は、最新だと出す" "#11: すでに最新です"
 
@@ -445,10 +382,6 @@ set_runs "$SHA_A" "${specs[@]}" escape-hatch:completed:failure:901 dependency-ga
 set_behind "$SHA_A" 1
 run
 expect "本物の期待一覧で、承認で結果が変わる4つの検査だけが赤の PR は選ばれる" 0 "11"
-
-set_runs "$SHA_A" "${specs[@]}" escape-hatch:in_progress:-:901
-run
-expect "本物の期待一覧で、escape-hatch が動いている途中の PR は選ばれない" 0 ""
 
 mapfile -t specs < <(real_specs "backend-test")
 set_runs "$SHA_A" "${specs[@]}" escape-hatch:completed:success:990

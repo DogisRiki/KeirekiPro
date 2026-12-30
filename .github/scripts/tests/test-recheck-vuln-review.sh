@@ -146,7 +146,7 @@ if want failures; then
 fi
 
 if want workflow; then
-    if perl -0777 -ne '
+    expect_workflow "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ" "$WORKFLOW" '
         my @want = (
             qr/^on:\n  workflow_run:.*\n    workflows: \[Vulnerability Review, Vulnerability Review CI\]\n    types: \[completed\]\n  schedule:\n    - cron: .*\n  workflow_dispatch:\n\n/m,
             qr/^permissions: \{\}$/m,
@@ -154,15 +154,10 @@ if want workflow; then
             qr/^    permissions:\n      actions: write\n      checks: read\n      contents: read\n      pull-requests: read\n    timeout-minutes: 30\n/m,
         );
         my $text = $_;
-        my @missing = map { "$_" } grep { $text !~ $_ } @want;
+        push @missing, map { "$_" } grep { $text !~ $_ } @want;
         my @refs = $text =~ /^\s+ref: (.*)$/mg;
         push @missing, "main のほかを取り出している: @refs" unless "@refs" eq "main";
-        if (@missing) { print "$_\n" for @missing; exit 1 }
-    ' "$WORKFLOW" >"$WORK/workflow.out" 2>&1; then
-        ok "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ"
-    else
-        ng "ワークフローは、main のファイルだけを動かし、要る権限だけを持つ: $(cat "$WORK/workflow.out")"
-    fi
+    '
 fi
 
 finish_tests

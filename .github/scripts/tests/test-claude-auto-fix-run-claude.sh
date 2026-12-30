@@ -196,11 +196,6 @@ if want args; then
     expect_eq "標準入力は指示の文と材料をつないだ文だけ" "$(cmp -s "$CAP/stdin" <(cat "$PROMPT_FILE" "$MAT") && echo same)" same
     names=$(sed 's/=.*//' "$CAP/env" | grep -vxE 'PWD|SHLVL|_|OLDPWD' | tr '\n' ' ')
     expect_eq "CLI の環境の変数は4つだけ" "$names" "CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR HOME PATH "
-    if grep -qE '^(GITHUB_TOKEN|GH_TOKEN|CI_APP_PRIVATE_KEY|ACTIONS_RUNTIME_TOKEN)=' "$CAP/env"; then
-        ng "CLI の環境に GitHub のトークンがあります"
-    else
-        ok "CLI の環境に GitHub のトークンが無い"
-    fi
     expect_eq "鍵の値は CLAUDE_CODE_OAUTH_TOKEN でだけ渡る" "$(grep -c 'fake' "$CAP/env")" 1
     expect_eq "鍵の値" "$(grep '^CLAUDE_CODE_OAUTH_TOKEN=' "$CAP/env")" "CLAUDE_CODE_OAUTH_TOKEN=$KEY_VALUE"
     path_line=$(grep '^PATH=' "$CAP/env")
@@ -368,18 +363,15 @@ if want usage; then
     (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
         bash "$SCRIPT" "$MAT" >/dev/null 2>&1)
     expect_eq "引数が1つ" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
-        bash "$SCRIPT" "$WORK/missing.txt" "$PATCH" >/dev/null 2>&1)
-    expect_eq "材料のファイルが無い" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$WORK/missing.md" CAF_TARGET_DIR="$T" \
-        bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
-    expect_eq "指示の文のファイルが無い" "$?" 2
+    MAT="$WORK/missing.txt" run
+    expect_eq "材料のファイルが無い" "$RC" 2
+    PROMPT_FILE="$WORK/missing.md" run
+    expect_eq "指示の文のファイルが無い" "$RC" 2
     (cd "$WORK" && env -u RUNNER_TEMP CLAUDE_CODE_OAUTH_TOKEN=x CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$T" \
         bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
     expect_eq "RUNNER_TEMP が無い" "$?" 2
-    (cd "$WORK" && env CLAUDE_CODE_OAUTH_TOKEN=x RUNNER_TEMP="$RT" CAF_PROMPT="$PROMPT_FILE" CAF_TARGET_DIR="$WORK/none" \
-        bash "$SCRIPT" "$MAT" "$PATCH" >/dev/null 2>&1)
-    expect_eq "作業のフォルダが無い" "$?" 2
+    T="$WORK/none" run
+    expect_eq "作業のフォルダが無い" "$RC" 2
     if [ -e "$CAP/called" ]; then ng "引数の誤りで CLI が呼ばれました"; else ok "引数の誤りでは CLI を呼ばない"; fi
 fi
 

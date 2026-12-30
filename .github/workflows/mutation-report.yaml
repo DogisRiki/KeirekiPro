@@ -104,7 +104,7 @@ jobs:
       # 測定は、変異ごとにコンパイルし直した結果を Go のビルドキャッシュに残していく。
       # 全体では約15GBになり、ランナーのディスクを使い切るおそれがある。
       # そこで、変異の無いコードのコンパイル結果を先に作り、そのあとにできたファイルを、
-      # 測定の間、作られてから3分たったものから消す。
+      # 測定の間、trim-go-build-cache.sh で消す。
       # -trimpath は、gremlins が変異ごとに使う作業フォルダの場所が違っても、先に作った
       # コンパイル結果を使い回せるようにする。付けないと、消してよいファイルを見分けられない。
       # 途中の経過は、測定が途中で止まったときに原因を調べられるよう、そのままログに出す。
@@ -116,11 +116,12 @@ jobs:
         run: |
           go test -exec true ./...
           cache="$(go env GOCACHE)"
-          baseline="${RUNNER_TEMP}/gocache-baseline"
-          touch "$baseline"
+          baseline="${RUNNER_TEMP}/gocache-baseline.txt"
+          trim="${GITHUB_WORKSPACE}/.github/scripts/trim-go-build-cache.sh"
+          bash "$trim" snapshot "$cache" "$baseline"
           while sleep 30; do
-            find "$cache" -type f -newer "$baseline" -mmin +3 -delete || true
-            echo "空きディスク $(df -h --output=avail / | tail -1 | tr -d ' ') 空きメモリ $(free -h | awk '/^Mem:/{print $7}')"
+            removed="$(bash "$trim" trim "$cache" "$baseline" || true)"
+            echo "消したファイル ${removed:-不明} 空きディスク $(df -h --output=avail / | tail -1 | tr -d ' ') 空きメモリ $(free -h | awk '/^Mem:/{print $7}')"
           done &
           watcher=$!
           trap 'kill "$watcher" 2>/dev/null || true' EXIT
