@@ -2046,6 +2046,103 @@ t_git_refs_config_unknown_denied() {
     [ "$bad" -eq 0 ]
 }
 
+t_git_output_paths() {
+    local c bad=0
+    setup_repo git-output || return 1
+    for c in 'git diff-tree --output=.claude/settings.local.json HEAD' 'git diff-index --output .claude/settings.json HEAD' \
+        'git diff-files --output=.claude/hooks/x.sh' 'git range-diff --output=.claude/settings.json HEAD HEAD HEAD' \
+        'git whatchanged --output=.claude/settings.json' 'git reflog --output=.claude/settings.local.json' \
+        'git reflog show --output .claude/settings.local.json' 'git rev-list --output=.claude/settings.json HEAD' \
+        'git shortlog --output=.claude/settings.json HEAD' 'git blame --output=.claude/settings.json README.md' \
+        'git annotate --output=.claude/settings.json README.md' 'git stash show --output=.claude/settings.json' \
+        'git stash list --output .claude/settings.json' 'git -C .claude diff-tree --output=settings.json HEAD' \
+        'git show --output=.claude/settings.json' 'git archive --output=.claude/settings.json HEAD' \
+        'git format-patch --output-directory=.claude/hooks -1'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    cmd_expect PowerShell 2 "$CLONE" 'git diff-tree --output=.claude/settings.json HEAD' || bad=1
+    # git は、-- と --output を前のオプションの値として読むことがある。-no は、-n と -o をまとめた書き方である。
+    # シェルは、空の $Y の字句を消すので、そのうしろのパスが書き先になる
+    for c in 'git format-patch --subject-prefix -- --output=.claude/settings.json -1' \
+        'git blame -S -- --output=.claude/settings.json README.md' 'git log --grep --output --output=.claude/settings.json' \
+        'git format-patch -no .claude/hooks -1' 'git format-patch -no.claude/hooks -1' \
+        'git diff --output=.claude/settings.{json,x}' 'git diff {--output=.claude/settings.json,HEAD}' \
+        'git log --output .claude/set*{.json,.x}' "git diff --output \$Y .claude/settings.local.json" \
+        "X=.; git -C \"\$X\" diff --output .claude/{settings.local.json,settings.json}" \
+        'git rev-list -S --grep --output=.claude/settings.json HEAD' \
+        'git shortlog --committer --output=.claude/settings.json HEAD' \
+        'git shortlog -nsS --grep --output=.claude/settings.json HEAD' \
+        'git stash show -G 0 -S --output=.claude/settings.json' "git diff --output \"\$@\" .claude/settings.json" \
+        "git diff --output \"\${E[@]}\" .claude/settings.json" "git format-patch -no \"\$@\" .claude/hooks -1" \
+        "X=.; git -C \"\$X\" diff --output \"\$@\" .claude/settings.local.json"; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    # format-patch は、書き先の指定が無ければ今のフォルダに書く。別のオプションの値の o と、-- のあとは、書き先の指定ではない
+    for c in 'git format-patch -1' 'git format-patch -Sfoo -1' 'git format-patch -1 -- --stdout' \
+        'git format-patch --subject-prefix --stdout -1' 'git format-patch {--subject-prefix,--stdout} -1'; do
+        cmd_expect Bash 2 "$CLONE/.claude/hooks" "$c" || bad=1
+    done
+    # 動くフォルダが変数で決まらないときも、どこにあっても守るファイルへの出力は止まる。
+    # シェルは ? を今のフォルダで展開するので、-C のフォルダに一致するファイルが無くても、展開した先に出力される
+    add_worktree "$CLONE/.claude/worktrees/wt" wt || return 1
+    printf '{}\n' >"$CLONE/.claude/settings.local.json"
+    for c in "git -C \"\$X\" diff --output=.claude/settings.local.json" \
+        "X=.; git -C \"\$X\" diff --output .claude/settings.loca?.json" \
+        "X=.; git -C \"\$X/.claude\" diff --output=settings.local.json" \
+        "cd \"\$X\" && git diff --output .claude/settings.loca?.json" \
+        "git diff --output \"\$X\"/.claude/settings.loc*.json" \
+        'git -C .claude/worktrees/wt diff-tree --output .claude/settings.loca?.json HEAD' \
+        'git -C .claud? diff-tree --output=settings.local.json HEAD'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in 'git ls-remote --upload-pack=x .' 'git ls-remote --upl x .' 'git ls-remote --exec=x .' \
+        'git ls-remote {--upload-pack=x,.}' 'git archive --remote=. --exec=x HEAD' 'git grep {-Ocat,foo}' \
+        'git {status,--short}' 'git push origi{n..n}' 'git -C .claude/[hs]* status'; do
+        git_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in 'git diff-tree HEAD' 'git reflog show' 'git stash list' 'git stash show' 'git rev-list --oneline HEAD' \
+        'git diff-tree --output=out.txt HEAD' 'git log --output out.txt -- .claude/settings.json' \
+        'git diff --output-indicator-new=x -- .claude/settings.json' 'git format-patch -o out -1' 'git archive -o out.tar HEAD' \
+        'git ls-remote --exit-code origin' 'git archive --remote=origin HEAD' "git -C \"\$X\" diff" \
+        'git commit -m "--output=.claude/settings.json"' 'git tag -m "--output=.claude/settings.json" v2' \
+        'git grep -e --output=.claude/settings.json' 'git rev-list --grep --output=.claude/settings.json HEAD' \
+        'git stash list --grep --output=.claude/settings.json' 'git format-patch -k --stdout -1' \
+        'git log HEAD@{1} --stat' 'git rev-list --all --grep --output=.claude/settings.json' \
+        "TMP=/tmp; git diff --output \"\$TMP/d.txt\" .claude/settings.json" 'git -C .claud? status' \
+        "git diff --output \"\$TMP\" .claude/settings.json" "git diff --output \"\$TMP/\$@\" .claude/settings.json" \
+        'git shortlog -sn --grep --output=.claude/settings.json HEAD' 'git rev-list -n5 --grep --output=.claude/settings.json HEAD' \
+        'git rev-list -Sfoo --grep --output=.claude/settings.json HEAD' 'git stash show -S --output=.claude/settings.json' \
+        'git diff-tree -M90% --grep --output=.claude/settings.json HEAD'; do
+        git_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    git_expect Bash 0 "$CLONE/.claude/hooks" 'git format-patch --signoff --output=/tmp/out.patch -1' || bad=1
+    [ "$bad" -eq 0 ]
+}
+
+t_bash_brace_expansion() {
+    local c bad=0 out code
+    setup_repo brace || return 1
+    for c in '{cp,a,.claude/settings.json}' 'cp a --target-directory=.claude/{hooks,x}' \
+        '{git,diff-tree,--output=.claude/settings.local.json,HEAD}' 'cp a .claude/settings.loca{l..l}.json' \
+        'echo x > .claude/settings.loca{l..l}.json' 'tee {.claude/settings.json,{}}' "tee {.claude/settings.json,\$X}" \
+        'tee .claude/{x,h{ooks,y}}/z.sh' 'cp x/settings.json {.claude,y}'; do
+        cmd_expect Bash 2 "$CLONE" "$c" || bad=1
+    done
+    for c in 'mkdir -p src/{a,b}' "awk '{print \$1, \$2}' f.txt" 'touch f{1..3}.txt' 'cp a "x{.claude/settings.json,b}"'; do
+        cmd_expect Bash 0 "$CLONE" "$c" || bad=1
+    done
+    IFS= read -r -d '' code <<'PL' || true
+        my ($w) = grep { !defined $_->{op} } @{ lex_text($ARGV[0], "bash") };
+        print map { "$_->{lit}\n" } brace_words($w);
+PL
+    for c in 'a{b,c}d' '{a,b}{1,2}' 'x{1..5..2}y' '{03..1}' '{c..a}' 'p{q{r,s},t}' '{a}' '{a{b,c}}' '{a,b' '{,x}y' \
+        "{'a,b',c}" '{a,b}}' '{1..a}' 'a{,}b' '{"x y",z}' '{-2..1}'; do
+        out=$(guard_eval "$code" "$c")
+        [ "$out" = "$(eval "printf '%s\n' $c")" ] || { echo "Bash と違う展開: $c: $out"; bad=1; }
+    done
+    [ "$bad" -eq 0 ]
+}
+
 # origin の main に本物の gate-work.sh を置き、会話の作業フォルダとして feat/gate の worktree を作る。
 # 決める変数: CONV(会話の作業フォルダ) FLOW_GW(外の作業フォルダ) MAIN_C(この時点の origin の main)
 setup_flow() { # <場合の名前>
@@ -2340,6 +2437,8 @@ run_test "git の決まり: 保護のパスに触れる rebase と cherry-pick �
 run_test "git の決まり: apply と am は、パッチの元の名前と先の名前の両方と、フォルダの中で実行したときのフォルダの外のパスを調べる(要件3の1、要件3の2)" t_git_apply_patch_names_and_subfolder
 run_test "git の決まり: 保護のパスの rm と mv と、見込みが保護のパスを出す clean と、承認されていない組の worktree add と worktree move が止まり、worktree remove と prune は通る(要件3の1、要件3の2)" t_git_rm_clean_worktree
 run_test "git の決まり: ref と設定を書くコマンドと、--work-tree と --git-dir の付いた呼び出しと、gh pr checkout と、知らない別名とサブコマンドが止まる(要件3の1)" t_git_refs_config_unknown_denied
+run_test "git の決まり: 保護のパスを出力の書き先にする git と、ほかのプログラムを動かす ls-remote と archive は止まり、ほかの書き先は通る" t_git_output_paths
+run_test "Bash の点検: 波かっこを Bash と同じに展開してから、書き先を見る" t_bash_brace_expansion
 run_test "外の作業フォルダの流れ: 外の作業フォルダの保護のパスへの Edit と、gate-work.sh の commit と push が、見張りに止められずに通る(要件1の1、要件3の3)" t_flow_edit_commit_push_pass
 run_test "外の作業フォルダの流れ: 保護のパスとほかのファイルの変更が、同じブランチに push される(要件1の3)" t_flow_one_branch
 run_test "外の作業フォルダの流れ: origin の main に取り込まれる前は、会話の場所でそのブランチを取り出す switch が止まる(要件2の1)" t_flow_switch_before_merge_denied
