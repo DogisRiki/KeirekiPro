@@ -98,20 +98,23 @@ stryker() {
            }}' >"$WORK/mutation.json"
 }
 
-# 使い方: gremlins <KILLED数> <LIVED数> <NOT COVERED数> <TIMED OUT数> <NOT VIABLE数>
-# gremlins v0.6.0 の --output の形(internal/report/internal/structure.go)で置く。
-# 最上位の数と割合は、gremlins と同じ式で入れる(mutants_total は KILLED + LIVED + NOT VIABLE)
+# 使い方: gremlins <KILLED数> <LIVED数> <NOT COVERED数> <TIMED OUT数> <NOT VIABLE数> [RUN TIMED OUT数] [ERRORED数]
+# gremlins の --output の形(internal/report/internal/structure.go)で置く。
+# 最上位の数と割合は、gremlins と同じ式で入れる(mutants_total はすべての状態の合計)
 gremlins() {
-    jq -nc --argjson k "$1" --argjson l "$2" --argjson n "$3" --argjson t "$4" --argjson v "$5" '
+    jq -nc --argjson k "$1" --argjson l "$2" --argjson n "$3" --argjson t "$4" --argjson v "$5" \
+        --argjson r "${6:-0}" --argjson e "${7:-0}" '
         def ms($c; $s): [range($c) | {type: "CONDITIONALS_NEGATION", status: $s, line: 1, column: 1}];
         {go_module: "github.com/owner/keirekipro",
          files: [{file_name: "internal/a/a.go",
-                  mutations: (ms($k; "KILLED") + ms($l; "LIVED") + ms($n; "NOT COVERED") + ms($t; "TIMED OUT") + ms($v; "NOT VIABLE"))}],
+                  mutations: (ms($k; "KILLED") + ms($l; "LIVED") + ms($n; "NOT COVERED") + ms($t; "TIMED OUT") + ms($v; "NOT VIABLE")
+                    + ms($r; "RUN TIMED OUT") + ms($e; "ERRORED"))}],
          test_efficacy: (if $k > 0 then $k / ($k + $l) * 100 else 0 end),
          mutations_coverage: (if $k + $l > 0 then ($k + $l) / ($k + $l + $n) * 100 else 0 end),
-         mutants_total: ($k + $l + $v), mutants_killed: $k, mutants_lived: $l,
+         mutants_total: ($k + $l + $n + $t + $v + $r + $e), mutants_killed: $k, mutants_lived: $l,
          mutants_not_viable: $v, mutants_not_covered: $n,
-         elapsed_time: 12.5, mutator_statistics: {conditionals_negation: ($k + $l + $n + $t + $v)}}' >"$WORK/gremlins.json"
+         mutants_timed_out: $t, mutants_run_timed_out: $r, mutants_errored: $e,
+         elapsed_time: 12.5, mutator_statistics: {conditionals_negation: ($k + $l + $n + $t + $v + $r + $e)}}' >"$WORK/gremlins.json"
 }
 
 # 使い方: issues <JSON配列>  /  issue_body <本文>
@@ -611,19 +614,53 @@ check 0 "gremlins の JSON を解釈できなければ「取得できず」と�
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "解釈できない側は「取得できず」"
 
 reset
-jq -n '{mutants_killed: 17, mutants_lived: 3}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: 17, mutants_lived: 3, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が欠けていれば「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "NOT COVERED の数が無ければ「取得できず」"
 
 reset
-jq -n '{mutants_killed: "17", mutants_lived: 3, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: "17", mutants_lived: 3, mutants_not_covered: 2, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が数でなければ「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "文字列の数は読まない"
 
 reset
-jq -n '{mutants_killed: 1.5, mutants_lived: -1, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+jq -n '{mutants_killed: 1.5, mutants_lived: -1, mutants_not_covered: 2, mutants_not_viable: 0}' >"$WORK/gremlins.json"
 check 0 "gremlins の数が0以上の整数でなければ「取得できず」とする"
 check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "小数と負の数は読まない"
+
+reset
+jq -n '{mutants_killed: 17, mutants_lived: 3, mutants_not_covered: 2}' >"$WORK/gremlins.json"
+check 0 "NOT VIABLE の数が無ければ「取得できず」とする"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "判定されなかった数が分からない報告は使わない"
+
+reset
+gremlins 80 5 5 0 10
+check 0 "判定されない変異が、ちょうど10%の報告"
+check_file_has edited.md "$ROW_DATE 94.1%(80/85)、変異のカバー 94.4%(85/90) |" "上限の10%までは割合を記録する"
+check_count output "missing=none" 1 "上限の10%までは測れた側に数える"
+
+reset
+gremlins 79 5 5 0 11
+check 0 "判定されない変異が10%を超えた報告"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "割合を記録せず「取得できず」とする"
+check_count output "missing=backend" 1 "測れなかった側に数え、実行を失敗にする"
+check_file_has out.log "100 件のうち 11 件が、ビルドの失敗などで判定されませんでした" "判定されなかった数をログに書く"
+
+reset
+gremlins 79 5 5 0 5 0 6
+check 0 "NOT VIABLE と ERRORED の合計が10%を超えた報告"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "ERRORED も判定されなかった数に含める"
+
+reset
+gremlins 70 5 5 20 0
+check 0 "ビルドの途中の時間切れが10%を超えた報告"
+check_file_has edited.md "$ROW_DATE 取得できず | 80.0%(4/5) |" "ビルドの途中の時間切れも判定されなかった数に含める"
+check_count output "missing=backend" 1 "ビルドの途中の時間切れが多い回も、測れなかった側に数える"
+
+reset
+gremlins 780 20 0 0 90 110
+check 0 "テストの実行中の時間切れを含めると、判定されない変異が9%の報告"
+check_file_has edited.md "$ROW_DATE 97.5%(780/800)、変異のカバー 100.0%(800/800) |" "テストの実行中の時間切れは、全体の数にだけ入れる"
 
 fi
 if want create; then
