@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # =====================================================================
-# .claude/hooks/tests/ のテストが共通に使う、フックと待機のスクリプトの呼び出しと確認
+# .claude/hooks/tests/ のテストと .claude/scripts/ship/tests/test-wait-run.sh が共通に使う、
+# フックと待機のスクリプトの呼び出しと確認
 #
-# 各テストは、次の2行で読み込む。
+# 各テストは、次の2行で読み込む。パスは、テストのあるフォルダからこのファイルへの相対のパスにする。
 #   # shellcheck source=.claude/hooks/tests/lib-hook-test.sh
 #   . "$(dirname "$0")/lib-hook-test.sh"
 # 名前が test- で始まらないので、CI はこのファイルを1本のテストとして実行しない。
@@ -73,24 +74,39 @@ setup_wait_repo() { # <心拍のファイルの名前>
     mkdir -p "$BIN" "$FIX"
     git init -q "$REPO"
     export FAKE_GH_DIR="$FIX" FAKE_BEAT="$BEAT" SHIP_WAIT_INTERVAL=0
+    stub_sleep
+}
+
+# 待たずに秒数を sleeps.txt に残す、スタブの sleep を置く。use_stub_gh より先に呼ぶ。
+# 待機のスクリプトが終了しない不具合を、かかった時間ではなく、待った回数で検出する。
+# 時間で検出すると、PC の負荷が高いときに、正しく動作しているスクリプトも時間切れになるためである。
+# 上限の50回は、テストの中で最も多く読み直す15回より十分に多い回数である
+stub_sleep() {
+    cat >"$TMP_ROOT/bin/sleep" <<'SLEEP'
+#!/bin/bash
+echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
+if [ "$(wc -l <"$FAKE_GH_DIR/sleeps.txt")" -ge 50 ]; then
+    echo "スタブの sleep: 50回待っても終了しないので、スクリプトを停止する" >&2
+    kill -TERM "$PPID"
+fi
+SLEEP
+}
+
+# 300秒の上限は、スクリプトが sleep を呼ばずに停止したときに、テストを終了させるためにある
+run_wait_script() {
+    timeout 300 bash "$SCRIPT" "$@"
 }
 
 run_script() {
     local errf="$WORK/err.txt"
-    OUT=$(cd "$REPO" && timeout 30 bash "$SCRIPT" "$@" 2>"$errf")
+    STARTED=$(date +%s)
+    OUT=$(cd "$REPO" && run_wait_script "$@" 2>"$errf")
     RC=$?
     ERR=$(cat "$errf")
 }
 
-# 読み直しの間隔を指定せずに $SCRIPT を実行し、待った秒数を空白でつないで SLEEPS に入れる。実際には待たない
+# 読み直しの間隔を指定せずに $SCRIPT を実行し、待った秒数を空白でつないで SLEEPS に入れる
 run_script_default_interval() {
-    mkdir -p "$TMP_ROOT/sleep-bin"
-    cat >"$TMP_ROOT/sleep-bin/sleep" <<'SLEEP'
-#!/bin/bash
-echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
-SLEEP
-    chmod +x "$TMP_ROOT/sleep-bin/sleep"
-    local PATH="$TMP_ROOT/sleep-bin:$PATH"
     unset SHIP_WAIT_INTERVAL
     run_script "$@"
     # shellcheck disable=SC2034 # 呼び出したテストが読む
@@ -109,7 +125,7 @@ expect_beat_removed() {
     [ ! -e "$BEAT" ] || die "終了したあとに心拍のファイルが残っている"
 }
 
-# スタブの gh が1回目に呼ばれたときに、心拍のファイルに現在の時刻が書かれていたかを確認する
+# スタブの gh が1回目に呼ばれたときに、run_script を呼んだあとの時刻が、心拍のファイルに書かれていたかを確認する
 expect_first_beat() {
     local now first
     now=$(date +%s)
@@ -117,5 +133,6 @@ expect_first_beat() {
     case "$first" in
         '' | *[!0-9]*) die "1回目に読む前に心拍のファイルに時刻が無い: 「$first」" ;;
     esac
-    [ $((now - first)) -le 30 ] || die "心拍の時刻が古い: $first"
+    { [ "$first" -ge "$STARTED" ] && [ "$first" -le "$now" ]; } ||
+        die "心拍の時刻 $first が、スクリプトの実行の開始 $STARTED から終了 $now までの間に無い"
 }
