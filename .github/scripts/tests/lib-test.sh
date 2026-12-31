@@ -144,6 +144,33 @@ expect_workflow() {
     fi
 }
 
+# 使い方: stub_timeout <応答しない PR の番号>
+# timeout の偽物を $WORK/bin に置く。偽物は、渡された引数を $WORK/timeout.log に記録し、応答しない PR の処理だけを、
+# 渡された上限のまま本物の timeout で実行する。ほかの PR は上限なしで実行する。テストの待ち時間を減らすために上限を
+# 短くすると、PC の負荷が高いときに、成功するはずの PR も時間切れになるためである
+stub_timeout() {
+    local real
+    real=$(command -v timeout) || return 1
+    : >"$WORK/timeout.log"
+    cat >"$WORK/bin/timeout" <<STUB || return 1
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$WORK/timeout.log"
+if [ "\${!#}" != "$1" ]; then
+    shift 3
+    exec "\$@"
+fi
+exec "$real" "\$@"
+STUB
+    chmod +x "$WORK/bin/timeout"
+}
+# 使い方: expect_time_limits <名前> <上限の秒数> <PR の番号>...
+# $SCRIPT が、並べた番号の PR だけを、この順に、どれも同じ上限を付けて実行したかを、stub_timeout の記録で確認する
+expect_time_limits() {
+    local name="$1" seconds="$2"
+    shift 2
+    expect_eq "$name" "$(cat "$WORK/timeout.log")" "$(printf -- "-k 10 ${seconds} bash ${SCRIPT} %s\n" "$@")"
+}
+
 write_required_checks() {
     cat >"$1" <<'EOF'
 {"checks": [
