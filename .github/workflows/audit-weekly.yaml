@@ -2,30 +2,10 @@ name: Audit Weekly
 
 # 週次監査: 定期監査のうち、機械判定できる項目を自動で判定する。
 #
-#   inventory-freshness
-#                    棚卸し(audit-inventory.yaml)の直近成功が35日未満かを
-#                    確認する。月1回の実行が1回欠けたら逸脱とする
-#   dependabot-stuck 必須チェックの失敗で止まっているDependabot PRを検知する
-#   skipped-required 期待一覧とrulesetの集合照合と、必須チェックがスキップの
-#                    ままマージされたPRの検知
-#   cooldown-exceptions 公開から72時間待たずに入れた版の一覧を報告する
-#   codeql-alerts    main に残った CodeQL の警告の数と、所有者のほかの人の却下を
-#                    報告する。警告の中身は書かない
-#   codeql-freshness main でのソースコードの診断(codeql.yaml)の直近成功が
-#                    8日未満かを確認する
-#   mutation-freshness
-#                    main での変異テストの測定(mutation-report.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する。backend か frontend を
-#                    測れなかった回は失敗で終わるので、測れなかったことも逸脱になる
-#   mutation-tests-freshness
-#                    週1回のテスト足し(weekly-mutation-tests.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する
-#   ci-speedup-freshness
-#                    週1回の、遅い検査の直し(weekly-ci-speedup.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する
-#   node-key-expiry  リポジトリに保存した、Node.js の署名を確認する公開鍵の期限が、
-#                    30日以内に切れるか、すでに切れていないかを確認する。期限が切れると、
-#                    CI がその公開鍵で署名された Node.js を導入できずに失敗する
+# mutation-freshness は、backend か frontend を測れなかったことも逸脱にする。
+# 測れなかった回の mutation-report.yaml は、失敗で終わるためである。
+# node-key-expiry を確認するのは、公開鍵の期限が切れると、CI がその公開鍵で署名された
+# Node.js を導入できずに失敗するためである。
 #
 # 判定・通知・結論の3段で動く:
 #   - 判定: 各判定スクリプトの終了コードを 0=逸脱なし / 1=逸脱あり /
