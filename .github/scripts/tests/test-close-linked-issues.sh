@@ -38,7 +38,6 @@ mkdir -p "$WORK/bin"
 #   PR の照会: STUB_PR_MODE(ok = $STUB_PR の中身 / fail = 失敗 / notfound = 番号が PR でない)
 #              見直しの場面では PR ごとに応答を変える。$STUB_PRS/<番号>.json があればその中身、
 #              <番号>.fail があれば失敗、<番号>.slow があれば応答を返さず30秒待つ(時間切れの場面)。
-#              30秒待ち終えたら <番号>.waited を作る。
 #              どれも無ければ、#7 だけを上の STUB_PR_MODE で扱う(ほかの番号は想定していない呼び出し)
 #   マージ済み PR の一覧: $STUB_PR_LIST の中身(STUB_PR_LIST_MODE が fail なら失敗)。
 #              検索条件では絞らず、ファイルの中身をそのまま返す(期間の判定は本体が行う)
@@ -92,7 +91,6 @@ if [ "${1:-} ${2:-}" = "api graphql" ]; then
             exit 1
         elif [ -f "$STUB_PRS/${number}.slow" ]; then
             sleep 30
-            : >"$STUB_PRS/${number}.waited"
             exit 1
         fi
         [ "$number" = "7" ] || unexpected "$@"
@@ -1441,17 +1439,18 @@ rm "$WORK/prs/130.json"
 issue 21 OPEN
 issue 22 OPEN
 stub_timeout 130 || exit 1
+STARTED=$(date +%s)
 SWEEP_PR_TIMEOUT=1 sweep
+ELAPSED=$(($(date +%s) - STARTED))
 rm "$WORK/bin/timeout"
 check "1件の PR が時間の上限を超えたら打ち切り、残りの PR を処理して終了コード 1" 1 \
     "pr=131 issue=22 result=closed" "$(closing 22)"
 expect_err "時間切れを標準エラーに出す" "PR #130 の見直しが時間の上限(1秒)を超えました"
 expect_time_limits "どの PR の見直しにも時間の上限を付ける" 1 130 131
-# かかった秒数で判定すると、PC の負荷が高いときに、打ち切っていても失敗する
-if [ ! -e "$WORK/prs/130.waited" ]; then
+if [ "$ELAPSED" -lt 20 ]; then
     ok "時間切れの PR を、応答を待ち続けずに打ち切る"
 else
-    ng "時間切れの PR を、応答を待ち続けずに打ち切る"
+    ng "時間切れの PR を、応答を待ち続けずに打ち切る (${ELAPSED}秒かかった)"
 fi
 
 reset_scenario
