@@ -9,6 +9,8 @@
 set -u
 # shellcheck source=.claude/scripts/gate-guard/tests/lib-run-test.sh
 . "$(dirname "$0")/../../gate-guard/tests/lib-run-test.sh"
+# shellcheck source=.claude/hooks/tests/lib-hook-test.sh
+. "$(dirname "$0")/../../../hooks/tests/lib-hook-test.sh"
 
 SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/wait-run.sh"
 TMP_ROOT=$(mktemp -d)
@@ -35,10 +37,9 @@ body=$(cat "$FAKE_GH_DIR/$kind.$k" 2>/dev/null) || exit 1
 [ "$body" = FAIL ] && exit 1
 printf '%s' "$body"
 GH
-chmod +x "$TMP_ROOT/bin/gh"
 export FAKE_GH_DIR="$FIX" SHIP_WAIT_INTERVAL=0
-export PATH="$TMP_ROOT/bin:$PATH"
-[ "$(command -v gh)" = "$TMP_ROOT/bin/gh" ] || { echo "偽の gh が PATH の先頭に来ていない"; exit 1; }
+stub_sleep
+use_stub_gh
 
 reset_fixture() { rm -rf "${FIX:?}"/*; }
 RUN_TEST_SETUP=reset_fixture
@@ -54,7 +55,7 @@ PENDING='[{"environment":{"name":"production"},"reviewers":[{"type":"User"}]}]'
 expect() { # <終了コード> <標準出力> <引数>...
     local rc want_rc="$1" want="$2" out
     shift 2
-    out=$(timeout 30 bash "$SCRIPT" "$@" 2>/dev/null)
+    out=$(run_wait_script "$@" 2>/dev/null)
     rc=$?
     [ "$rc" = "$want_rc" ] || die "終了コードが $rc で、$want_rc ではない。標準出力: $out"
     [ "$out" = "$want" ] || die "標準出力が「$out」で、「$want」ではない"
