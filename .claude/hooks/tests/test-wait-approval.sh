@@ -82,7 +82,7 @@ t_beat_written_while_waiting() {
     set_pr 2 OPEN aaa111 "APPROVED"
     run_script 42
     expect_rc 0 "承認された"
-    expect_first_beat
+    expect_fresh_beats
     expect_beat_removed
 }
 

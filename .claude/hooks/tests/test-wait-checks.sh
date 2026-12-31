@@ -259,7 +259,7 @@ t_beat_written_while_waiting() {
     set_checks 2 a=pass
     run_script 42
     expect_rc 0 "結果が出た"
-    expect_first_beat
+    expect_fresh_beats
     expect_beat_removed
 }
 
