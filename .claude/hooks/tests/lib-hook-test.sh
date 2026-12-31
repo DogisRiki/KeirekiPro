@@ -131,7 +131,6 @@ run_script() {
     ERR=$(cat "$errf")
 }
 
-# 読み直しの間隔を指定せずに $SCRIPT を実行し、待った秒数を空白でつないで SLEEPS に入れる
 run_script_default_interval() {
     unset SHIP_WAIT_INTERVAL
     run_script "$@"
