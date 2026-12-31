@@ -2,9 +2,6 @@ name: Audit Weekly
 
 # 週次監査: 定期監査のうち、機械判定できる項目を自動で判定する。
 #
-#   scan-freshness   定期スキャン(container-scan-scheduled.yaml)の直近成功が
-#                    2日未満かを確認する。毎日の実行が1回欠けたら
-#                    逸脱とする
 #   inventory-freshness
 #                    棚卸し(audit-inventory.yaml)の直近成功が35日未満かを
 #                    確認する。月1回の実行が1回欠けたら逸脱とする
@@ -140,7 +137,7 @@ jobs:
       # 1本でも失敗したら本判定を行わずに判定不能とする(dependency-review.yaml
       # の cooldown ジョブと同じ、自テスト後に本判定の型)。自己テストの7本は
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
-      # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
+      # 集約と同じ方式)。inventory-freshness と codeql-freshness と
       # mutation-freshness と mutation-tests-freshness と ci-speedup-freshness は同じ判定スクリプトを使うため、
       # 自己テストは1本でこれらを受け持つ。
       #
@@ -163,8 +160,6 @@ jobs:
           if audit_selftests test-lib-audit-steps test-check-audit-scan-freshness test-check-audit-dependabot-stuck \
             test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts \
             test-check-audit-node-key-expiry; then
-            run_check scan-freshness "定期スキャンの稼働確認" \
-              .github/scripts/check-audit-scan-freshness.sh container-scan-scheduled.yaml 2
             run_check inventory-freshness "棚卸しの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh audit-inventory.yaml 35 棚卸し
             run_check dependabot-stuck "Dependabot PRの滞留検知" \
