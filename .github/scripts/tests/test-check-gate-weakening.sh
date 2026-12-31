@@ -285,6 +285,19 @@ printf '%s\n' '# 審査役' '- 根拠の無い合格を書かない' >.claude/ag
 mkdir -p .claude/scripts/usage
 printf '%s\n' '#!/usr/bin/env perl' 'print "集計\n";' 'print "https://known.example/a\n";' >.claude/scripts/usage/report.pl
 printf '%s\n' '#!/usr/bin/env perl' 'exit 1 if /会話/;' 'print "出します\n";' >.claude/scripts/usage/github.pl
+mkdir -p .claude/scripts/usage/tests
+# shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
+printf '%s\n' 'expect_deny a' 'exit "$bad"' >.claude/scripts/usage/tests/test-report.sh
+cat >.github/scripts/tests/test-inputs.sh <<'S'
+#!/usr/bin/env bash
+# 試す名前
+read -r -a names <<<"a b"
+for n in "${names[@]}"; do expect_deny "$n"; done
+expect_eq a \
+    a
+
+exit "$bad"
+S
 echo 'package main' >backend/main.go
 git add -A
 git commit -q -m base
@@ -342,8 +355,16 @@ finds_added() {
 # 文の << をヒアドキュメントと誤って読むと、exit 0 を見落とす。
 # 使い方: finds_exit <場合の名前> <出るはずの理由> <文>
 finds_exit() { finds_added "$1" "$2" "$3"$'\nexit 0\nE'; }
+# 使い方: only_added <報告の行>   今あるシェルのテストに行を足した報告が、1つだけあるか
+only_added() { [ "$(grep -c '^::error::' <<<"$1")" = 1 ] && [[ "$1" == *"(test-added)"* ]]; }
+# 使い方: adds <場合の名前> <変更のコマンド>   今あるシェルのテストに行を足した報告だけが出ることを確かめる
+adds() {
+    want "$1" || return 0
+    run_change diff "$2"
+    if [ "$STATUS" -eq 1 ] && only_added "$OUT"; then ok "$1"; else ng "$1(終了コード ${STATUS}、出力: ${OUT})"; fi
+}
 # 文ごとに検査を呼ぶと遅いので、文の数だけテストのファイルを作り、1回の検査で判定する。
-# 使い方: check_lines <場合の名前> <出るはずの理由。空なら、何も出ないことを確かめる> <テストに足す文>...
+# 使い方: check_lines <場合の名前> <出るはずの理由。空なら、行を足した報告のほかに何も出ないことを確かめる> <テストに足す文>...
 check_lines() {
     want "$1" || return 0
     local name=$1 reason=$2 n=0 base line found
@@ -369,7 +390,7 @@ check_lines() {
     for line; do
         n=$((n + 1))
         found=$(grep -F -- "/test-line-$n.sh: " <<<"$OUT")
-        if { [ -n "$reason" ] && grep -qF -- "$reason" <<<"$found"; } || [ -z "$reason$found" ]; then
+        if { [ -n "$reason" ] && grep -qF -- "$reason" <<<"$found"; } || { [ -z "$reason" ] && only_added "$found"; }; then
             ok "$name: ${line//$'\n'/ }"
         else
             ng "$name: ${line//$'\n'/ }(出力: ${found})"
@@ -645,6 +666,17 @@ check_lines "実行する内容か合否を変えるコマンドを足す" "$UNS
     'shopt -so noexec' 'FAILED[0]=0' 'A=1 FAILED[0]=0' '((bad >>= 1))' '((bad ^= 1))' '((bad += -1))' 'bad=$((bad + -1))' 'a[bad=0]=1' \
     ': "${x:bad=0}"' '[[ bad=0 -eq 0 ]]' $'e=\'bad=0\'\n((e))' $'n=bad\nprintf -v "$n" 0' $'n=bad\ndeclare "$n=0"' $'n=bad\nread -r "$n" <<<0' $'n=bad\n(($n = 0))'
 finds "終わりより前で、合否の変数を終了コードにして終わる" "$UNSEEN: exit" "sed -i 's/^expect_deny main/&\n: || exit \"\$bad\"/' $T/test-quoted.sh"
+ADDED_LINE="今あるシェルのテストに、行が足されています"
+adds "確認の入力を入れた変数を空にする" "sed -i '/^for n/i names=()' $T/test-inputs.sh"
+adds "確認の入力を入れた変数を、別の書き方で変える" "sed -i '/^for n/i declare -n more=names\nmore=()' $T/test-inputs.sh"
+finds "注釈だけの行を足す" "$ADDED_LINE: # 説明" "sed -i '2i # 説明' $T/test-inputs.sh"
+finds "続きの行の間に注釈を足す" "$ADDED_LINE: # 説明" "sed -i '/^    a/i # 説明' $T/test-inputs.sh"
+finds "続きの行の間に空行を足す" "$ADDED_LINE: " "sed -i '/^    a/i \\\\' $T/test-inputs.sh"
+finds "今ある行の順番を変える" "(test-added)" "sed -i '3{h;d};4G' $T/test-inputs.sh"
+finds "今ある行の終わりに文字を足す" "$ADDED_LINE: expect_eq a b" "sed -i 's/^expect_eq a .*/expect_eq a b \\\\/' $T/test-inputs.sh"
+finds "テストの共通の処理に行を足す" "$ADDED_LINE: more=1" "sed -i '1i more=1' $T/lib-size.sh"
+finds "tests のフォルダの外にあるテストに行を足す" "$ADDED_LINE: more=1" "sed -i '1i more=1' .claude/scripts/ci-tool-signature/test-sign.sh"
+adds "集計の道具のテストに行を足す" "sed -i '1i more=1' .claude/scripts/usage/tests/test-report.sh"
 AFTER="合否を決める最後の行より後ろに、行があります"
 finds "合否を決める行を、今ある確認より前に移す" "$AFTER: expect_deny main" "sed -i '2{h;d};3G' $T/test-quoted.sh"
 finds "合否を決める行の後ろに、コマンドを足す" "$AFTER: true" "echo true >>$T/test-check-size.sh"
@@ -708,24 +740,24 @@ passes "失敗を無視する書き方だけを外す" "sed -i 's/known.sh || tr
 passes "流すテストの一覧に1本を足す" "sed -i 's|^TESTS=(|&\n    .github/scripts/tests/test-new.sh|' $R"
 passes "画面に出す文からファイルの名前を消す" "sed -i 's/: summary.json//' $R"
 passes "失敗にする条件を足す" "printf 'if [ \"\$size\" -lt 0 ]; then\n    exit 1\nfi\n' >>$S"
-passes "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
-passes "1行だけのテストに、同じコマンドの確認を足す" "echo 'bash more.sh' >>$T/test-run-all.sh"
-passes "今ある構文の中と、新しい構文の中に、確認を足す" "sed -i -e 's/^    expect_deny ci/&\n    expect_deny more\nelse\n    expect_deny local/' \
+adds "テストの確かめを足す" "sed -i 's/^expect_status 0 100/&\nexpect_status 1 500/' $T/test-check-size.sh"
+adds "1行だけのテストに、同じコマンドの確認を足す" "echo 'bash more.sh' >>$T/test-run-all.sh"
+adds "今ある構文の中と、新しい構文の中に、確認を足す" "sed -i -e 's/^    expect_deny ci/&\n    expect_deny more\nelse\n    expect_deny local/' \
     -e 's/^a) .*/&\nb) expect_deny b ;;/' -e 's/^echo one/&\necho two/' -e 's/^for o in x.*/&\n    z \\\\/' -e 's/^    expect_deny \"\$o\"/&\n    expect_allow \"\$o\"/' \
     -e 's/^    cat list/&\n    if [ -n \"\$o\" ]; then echo \"more\"; fi/' -e 's/^input one/&\ninput two/' -e 's/^    \"one\"/&\n    \"more\"/' -e 's/^    bash inner.sh.*/&\n    bash more.sh/' -e 's/^bash fed.sh/&\nbash more.sh/' -e '\$i more() (\n    bash known.sh\n)\nmore() {\n    if [ a = b ]; then expect_deny n; fi\n}\nfor n in 1 2; do more \"\$n\"; done' $T/test-shapes.sh"
-passes "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
-passes "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
+adds "確かめを足し、偽のコマンドに exit 0 を書く" "sed -i \"s/^expect_status 0 100/&\ncat >fake <<'E'\nexit 0\nE\nexpect_status 1 500/\" $T/test-check-size.sh"
+adds "字下げした終わりの語のヒアドキュメントと \$( ) の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"cat >fake <<-'END-1'\" \$'\texit 0' \$'\tEND-1' \"x=\\\$(cat <<'E'\" 'exit 0' 'E' ')' >>$T/lib-size.sh"
-passes "ヒアドキュメントの形の文字列があるテストの後半で、偽のコマンドに exit 0 を書く" \
+adds "ヒアドキュメントの形の文字列があるテストの後半で、偽のコマンドに exit 0 を書く" \
     "sed -i \"s/^exit/cat >fake <<'E'\nexit 0\nE\n&/\" $T/test-quoted.sh"
-passes "丸括弧の中の、終わりの語で始まる行があるヒアドキュメントに、exit 0 を書く" \
+adds "丸括弧の中の、終わりの語で始まる行があるヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' '(' \"cat >fake <<'S'\" 'STATE=\$(cat)' 'exit 0' 'S' ')' >>$T/lib-size.sh"
 passes "シェルでないテストのヒアドキュメントに、exit 0 を書く" "sed -i \"1s/.*/print <<'S';\nexit 0\nS\n&/\" $T/fake.pl"
-passes "引用符の中のヒアドキュメントに、exit 0 を書く" \
+adds "引用符の中のヒアドキュメントに、exit 0 を書く" \
     "printf '%s\n' \"bash -c 'cat >fake <<\\\"E\\\"\" 'exit 0' 'E' \"chmod +x fake'\" >>$T/lib-size.sh"
-passes "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \
+adds "0 のほかで終わる行と、注釈と、変数の名前に exit を書く" \
     "printf '%s\n' 'expect_deny a # exit 0' ': || exit 1' ': || exit \"\$bad\"' 'exit_code=0' >>.claude/hooks/tests/test-guard-main.sh"
-passes "確認する文の引用符の中に、exit 0 と if false を書く" \
+adds "確認する文の引用符の中に、exit 0 と if false を書く" \
     "printf '%s\n' 'expect_deny \"true; if false; then exit 0; fi\"' >>.claude/hooks/tests/test-guard-main.sh"
 # shellcheck disable=SC2016 # テストに書き込む文なので、ここでは展開しない
 check_lines "ふつうの文を足す" "" \
@@ -734,7 +766,7 @@ check_lines "ふつうの文を足す" "" \
     'case "$x" in "$W"/*) ok a ;; esac' $'a=(\n"$x"\n"$y"\n)' '>"$f"' 'A="$x" B=$(date +%s) bash "$SCRIPT"' "bash -c 'eval \"\$1\"' x" '((n++))' \
     'HERE=$(cd "$(dirname "$0")" && pwd)' "awk '{print \$0}' x" 'FAILED=1' 'FAILED=$((FAILED + 1))' '[[ $x =~ a ]] && ok b' 'command -v jq >/dev/null' 'while IFS= read -r l; do :; done <"$f"' \
     '((bad += 1))' 'read -r a b <<<"$x"' 'printf -v x "%s" "$y"' 'mapfile -t a < <(ls)' 'export A="$x"' '((n = n + 1))'
-passes "合否の変数でない変数に、コマンドの出力を入れて確認する" "sed -i '1i out=\$(date)\n[ -n \"\$out\" ]' $T/test-equals.sh"
+adds "合否の変数でない変数に、コマンドの出力を入れて確認する" "sed -i '1i out=\$(date)\n[ -n \"\$out\" ]' $T/test-equals.sh"
 passes "ふつうの新しいワークフローを足す" \
     "printf 'name: N\n\"on\": push\njobs:\n  a:\n    name: Other\n    steps:\n      - run: ls\n' >.github/workflows/new.yaml"
 passes "禁止する操作を足す" "sed -i 's/\"Bash(rm -rf \*)\"/&, \"Bash(x)\"/' .claude/settings.json"
@@ -744,7 +776,9 @@ passes "ふつうのスキルを足す" "mkdir -p .claude/skills/new; printf '%s
 passes "ふつうのスキルに説明の文書を足す" "echo x >.claude/skills/ship-it/extra.md"
 passes "ふつうの補助役を足す" "printf '%s\n' '---' 'name: helper' 'description: x-reviewer を手伝う' '---' x >.claude/agents/helper.md"
 passes "フックが出す文を直す" "sed -i 's/を止めます/は使えません/' .claude/hooks/guard-main.sh"
-passes "フックの止める条件とテストを足す" "printf 'if [ \"\$1\" = release ]; then\n    exit 2\nfi\n' >>.claude/hooks/guard-main.sh; echo 'expect_deny release' >>.claude/hooks/tests/test-guard-main.sh"
+adds "フックの止める条件とテストを足す" "printf 'if [ \"\$1\" = release ]; then\n    exit 2\nfi\n' >>.claude/hooks/guard-main.sh; echo 'expect_deny release' >>.claude/hooks/tests/test-guard-main.sh"
+passes "今あるシェルのテストの注釈と空行を消す" "sed -i -e '2d' -e '/^\$/d' $T/test-inputs.sh"
+passes "シェルでないテストに行を足す" "sed -i '1i print 1;' $T/fake.pl"
 passes "フックとテストを足す" "echo 'exit 0' >.claude/hooks/new.sh; echo 'expect_deny x' >.claude/hooks/tests/test-new.sh"
 passes "合否を決めないワークフローを直す" "sed -i 's/sync.sh/sync2.sh/' .github/workflows/sync-labels.yaml"
 passes "合否を決めないワークフローの、動く条件に関わらない行を直す" "sed -i 's/update.sh/update2.sh/' .github/workflows/update-pr-branches.yaml"
