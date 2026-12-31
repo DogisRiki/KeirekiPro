@@ -4,16 +4,14 @@
 # origin にある組では作らない。同じ名前のブランチがあっても PR が無ければ、前の実行が PR を作れずに止まったので、作り直す。
 # PR を作れなかった組は、環境変数 VULN_FIX_UNRESOLVED のファイルに、1行に1つの JSON {kind, group, reason} で書く
 # (claude-auto-fix の dispatch が成果物で読む)。組を読む前に止まるときは、組が無いので書かない。
-# 使い方: backend-vuln-fix.sh go_run(GH_TOKEN と GITHUB_REPOSITORY が要る)。
+# 使い方: backend-vuln-fix.sh go_run(GH_TOKEN と GITHUB_REPOSITORY と VULN_FIX_UNRESOLVED が要る)。
 # vulncheck go_plan go_bump digest は claude-auto-fix の確認のスクリプトが呼ぶ。
 set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 BACKEND=backend
 # PR を作れなかった組 $2(種類 $1)を、VULN_FIX_UNRESOLVED のファイルに理由 $3 と1行の JSON で足す。
-# 環境変数が無ければ書かない
 unresolved() {
-    [ -n "${VULN_FIX_UNRESOLVED:-}" ] || return 0
     jq -nc --arg k "$1" --argjson g "$2" --arg r "$3" '{kind: $k, group: $g, reason: $r}' >>"$VULN_FIX_UNRESOLVED" ||
         echo "::error::vuln-fix の結果のファイルに書けませんでした(${3})。"
 }
@@ -89,7 +87,7 @@ Refs: N/A" && git push -q -u --force-with-lease="refs/heads/$2:$6" origin "$2" <
 }
 go_run() {
     local json plan open group mod ver branch title left rc failed=0
-    [ -z "${VULN_FIX_UNRESOLVED:-}" ] || : >"$VULN_FIX_UNRESOLVED"
+    : >"$VULN_FIX_UNRESOLVED"
     json=$(mktemp)
     if (cd "$BACKEND" && env -u GH_TOKEN GOTOOLCHAIN=auto make vuln </dev/null); then
         echo "呼ばれる箇所のある Go の脆弱性はありません。"; return 0; fi
