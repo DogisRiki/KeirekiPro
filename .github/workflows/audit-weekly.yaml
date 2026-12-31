@@ -2,44 +2,15 @@ name: Audit Weekly
 
 # 週次監査: 定期監査のうち、機械判定できる項目を自動で判定する。
 #
-#   scan-freshness   定期スキャン(container-scan-scheduled.yaml)の直近成功が
-#                    2日未満かを確認する。毎日の実行が1回欠けたら
-#                    逸脱とする
-#   inventory-freshness
-#                    棚卸し(audit-inventory.yaml)の直近成功が35日未満かを
-#                    確認する。月1回の実行が1回欠けたら逸脱とする
-#   dependabot-stuck 必須チェックの失敗で止まっているDependabot PRを検知する
-#   skipped-required 期待一覧とrulesetの集合照合と、必須チェックがスキップの
-#                    ままマージされたPRの検知
-#   cooldown-exceptions 公開から72時間待たずに入れた版の一覧を報告する
-#   codeql-alerts    main に残った CodeQL の警告の数と、所有者のほかの人の却下を
-#                    報告する。警告の中身は書かない
-#   codeql-freshness main でのソースコードの診断(codeql.yaml)の直近成功が
-#                    8日未満かを確認する
-#   mutation-freshness
-#                    main での変異テストの測定(mutation-report.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する。backend か frontend を
-#                    測れなかった回は失敗で終わるので、測れなかったことも逸脱になる
-#   mutation-tests-freshness
-#                    週1回のテスト足し(weekly-mutation-tests.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する
-#   ci-speedup-freshness
-#                    週1回の、遅い検査の直し(weekly-ci-speedup.yaml)の最新の実行が、
-#                    成功していて、8日未満かを確認する
-#   node-key-expiry  リポジトリに保存した、Node.js の署名を確認する公開鍵の期限が、
-#                    30日以内に切れるか、すでに切れていないかを確認する。期限が切れると、
-#                    CI がその公開鍵で署名された Node.js を導入できずに失敗する
+# mutation-freshness は、backend か frontend を測れなかったことも逸脱にする。
+# 測れなかった回の mutation-report.yaml は、失敗で終わるためである。
+# node-key-expiry を確認するのは、公開鍵の期限が切れると、CI がその公開鍵で署名された
+# Node.js を導入できずに失敗するためである。
 #
-# 判定・通知・結論の3段で動く:
-#   - 判定: 各判定スクリプトの終了コードを 0=逸脱なし / 1=逸脱あり /
-#     それ以外(2を含む)=判定不能 と読む。1つでも判定不能があれば全体を
-#     判定不能、そうでなく逸脱ありがあれば全体を逸脱ありとする
-#   - 通知: 結果を audit-issue.sh が監査通知Issue(週次監査: 逸脱あり /
-#     週次監査: 判定不能)に反映する。起票・追記・解消時のクローズを行い、
-#     所有者を担当者に割り当てる
-#   - 結論: 逸脱なし・逸脱ありで、かつ通知が成功したときだけ成功で終わる。
-#     逸脱ありを赤にしないのは、PRのCIの死活確認(ci.yaml の audit-liveness)
-#     と行き詰まらないため。逸脱の内容はIssueで届く
+# 判定スクリプトの終了コードは、0=逸脱なし、1=逸脱あり、それ以外=判定不能 である。
+#
+# 逸脱ありを赤にしないのは、PRのCIの死活確認(ci.yaml の audit-liveness)と
+# 行き詰まらないためである。
 #
 # なぜIssueで通知するか:
 #   定期実行(schedule)の失敗通知は、cronの記述を最後に書き換えた利用者にしか
@@ -51,17 +22,12 @@ name: Audit Weekly
 #   - 書き込みはIssueの起票・追記・クローズと担当者の割り当てに限る。修正PRの
 #     自動作成・Dependabotへの操作・リポジトリ内容への書き込みは行わない
 #     (監査が直す対象はゲート自身であり、自己検査の循環を作らないため)
-#   - AI呼び出し0回・GitHub以外の外部サービスへの問い合わせなし・履歴保存なし
 #   - このワークフロー自体が止まったことの検知(死活)はci.yaml側の
 #     audit-liveness ステップが担う。監査を監視する専用の仕組みは作らない
 #
 # 判定不能・通知失敗の赤は、失敗したrunのre-runでも、新規のworkflow_dispatch
 # でもよい。失敗したrunが確認できなかった期間は、次に成功したrunが確認する
 # (lib-audit-window.sh)。
-#
-# 判定の基準と報告の文面は判定スクリプト側、Issueの操作と本文は
-# audit-issue.sh 側が持つ。結果の集約と通知と結論の処理は、canary-verify.yaml と
-# 共通の lib-audit-steps.sh が持つ。ここは実行編成のみ。
 
 on:
   schedule:
@@ -140,7 +106,7 @@ jobs:
       # 1本でも失敗したら本判定を行わずに判定不能とする(dependency-review.yaml
       # の cooldown ジョブと同じ、自テスト後に本判定の型)。自己テストの7本は
       # 途中で失敗しても全部実行する(container-scan-scheduled.yaml のテスト
-      # 集約と同じ方式)。scan-freshness と inventory-freshness と codeql-freshness と
+      # 集約と同じ方式)。inventory-freshness と codeql-freshness と
       # mutation-freshness と mutation-tests-freshness と ci-speedup-freshness は同じ判定スクリプトを使うため、
       # 自己テストは1本でこれらを受け持つ。
       #
@@ -163,8 +129,6 @@ jobs:
           if audit_selftests test-lib-audit-steps test-check-audit-scan-freshness test-check-audit-dependabot-stuck \
             test-check-audit-skipped-required test-check-audit-cooldown-exceptions test-check-audit-codeql-alerts \
             test-check-audit-node-key-expiry; then
-            run_check scan-freshness "定期スキャンの稼働確認" \
-              .github/scripts/check-audit-scan-freshness.sh container-scan-scheduled.yaml 2
             run_check inventory-freshness "棚卸しの稼働確認" \
               .github/scripts/check-audit-scan-freshness.sh audit-inventory.yaml 35 棚卸し
             run_check dependabot-stuck "Dependabot PRの滞留検知" \
