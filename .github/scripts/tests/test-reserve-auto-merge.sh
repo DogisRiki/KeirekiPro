@@ -887,11 +887,14 @@ sweep_pr 11
 sweep_pr 12 hang
 sweep_pr 16
 SWEEP_TIMEOUT=1
+stub_timeout 12 || exit 1
 run_sweep
+rm "$WORK/bin/timeout"
 expect_sweep "1件が時間の上限を超えても残りを処理し、終了コード 1" 1 "pr=11 result=reserved
 pr=12 result=timeout
 pr=16 result=reserved"
 expect_sweep_merges "時間切れの PR の前後の PR(11 と 16)には予約する" 11 16
+expect_time_limits "どの PR の処理にも時間の上限を付ける" 1 11 12 16
 
 reset_sweep
 sweep_pr 11

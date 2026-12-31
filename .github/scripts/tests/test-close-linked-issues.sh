@@ -1438,12 +1438,15 @@ rm "$WORK/prs/130.json"
 : >"$WORK/prs/130.slow"
 issue 21 OPEN
 issue 22 OPEN
+stub_timeout 130 || exit 1
 STARTED=$(date +%s)
 SWEEP_PR_TIMEOUT=1 sweep
 ELAPSED=$(($(date +%s) - STARTED))
+rm "$WORK/bin/timeout"
 check "1件の PR が時間の上限を超えたら打ち切り、残りの PR を処理して終了コード 1" 1 \
     "pr=131 issue=22 result=closed" "$(closing 22)"
 expect_err "時間切れを標準エラーに出す" "PR #130 の見直しが時間の上限(1秒)を超えました"
+expect_time_limits "どの PR の見直しにも時間の上限を付ける" 1 130 131
 if [ "$ELAPSED" -lt 20 ]; then
     ok "時間切れの PR を、応答を待ち続けずに打ち切る"
 else
