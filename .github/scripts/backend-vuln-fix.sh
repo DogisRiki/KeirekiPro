@@ -10,7 +10,6 @@ set -euo pipefail
 # shellcheck source=.github/scripts/lib-claude-auto-fix.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-claude-auto-fix.sh"
 BACKEND=backend
-# PR を作れなかった組 $2(種類 $1)を、VULN_FIX_UNRESOLVED のファイルに理由 $3 と1行の JSON で足す。
 unresolved() {
     jq -nc --arg k "$1" --argjson g "$2" --arg r "$3" '{kind: $k, group: $g, reason: $r}' >>"$VULN_FIX_UNRESOLVED" ||
         echo "::error::vuln-fix の結果のファイルに書けませんでした(${3})。"
