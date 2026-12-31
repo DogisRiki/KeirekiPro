@@ -257,6 +257,7 @@ t_beat_written_while_waiting() {
     set_state 1 OPEN
     set_checks 1 a=pending
     set_checks 2 a=pass
+    export STUB_SLEEP_WAIT=1.1
     run_script 42
     expect_rc 0 "結果が出た"
     expect_fresh_beats

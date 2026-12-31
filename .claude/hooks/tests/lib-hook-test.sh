@@ -81,11 +81,13 @@ setup_wait_repo() { # <心拍のファイルの名前>
 # 待機のスクリプトが終了しない不具合を、かかった時間ではなく、待った回数で検出する。
 # 時間で検出すると、PC の負荷が高いときに、正しく動作しているスクリプトも時間切れになるためである。
 # 上限の50回は、テストの中で最も多く読み直す15回より十分に多い回数である。
-# 心拍のファイルを書き換えるのは、次に読み直す前に時刻を書き直さない不具合を、expect_fresh_beats で検出するためである
+# 心拍のファイルを書き換えるのは、次に読み直す前に時刻を書き直さない不具合を、expect_fresh_beats で検出するためである。
+# STUB_SLEEP_WAIT に秒数があるときだけ、その秒数を実際に待つ
 stub_sleep() {
     cat >"$TMP_ROOT/bin/sleep" <<'SLEEP'
 #!/bin/bash
-echo "$1" >>"$FAKE_GH_DIR/sleeps.txt"
+echo "$*" >>"$FAKE_GH_DIR/sleeps.txt"
+[ -z "${STUB_SLEEP_WAIT:-}" ] || perl -e 'select undef, undef, undef, $ARGV[0]' "$STUB_SLEEP_WAIT"
 perl -e 'print time, "\n"' >>"$FAKE_GH_DIR/times.txt"
 [ ! -e "${FAKE_BEAT:-}" ] || echo stale >"$FAKE_BEAT"
 if [ "$(wc -l <"$FAKE_GH_DIR/sleeps.txt")" -ge 50 ]; then
@@ -149,9 +151,10 @@ expect_beat_removed() {
     [ ! -e "$BEAT" ] || die "終了したあとに心拍のファイルが残っている"
 }
 
-# スタブの gh が呼ばれるたびに、run_script を呼んだあとの時刻が、心拍のファイルに書かれていたかを確認する
+# スタブの gh が呼ばれるたびに、run_script を呼んだあとの時刻が、心拍のファイルに書かれていたかを確認する。
+# 開始の時刻を使い回す不具合も検出するために、run_script の前に STUB_SLEEP_WAIT を1秒より長くして呼ぶ
 expect_fresh_beats() {
-    local now beat
+    local now beat waits
     now=$(date +%s)
     [ -s "$FIX/beats.txt" ] || die "スタブの gh が呼ばれていない"
     while IFS= read -r beat; do
@@ -161,4 +164,7 @@ expect_fresh_beats() {
         { [ "$beat" -ge "$STARTED" ] && [ "$beat" -le "$now" ]; } ||
             die "心拍の時刻 $beat が、スクリプトの実行の開始 $STARTED から終了 $now までの間に無い"
     done <"$FIX/beats.txt"
+    waits=$(wc -l <"$FIX/sleeps.txt")
+    [ "$(sort -u "$FIX/beats.txt" | wc -l)" -eq $((waits + 1)) ] ||
+        die "待つたびに心拍の時刻が進んでいない: $(paste -sd ' ' "$FIX/beats.txt")"
 }
