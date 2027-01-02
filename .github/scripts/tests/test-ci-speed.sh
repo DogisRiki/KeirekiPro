@@ -35,7 +35,8 @@ new_case() {
     echo 'process.exit(require("fs").readFileSync(".github/workflows/a.yaml", "utf8").includes("RELEASE_BROKEN") ? 1 : 0);' >"$REPO/.github/scripts/tests/test-release-gate.cjs"
     echo 'import "./test-release-gate.cjs";' >"$REPO/.github/scripts/tests/test-release-gate.mjs"
     cp "$ROOT/.github/labels.json" "$REPO/.github/"
-    echo '# 規約' >"$REPO/CLAUDE.md"
+    echo '# 規約' >"$REPO/AGENTS.md"
+    echo '@AGENTS.md' >"$REPO/CLAUDE.md"
     echo 'echo slow' >"$REPO/.github/scripts/tool.sh"
     cp "$ROOT/.claude/scripts/retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     cp "$ROOT/.github/workflows/guardrails.yaml" "$REPO/.github/workflows/"
@@ -534,9 +535,11 @@ if want '本番に出すワークフローのテストが落ちる直し'; then
     echo '# RELEASE_BROKEN' >>"$T/.github/workflows/a.yaml"
     echo '{}' >"$T/.github/labels.json"
     head -c 30000 /dev/zero | tr '\0' x >>"$T/CLAUDE.md"
+    rm "$T/AGENTS.md"
     bad '本番に出すワークフローのテスト' 'test-release-gate.mjs が落ちた'
     has 'ラベルの一覧' 'sync-labels.sh が落ちた' "$(cat "$W/feedback.md")"
     has '読み込まれる文書の量' 'check-claude-md-size.sh が落ちた' "$(cat "$W/feedback.md")"
+    has 'AI への指示のファイル' 'check-agents-md.sh が落ちた' "$(cat "$W/feedback.md")"
 fi
 # 必須の検査に手順を足したときに、ここで落ちて気づけるようにする。
 # 除くもの: ほかのジョブの結果と承認を読むだけのもの、run-script-tests.sh が流すテスト、マイグレーションの検査

@@ -590,6 +590,7 @@ sub static_checks {
         [ '本番に出すワークフローのテスト test-release-gate.mjs', 'node', '.github/scripts/tests/test-release-gate.mjs' ],
         [ 'ラベルの一覧の検査 sync-labels.sh', 'bash', "$main/.github/scripts/sync-labels.sh", '--check' ],
         [ '読み込まれる文書の量の検査 check-claude-md-size.sh', 'env', "CLAUDE_MD_SIZE_LIMIT=$limit", 'bash', "$main/.github/scripts/check-claude-md-size.sh" ],
+        [ 'AI への指示のファイルの検査 check-agents-md.sh', 'bash', "$main/.github/scripts/check-agents-md.sh" ],
     );
 }
 

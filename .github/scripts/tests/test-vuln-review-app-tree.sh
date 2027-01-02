@@ -95,7 +95,7 @@ if want code_in_tree; then
         frontend/tsconfig.app.json \
         frontend/tsconfig.json \
         frontend/vite.config.ts
-    expect_in "CLAUDE.md と README.md のほかの .md が木に入る" \
+    expect_in "AGENTS.md と CLAUDE.md と README.md のほかの .md が木に入る" \
         backend/internal/resume/templates/guide.md \
         frontend/src/assets/terms.md \
         terraform/modules/cloudfront/note.md
@@ -110,7 +110,7 @@ if want exceptions_not_in_tree; then
     expect_out "${label}: backend のテスト" backend/internal/auth/login_test.go
     expect_out "${label}: backend の testdata" \
         backend/testdata/fixtures/users/basic.sql backend/internal/auth/testdata/mail/app.json
-    expect_out "${label}: backend の文書" backend/CLAUDE.md backend/internal/auth/README.md
+    expect_out "${label}: backend の文書" backend/AGENTS.md backend/CLAUDE.md backend/internal/auth/README.md
     expect_out "${label}: backend の品質チェックの設定" \
         backend/.gitignore backend/.golangci.yml backend/.gremlins.yaml backend/.testcoverage.yml
     expect_out "${label}: backend の部品の版を固定するファイル" backend/go.sum
@@ -126,7 +126,7 @@ if want exceptions_not_in_tree; then
     expect_out "${label}: frontend の品質チェックの設定" \
         frontend/.gitignore frontend/.oxfmtrc.json frontend/.oxlintrc.json \
         frontend/.prettierignore frontend/knip.json
-    expect_out "${label}: frontend の文書" frontend/CLAUDE.md frontend/src/features/README.md
+    expect_out "${label}: frontend の文書" frontend/AGENTS.md frontend/CLAUDE.md frontend/src/features/README.md
     expect_out "${label}: frontend の部品の版を固定するファイル" frontend/pnpm-lock.yaml
     expect_out "${label}: terraform の設定" \
         terraform/main.tf terraform/modules/waf/rules.tf.json \
@@ -135,11 +135,11 @@ if want exceptions_not_in_tree; then
     expect_out "${label}: terraform の品質チェックの設定と版を固定するファイル" \
         terraform/.checkov.baseline terraform/.checkov.yaml terraform/.gitignore \
         terraform/.terraform.lock.hcl terraform/.tflint.hcl
-    expect_out "${label}: terraform の文書" terraform/CLAUDE.md terraform/modules/waf/README.md
+    expect_out "${label}: terraform の文書" terraform/AGENTS.md terraform/CLAUDE.md terraform/modules/waf/README.md
     expect_out "${label}: 本番の Dockerfile のほかの docker のファイル" \
         docker/README.md docker/backend/Dockerfile docker/db/Dockerfile docker/frontend/Dockerfile.prod
     expect_out "${label}: そのほかの場所" \
-        .github/scripts/run.sh CLAUDE.md compose.yaml doc/backend/main.go scripts/app.ts
+        .github/scripts/run.sh AGENTS.md CLAUDE.md compose.yaml doc/backend/main.go scripts/app.ts
 fi
 
 if want unknown_in_tree; then

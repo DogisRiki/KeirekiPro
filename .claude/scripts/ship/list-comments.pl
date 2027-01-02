@@ -342,14 +342,14 @@ sub spew {
     close $fh or fail("書けない: $path: $!");
 }
 
-# コメントの決まりを、審査のたびに CLAUDE.md から写す。写しを別のファイルに持つと、決まりを直したときに食い違うためである
+# コメントの決まりを、審査のたびに AGENTS.md から写す。写しを別のファイルに持つと、決まりを直したときに食い違うためである
 sub rules_of {
     my ($top) = @_;
-    my $s = as_text(slurp("$top/CLAUDE.md"));
+    my $s = as_text(slurp("$top/AGENTS.md"));
     my $head = u('コードのコメント');
     my $tail = u('次のルールで書く');
     $s =~ /^(-[ ]\Q$head\E[^\n]*\Q$tail\E[^\n]*\n(?:[ \t]+[^\n]*(?:\n|\z))+)/m
-        or fail('CLAUDE.md から、「コードのコメント」で始まり「次のルールで書く」と書かれた箇条を読めない');
+        or fail('AGENTS.md から、「コードのコメント」で始まり「次のルールで書く」と書かれた箇条を読めない');
     return $1;
 }
 
