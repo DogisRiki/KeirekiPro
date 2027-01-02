@@ -193,7 +193,7 @@ jobs:
             | xargs -0 docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0
 
   # どの会話の始めにも読み込まれる文書(ルートの AGENTS.md など)の量の検査。
-  # 上限は env の CLAUDE_MD_SIZE_LIMIT。合否はスクリプトが決める。required check に指定する
+  # 上限は env の CLAUDE_MD_SIZE_LIMIT。required check に指定する
   claude-md-size:
     name: claude-md-size
     runs-on: ubuntu-latest

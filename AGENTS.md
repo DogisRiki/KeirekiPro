@@ -52,7 +52,7 @@ CI環境(GitHub Actions = Docker Compose無し)では `bash .claude/scripts/para
 - 確認の結果が、Issueの本文の合格の条件を満たさないときは、合格と書かず、食い違いと目的を満たすと考える理由を報告・PR本文に書く。合否は所有者が決定し、それまで PR を作らない
 - 必須チェックを新しく追加するときは、期待一覧(`.github/audit/required-checks.json`)への登録も同じ変更に含める。ruleset への登録は所有者の作業として PR の本文に書く。スキップのままマージされたことを週次監査が検出できるのは、期待一覧に登録したチェックだけである(登録漏れは週次監査が報告する)
 - **コンテナイメージの脆弱性の抑制(`.github/container-scan-suppressions.json`)を自分の判断で追加しない。** これは `container-scan` を成功にする唯一の手段であり、「見かけの合格」を作る方法にあたる。追加が必要だと判断したときは、脆弱性ごとに理由と期限を添えて人間に提案する
-- **`container-scan` の実行を、長いことを理由にキャンセルしない。** キャンセルすると必須の検査が成功にならず、再実行するまでPRが停止するためである
+- **`container-scan` の実行を自律側からキャンセルしない。** 実行が長いときも同じである。再実行するまでPRが失敗のまま停止するためである
 - **CodeQL の警告を却下しない。却下は所有者だけが行う**
 - 本番デプロイ(release.yaml)・`terraform apply` は起動しない(人間の専権)
 - 所有者が Terraform Apply か Production Release を実行するとき(チャットに「Terraform Apply を実行した」と書いたときも)は、AIが `.claude/skills/ship-it/terraform-and-release.md` に従って、差分と結果を GitHub の記録から読み、承認してよいかを書く。差分の確認と結果の貼り付けを所有者に依頼しない
