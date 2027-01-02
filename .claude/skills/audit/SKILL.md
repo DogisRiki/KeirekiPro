@@ -74,7 +74,7 @@ Claude は、次の項目を並行して確認し、検出した問題に、`not
    ```
 
 4. 脆弱性の抑制の期限。`.github/container-scan-suppressions.json` の `expires` が過ぎたものを探す
-5. Claude の使用量。`mcp__ccd_session_mgmt__get_usage` があれば読み、上限の8割を超えているときだけ、使用量の多い作業と削減の方法を伝える。ツールが無ければ省略する
+5. AI の使用量。`.kiro/settings/rules/ai-tools.md` の「使用量を読む」の行のツールがあれば読み、上限の8割を超えているときだけ、使用量の多い作業と削減の方法を伝える。ツールが無ければ省略する
 
 ## 開発者への報告
 

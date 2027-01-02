@@ -1,6 +1,6 @@
 ---
 name: vuln-result
-description: PR の脆弱性のレビュー(必須の検査 vuln-review)の結果を、非公開のリポジトリから読んで会話に書く手順。開発者が「PR #N の脆弱性のレビューの結果を確認して」「vuln-review の指摘を表示して」のように依頼したときに、どのセッションでも必ず使う。
+description: 'PR の脆弱性のレビュー(必須の検査 vuln-review)の結果を、非公開のリポジトリから読んで会話に書く手順。開発者が「PR #N の脆弱性のレビューの結果を確認して」「vuln-review の指摘を表示して」のように依頼したときに、どのセッションでも必ず使う。'
 allowed-tools: Read, Grep, Bash
 ---
 

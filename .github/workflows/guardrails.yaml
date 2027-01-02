@@ -223,6 +223,13 @@ jobs:
       - name: Check agents md
         run: bash .github/scripts/check-agents-md.sh
 
+      - name: Test agents skills check
+        run: bash .github/scripts/tests/test-agents-skills.sh
+
+      # ほかの AI が、.claude/skills/ のすべてのスキルを見つけられるかを確認する
+      - name: Check agents skills
+        run: bash .github/scripts/agents-skills.sh
+
   migration-label:
     name: migration-label
     runs-on: ubuntu-latest

@@ -74,7 +74,7 @@ Claude は、結果を自分で読み、次の順に進む。開発者に結果�
       bash .claude/scripts/ship/vuln-findings.sh evidence <Issue番号> --pr <PR番号> --text <ファイルの絶対のパス> --place-file <場所のファイルの絶対のパス>
       ```
 
-   2. Claude は、`bash .claude/scripts/ship/wait-approval.sh <PR番号> --vuln` を、Bash の `run_in_background` で実行する
+   2. Claude は、`bash .claude/scripts/ship/wait-approval.sh <PR番号> --vuln` を、バックグラウンドで実行する
    3. Claude は、指摘ごとに、タイトル、指摘の内容、根拠、非公開の Issue のリンクを会話に書き、開発者に、問題が無ければ次の操作を、開発者自身の GitHub のアカウントでするよう依頼して、返答を終了する。文の最後に、操作のあとほかの検査と承認が完了していれば、PR が自動でマージされることがあると書く
       - 誤検知の指摘: Issue の「Close issue」の右の▾から「Close as not planned」を選んで閉じる
       - 前からあった脆弱性: Issue の右の「Labels」で `origin/existing` を付ける。Issue は閉じない

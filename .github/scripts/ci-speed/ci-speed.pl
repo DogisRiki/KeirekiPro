@@ -591,6 +591,7 @@ sub static_checks {
         [ 'ラベルの一覧の検査 sync-labels.sh', 'bash', "$main/.github/scripts/sync-labels.sh", '--check' ],
         [ '読み込まれる文書の量の検査 check-claude-md-size.sh', 'env', "CLAUDE_MD_SIZE_LIMIT=$limit", 'bash', "$main/.github/scripts/check-claude-md-size.sh" ],
         [ 'AI への指示のファイルの検査 check-agents-md.sh', 'bash', "$main/.github/scripts/check-agents-md.sh" ],
+        [ 'スキルの案内の検査 agents-skills.sh', 'bash', "$main/.github/scripts/agents-skills.sh" ],
     );
 }
 
