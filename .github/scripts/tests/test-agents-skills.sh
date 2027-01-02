@@ -16,7 +16,6 @@ skill() {
     { echo '---' && printf '%s\n' "$@" && printf '%s\n' '---' '' '# 手順' '' '手順の本文'; } >"$dir/SKILL.md"
 }
 
-# スキルを2つと、その案内を置く
 seed() {
     rm -rf "$REPO"
     skill alpha 'name: alpha' 'description: 手順 A を行う。' 'allowed-tools: Read'
@@ -29,7 +28,6 @@ run() {
     RC=$?
 }
 
-# 食い違いがあると失敗し、作り直すと成功することを確認する
 # 使い方: expect_fixed <名前> <食い違うパス>
 expect_fixed() {
     run
