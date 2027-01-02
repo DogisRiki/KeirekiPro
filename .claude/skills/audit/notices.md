@@ -49,7 +49,7 @@
    - 一時的な失敗: `gh run rerun <番号> --failed`
    - ほかの失敗: 原因を修正する
 3. 実行が途絶えていたら、`gh workflow run "<ワークフロー>" --ref main` で実行する。無効になっていたら、無効にした理由の記録を探し、無ければ `gh workflow enable` で有効に戻す。Terraform Apply、Production Release、Frontend Rollback と、Vulnerability Review CI は実行しない
-4. 開始した実行が成功で終了するまで `gh run watch <番号> --exit-status` を `run_in_background` で待ち、結果を報告に書く
+4. 開始した実行が成功で終了するまで `gh run watch <番号> --exit-status` をバックグラウンドで待ち、結果を報告に書く
 
 ## Node.js の公開鍵の期限
 

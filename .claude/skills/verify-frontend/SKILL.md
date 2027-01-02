@@ -32,7 +32,7 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 `run-check.sh` は、コマンドの終了コードをそのまま返す。ただし、次の3つの終了コードのときは、`run-check.sh` はコマンドを実行していない。
 
-- 終了コード10(同時に実行できる数に達していて待たなかった): Claude は、出力された `[parallel] 順番待ち:` の行(どのIssueのチェックを待つか)を所有者に伝え、同じコマンドに `--wait` を付けて(例 `bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run lint`)、Bash の `run_in_background` で再度呼ぶ。Claude は、このときの Bash の `timeout` を、待ちの上限(1800秒)とそのコマンドの実行時間の和より長くする(目安は3600000ミリ秒)。`--wait` は、待ったあとに同じ呼び出しの中でコマンドを実行するので、`run_in_background` の既定の30分では足りない。再度呼んだ結果の終了コードを、そのコマンドの結果として扱う
+- 終了コード10(同時に実行できる数に達していて待たなかった): Claude は、出力された `[parallel] 順番待ち:` の行(どのIssueのチェックを待つか)を所有者に伝え、同じコマンドに `--wait` を付けて(例 `bash .claude/scripts/parallel/run-check.sh --wait frontend pnpm run lint`)、バックグラウンドで再度呼ぶ。Claude は、このときの Bash の `timeout` を、待ちの上限(1800秒)とそのコマンドの実行時間の和より長くする(目安は3600000ミリ秒)。`--wait` は、待ったあとに同じ呼び出しの中でコマンドを実行するので、`run_in_background` の既定の30分では足りない。再度呼んだ結果の終了コードを、そのコマンドの結果として扱う
 - 終了コード69(検査の環境を用意できなかった): Claude は、そのコマンドを不合格として扱い、出力された `[parallel] 検査できない:` の理由を所有者に報告する。コードを修正しても解消しないので、Claude は修正を繰り返さない
 - 終了コード75(待ちの上限に達した): Claude は、そのコマンドを不合格として扱い、どのIssueのチェックを待っていたか(出力された `[parallel] 順番待ち:` の行)を所有者に報告する。Claude は修正を繰り返さない
 

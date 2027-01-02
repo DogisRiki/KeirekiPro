@@ -12,7 +12,7 @@ description: 所有者を待っているものを1つの一覧で表示する。
 ## 手順
 
 1. Claude は、次の2つを同時に実行する
-   - `mcp__ccd_session_mgmt__list_sessions` を `limit` を 200 にして呼ぶ。スキーマが読み込まれていないときは、先に ToolSearch で読み込む
+   - `.kiro/settings/rules/ai-tools.md` の「セッションの一覧を読む」の行のツールで、一覧を読む
    - 次のコマンドを実行する。承認を待っている PR が、1行に1つ、タブ区切りで「番号、URL、`screen` か `-`、タイトル」の順に出力される
 
      ```bash

@@ -18,7 +18,7 @@
 1. Claude は、コードの調査と、`/start` の Step 4 の外部の事例の調査を完了し、実装方法を選んでから、方針の HTML を作成する。採用する方法が外部のツールの動作に依存するときは、Claude は、そのツールを小さな例で実行して、実装できることを先に確認する。所有者が了承したあとに、実装できないと判明することを防ぐためである
 2. Claude は、HTML を `.claude/.state/plan-draft/<Issue の番号>-v<バージョン>.html` に置く
 3. Claude は、幅1000と幅390で HTML を表示し、文字や表が画面の横にはみ出さないことを確認する。はみ出しは、ページの `document.documentElement.scrollWidth` が画面の幅を超えていないかで確認する
-4. Claude は、SendUserFile の `display` を `render` にして HTML を送り、停止して所有者の返事を待つ。所有者が了承するまで、Claude は実装を開始しない
+4. Claude は、`.kiro/settings/rules/ai-tools.md` の「ファイルを所有者に表示する」の行の方法で HTML を送り、停止して所有者の返事を待つ。所有者が了承するまで、Claude は実装を開始しない
 5. 所有者が修正を求めたら、Claude は、HTML を修正し、バージョンの番号を1つ上げて送り直す。Claude は、修正した箇所をチャットに書く
 6. 所有者が了承したら、Claude は、了承された方針のとおりにマージまで進める
 

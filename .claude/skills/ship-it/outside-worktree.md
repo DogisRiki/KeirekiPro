@@ -19,7 +19,7 @@ gate-work 用の worktree で作業しているときは、セッションの wo
    削除したものの名前が残っている箇所は、`git grep` の代わりに、Grep のツールに gate-work 用の worktree の絶対のパスを渡して探す。`gate-work.sh git` は `grep` を受け付けないためである。
 2. **コミットとレビュー**(Steps の手順1の「PR を作る前のレビュー」と手順3): Claude は、verify と3つのスクリプトが成功したあと、レビューより先にコミットする。`/code-review` はセッションの worktree で実行されるので、gate-work 用の worktree のコミットしていない変更を参照できないためである。
    1. Claude は、コミットメッセージを scratchpad のファイルに Write で書き、`gate-work.sh git add <ファイル>...` と `gate-work.sh commit -F <メッセージのファイル>` を順に呼ぶ
-   2. Claude は、`git fetch origin main` を単独のコマンドとして実行し、Skill のツールで `code-review` を、引数 `low origin/main...<ブランチ>` で呼ぶ。すべての変更がコミットに含まれているので、`plus uncommitted changes` を付けない
+   2. Claude は、`git fetch origin main` を単独のコマンドとして実行し、`/code-review` を、引数 `low origin/main...<ブランチ>` で呼ぶ。すべての変更がコミットに含まれているので、`plus uncommitted changes` を付けない
    3. 指摘を修正したときは、Claude は、修正を gate-work 用の worktree のファイルに適用し、verify と3つのスクリプトを再実行し、修正をコミットする
    4. 「項目ごとのレビュー」の節を行う。`acceptance.diff` は `gate-work.sh git diff origin/main...HEAD` の出力から作り、プロンプトの `WORKDIR` には gate-work 用の worktree の絶対のパスを書く
    5. 「コメントのレビュー」の節を行う。一覧は `gate-work.sh run .claude/scripts/ship/list-comments.sh <引数>` で作る。「消す」と判定されたコメントの修正は、3と同じ形で、gate-work 用の worktree のファイルに適用してコミットする
@@ -30,7 +30,7 @@ gate-work 用の worktree で作業しているときは、セッションの wo
    1. Claude は、gate-work 用の worktree のファイルを、絶対のパスを指定して Edit で修正し、1と同じ形で実行した `/verify-all` に成功することを確認する
    2. Claude は、`gate-work.sh git rev-parse --git-path MERGE_MSG` でマージのメッセージのファイルのパスを得る
    3. Claude は、`gate-work.sh git add <解消したファイル>...` と `gate-work.sh commit -F <得たパス>` を順に呼ぶ
-5. **検査と承認を待つスクリプト**(Steps の手順7): Claude は、次の2つを、Steps と同じく Bash の `run_in_background` で実行する。
+5. **検査と承認を待つスクリプト**(Steps の手順7): Claude は、次の2つを、Steps と同じくバックグラウンドで実行する。
    - `gate-work.sh run .claude/scripts/ship/wait-checks.sh <PR番号>`
    - `gate-work.sh run .claude/scripts/ship/wait-approval.sh <PR番号>`
 

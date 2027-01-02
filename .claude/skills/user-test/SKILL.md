@@ -57,7 +57,7 @@ bash .claude/scripts/parallel/user-test.sh list .claude/.state/user-test/<Issue 
 ### 4. 画面を操作する
 
 1. `/verify-ui` の手順1のとおりに、`ui.sh start` で開発サーバを起動する。起動できなかったときは、`/verify-ui` の「順番待ちと検査できないとき」に従う
-2. 次のコマンドを Bash の `run_in_background` で実行する
+2. 次のコマンドをバックグラウンドで実行する
 
    ```bash
    bash .claude/scripts/parallel/user-test.sh run .claude/.state/user-test/<Issue の番号>/ops/users.cjs .claude/.state/user-test/<Issue の番号>/out
