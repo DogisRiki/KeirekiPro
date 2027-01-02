@@ -152,12 +152,17 @@ check "settings.local.json に足し、前の設定を残す" "$bot_dir 日本 B
 if [ "$WINDOWS" = 1 ]; then
     check "PowerShell 7 の bash が別の場所を指していたら、Git Bash に変える" "$(cygpath -w /)bin\\bash.exe" "$(tail -n 1 "$HOME/pwsh-bash" | tr -d '\r')"
 fi
+check "Git のフックを有効にする" .github/git-hooks "$(git -C "$WORK" config core.hooksPath)"
 run '\n' github
 [ "$WINDOWS" = 0 ] || check "PowerShell 7 の設定を重ねない" 2 "$(wc -l <"$HOME/pwsh-bash" | tr -d ' ')"
 check "もう一度実行し、何も貼らなければ今の PAT を使う" 0 "$rc"
 check "資格情報の設定を重ねない" 2 "$(git -C "$WORK" config --get-all credential.https://github.com.helper | wc -l | tr -d ' ')"
 run '' status
 has "github が終われば context7 に進む" "次: context7"
+git -C "$WORK" config --unset core.hooksPath
+run '' status
+has "Git のフックが有効でなければ github を未完了に出す" "次: github"
+git -C "$WORK" config core.hooksPath .github/git-hooks
 
 new_pc
 mkdir -p "$HOME/.config/gh"
