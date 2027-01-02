@@ -433,7 +433,7 @@ dependabot_retry() {
     out=$(jq -r --argjson tops "$tops" '
         .files | if type == "array" then . else error("x") end
         | if length >= 300 or any(.[].filename;
-                test("^\\.github/(claude-auto-fix/|scripts/(lib-)?claude-auto-fix|(workflows|actions)/claude-auto-fix)")
+                test("^\\.github/(claude-auto-fix/|scripts/((lib-)?claude-auto-fix|run-ai\\.sh$)|(workflows|actions)/claude-auto-fix)")
                 or (split("/")[0] | IN($tops[])))
           then "retry" else "unchanged" end' <<<"$raw" 2>/dev/null) || _caf_fail "main の変化の形が違います" || return 1
     printf '%s\n' "$out"
