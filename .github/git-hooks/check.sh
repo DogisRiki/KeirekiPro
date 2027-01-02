@@ -1,9 +1,10 @@
 #!/bin/bash
 # =====================================================================
-# Git のフックの本体。pre-commit、pre-merge-commit、pre-push が、次の引数で呼ぶ
+# Git のフックの本体。同じフォルダの、フックの名前のファイルが、次の引数で呼ぶ
 #
 #   commit  main ブランチでのコミットと、文字化けしたファイルのコミットを止める
-#   merge   main ブランチでのマージのコミットを止める
+#   main    main ブランチでのコミットだけを止める。pre-commit が呼ばれない操作のためにある。git は、マージでは pre-merge-commit を、
+#           revert と cherry-pick では prepare-commit-msg を、am では pre-applypatch を呼ぶ
 #   push    main への push と、履歴を書き換える push(強制 push)を止める。push する ref を標準入力で受け取る
 #
 # 有効にする設定: git config core.hooksPath .github/git-hooks
@@ -131,10 +132,10 @@ check_push() {
 
 case "${1:-}" in
     commit) check_commit ;;
-    merge) stop_on_main ;;
+    main) stop_on_main ;;
     push) check_push ;;
     *)
-        echo "使い方: check.sh commit | merge | push" >&2
+        echo "使い方: check.sh commit | main | push" >&2
         exit 2
         ;;
 esac

@@ -32,7 +32,7 @@ fresh() {
     cd "$R" || exit 1
     mkdir -p .github
     cp -R "$ROOT/$HOOKS" .github/
-    chmod +x "$HOOKS"/pre-*
+    chmod +x "$HOOKS"/pre*
     echo 本文 >base.txt
     # 置換文字を含むファイルが、変更の前からある
     printf 'a\xef\xbf\xbdb\n' >old.txt
@@ -78,6 +78,38 @@ if want main; then
     git merge --abort
     try merge -q --ff-only feat/x
     passed "main を新しいコミットまで進めるだけのマージは止めない"
+
+    git switch -q feat/x
+    echo z >pick.txt
+    git add pick.txt
+    git commit -qm pick
+    pick=$(git rev-parse HEAD)
+    git format-patch -q -1 -o "$WORK/patch-$N"
+    git switch -q main
+    before=$(git rev-parse main)
+    try revert --no-edit HEAD
+    blocked "main での git revert を止める" "main ブランチではコミットできません"
+    git reset -q --hard "$before"
+    try cherry-pick "$pick"
+    blocked "main での git cherry-pick を止める" "main ブランチではコミットできません"
+    git reset -q --hard "$before"
+    try am -q "$WORK/patch-$N"/*.patch
+    blocked "main での git am を止める" "main ブランチではコミットできません"
+    git am --abort 2>/dev/null
+    git reset -q --hard "$before"
+    git switch -q -c feat/pick
+    try cherry-pick "$pick"
+    passed "作業のブランチでは git cherry-pick できる"
+    try revert --no-edit HEAD
+    passed "作業のブランチでは git revert できる"
+    try am -q "$WORK/patch-$N"/*.patch
+    passed "作業のブランチでは git am できる"
+    git switch -q -c feat/rebase main
+    echo r >rebase.txt
+    git add rebase.txt
+    git commit -qm r
+    try rebase -q feat/pick
+    passed "作業のブランチでは git rebase できる"
 fi
 
 if want encoding; then
@@ -227,10 +259,10 @@ if want files; then
     # Linux と macOS の git は、実行権限の無いフックを実行しない
     if [ -e "$ROOT/.git" ]; then
         expect_eq "フックに実行権限がある" \
-            "$(cd "$ROOT" && git ls-files -s -- "$HOOKS/pre-*" | cut -d ' ' -f 1 | tr '\n' ' ')" "100755 100755 100755 "
+            "$(cd "$ROOT" && git ls-files -s -- "$HOOKS" | grep -v '/check.sh$' | grep -vc '^100755')" 0
     fi
-    for hook in pre-commit pre-merge-commit pre-push; do
-        expect_eq "$hook の改行が LF である" "$(tr -dc '\r' <"$ROOT/$HOOKS/$hook" | wc -c | tr -d ' ')" 0
+    for hook in "$ROOT/$HOOKS"/*; do
+        expect_eq "${hook##*/} の改行が LF である" "$(tr -dc '\r' <"$hook" | wc -c | tr -d ' ')" 0
     done
 fi
 
