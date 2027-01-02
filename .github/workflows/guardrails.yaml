@@ -69,7 +69,7 @@ jobs:
       - name: Check workflow security (zizmor)
         # ワークフローの設定に、攻撃に使える書き方が無いかを検査する。指摘が1件でもあれば失敗する。
         # GH_TOKEN を渡すと、使うアクションに公表された脆弱性が無いかなども GitHub に問い合わせて調べる。
-        # 設定は .github/zizmor.yml にある。指摘の直し方は .github/CLAUDE.md の「zizmor の指摘を修正する」にある
+        # 設定は .github/zizmor.yml にある。指摘の直し方は .github/AGENTS.md の「zizmor の指摘を修正する」にある
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -88,7 +88,7 @@ jobs:
         # ワークフローが使うアクションと、アクションの中で使うアクションのコミットが、すべて
         # lockfile(.github/workflows/actions.lock)に記録されているかを検査する。記録したコミットが
         # アクションの配布元のリポジトリにあるかも、GitHub に問い合わせて確かめる。
-        # lockfile の作り直し方は .github/CLAUDE.md の「lockfile を再作成する」にある
+        # lockfile の作り直し方は .github/AGENTS.md の「lockfile を再作成する」にある
         uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038 # verify/v0.5.1
 
       - name: Check CI tool version placement
@@ -192,8 +192,8 @@ jobs:
           git ls-files -z '*.sh' \
             | xargs -0 docker run --rm -v "$PWD:/mnt" koalaman/shellcheck:v0.11.0
 
-  # どの会話の始めにも読み込まれる文書(ルートの CLAUDE.md など)の量の検査。
-  # 上限は env の CLAUDE_MD_SIZE_LIMIT。合否はスクリプトが決める。required check に指定する
+  # どの会話の始めにも読み込まれる文書(ルートの AGENTS.md など)の量の検査。
+  # 上限は env の CLAUDE_MD_SIZE_LIMIT。required check に指定する
   claude-md-size:
     name: claude-md-size
     runs-on: ubuntu-latest
@@ -215,6 +215,13 @@ jobs:
 
       - name: Check claude md size
         run: bash .github/scripts/check-claude-md-size.sh
+
+      - name: Test agents md check
+        run: bash .github/scripts/tests/test-check-agents-md.sh
+
+      # ほかの AI が、AGENTS.md を全文読めるかを確認する
+      - name: Check agents md
+        run: bash .github/scripts/check-agents-md.sh
 
   migration-label:
     name: migration-label

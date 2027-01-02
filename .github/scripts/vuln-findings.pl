@@ -1232,7 +1232,7 @@ sub cmd_fixes {
 
 # 使い方: release_note(<PR が変えたファイル…>)   直したことを本番に出すために、所有者がすることの文を返す
 sub release_note {
-    my @files = grep { !m{(?:\A|/)(?:CLAUDE|README)\.md\z} } @_;
+    my @files = grep { !m{(?:\A|/)(?:AGENTS|CLAUDE|README)\.md\z} } @_;
     my @needs;
     push @needs, 'Terraform Apply' if grep { m{\Aterraform/} } @files;
     push @needs, 'Production Release' if grep { m{\A(?:(?:backend|frontend)/|docker/backend/Dockerfile\.prod)} } @files;

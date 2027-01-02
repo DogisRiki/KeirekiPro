@@ -217,7 +217,8 @@ keirekipro/
 ├── .kiro/                    # プロジェクト知識と文書の書き方の決まり
 ├── docker/                   # Docker設定
 ├── doc/                      # 設計図・手順書
-├── CLAUDE.md                 # AIエージェント向けプロジェクトガイド
+├── AGENTS.md                 # AIエージェント向けプロジェクトガイド
+├── CLAUDE.md                 # Claude Code に AGENTS.md を読み込ませるファイル
 ├── REVIEW.md                 # /code-review のカスタマイズ
 └── compose.yaml
 ```

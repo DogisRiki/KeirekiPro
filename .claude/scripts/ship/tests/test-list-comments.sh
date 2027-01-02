@@ -24,7 +24,7 @@ newcase() {
     git -C "$R" config user.email t@example.com
     git -C "$R" config user.name t
     git -C "$R" config core.autocrlf false
-    cat >"$R/CLAUDE.md" <<'EOF'
+    cat >"$R/AGENTS.md" <<'EOF'
 # 見本
 
 - ほかの決まりなので写さない
@@ -265,7 +265,7 @@ run --out "$OUT" --base no-such >/dev/null; check "無いコミットは終了�
 run --out "$OUT" --after "$OUT-none" >/dev/null; check "前の一覧が無ければ終了コード3" "$?" 3
 run --out "$OUT" >/dev/null
 run --out "$OUT-2" --after "$OUT" --fixed 9 >/dev/null; check "前の一覧に無い番号は終了コード3" "$?" 3
-printf '# 見本\n' >"$R/CLAUDE.md"
+printf '# 見本\n' >"$R/AGENTS.md"
 out=$(run --out "$OUT"); check "コメントの決まりを読めなければ終了コード3" "$?" 3
 has "読めなかったものが出る" "$out" "コードのコメント"
 git -C "$R" update-ref -d refs/remotes/origin/main

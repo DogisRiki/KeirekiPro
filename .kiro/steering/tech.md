@@ -52,7 +52,7 @@ steeringには転記しない(更新のたびに乖離するため)。
   仕様書 `backend/api/openapi.yaml` から `frontend/src/lib/api/generated/` に生成する。
   仕様書を変えたら `pnpm run generate:api` で作り直し、作り直したファイルを同じ PR に入れる。
   生成したファイルに手でコードを書かない。仕様書が backend の実際の答えと食い違うと分かったら、
-  仕様書を直さずに止まって所有者に報告する(手順の詳細は `frontend/CLAUDE.md`)
+  仕様書を直さずに止まって所有者に報告する(手順の詳細は `frontend/AGENTS.md`)
 - **apiClient**(`frontend/src/lib/apiClient.ts`): fetch を包んだ自前の共通の関数。生成した関数はこれを通してリクエストを送る。
   CSRF の対策のヘッダの付与と、401 のときのトークンの取り直しを受け持つ
 - **dayjs**

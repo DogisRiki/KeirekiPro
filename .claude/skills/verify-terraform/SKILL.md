@@ -45,7 +45,7 @@ bash .claude/scripts/parallel/run-check.sh terraform checkov -d .
   **baselineの再作成で指摘を解消しない。** `.checkov.yaml` の `baseline:` が有効なまま
   `--create-baseline` を実行するとbaselineが空になり、凍結済みの既存指摘が
   すべて新規扱いに戻る。baselineの再作成が必要なときは人間に提案する
-- デプロイゲート・CI検証ステップを弱める変更をしない(`terraform/CLAUDE.md` の安全不変条件)
+- デプロイゲート・CI検証ステップを弱める変更をしない(`terraform/AGENTS.md` の安全不変条件)
 
 ## Report
 

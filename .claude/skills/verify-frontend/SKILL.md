@@ -44,8 +44,8 @@ bash .claude/scripts/parallel/run-check.sh frontend pnpm run coverage
 
 - テストへの `.skip` / `.only` / `.skipIf` / `.runIf` / `.todo` / `.fails` / `.fixme` / `xit` / `xdescribe` と、`{ skip: true }` のような設定の値の追加
 - 既存テストのアサーション削除・弱体化(意図的な変更はPR本文に `Test-Change-Justification:` を記載)
-- `@ts-ignore` / `@ts-expect-error` と、lint の検査を除外するコメントの注釈の追加(注釈の名前は `frontend/CLAUDE.md`)
-- カバレッジの閾値と lint のルールを書いた設定のファイルの変更(CODEOWNERS保護対象。ファイルの一覧は `frontend/CLAUDE.md` の「品質チェックの設定のファイル」)
+- `@ts-ignore` / `@ts-expect-error` と、lint の検査を除外するコメントの注釈の追加(注釈の名前は `frontend/AGENTS.md`)
+- カバレッジの閾値と lint のルールを書いた設定のファイルの変更(CODEOWNERS保護対象。ファイルの一覧は `frontend/AGENTS.md` の「品質チェックの設定のファイル」)
 - カバレッジ不足を「テスト対象の削除」で解消すること
 
 カバレッジ閾値を満たさない場合は、**テストを追加して**満たす。
