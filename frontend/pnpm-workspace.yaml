@@ -22,6 +22,7 @@ packages:
 minimumReleaseAge: 4320
 
 overrides:
+  "js-yaml@>=4.0.0 <4.3.3": "^4.3.3"
   # 開発依存の推移的パッケージの脆弱性解消。直接依存のバージョン変更では解消せず、
   # Dependabotが修正PRを作成できないため上書きで対応する
   qs@6: "^6.15.2"
