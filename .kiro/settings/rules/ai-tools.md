@@ -60,9 +60,9 @@ Claude Code では、`.claude/settings.json` に登録したフックが、次�
 
 - 所有者に文を送る前に、`.kiro/settings/rules/owner-writing.md` のルールで読み直す
 - `docker/localstack/.env.local` の値と、トークン、API キー、秘密鍵を出力するコマンドを実行しない
-- main ブランチで commit も push もしない。強制 push をしない
+- main ブランチで commit も push もしない。強制 push をしない。Git のフック(`.github/git-hooks/`)もブロックするので、`--no-verify` を付けて飛ばさない
 - Issue を起票する前に、`.github/labels.json` のルールでラベルを選んだかを確認する
-- ファイルを書いたあとに、文字化けが無いかを確認する
+- ファイルを書いたあとに、文字化けが無いかを確認する。Git のフックは、コミットのときにだけ確認する
 - 変更したあとは、`/verify-all` の手順を実行するまで、完了したと報告しない
 - PR を作ったあとは、`/ship-it` の「CI監視」の手順を最後まで続ける
 - 会話が要約されたあとは、実行中のスキルの `SKILL.md` を全文読み直す

@@ -12,6 +12,14 @@
 - push は `git push -u origin <branch>` の形だけで実行する。`-q` などを前に追加すると許可のルールに当たらず、自動モードの判定に回ってブロックされることがある
 - `.claude/hooks/protect-main.sh` は、Bash と PowerShell のコマンドの文字列の中に git の commit や push の形の文字列があると、ヒアドキュメントの内容であってもブロックする。その文字列を含むファイルは Write で書く
 
+## Git のフック
+
+`.github/git-hooks/` は、どの AI で作業するときも、人がターミナルで git を実行するときも動作する Git のフックである。main へのコミットと push、強制 push、文字化けしたファイルのコミットをブロックする。
+
+- 設定 `core.hooksPath` が `.github/git-hooks` のときだけ動作する。`setup.sh` の `github` が書き込む。設定していない PC では、人間がリポジトリのフォルダで `git config core.hooksPath .github/git-hooks` を1回実行する
+- `.claude/hooks/` の `protect-main.sh` か `check-encoding.sh` のブロックする条件を変更するときは、`.github/git-hooks/check.sh` も確認し、必要なら同じ PR で変更する
+- `.github/git-hooks/` にフックのファイルを追加するときは、`git add --chmod=+x` で実行権限を付ける。権限が無いと、Linux と macOS の git はフックを実行しない
+
 ## lockfile を再作成する
 
 `.github/workflows/actions.lock` は、ワークフローが使うアクションと、アクションの中で使うアクションのコミットを記録したファイルである。GitHub の拡張 `gh-actions-lock` が作るので、手動で書き換えない。

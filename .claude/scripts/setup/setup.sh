@@ -4,7 +4,7 @@
 #
 # 使い方: bash .claude/scripts/setup/setup.sh <サブコマンド>
 #   status        設定済みの項目と、次の設定項目のコマンドを表示する。Claude が /setup のスキルから実行する
-#   github        bot の PAT を受け取り、コミット、push、PR を bot のアカウントで行う設定をする
+#   github        bot の PAT を受け取り、コミット、push、PR を bot のアカウントで行う設定と、Git のフックを有効にする設定をする
 #   context7      Context7 の API キーを受け取り、Windows ではユーザー環境変数に、ほかの OS では Claude Code の設定に書く
 #   localstack    LocalStack の認証トークンを受け取り、docker/localstack/.env.local に書く
 #   google        Google のクライアントIDとクライアントシークレットを受け取り、同じファイルに書く
@@ -28,6 +28,7 @@ REPO_URL="https://github.com/DogisRiki/KeirekiPro.git"
 STEPS="guard github context7 localstack google github-login"
 SELF=".claude/scripts/setup/setup.sh"
 ENV_REL="docker/localstack/.env.local"
+HOOKS=".github/git-hooks"
 
 die() {
     printf '%s\n' "$@" >&2
@@ -226,6 +227,7 @@ set_git() {
         git -C "$MAIN" config user.name "$BOT" &&
             git -C "$MAIN" config user.email "$email" &&
             git -C "$MAIN" remote set-url origin "$REPO_URL" &&
+            git -C "$MAIN" config core.hooksPath "$HOOKS" &&
             git -C "$MAIN" config --replace-all credential.https://github.com.helper "" &&
             git -C "$MAIN" config --add credential.https://github.com.helper '!gh auth git-credential'
     }; then
@@ -304,6 +306,7 @@ cmd_context7() {
 github_ready() {
     [ "$(git -C "$MAIN" config user.name)" = "$BOT" ] &&
         [ "$(git -C "$MAIN" config remote.origin.url)" = "$REPO_URL" ] &&
+        [ "$(git -C "$MAIN" config core.hooksPath)" = "$HOOKS" ] &&
         git -C "$MAIN" config --get-all credential.https://github.com.helper | grep -q 'gh auth git-credential' &&
         grep -q GH_CONFIG_DIR "$MAIN/.claude/settings.local.json" 2>/dev/null &&
         [ "$(bot_login)" = "$BOT" ]
