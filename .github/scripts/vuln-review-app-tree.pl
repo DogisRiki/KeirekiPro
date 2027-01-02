@@ -33,7 +33,7 @@ sub fail {
 # 例外の一覧に当たらないファイルは、知らない種類のファイルも含めて、アプリのコードとする
 
 # どの階層にあっても文書とするファイル
-my $DOCUMENT = qr{(?:\A|/)(?:CLAUDE|README)\.md\z};
+my $DOCUMENT = qr{(?:\A|/)(?:AGENTS|CLAUDE|README)\.md\z};
 
 # 場所ごとの例外。files は、その場所のすぐ下にあるファイルの名前である
 my %EXCEPTIONS = (

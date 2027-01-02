@@ -690,7 +690,7 @@ if want closing; then
     expect_eq "backend を変えたら Production Release が要ると書く" "$(body | grep -c '`Production Release` を動かすまで、本番にはこの脆弱性が残ります')" "1"
     closing 1 "$(judged_state gone)" terraform/x.tf frontend/x.ts >/dev/null
     expect_eq "terraform と frontend を変えたら両方が要ると書く" "$(body | grep -c '`Terraform Apply` と `Production Release` を')" "1"
-    closing 1 "$(judged_state gone)" .github/w.yaml backend/CLAUDE.md docker/backend/Dockerfile.dev >/dev/null
+    closing 1 "$(judged_state gone)" .github/w.yaml backend/AGENTS.md backend/CLAUDE.md docker/backend/Dockerfile.dev >/dev/null
     expect_eq "本番に出ないファイルだけなら、作業は要らないと書く" "$(body | grep -c '本番に出す作業は要りません')" "1"
     expect_eq "残っていると判定すれば、閉じずに中身を書く" "$(closing 1 "$(judged_state remains)" backend/x.go) $(body | grep -c '^残りの中身$')" "keep 1"
     expect_eq "判定が無ければ閉じない" "$(closing 1 '{}' backend/x.go)" "keep"

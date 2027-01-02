@@ -23,11 +23,11 @@ Claude は、次の2つのどちらかの場面で、変更するファイルに
 - 着手した Issue を解決するために、ゲート設定ファイルの変更が必要である。Claude は、変更してよいかを所有者に確認しない。検査やレビューの基準をゆるめる変更だけは、`/start` の「元に戻せない変更と、検査やレビューをゆるめる変更が無いかを確認する」のとおりに質問する
 - 所有者が、会話でゲート設定ファイルの変更を依頼したか、変更に同意した
 
-ゲート設定ファイルの一覧は、`CLAUDE.md` の「自律動作の境界」にある。Claude は、この2つのどちらの場面でも、所有者にファイルを置くよう依頼しない。Claude は、ファイルをコピーするコマンドも、ファイルを置く手順も、所有者に提示しない。
+ゲート設定ファイルの一覧は、`AGENTS.md` の「自律動作の境界」にある。Claude は、この2つのどちらの場面でも、所有者にファイルを置くよう依頼しない。Claude は、ファイルをコピーするコマンドも、ファイルを置く手順も、所有者に提示しない。
 
 ゲート設定ファイルのうち、`protected` に無いファイルだけを変更するときは、Claude は、このスキルを使わずに、セッションの worktree で Edit と Write で書き換える。たとえば、`.github/workflows/` の下のワークフローと、frontend と backend の品質チェックの設定ファイルが、これに当たる。
 
-この2つの場面のどちらにも当たらないときは、その変更は依頼の範囲の外にあるので、Claude は、ゲート設定ファイルを書き換えずに、`CLAUDE.md` の「自律動作の境界」の「依頼範囲外の問題を検出したら」のとおりに起票する。
+この2つの場面のどちらにも当たらないときは、その変更は依頼の範囲の外にあるので、Claude は、ゲート設定ファイルを書き換えずに、`AGENTS.md` の「自律動作の境界」の「依頼範囲外の問題を検出したら」のとおりに起票する。
 
 ## 手順
 
@@ -87,10 +87,10 @@ Claude は、PR を作る前に、現在のルールが求める確認を、書�
 - verify-all の検査: `/verify-all` の「gate-work 用の worktree があるときの実行方法」のとおりに、`gate-work.sh run` と `gate-work.sh shellcheck` で実行する。
 - `/ship-it` の push の前の3つのスクリプトと、検査と承認を待つスクリプト: `.claude/skills/ship-it/outside-worktree.md` のとおりに、`gate-work.sh run` で実行する。
 - `.claude/hooks/tests/` と `.claude/scripts/*/tests/` のテスト: 必要なテストのパスを1つのコマンドにすべて並べ、`gate-work.sh run .claude/scripts/parallel/run-tests.sh <テストのパス>...` で同時に実行する。1本だけのときも、この形で実行する。`test-guard.sh` のように長いテストは、関数ごとに分けて同時に実行されるためである。たとえば、`gate-work.sh run .claude/scripts/parallel/run-tests.sh .claude/scripts/gate-guard/tests/test-guard.sh .claude/hooks/tests/test-work-folder.sh` を呼ぶ。`KP_TEST_CASE` で関数を選ぶときだけは、`gate-work.sh run <テストのパス>` で実行する。
-- `.github/CLAUDE.md` の「シェルのスクリプトのテスト」と「期待一覧を変更するとき」のテストと、「CI で実行されるスクリプトをローカルで確認する」の「ランナーの CPU」の確認: `.github/CLAUDE.md` のコンテナのコマンドの `-e` と `--platform` の指定と、`sh -c` の内容を、`gate-work.sh container` に渡して実行する。`docker run --rm -v "$(pwd -W):/w:ro"` と `sh -c` は、`gate-work.sh container` が自動で付けるので渡さない。PR を作成する前に実行する、GitHub Actions の環境変数を設定した形も、`-e` を渡して同じく実行する。たとえば、環境変数を設定しない形は、次のとおりになる。
+- `.github/scripts/TESTING.md` の「シェルのスクリプトのテスト」と、`.github/AGENTS.md` の「期待一覧を変更するとき」のテストと、「CI で実行されるスクリプトをローカルで確認する」の「ランナーの CPU」の確認: `.github/scripts/TESTING.md` のコンテナのコマンドの `-e` と `--platform` の指定と、`sh -c` の内容を、`gate-work.sh container` に渡して実行する。`docker run --rm -v "$(pwd -W):/w:ro"` と `sh -c` は、`gate-work.sh container` が自動で付けるので渡さない。PR を作成する前に実行する、GitHub Actions の環境変数を設定した形も、`-e` を渡して同じく実行する。たとえば、環境変数を設定しない形は、次のとおりになる。
 
   ```bash
   bash .claude/scripts/gate-work/gate-work.sh container alpine:3 'apk add --no-cache bash jq perl git coreutils grep curl nodejs yq-go gnupg openssl python3 zip >/dev/null 2>&1 && mkdir -p /t && cd /w && cp -r .claude .github backend compose.yaml docker frontend terraform /t/ && cd / && chmod -R a-x /t/.github/scripts && bash /t/.github/scripts/tests/test-XXX.sh'
   ```
 
-- 「CI で実行されるスクリプトをローカルで確認する」の「Linux のファイルの権限」の確認: `gate-work.sh container` を使わない。この確認は Docker のソケットをコンテナに渡すが、`gate-work.sh container` はソケットを渡さないためである。Claude は、`.github/CLAUDE.md` のコマンドの `$(pwd -W)` を、gate-work 用の worktree の絶対のパスに置き換えたコマンドを、Bash で直接実行する。絶対のパスは、Windows では `C:/Users/…` のドライブ文字の形にする。このコマンドは、許可の一覧に一致せず、自動の許可の判定を受ける。判定にブロックされたときは、Claude は、`.github/CLAUDE.md` のとおりに、別の形に変更して実行せず、何を確認するためのコマンドかを添えて所有者に許可を求める。
+- 「CI で実行されるスクリプトをローカルで確認する」の「Linux のファイルの権限」の確認: `gate-work.sh container` を使わない。この確認は Docker のソケットをコンテナに渡すが、`gate-work.sh container` はソケットを渡さないためである。Claude は、`.github/scripts/TESTING.md` のコマンドの `$(pwd -W)` を、gate-work 用の worktree の絶対のパスに置き換えたコマンドを、Bash で直接実行する。絶対のパスは、Windows では `C:/Users/…` のドライブ文字の形にする。このコマンドは、許可の一覧に一致せず、自動の許可の判定を受ける。判定にブロックされたときは、Claude は、`.github/scripts/TESTING.md` のとおりに、別の形に変更して実行せず、何を確認するためのコマンドかを添えて所有者に許可を求める。

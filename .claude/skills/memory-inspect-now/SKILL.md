@@ -32,7 +32,7 @@ Claude は、`git fetch origin main` を実行する。失敗したときは、C
 
 1. `dangling` が空でなければ、Claude は `memory-files.pl prune-index` を実行する
 2. Claude は、`files` のメモリファイルの名前を4つまでずつ `memory-files.pl show <名前>...` に渡し、内容と `sha256` を読む。Claude は、メモリファイルごとに、本文をルールと事実の文に分ける。Claude は、分けた文のうちリポジトリの文書と比較するものを、比較する文と呼ぶ。frontmatter と、`**Why:**` の行のうち、いつ誰が何を言ったかという出来事だけを書いた文は、比較する文に含めない。出来事の文の中に、リポジトリかツールについての事実があれば、その事実は比較する文に含める
-3. Claude は、比較する文ごとに、言い回しの違いを考慮した語で、`git grep -n -i -F -e <語> origin/main -- CLAUDE.md ':(glob)**/CLAUDE.md' .kiro/steering/ .kiro/settings/rules/ .claude/skills/ doc/` を実行する。見つかった箇所は、`git show origin/main:<パス>` で前後を読み、同じ意味かを確認する。同じ意味の箇所が見つかった文には、その文書のパスと見出しを記録する
+3. Claude は、比較する文ごとに、言い回しの違いを考慮した語で、`git grep -n -i -F -e <語> origin/main -- AGENTS.md CLAUDE.md ':(glob)**/AGENTS.md' .kiro/steering/ .kiro/settings/rules/ .claude/skills/ doc/` を実行する。見つかった箇所は、`git show origin/main:<パス>` で前後を読み、同じ意味かを確認する。同じ意味の箇所が見つかった文には、その文書のパスと見出しを記録する
 4. すべての比較する文に同じ意味の箇所が見つかったメモリファイルだけを、Claude は、`show` の `sha256` を付けて `memory-files.pl delete <名前>=<sha256> ...` に渡す
 5. Claude は、削除したメモリファイルごとに「- `<名前>`: `<文書のパス>` の「<見出し>」と同じ」の1行を提示する。比較する文の箇所が複数の文書に分かれたときは、パスと見出しを読点でつないで同じ1行に書く。`prune-index` が削除した目次の行は「- 目次の行「<行>」: 指すメモリファイルが無い」の1行で提示する。どちらも無いときは、「リポジトリの文書と重複しているメモリは無かった。」の1行を提示する。`delete` の結果に `kept_index_lines` があれば、Claude は、その行ごとに「目次の行「<行>」は、ほかのメモリファイルも指しているので、削除せずに残した。」の1行を追加する
 6. `delete` が `changed` を返したメモリファイルは、Claude は削除せずに残し、「手順3 背景と推奨を用意する」に回す。そのときは、Claude は `show` を再実行して、新しい内容と `sha256` を使う
