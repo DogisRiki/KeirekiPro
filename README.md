@@ -214,6 +214,7 @@ keirekipro/
 │   ├── scripts/              #   ワークフローから呼び出す検査スクリプト
 │   └── CODEOWNERS            #   保護対象ファイルの定義
 ├── .claude/                  # Claude Codeの設定(スキル・フック)
+├── .agents/                  # ほかの AI に .claude/skills/ の手順を案内するファイル(自動で作る)
 ├── .kiro/                    # プロジェクト知識と文書の書き方の決まり
 ├── docker/                   # Docker設定
 ├── doc/                      # 設計図・手順書

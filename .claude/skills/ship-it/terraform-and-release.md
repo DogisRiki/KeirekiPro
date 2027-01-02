@@ -15,7 +15,7 @@ Claude は、次の2つのどちらかのときに、この文書の手順で確
 
 ## Terraform Apply の確認
 
-1. **実行を待つ**: `bash .claude/scripts/ship/wait-run.sh next terraform-apply.yaml <時刻>` を、Bash の `run_in_background` で実行し、返答を終了する。
+1. **実行を待つ**: `bash .claude/scripts/ship/wait-run.sh next terraform-apply.yaml <時刻>` を、バックグラウンドで実行し、返答を終了する。
    このコマンドは、`<時刻>` か、そのあとに始まった最初の実行を探し、承認を待つ状態になったときか完了したときに、1行を出力して終了する。`<時刻>` は次のとおりにする
    - マージした PR の作業では、`gh pr view <PR番号> --json mergedAt --jq .mergedAt` が出力する時刻
    - 所有者がチャットに「実行した」と書いたときは、`gh run list --workflow terraform-apply.yaml --limit 1 --json createdAt,status` が出力する `createdAt`
@@ -32,7 +32,7 @@ Claude は、次の2つのどちらかのときに、この文書の手順で確
    3. `gh run list --workflow terraform-apply.yaml --status success --limit 1 --json headSha --jq '.[0].headSha'` で、前に成功した実行のコミットを得る。
       `git fetch origin` のあと、`git diff <前に成功した実行のコミット> <実行のコミット> -- terraform` で、今回適用される設定の変更を読む。
       前に成功した実行が無いときは、実行のコミットの `terraform/` の設定の全体を、今回適用される設定の変更とする
-4. **承認してよいかを書く**: Claude は、はじめに `bash .claude/scripts/ship/wait-run.sh done <実行の番号>` を `run_in_background` で実行する。所有者が承認か却下を押したあとの作業を、所有者がチャットに書かなくても開始できるようにするためである。
+4. **承認してよいかを書く**: Claude は、はじめに `bash .claude/scripts/ship/wait-run.sh done <実行の番号>` をバックグラウンドで実行する。所有者が承認か却下を押したあとの作業を、所有者がチャットに書かなくても開始できるようにするためである。
    続けて、Claude は、次の3つをすべて満たすときだけ「承認してください」と書き、1つでも満たさないか、確認できないときは「却下してください」と書く。却下しても本番は何も変わらず、再実行できるためである
    - 差分に表示されたリソースの変更が、どれも3で読んだ設定の変更から説明できる。説明できない変更は、AWS の画面で手動で変更した設定を元に戻す変更のことがある
    - 設定の変更によって生じるはずのリソースの変更が、差分にすべて表示されている
@@ -57,7 +57,7 @@ Claude は、次の2つのどちらかのときに、この文書の手順で確
 
 1. Terraform Apply の確認の1と同じ形で、`terraform-apply.yaml` を `release.yaml` に置き換えて実行する。手順書で Production Release が Terraform Apply のあとの作業なら、Terraform Apply が成功したあとに実行を開始し、`<時刻>` を、成功した Terraform Apply の実行の `createdAt` にする。
    PR の `mergedAt` にすると、Terraform Apply より前の Production Release を検出してしまうためである。Production Release が先の作業で、Terraform Apply があとの作業なら、Terraform Apply の `<時刻>` を、同じように Production Release の実行の `createdAt` にする
-2. 「承認を待っている」で呼び戻されたら、`bash .claude/scripts/ship/wait-run.sh done <実行の番号>` を `run_in_background` で実行し、次の2つを書く。
+2. 「承認を待っている」で呼び戻されたら、`bash .claude/scripts/ship/wait-run.sh done <実行の番号>` をバックグラウンドで実行し、次の2つを書く。
    Production Release の承認は、backend と frontend の両方をリリースするときは2回必要である。`done` は2回目の承認待ちを通知しないので、先に書いておかないと、frontend が古いまま残るためである
    - 押す場所: 実行の画面へのリンクと、Review deployments をクリックし、`production` にチェックを入れて、Approve and deploy をクリックすること
    - backend が本番にリリースされたあとに Review deployments がもう一度表示されるので、同じように押すこと

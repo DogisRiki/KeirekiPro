@@ -6,6 +6,8 @@ allowed-tools: Read, Grep, Glob, AskUserQuestion, Bash(perl .claude/scripts/memo
 
 # memory-inspect-now
 
+この手順は、Claude Code が PC に保存するメモリと会話の記録を読むので、Claude Code だけで実行する。ほかの AI は、この手順を実行せず、Claude Code でだけ実行できることをチャットに書いて終了する。
+
 Claude は、このスキルで、このリポジトリのメモリを会話の中で点検する。Claude は、メモリファイルが重複しているかどうかと、推奨と、「その他」の文の読み方を判断する。メモリファイルの削除は、Claude がスクリプト `memory-files.pl` で行う。Claude は、メモリファイルの文を書き換えず、新しいメモリファイルを作らない。
 
 ## 実行してよいコマンド

@@ -71,7 +71,7 @@ Claude は、セッションの worktree を削除する前に、必ず `gate-wo
 
 ## サブエージェントに依頼するとき
 
-サブエージェントとは、Claude が Agent のツールで実行する、別のセッションの Claude を指す。サブエージェントは、このセッションのやり取りを参照できない。そのため、Claude は、gate-work 用の worktree の作業をサブエージェントに依頼するとき、プロンプトに次の4つを書く。
+サブエージェントとは、Claude が起動する、別のセッションの AI を指す。サブエージェントは、このセッションのやり取りを参照できない。そのため、Claude は、gate-work 用の worktree の作業をサブエージェントに依頼するとき、プロンプトに次の4つを書く。
 
 - gate-work 用の worktree の絶対のパス
 - 編集は、gate-work 用の worktree の絶対のパスに Edit と Write で行うこと

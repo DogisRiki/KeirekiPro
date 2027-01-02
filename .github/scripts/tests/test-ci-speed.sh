@@ -37,6 +37,9 @@ new_case() {
     cp "$ROOT/.github/labels.json" "$REPO/.github/"
     echo '# 規約' >"$REPO/AGENTS.md"
     echo '@AGENTS.md' >"$REPO/CLAUDE.md"
+    mkdir -p "$REPO/.claude/skills/tool"
+    printf -- '---\ndescription: 道具の使い方\n---\n' >"$REPO/.claude/skills/tool/SKILL.md"
+    (cd "$REPO" && bash "$ROOT/.github/scripts/agents-skills.sh" --write) >/dev/null
     echo 'echo slow' >"$REPO/.github/scripts/tool.sh"
     cp "$ROOT/.claude/scripts/retro/read-retry.pl" "$REPO/.claude/scripts/retro/"
     cp "$ROOT/.github/workflows/guardrails.yaml" "$REPO/.github/workflows/"
@@ -544,6 +547,12 @@ if want 'AI への指示のファイルの検査が落ちる直し'; then
     result "$FIX" '[]'
     printf '# 指示\n\n@AGENTS.md\n' >"$T/CLAUDE.md"
     bad 'AI への指示のファイル' 'check-agents-md.sh が落ちた'
+fi
+if want 'スキルの案内の検査が落ちる直し'; then
+    two_checks
+    result "$FIX" '[]'
+    rm "$T/.agents/skills/tool/SKILL.md"
+    bad 'スキルの案内' 'agents-skills.sh が落ちた'
 fi
 # 必須の検査に手順を足したときに、ここで落ちて気づけるようにする。
 # 除くもの: ほかのジョブの結果と承認を読むだけのもの、run-script-tests.sh が流すテスト、マイグレーションの検査
