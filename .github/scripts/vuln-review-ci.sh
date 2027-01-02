@@ -57,6 +57,7 @@ APP_TREE="$SELF_DIR/vuln-review-app-tree.pl"
 CHECK="$SELF_DIR/check-vuln-review.sh"
 FINDINGS="$SELF_DIR/vuln-findings.pl"
 READ_STATE="$SELF_DIR/read-vuln-state.sh"
+RUN_AI="$SELF_DIR/run-ai.sh"
 # Claude が使うアカウントの一覧。main を取り出した作業フォルダの最上位からの場所である
 ACCOUNTS=.github/vuln-review/claude-accounts
 # 審査役の指示の文書。main を取り出した作業フォルダの最上位からの場所である
@@ -79,6 +80,8 @@ PART_REVIEW_LIMIT=3
 RUN_START_LIMIT=${VULN_REVIEW_START_LIMIT:-12600}
 CLAUDE_TIMEOUT=60m
 CLAUDE_MAX_TURNS=200
+# 審査に使うモデル。応答したモデルの名前にこの語が無ければ、審査が済まなかったことにする
+REVIEW_MODEL=opus
 
 die() {
     echo "::error::vuln-review-ci: $1" >&2
@@ -416,69 +419,56 @@ write_meta() {
 # 使い方: meta <欄>   審査の控えの欄の値を出す
 meta() { state_field "$WORK/meta.json" "$1"; }
 
-# Claude の出力(stream-json)を読み、受け持ちの結果の JSON を出す perl の文。
-#   引数: <審査の番号> <材料のフォルダ> <受け持つ最初の番号> <最後の番号> <timeout の終了コード>
+# run-ai.sh の結果の JSON を読み、受け持ちの結果の JSON を出す perl の文。
+#   引数: <審査の番号> <材料のフォルダ> <受け持つ最初の番号> <最後の番号> <モデル>
 #   status: complete(報告を読めた) incomplete(時間切れか、報告を確かめられない) unavailable(使用量の上限) key(鍵が使えない)
 #   unread: 報告に、findings に入れられなかった指摘があれば 1
 read -r -d '' RESULT_PERL <<'EOF' || true
     use utf8;
     use strict;
     use warnings;
-    my ($review_id, $materials, $first, $last, $rc) = @ARGV;
+    my ($review_id, $materials, $first, $last, $model) = @ARGV;
     my $json = JSON::PP->new->utf8->canonical;
     my %kind_ok = map { $_ => 1 } qw(authentication authorization injection xss request-forgery data-exposure
         file-handling cryptography resource-exhaustion logic other);
-    my (@reasons, @findings, @targets, %full_read, %models, $result);
-    while (my $line = <STDIN>) {
-        next unless $line =~ /\S/;
-        my $o = eval { $json->decode($line) };
-        next unless ref $o eq "HASH";
-        my $type = $o->{type} // "";
-        if ($type eq "assistant" && ref $o->{message} eq "HASH") {
-            my $m = $o->{message};
-            $models{ $m->{model} // "" } = 1;
-            for my $c (@{ ref $m->{content} eq "ARRAY" ? $m->{content} : [] }) {
-                next unless ref $c eq "HASH" && ($c->{type} // "") eq "tool_use" && ($c->{name} // "") eq "Read";
-                my $in = ref $c->{input} eq "HASH" ? $c->{input} : {};
-                my $path = $in->{file_path} // "";
-                $path = "$materials/$path" unless $path =~ m{\A/};
-                1 while $path =~ s{/\./}{/};
-                # 範囲を絞らない Read: 初めの行から読み、行の数の上限が無いか、ファイルの行の数より多い
-                next if defined $in->{offset} && $in->{offset} > 1;
-                if (defined $in->{limit}) {
-                    open my $fh, "<:raw", $path or next;
-                    my $count = 0;
-                    $count++ while <$fh>;
-                    next if $in->{limit} < $count;
-                }
-                $full_read{$path} = 1;
-            }
+    my (@reasons, @findings, @targets, %full_read);
+    my $result = $json->decode(do { local $/; <STDIN> });
+    my $text = $result->{text};
+    for my $read (@{ $result->{reads} }) {
+        my $path = $read->{path};
+        $path = "$materials/$path" unless $path =~ m{\A/};
+        1 while $path =~ s{/\./}{/};
+        # 範囲を絞らない Read: 初めの行から読み、行の数の上限が無いか、ファイルの行の数より多い
+        next if defined $read->{offset} && $read->{offset} > 1;
+        if (defined $read->{limit}) {
+            open my $fh, "<:raw", $path or next;
+            my $count = 0;
+            $count++ while <$fh>;
+            next if $read->{limit} < $count;
         }
-        $result = $o if $type eq "result";
+        $full_read{$path} = 1;
     }
     my $out = sub {
         my ($status, @r) = @_;
-        my $all = ref $result eq "HASH" && !ref $result->{result} ? ($result->{result} // "") : "";
         # 形の崩れた報告の指摘も数えるために、見出しと欄の頭の記号を決めずに探す
-        my $told = () = $all =~ /^\W*FINDING[ \t]+\d/mg;
-        for my $n ($all =~ /^\W*FINDINGS\b[^\d\n]*(\d+)/mg) { $told = $n if $n > $told }
+        my $told = () = $text =~ /^\W*FINDING[ \t]+\d/mg;
+        for my $n ($text =~ /^\W*FINDINGS\b[^\d\n]*(\d+)/mg) { $told = $n if $n > $told }
         print $json->encode({ status => $status, reasons => [@r], findings => \@findings, targets => \@targets,
-            unread => $told > @findings ? 1 : 0, report => $all });
+            unread => $told > @findings ? 1 : 0, report => $text });
         exit 0;
     };
-    $out->("incomplete", "Claude を時間で打ち切りました") if $rc == 124 || $rc == 137;
-    $out->("incomplete", "Claude の結果を読めません") unless ref $result eq "HASH";
-    my $text = !ref $result->{result} ? ($result->{result} // "") : "";
-    my $api = $result->{api_error_status} // "";
-    $out->("key", "Claude の鍵が使えません。CLAUDE_CODE_OAUTH_TOKEN を確かめてください") if $text =~ /\AFailed to authenticate/ || $api eq "401";
-    $out->("unavailable", "Claude の使用量の上限に届きました") if $text =~ /\AYou've hit your/ || $api eq "429";
-    $out->("incomplete", "Claude が往復の上限で止まりました") if ($result->{subtype} // "") eq "error_max_turns";
-    $out->("incomplete", "Claude が最後まで動きませんでした") unless ($result->{subtype} // "") eq "success" && !$result->{is_error};
+    my %stopped = (
+        "timeout" => ["incomplete", "Claude を時間で打ち切りました"],
+        "unreadable" => ["incomplete", "Claude の結果を読めません"],
+        "auth-failed" => ["key", "Claude の鍵が使えません。CLAUDE_CODE_OAUTH_TOKEN を確かめてください"],
+        "usage-limit" => ["unavailable", "Claude の使用量の上限に届きました"],
+        "max-turns" => ["incomplete", "Claude が往復の上限で止まりました"],
+    );
+    $out->(@{ $stopped{ $result->{status} } // ["incomplete", "Claude が最後まで動きませんでした"] }) if $result->{status} ne "ok";
 
-    # モデル: 応答したモデルがすべて Opus の系統であること。<synthetic> は Claude Code が自分で書いた応答である
-    delete @models{ "", "<synthetic>" };
-    push @reasons, "審査役のモデルが Opus の系統ではありません: " . join(" ", sort keys %models)
-        if !%models || grep { !/opus/i } keys %models;
+    # 応答したモデルが、すべて審査に使うモデルの系統であること
+    my @models = @{ $result->{models} };
+    push @reasons, "審査役のモデルが \u$model の系統ではありません: @models" if !@models || grep { !/\Q$model\E/i } @models;
     # 受け持つ差分のファイルを、範囲を絞らない Read で読んだこと
     for my $n ($first .. $last) {
         my $f = sprintf "%s/diff/%03d.diff", $materials, $n;
@@ -562,7 +552,7 @@ read -r -d '' RESULT_PERL <<'EOF' || true
 EOF
 
 cmd_run() {
-    local id parts key="${CLAUDE_CODE_OAUTH_TOKEN:-}"
+    local id parts
     WORK=$(work_dir)
     [ -f "$WORK/meta.json" ] || die "審査の控えがありません。prepare を先に動かしてください"
     id=$(meta id) || die "審査の控えを読めません"
@@ -574,7 +564,7 @@ cmd_run() {
     # まとめられなければ結果のファイルを置かない。publish が、審査が済まなかったこととして書く
     # 出力先を開けないエラーも捨てるために、波括弧で囲む
     { merge_parts >"$WORK/outcome.new" && mv "$WORK/outcome.new" "$WORK/outcome.json"; } 2>/dev/null
-    rm -f "$WORK"/stream-*.jsonl "$WORK"/stderr-*.txt
+    rm -f "$WORK"/ai.json "$WORK"/stderr-*.txt
     rm -rf "${WORK:?}/home" "${WORK:?}/config"
 
     echo "審査役を動かし終えました"
@@ -582,32 +572,12 @@ cmd_run() {
 
 # 使い方: run_reviewers   受け持ちごとに Claude を動かし、回ごとの結果を書く。run の変数を読む
 run_reviewers() {
-    local dir="$WORK/materials" k n first last rc status cli bin failed="$RUNNER_TEMP/verified-claude-failed"
-    [ -n "$key" ] || give_up "Claude の鍵がありません"
-    # PATH に別の claude があっても、署名を確かめていないものは使わない
-    [ ! -e "$failed" ] || give_up "Claude の CLI を入れられませんでした: $(tail -n 1 "$failed" | sed 's/^::error:://')"
+    local dir="$WORK/materials" k n first last status
     [ -f "$REVIEWER" ] || give_up "審査役の指示の文書がありません: $REVIEWER"
-    bin=$(command -v claude) || give_up "Claude の CLI が PATH にありません"
-    cli="$(dirname "$bin"):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
     # 審査役の指示: vuln-reviewer.md の、冒頭の設定(--- で囲んだ部分)のあとの本文
     perl -0777 -ne 's/\A---\n.*?\n---\n//s or exit 2; print' "$REVIEWER" >"$WORK/reviewer.md" ||
         give_up "審査役の指示の文書を読めません"
-    mkdir -p "$WORK/home" "$WORK/config" || give_up "Claude の設定のフォルダを作れません"
-    # 材料のフォルダの外の読み書きを断る。--tools に Bash と書き換えの道具を入れないので、Claude はコマンドを動かせず、
-    # ファイルを書き換えられない。deny は念のための重ねである
-    perl -MJSON::PP -e '
-        my ($home, $config) = @ARGV;
-        print JSON::PP->new->canonical->encode({
-            disableAllHooks => JSON::PP::true,
-            permissions => {
-                blockReadsOutsideWorkingDirectories => JSON::PP::true,
-                blockWritesOutsideWorkingDirectories => JSON::PP::true,
-                deny => ["Bash", "Edit", "Write", "WebFetch", "WebSearch", "Read(//proc/**)", "Read(//sys/**)",
-                    "Read(/$home/**)", "Read(/$config/**)"],
-            },
-        });
-    ' "$WORK/home" "$WORK/config" >"$WORK/settings.json" || give_up "Claude の設定のファイルを書けません"
 
     for ((k = 1; k <= parts; k++)); do
         read -r first last <"$WORK/range-$k.txt" || give_up "受け持ちの範囲を読めません"
@@ -618,17 +588,15 @@ run_reviewers() {
                 : >"$WORK/late"
                 return 0
             fi
-            rc=0
-            (
-                cd "$dir" || exit 2
-                exec timeout --kill-after=1m "$CLAUDE_TIMEOUT" env -i PATH="$cli" HOME="$WORK/home" \
-                    CLAUDE_CONFIG_DIR="$WORK/config" CLAUDE_CODE_OAUTH_TOKEN="$key" "$bin" -p \
-                    --model opus --output-format stream-json --verbose \
-                    --tools Read,Grep,Glob --strict-mcp-config --max-turns "$CLAUDE_MAX_TURNS" \
-                    --setting-sources user --settings "$WORK/settings.json" \
-                    <"$WORK/input-$k.txt" >"$WORK/stream-$k-$n.jsonl" 2>"$WORK/stderr-$k-$n.txt"
-            ) || rc=$?
-            perl -MJSON::PP -e "$RESULT_PERL" "$id" "$dir" "$first" "$last" "$rc" <"$WORK/stream-$k-$n.jsonl" \
+            bash "$RUN_AI" --mode read --dir "$dir" --work "$WORK" --input "$WORK/input-$k.txt" --output "$WORK/ai.json" \
+                --timeout "$CLAUDE_TIMEOUT" --max-turns "$CLAUDE_MAX_TURNS" --model "$REVIEW_MODEL" ||
+                give_up "受け持ち $k で Claude を動かせません"
+            status=$(state_field "$WORK/ai.json" status) || give_up "受け持ち $k の結果を読めません"
+            case "$status" in
+            no-key) give_up "Claude の鍵がありません" ;;
+            no-cli) give_up "$(state_field "$WORK/ai.json" detail)" ;;
+            esac
+            perl -MJSON::PP -e "$RESULT_PERL" "$id" "$dir" "$first" "$last" "$REVIEW_MODEL" <"$WORK/ai.json" \
                 >"$WORK/part.new" || give_up "受け持ち $k の結果を読めません"
             mv "$WORK/part.new" "$WORK/part-$k-$n.json" || give_up "受け持ち $k の結果を読めません"
             status=$(state_field "$WORK/part-$k-$n.json" status) || give_up "受け持ち $k の結果を読めません"

@@ -174,7 +174,7 @@ if want dependabot_retry; then
     retry_of() { GITHUB_REPOSITORY=o/r dependabot_retry 55 2>"$WORK/err"; }
     FILES="backend/go.mod backend/go.sum"
 
-    for CHANGED in .github/scripts/claude-auto-fix-regenerate.sh .github/scripts/lib-claude-auto-fix.sh \
+    for CHANGED in .github/scripts/claude-auto-fix-regenerate.sh .github/scripts/lib-claude-auto-fix.sh .github/scripts/run-ai.sh \
         .github/claude-auto-fix/prompt.md .github/workflows/claude-auto-fix-target.yaml .github/actions/claude-auto-fix-base/action.yaml; do
         expect_eq "main で仕組みのファイル ${CHANGED} が変わったら retry" retry "$(unfixed_items "$MAIN_1" | retry_of)"
     done

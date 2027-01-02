@@ -147,6 +147,8 @@ backend は、コードが変わると `docker/backend/dev-server.sh` がビル�
    Claude が作業の途中で見つけた脆弱性と、週1回のテスト足しが見つけた脆弱性も、同じリポジトリの
    Issue にする。直した PR がマージされると、ワークフロー Close Vulnerability Issues が、レビューの結果を読んで
    Issue を閉じる。
+   CI で AI の CLI を起動するコマンドは、`.github/scripts/run-ai.sh` だけに書く。脆弱性のレビューも、検査の失敗の自動修正も、
+   週1回のテスト足しと遅い検査の修正も、このスクリプトを呼ぶ。別の AI に切り替えるときに変更する箇所は、その冒頭に書いた。
    レビューの要否と結果の照合は、PR の今のアプリのコード(`vuln-review-app-tree.pl` が作る木)で決める。
    シークレットが渡らないほかのリポジトリのブランチの PR と Dependabot の PR は、検査の中ではレビューせず
    失敗にし、所有者がワークフロー Vulnerability Review CI を PR の番号で動かしてレビューする
