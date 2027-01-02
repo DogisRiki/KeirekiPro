@@ -76,7 +76,7 @@ sub content {
     return $data;
 }
 
-# 正しい UTF-8 でなければ 1。utf8::decode は、UTF-8 に無いサロゲートも通す
+# utf8::decode は、UTF-8 に無いサロゲートも通す
 sub broken_bytes {
     my ($data) = @_;
     return 1 unless utf8::decode($data);

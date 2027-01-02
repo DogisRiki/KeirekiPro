@@ -2,8 +2,7 @@
 # =====================================================================
 # .github/git-hooks/ の Git のフックの自動テスト
 #
-# 一時のリポジトリにフックをコピーして core.hooksPath を設定し、実際に git commit と git merge と git push を実行する。
-# push する先は、一時のフォルダの bare リポジトリである。実行にネットワークを必要としない。
+# 実行にネットワークを必要としない。
 # 環境変数 KP_TEST_CASE に場合の名前(main encoding merge push worktree broken files)を入れると、その場合だけを流す。
 # =====================================================================
 set -uo pipefail
@@ -43,7 +42,6 @@ fresh() {
     git config core.hooksPath "$HOOKS"
     git switch -q -c feat/x
 }
-# 使い方: try <git の引数…>   RC に終了コード、OUT に出力を入れる
 try() {
     RC=0
     OUT=$(git "$@" 2>&1) || RC=$?
@@ -165,7 +163,6 @@ if want encoding; then
 fi
 
 if want merge; then
-    # 使い方: conflict   feat/x で、置換文字を含むファイルを足した other をマージし、base.txt を衝突させる
     conflict() {
         fresh
         echo feat >base.txt
