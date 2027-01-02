@@ -80,7 +80,7 @@ PART_REVIEW_LIMIT=3
 RUN_START_LIMIT=${VULN_REVIEW_START_LIMIT:-12600}
 CLAUDE_TIMEOUT=60m
 CLAUDE_MAX_TURNS=200
-# 審査に使うモデル。応答したモデルの名前にこの語が無ければ、審査が済まなかったことにする
+# 応答したモデルの名前にこの語が無ければ、審査が済まなかったことにする
 REVIEW_MODEL=opus
 
 die() {
@@ -466,7 +466,6 @@ read -r -d '' RESULT_PERL <<'EOF' || true
     );
     $out->(@{ $stopped{ $result->{status} } // ["incomplete", "Claude が最後まで動きませんでした"] }) if $result->{status} ne "ok";
 
-    # 応答したモデルが、すべて審査に使うモデルの系統であること
     my @models = @{ $result->{models} };
     push @reasons, "審査役のモデルが \u$model の系統ではありません: @models" if !@models || grep { !/\Q$model\E/i } @models;
     # 受け持つ差分のファイルを、範囲を絞らない Read で読んだこと

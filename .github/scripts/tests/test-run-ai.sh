@@ -2,8 +2,7 @@
 # =====================================================================
 # run-ai.sh の自動テスト
 #
-# claude を、PATH の先頭に置いた偽の CLI に替える。偽の CLI は env -i で環境を消されて動くので、自分の場所から $WORK を求め、
-# 受け取った引数・環境・標準入力・作業フォルダを $WORK/cap に写し、$WORK/reply の内容を出力して、$WORK/code の番号で終わる。
+# claude を、PATH の先頭に置いた偽の CLI に替える。偽の CLI は env -i で環境を消されて動くので、自分の場所から $WORK を求める。
 # 外部への問い合わせを行わないため、実行にネットワークを必要としない。
 # 環境変数 KP_TEST_CASE に場合の名前(read edit status broken usage single)を入れると、その場合だけを流す。
 # =====================================================================
@@ -148,7 +147,7 @@ fi
 if want single; then
     # AI の CLI を起動するコマンドがほかのスクリプトかワークフローに書かれると、AI を切り替えるときに変更が漏れる
     root="$(cd "$TESTS_DIR/../../.." && pwd)"
-    found=$(cd "$root" && grep -rlE -e '--strict-mcp-config|claude +(-p|--print)( |$)|command -v claude' .github .claude/scripts \
+    found=$(cd "$root" && grep -rlE -e '--strict-mcp-config|claude +(-.* )?(-p|--print)( |$)|command -v claude' .github .claude/scripts \
         --include='*.sh' --include='*.pl' --include='*.mjs' --include='*.yaml' --include='*.yml' | grep -v '/tests/')
     expect_eq "AI の CLI を起動するコマンドは run-ai.sh だけにある" "$found" ".github/scripts/run-ai.sh"
 fi
